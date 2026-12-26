@@ -2,14 +2,20 @@
 //! change description or changer, plus the job's tool table (ADR 3vpj decision 3, ADR x7wr
 //! decision 5, `specs/bkdk-canonical-machine-interface` S1-C10, S1b-C9, S1b-C10).
 
+use std::collections::BTreeMap;
+
 use super::parse::Parsed;
-use super::plan::{PlanError, plan};
+use super::plan::{JobFacts, PlanError, plan};
 use super::program::{Coolant, Instruction, Program};
 use super::refusal::{Reason, Refusal};
 use super::setup::Setup;
-use super::to_cnc::{Unsupported, to_spindle_job};
+use super::to_cnc::{SpindleJob, to_spindle_job};
 use super::translate::{Translation, line_for, line_of};
-use crate::gcode::{self as g, ChangeNumbers, Header, JobTool, Mm, PauseProbe};
+use super::units::{Length, spell};
+use super::unsupported::Unsupported;
+use crate::gcode::{
+    self as g, ChangeNumbers, ChangerPath, Coord, Header, JobTool, Mm, SpindleSection,
+};
 use crate::units::Rpm;
 
 /// The first instruction a dialect without the word cannot take: its index and refusal.
@@ -64,7 +70,7 @@ fn tools_of(program: &Program, setup: &Setup<'_>) -> Result<Vec<(usize, JobTool)
     };
     let mut tools: Vec<(usize, JobTool)> = Vec::new();
     for (index, instruction) in program.body.iter().enumerate() {
-        let Instruction::ToolChange(t) = instruction else {
+        let Instruction::ToolChange { tool: t, .. } = instruction else {
             continue;
         };
         let number = usize::from(t.0);
@@ -91,19 +97,90 @@ fn tools_of(program: &Program, setup: &Setup<'_>) -> Result<Vec<(usize, JobTool)
     Ok(tools)
 }
 
-/// The values of the dialect's own change: the section's probe fields, and the kind's defaults
-/// for what the config does not hold (the change height and the spin-up stay the profile's).
-fn change_numbers(safe: Mm, probe: PauseProbe) -> ChangeNumbers {
-    use crate::units::SpinUpS;
+/// The values of the dialect's own change: the section's change height (held at the program's
+/// safe height or above, as the app's `ToolChange::clamped` holds it), spin-up and probe fields; a
+/// machine nobody set up has the kind's defaults.
+fn change_numbers(safe: Mm, section: Option<&SpindleSection>) -> ChangeNumbers {
+    let section = section
+        .cloned()
+        .unwrap_or_else(|| SpindleSection::new(g::Dialect::Grbl));
+    let probe = section.probe;
     ChangeNumbers {
-        change_height: Mm(crate::gcode::DEFAULT_CHANGE_HEIGHT_MM.max(safe.0)),
-        // invariant: the default lies within the unit's range
-        spin_up: SpinUpS::new(crate::gcode::DEFAULT_SPIN_UP_S).unwrap_or_else(|| unreachable!()),
+        change_height: Mm(section.change_height_mm.get().max(safe.0)),
+        spin_up: section.spin_up_s,
         probe: probe.on,
         plate: probe.plate_mm,
         probe_feed: probe.feed_mm_min,
         probe_distance: Mm(probe.distance_mm.get()),
     }
+}
+
+/// The word an E6 refusal names.
+const CHANGE_SAFE_Z: &str = "(curvyo change_safe_z)";
+
+/// What the program says of its changes (E6, E7), checked against the section: each raise needs
+/// a changer with written moves, lies at or above the changer's safe Z and at or below the Z
+/// travel's top where it is known. Nothing is clamped.
+fn job_facts(
+    parsed: &Parsed,
+    job: &SpindleJob,
+    section: Option<&SpindleSection>,
+    z_travel: Option<[Coord; 2]>,
+) -> Result<JobFacts, Refusal> {
+    let mut facts = JobFacts {
+        raised: BTreeMap::new(),
+        stock_centre: parsed
+            .program
+            .stock_centre
+            .map(|[x, y]| [um_mm(x.0), um_mm(y.0)]),
+    };
+    for (&run, &(Length(z), index)) in &job.raised {
+        let line = parsed
+            .safe_z_lines
+            .iter()
+            .find(|(i, _)| *i == index)
+            .map_or_else(|| line_of(parsed, index), |(_, line)| *line);
+        let refuse = |text: String| Refusal::new(line, CHANGE_SAFE_Z, Reason::Config(text));
+        let changer = section
+            .and_then(|s| s.changer.as_ref())
+            .filter(|c| c.path == ChangerPath::Written)
+            .ok_or_else(|| {
+                refuse("a raised change needs a changer with written moves".to_owned())
+            })?;
+        let safe = mm_um(changer.safe_z_mm);
+        if z < safe {
+            return Err(refuse(format!(
+                "change safe Z {} is below the changer's safe Z (Z {})",
+                spell(z),
+                spell(safe)
+            )));
+        }
+        if let Some([low, high]) = z_travel
+            && z > mm_um(high)
+        {
+            return Err(refuse(format!(
+                "change safe Z {} is above the Z travel (Z {} to {})",
+                spell(z),
+                spell(mm_um(low)),
+                spell(mm_um(high))
+            )));
+        }
+        facts.raised.insert(run, um_mm(z));
+    }
+    Ok(facts)
+}
+
+/// `um` micrometres as a coordinate.
+#[allow(clippy::cast_precision_loss)] // invariant: micrometres far below 2^53
+fn um_mm(um: i64) -> Coord {
+    // invariant: an integer divided by 1000 is finite
+    Coord::new(um as f64 / 1000.0).unwrap_or_else(|| unreachable!())
+}
+
+/// The whole micrometres of a coordinate.
+#[allow(clippy::cast_possible_truncation)] // invariant: machine coordinates far below 2^53 µm
+fn mm_um(mm: Coord) -> i64 {
+    (mm.get() * 1000.0).round() as i64
 }
 
 /// The refusal of a plan that cannot be made: on the line of the change that needs it.
@@ -138,8 +215,9 @@ pub(super) fn spindle(
         (Ok(done), None) => done,
     };
     let section = setup.spindle();
+    let facts = job_facts(parsed, &job, section, setup.z_travel)?;
     let planned = section
-        .map(|s| plan(s, dialect, &job.program.runs))
+        .map(|s| plan(s, dialect, &job.program.runs, &facts))
         .transpose()
         .map_err(|e| plan_refusal(parsed, &job.program.runs, &job.program.origins.runs, e))?
         .flatten();
@@ -159,7 +237,7 @@ pub(super) fn spindle(
         title,
         tool: &tool,
         safe,
-        change: change_numbers(safe, section.map(|s| s.probe).unwrap_or_default()),
+        change: change_numbers(safe, section),
         header_lines: section.map_or(&[], |s| s.header.as_slice()),
         footer_lines: section.map_or(&[], |s| s.footer.as_slice()),
     };

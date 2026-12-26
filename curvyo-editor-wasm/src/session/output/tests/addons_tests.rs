@@ -36,6 +36,16 @@ fn pump_page() -> (Session, NodeId, String) {
     (s, op, profile.id)
 }
 
+/// [`pump_page`] with the Air pump's drive and the machine's output format set to `[drive,
+/// output]`; the page and the machine's id.
+pub(super) fn pump_page_on(set: &[&str; 2]) -> (Session, String) {
+    let (mut s, _, id) = pump_page();
+    assert_eq!(s.set_machine_value(&id, "addon.drive", set[0], 3), Ok(None));
+    assert_eq!(s.set_machine_value(&id, "output", set[1], 4), Ok(None));
+    assert!(s.follow_machine());
+    (s, id)
+}
+
 fn machine_row(s: &Session, id: &str) -> Value {
     let view = serde_json::to_value(s.machines_view()).unwrap();
     view["sections"]

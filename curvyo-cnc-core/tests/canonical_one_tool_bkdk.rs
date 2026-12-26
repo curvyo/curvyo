@@ -32,7 +32,7 @@ fn s1b_c20_a_one_tool_job_with_another_change_height_and_spin_up_round_trips() {
     let dialect = write_gcode(&job, &header, OutputFormat::Grbl, rpm);
     assert!(!dialect.contains("Z47"), "no move to the change height");
     assert!(!dialect.contains("G4 P9"), "no spin-up dwell");
-    let built = canonical_job_mapped(&job, &header, rpm).0;
+    let built = canonical_job_mapped(&job, &header, rpm, &curvyo_cnc_core::JobData::default()).0;
     let written = canonical::write(&built.program);
     let back = curvyo_cnc_core::CanonicalJob {
         program: canonical::parse(&written.text).unwrap().program,

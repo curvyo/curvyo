@@ -14,28 +14,28 @@
 use std::collections::BTreeMap;
 
 use curvyo_cnc_core::{
-    ChangeSetup, ChangerError, ChangerPath, ChangerSetup, MachineZ, Measure, Rpm, StockTop,
+    ChangeSetup, ChangerError, ChangerPath, ChangerSetup, MachineZ, Rpm, StockTop,
 };
 use curvyo_cnc_core::{
-    CncJob, GcodeHeader, OutputFormat, SetupWrite, canonical_job_mapped, change_plan_changer,
-    change_plan_described, write_canonical,
+    ChangeSource, CncJob, GcodeHeader, OutputFormat, SetupWrite, canonical_data,
+    canonical_job_mapped, change_plan_changer, change_plan_described, write_canonical,
 };
 use machine_formats_core::gcode::MachineConfig;
 use machine_formats_core::gcode::{ChangePlan, canonical};
 
 /// What the direct write was given besides the job: the description or the changer, the stock,
-/// and whether a change was raised over a fixture (job data the connector never gets).
+/// and the changes raised over a fixture with the Z travel's top (job data, E6).
 #[derive(Default, Clone, Copy)]
 pub struct Described<'a> {
     pub setup: Option<&'a ChangeSetup>,
     pub changer: Option<&'a ChangerSetup>,
     pub stock: Option<&'a StockTop>,
-    pub raised: bool,
+    pub raised: Option<(&'a BTreeMap<usize, MachineZ>, f64)>,
 }
 
 thread_local! {
-    /// How many jobs of this test the connector took, and how many were not offered to it (a raise,
-    /// a change height or spin-up that is not the default, a changer the dialect refuses).
+    /// How many jobs of this test the connector took, and how many were not offered to it (a
+    /// changer the dialect refuses, a dialect no connector takes).
     static LEDGER: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
 }
 
@@ -60,7 +60,22 @@ pub fn check(
     (plan, described): (Option<&ChangePlan>, Described<'_>),
     direct: &SetupWrite,
 ) {
-    let built = canonical_job_mapped(job, header, rpm).0;
+    let none = BTreeMap::new();
+    let data = canonical_data(
+        job,
+        ChangeSource {
+            changer: described.changer,
+            setup: described.setup,
+            stock: described.stock,
+        },
+        format,
+        described
+            .raised
+            .map_or((&none, MachineZ::new(0.0).unwrap()), |(r, top)| {
+                (r, MachineZ::new(top).unwrap())
+            }),
+    );
+    let built = canonical_job_mapped(job, header, rpm, &data).0;
     let written = canonical::write(&built.program);
     let parsed = canonical::parse(&written.text)
         .unwrap_or_else(|r| panic!("{r}\n{}", &written.text[..written.text.len().min(600)]));
@@ -102,8 +117,8 @@ fn family_of(format: OutputFormat) -> Option<curvyo_connector_core::canonical::F
     }
 }
 
-/// The machine config of the page this job was written for (S1b-C1's pair), with the touch point
-/// of scenario D stored where the page's stock gave the centre.
+/// The machine config of the page this job was written for (S1b-C1's pair). Scenario D's touch
+/// point is not stored: the page's stock sends its centre as E7 (S1b-C34).
 fn config_of(
     header: &GcodeHeader<'_>,
     format: OutputFormat,
@@ -114,11 +129,6 @@ fn config_of(
     values.program = header.program.clone();
     values.change = *header.change;
     values.change_setup = described.setup.cloned();
-    if let (Some(setup), Some(stock)) = (&mut values.change_setup, described.stock)
-        && let Measure::OnStock { at: at @ None, .. } = &mut setup.measure
-    {
-        *at = Some(stock.centre());
-    }
     values.changer = described.changer.cloned().map(Box::new);
     curvyo_cnc_core::config_from_profile(&values)
 }
@@ -145,6 +155,7 @@ fn holds_of_translation(
     let setup = Setup {
         config: Some(config),
         tools: &entries,
+        z_travel: None,
     };
     let key = format.dialect().key();
     let out = write_dialect(&parsed, key, &Facts::default(), &setup)
@@ -162,8 +173,7 @@ fn holds_of_translation(
 /// S1-C20 and S1b-C9 to S1b-C11: a connector that holds the config of this page and is sent the
 /// canonical text with the job's tools holds, byte for byte, the dialect text the job streams
 /// today, tool names, header and footer lines, probe fields, descriptions and changer included.
-/// A job the connector cannot know the numbers of (the change height and the spin-up are the
-/// profile's, a raise is job data) or that the app refuses is not compared.
+/// A job the app refuses is not compared.
 fn connector_takes(
     canonical_text: &str,
     tools: &[(usize, machine_formats_core::gcode::JobTool)],
@@ -179,16 +189,11 @@ fn connector_takes(
         note(false);
         return;
     };
-    let defaults = (header.change.change_height.as_mm()
-        - curvyo_cnc_core::DEFAULT_CHANGE_HEIGHT_MM.max(header.safe.as_mm()))
-    .abs()
-        < 1e-9
-        && (header.change.spin_up.get() - curvyo_cnc_core::DEFAULT_SPIN_UP_S).abs() < 1e-9;
     let refused = described.changer.is_some_and(|c| match c.path {
         ChangerPath::Written => !format.uses_change_setup(),
         ChangerPath::ControllerMacro => !format.has_controller_changer(),
     });
-    if described.raised || !defaults || refused {
+    if refused {
         note(false);
         return;
     }
@@ -351,7 +356,7 @@ pub fn write_gcode_changer_within(
     let described = Described {
         changer: Some(changer),
         stock,
-        raised: !raised.is_empty(),
+        raised: Some((raised, z_top)),
         ..Described::default()
     };
     check(

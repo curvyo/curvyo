@@ -81,7 +81,9 @@
           -20.0
         ]
       ]
-    }
+    },
+    "change_height_mm": 45.0,
+    "spin_up_s": 7.0
   },
   "laser": {
     "dialect": "laser-grblhal",

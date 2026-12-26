@@ -12,13 +12,11 @@ pub use to_laser::to_laser_program;
 pub const AIR_PUMP_ADDON: &str = "air";
 
 /// What the canonical program does not say about a laser job: the controller's `S` range, the
-/// maker's lines and whether the job homes (the machine config's, ADR x7wr).
+/// maker's lines.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaserContext {
     /// The controller's `S` at full power.
     pub max_power: u16,
-    /// Whether the job homes first.
-    pub homes: bool,
     /// The maker's header lines.
     pub header_lines: Vec<String>,
     /// The maker's footer lines.

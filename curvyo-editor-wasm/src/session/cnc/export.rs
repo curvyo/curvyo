@@ -2,12 +2,15 @@
 //! 19): the page's G-code under the laser export's name rule, refused while a check blocks; the
 //! same bytes go to the connector of the page's user profile.
 
-use curvyo_cnc_core::{GcodeHeader, OutputFormat, move_lines, write_gcode};
+use curvyo_cnc_core::{
+    ChangeSource, GcodeHeader, MachineZ, OutputFormat, canonical_data, move_lines, write_gcode,
+};
 
 use crate::session::machines::{Mode, UNTESTED_ON_HARDWARE};
 
 use super::super::Session;
 use super::super::output::{SendShape, SentJobFile};
+use super::tool_change::stock_top;
 
 /// A CNC job file for the save dialog.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,6 +38,8 @@ pub struct CncExport {
 /// tools it names and the map keyed to its blocks (`SubmitJobMap`, S1-C23).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CncCanonical {
+    /// The canonical version the text needs (2 when it holds E6 or E7).
+    pub version: u32,
     /// The canonical text.
     pub text: String,
     /// The `SubmitJob.tools` table.
@@ -106,9 +111,24 @@ impl Session {
                 super::job_map::job_map(&page, &job, job_moves, &lines)
             })
             .flatten();
+        // E6 and E7: what the page says of its changes and the connector's config does not hold
         let canonical = with_map
             .then(|| {
-                self.canonical_for_send(&page, &job, job_moves, &header, rpm, !raised.is_empty())
+                let data = canonical_data(
+                    job_moves,
+                    ChangeSource {
+                        changer: super::changer::of(&page),
+                        setup: page.copy.values.change_setup.as_ref(),
+                        stock: stock_top(&page).as_ref(),
+                    },
+                    format,
+                    (
+                        &raised,
+                        // invariant: the travel is validated finite
+                        MachineZ::new(travel.max[2]).unwrap_or_else(|| unreachable!()),
+                    ),
+                );
+                self.canonical_for_send(&page, &job, job_moves, &header, (rpm, &data))
             })
             .flatten();
         Some(CncExport {
@@ -153,15 +173,14 @@ impl Session {
                 if let Some(cause) = self.canonical_key_cause(id, Mode::Spindle) {
                     return Some(cause);
                 }
-                if let Some(cause) = copy_cause() {
+                if let Some(cause) = self.canonical_version_cause(|| {
+                    self.cnc_written(true)
+                        .and_then(|e| e.canonical)
+                        .map_or(1, |c| c.version)
+                }) {
                     return Some(cause);
                 }
-                // A job the text cannot say goes as the copy's dialect text, so the copy's key
-                // is the one the controller must take then (S1b-C24).
-                return self.send_key_cause(page_key).filter(|_| {
-                    self.cnc_written(true)
-                        .is_some_and(|e| e.canonical.is_none())
-                });
+                return copy_cause();
             }
             self.send_key_cause(page_key).or_else(copy_cause)
         })

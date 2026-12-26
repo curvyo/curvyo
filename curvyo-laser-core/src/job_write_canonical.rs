@@ -4,7 +4,7 @@
 
 use machine_formats_core::gcode::canonical::{Program, Unsupported};
 use machine_formats_core::laser::{
-    LaserContext, Written, from_laser_program, to_laser_program, write as write_program,
+    LaserContext, Written, from_laser_program, mm_of_um, to_laser_program, write as write_program,
 };
 
 use crate::job_moves::Job;
@@ -14,33 +14,57 @@ use crate::job_write_program::program_of;
 use crate::machine_profile::OutputFormat;
 
 /// The canonical program of `job`; the flow of its blocks is an air add-on marker when the machine
-/// has an air pump (`air`).
+/// has an air pump (`air`). A job that homes first carries E8.
 #[must_use]
 pub fn canonical_program(job: &Job, air: Option<&AirOut>) -> Program {
-    from_laser_program(&program_of(job), air.is_some())
+    from_laser_program(&program_of(job), air.is_some()).0
 }
 
-/// The canonical text of `job` for a connector that translates it with its own config
-/// (`specs/bkdk` S1b-C20); `None` for a job the config cannot say as the profile does, one that
-/// homes first.
+/// The canonical version `job`'s text needs (the program's own rule: 2 for a job that homes
+/// first, E8, else 1).
 #[must_use]
-pub fn canonical_text(job: &Job, air: Option<&AirOut>) -> Option<String> {
-    if canonical_context(job, air).homes {
-        return None;
-    }
-    Some(machine_formats_core::gcode::canonical::write(&canonical_program(job, air)).text)
+pub fn canonical_version(job: &Job) -> u32 {
+    canonical_program(job, None).version()
 }
 
-/// What the program does not say: the machine's `S` range, the maker's lines, whether it homes.
+/// A laser job as canonical text for a connector that translates it with its own config
+/// (`specs/bkdk` S1b-C20, S1b-C36): the text and, for a job with reference marks, where they are.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CanonicalJob {
+    /// The canonical text.
+    pub text: String,
+    /// The reference marks, named in the lines of `text`; `None` without marks.
+    pub marks: Option<CanonicalMarks>,
+}
+
+/// The two reference marks of a canonical job: the map a client sends (`SubmitJobMap`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CanonicalMarks {
+    /// The centres of the crosses in mm, as the dialect writer reports them (mirrors `MarkSpan.centres`).
+    pub centres: [[f64; 2]; 2],
+    /// The line of the job's first move and the line of its last mark move in the canonical text;
+    /// the connector maps them to the lines of the text it writes.
+    pub lines: [u32; 2],
+}
+
+/// The canonical text of `job` and its marks (`specs/bkdk` S1b-C20, S1b-C36).
 #[must_use]
-pub fn canonical_context(job: &Job, air: Option<&AirOut>) -> LaserContext {
+pub fn canonical_job(job: &Job, air: Option<&AirOut>) -> CanonicalJob {
     let program = program_of(job);
-    LaserContext {
-        max_power: program.max_power,
-        homes: program.homes,
-        header_lines: program.header_lines,
-        footer_lines: program.footer_lines,
-        air_pump: air.is_some(),
+    let (built, marks) = from_laser_program(&program, air.is_some());
+    let written = machine_formats_core::gcode::canonical::write(&built);
+    // invariant: `from_laser_program` names instructions of `built`, and `write` gives every
+    // instruction a line, so a mark's index is in `written.lines`
+    let marks = program
+        .marks
+        .zip(marks)
+        .map(|(centres, [first, last])| CanonicalMarks {
+            centres: centres.map(|c| [mm_of_um(c.x), mm_of_um(c.y)]),
+            lines: [written.lines[first], written.lines[last]],
+        });
+    CanonicalJob {
+        text: written.text,
+        marks,
     }
 }
 

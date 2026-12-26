@@ -4,6 +4,8 @@
 //! they are exactly what a hole expands to, and the writer's own decisions (a tool change, a
 //! speed change) become `T<n> M6` and `M3 S`.
 
+use std::collections::BTreeMap;
+
 use super::expand::expand_hole;
 use super::program::{Axes, DrillHole, Head, Instruction, JobMode, Program, head_after};
 use super::units::{Feed, Length, Speed, ToolNo};
@@ -23,6 +25,18 @@ fn feed_of(feed: Option<FeedMmMin>) -> Option<Feed> {
     feed.map(|f| Feed(um(f.get())))
 }
 
+/// What a spindle job's page says that its typed program does not (E6 and E7, canonical 2): the
+/// changer's raised safe Z of some changes and the stock's centre.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct JobData {
+    /// The raised safe Z (machine Z) of a change, by the change's index (0 is the first change,
+    /// the second tool run). Not the connector's run index (`JobFacts.raised` counts the first run
+    /// as 0, so its key is this one plus 1).
+    pub raises: BTreeMap<usize, Length>,
+    /// The centre of the stock top in work X and Y (E7).
+    pub stock_centre: Option<[Length; 2]>,
+}
+
 /// The canonical program of `typed` written for `title`, with the head at work zero at the start,
 /// the spindle at `rpm` and `safe` the height the job ends at, and, for each move of `typed`, the
 /// index in the program's body of the
@@ -35,22 +49,27 @@ pub fn from_spindle_job_mapped(
     title: &str,
     safe: Mm,
     rpm: Rpm,
+    data: &JobData,
 ) -> (Program, Vec<usize>) {
     let mut starts: Vec<usize> = Vec::with_capacity(typed.moves.len());
     let mut program = Program::new(JobMode::Spindle);
     program.header = vec![clean_comment(title)];
+    program.stock_centre = data.stock_centre;
     let mut b = Build {
         out: Vec::with_capacity(typed.moves.len() + 16),
         head: [0; 3],
     };
     if let Some(first) = typed.runs.first() {
-        b.out.push(Instruction::ToolChange(tool_no(first.number)));
+        b.out.push(Instruction::ToolChange {
+            tool: tool_no(first.number),
+            safe_z: None,
+        });
     }
     b.out.push(Instruction::SpindleOn {
         reverse: false,
         speed: Speed(rpm.get()),
     });
-    let mut changes = typed.runs.iter().skip(1).peekable();
+    let mut changes = typed.runs.iter().skip(1).enumerate().peekable();
     let (mut running, mut last_operation) = (rpm, None);
     let mut plain_until = 0;
     let mut i = 0;
@@ -58,9 +77,12 @@ pub fn from_spindle_job_mapped(
         let m = &typed.moves[i];
         let new_operation = last_operation != Some(m.operation);
         last_operation = Some(m.operation);
-        if let Some(run) = changes.next_if(|r| r.first_move == i) {
+        if let Some((change, run)) = changes.next_if(|(_, r)| r.first_move == i) {
             running = run.tool.rpm;
-            b.out.push(Instruction::ToolChange(tool_no(run.number)));
+            b.out.push(Instruction::ToolChange {
+                tool: tool_no(run.number),
+                safe_z: data.raises.get(&change).copied(),
+            });
         } else if new_operation
             && let Some(&speed) = typed.speeds.get(m.operation)
             && speed != running

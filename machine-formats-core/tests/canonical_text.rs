@@ -55,16 +55,16 @@ fn s1_c41_every_refuse_golden_gives_its_text() {
 
 #[test]
 fn s1_c8_the_app_words_a_newer_version_as_a_newer_curvyo() {
-    let r = parse("(curvyo canonical 2 laser)\nM2\n").unwrap_err();
+    let r = parse("(curvyo canonical 3 laser)\nM2\n").unwrap_err();
     assert_eq!(r.line, 1);
-    assert_eq!(r.reason, Reason::NewerVersion(2));
+    assert_eq!(r.reason, Reason::NewerVersion(3));
     assert_eq!(
         r.text(Reader::Connector),
-        "Line 1: canonical 2 needs a newer connector"
+        "Line 1: canonical 3 needs a newer connector"
     );
     assert_eq!(
         r.text(Reader::App("Curvyo")),
-        "Line 1: canonical 2 needs a newer Curvyo"
+        "Line 1: canonical 3 needs a newer Curvyo"
     );
 }
 
@@ -211,7 +211,10 @@ fn s1_c10_every_word_of_the_subset_parses() {
     let parsed = parse(text).unwrap();
     let kinds = &parsed.program.body;
     assert!(parsed.program.work_offset);
-    assert!(kinds.contains(&Instruction::ToolChange(ToolNo(2))));
+    assert!(kinds.contains(&Instruction::ToolChange {
+        tool: ToolNo(2),
+        safe_z: None
+    }));
     assert!(kinds.contains(&Instruction::Coolant(Coolant::Mist)));
     assert!(kinds.contains(&Instruction::SpindleOn {
         reverse: true,
@@ -349,7 +352,10 @@ fn a_written_spindle_program_with_a_cycle_a_change_and_an_arc_parses_back_equal(
     p.header = vec!["Curvyo CNC job: Page 1".to_owned()];
     p.work_offset = true;
     p.body = vec![
-        Instruction::ToolChange(ToolNo(1)),
+        Instruction::ToolChange {
+            tool: ToolNo(1),
+            safe_z: None,
+        },
         Instruction::SpindleOn {
             reverse: false,
             speed: Speed(12_000),

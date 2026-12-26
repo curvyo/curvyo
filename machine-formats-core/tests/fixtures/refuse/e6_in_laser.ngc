@@ -1,0 +1,5 @@
+(curvyo canonical 2 laser)
+G21 G90 G17 G94
+M4 S0
+(curvyo change_safe_z -5)
+M2

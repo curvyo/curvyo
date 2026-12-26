@@ -8,8 +8,11 @@ use std::fmt::Write as _;
 use super::program::{
     Axes, Coolant, DrillHole, Head, Instruction, JobMode, Program, RasterRun, head_after,
 };
-use super::units::{Feed, PerMille, push_grid, whole_word, word};
-use super::{ADDON_MARKER, CANONICAL_MARKER, RASTER_MARKER, VERSION};
+use super::units::{Feed, PerMille, push_grid, spell, whole_word, word};
+use super::{
+    ADDON_MARKER, CANONICAL_MARKER, CHANGE_SAFE_Z_MARKER, HOME_MARKER, RASTER_MARKER,
+    STOCK_CENTRE_MARKER,
+};
 
 /// A written program: its text and the line each instruction starts on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +50,8 @@ struct Writer {
     head: Head,
     feed: Option<Feed>,
     power: PerMille,
+    /// The line the block being written stands on (after an extension line that precedes it).
+    block_line: u32,
 }
 
 impl Writer {
@@ -96,7 +101,7 @@ impl Writer {
     }
 
     fn instruction(&mut self, instruction: &Instruction, previous: Option<&Instruction>) {
-        let start = self.out.len();
+        let mut start = self.out.len();
         match instruction {
             Instruction::Comment(text) => {
                 self.comment(text);
@@ -135,8 +140,18 @@ impl Writer {
                 push_grid(&mut self.out, d.0);
             }
             Instruction::Drill(hole) => self.drill(hole, previous),
-            Instruction::ToolChange(t) => {
-                whole_word(&mut self.out, 'T', i64::from(t.0));
+            Instruction::ToolChange { tool, safe_z } => {
+                if let Some(z) = safe_z {
+                    // E6 stands on its own line; the change keeps its `T<n> M6` line as the block
+                    self.out.push_str(CHANGE_SAFE_Z_MARKER);
+                    self.out.push(' ');
+                    push_grid(&mut self.out, z.0);
+                    self.out.push(')');
+                    self.end_line();
+                    self.block_line = self.lines + 1;
+                    start = self.out.len();
+                }
+                whole_word(&mut self.out, 'T', i64::from(tool.0));
                 self.out.push_str(" M6");
             }
             Instruction::SpindleOn { reverse, speed } => {
@@ -232,10 +247,12 @@ pub fn write(program: &Program) -> Written {
         head: [0; 3],
         feed: None,
         power: PerMille(0),
+        block_line: 0,
     };
     let _ = write!(
         w.out,
-        "{CANONICAL_MARKER} {VERSION} {})",
+        "{CANONICAL_MARKER} {} {})",
+        program.version(),
         program.mode.word()
     );
     w.end_line();
@@ -243,6 +260,20 @@ pub fn write(program: &Program) -> Written {
     for text in &program.header {
         header_lines.push(w.lines + 1);
         w.comment(text);
+    }
+    // E7 and E8 end the header: they stand after its comments, before the preamble
+    if let Some([x, y]) = program.stock_centre {
+        let _ = write!(
+            w.out,
+            "{STOCK_CENTRE_MARKER} {} {})",
+            spell(x.0),
+            spell(y.0)
+        );
+        w.end_line();
+    }
+    if program.home_first {
+        w.out.push_str(HOME_MARKER);
+        w.end_line();
     }
     w.out.push_str(if program.relative {
         "G21 G91 G17 G94"
@@ -257,8 +288,9 @@ pub fn write(program: &Program) -> Written {
     let mut lines = Vec::with_capacity(program.body.len());
     let mut previous = None;
     for instruction in &program.body {
-        lines.push(w.lines + 1);
+        w.block_line = w.lines + 1;
         w.instruction(instruction, previous);
+        lines.push(w.block_line);
         previous = Some(instruction);
     }
     Written {

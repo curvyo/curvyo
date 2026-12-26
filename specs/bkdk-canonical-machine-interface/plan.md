@@ -368,7 +368,7 @@ a no-op there; the wait is `Paused` with `Status.wait = "tool_change"`.
 - **Proposals** (vetoable at the demo): `Dialect::ALL` keeps three controller dialects; canonical jobs only after `ControllerFacts`; a block table that does not fit its job is dropped; the line-map rule (lines the writer adds name 0; a change's lines name the `T<n> M6` block); `Rules.words`; the pause is the dialect's own word; a foreign file's gaps (safe height, tool names, change numbers); `Reason::NotInDialect` and the translation's `Refusal` instead of `TranslateError`; `ControllerInfo.dialect_keys: Some([])` means "no jobs"; `Wait::Other`; the new words ("LinuxCNC is not homed", "Tool n is in the spindle, the job is at tool m", "LinuxCNC did not report how the program ended", "LinuxCNC did not answer after the program was started", "Not received: <words>" and the four fallback words); the app-side wait-line helper; `ClientError::Said`; toolbar Jog and Unlock greyed on LinuxCNC; air assist `M8`/`M9` and the add-on marker `(curvyo addon air <percent>)`.
 - **Accepted behaviour changed**: S1-C6 allows 1 um on Generic `G1` lines (the `s1_c6_*` assertion and the shims follow); S1-C43 first move writes every axis (every CNC golden: 86 in `curvyo-cnc-core/tests/fixtures`, 22 in `machine-formats-core/tests/fixtures`, 11 lines in `curvyo-editor-wasm/tests/fixtures/cnc_page_v108_export.nc`, 1 in `cnc_page_v109_pockets.nc`, 5 copies in `curvyo-connector-core/tests/fixtures`); S1-C23's refusal text follows the code on main; 3q0n S10a-C9 widened (LinuxCNC takes Pause, Resume, Start, Continue and job messages), S10a-C1 `can_send` is true for LinuxCNC; a canonical laser job without `$30` is refused; Continue on LinuxCNC refuses an unknown tool and a machine not homed; `Wait` gained a variant (decode-only golden); the reworded sentence in seven `.nc` goldens (S1-C4); an end whose reads failed is interrupted, never Done; the tester's ux 1.2 grep reads label and value apart and the Jog toggle test accepts the LinuxCNC grey (inputs, not assertions of the tester's criteria).
 - **Open, not this PR**: `svg_export_property` (item e, bug on main); `restart_line` before a passed tool change in a dialect job (architect M9, `fix/` PR); a LinuxCNC program aborted at its own screen ends as Done (`docs/technical-debt.md`); an older app can send dialect text to a LinuxCNC connector (accepted); bare numbers in the public shape and `units.rs` before tag `v0.1.0`; the header line "Work zero" and multi-tool names (slice 1b); step 7 (`curvyoctl send`) is not built (Frage fssz C); the Simulator checklist of S1-C30 to S1-C34 stays the tester's.
-- **Sizes justified**: `hub.rs` 658 lines (the hub's one message route and its turn, a linear match; the settings moved out), `machine/list.rs` 557, `message/mod.rs` 711 (additive wire types), `gcode::write` ~105 lines (one linear emit sequence, moved unchanged), `canonical/block.rs` ~500, `parse` ~100, `raster`, `Reverse::instruction`, `m_block`, `from_spindle_job` over 60 lines (one pass each). `Run::take` and `machine/mod.rs` are under the limits now.
+- **Sizes justified**: `hub.rs` 658 lines (the hub's one message route and its turn, a linear match; the settings moved out), `machine/list.rs` 557, `message/mod.rs` 711 (additive wire types), `gcode::write` ~105 lines (one linear emit sequence, moved unchanged), `canonical/block.rs` ~500, `canonical/to_cnc.rs` ~525 (one reverse pass; `Unsupported` moved out to `unsupported.rs`), `parse` ~100, `raster`, `Reverse::instruction`, `m_block`, `from_spindle_job` over 60 lines (one pass each). `Run::take` and `machine/mod.rs` are under the limits now.
 - **`--path` list for the cut** (adrs.md C24): `curvyo-cnc-core/src/gcode/{canned,chords,m6_change,manual_change,pass_starts,rules,text,writer,header,changer_write,setup_change}.rs`, `curvyo-cnc-core/src/gcode/dialects/*.rs`, `curvyo-cnc-core/src/units.rs`, `curvyo-laser-core/src/job_write.rs`, `job_write_addon.rs`, `job_write_grbl.rs`, `machine-formats-core/`. Not listed: `curvyo-cnc-core/src/gcode/mod.rs`. `git log --follow` loses the history of renamed files that are not in this list.
 
 # Slice 1b: the machine config held by the connector (`adrs.md` C15 to C22, C21 order)
@@ -494,10 +494,10 @@ Implementer, 2026-12-25. Affected: `machine-formats-core` (`gcode/canonical/`: n
 Decisions **(Proposal)**:
 - `SubmitJob.tools` carries `name` as well as `description` (ADR x7wr decision 5 and the spec name `{ number, description?, rpm? }`): the goldens print two texts, `(T2: Flat 3.175 mm, 2 flutes)` in the header (the description) and `Tool change: T2 Flat 3.175 mm` in the pause (the name), and one string cannot be both. A tool the table does not list is named `T<n>`.
 - The table's `rpm` is accepted and not used: the program's own `M3 S` words decide what is written, so a table that disagrees can never write another speed.
-- A plate on the workpiece (scenario D) with no touch point in the config is refused ("a plate on the workpiece needs its touch point in the machine config", on the line of the first change): the stock's centre is job data the connector never gets. The goldens `_d` are proved with a config whose `at_mm` is that centre.
-- A changer's per-change raise (S9-C4) is job data too; the connector writes the config's safe Z. The app's check of a keep-out stays in the app (S1b-C22).
+- A plate on the workpiece (scenario D) with no touch point in the config is refused ("a plate on the workpiece needs its touch point in the machine config", on the line of the first change): the stock's centre is job data the connector never gets. The goldens `_d` are proved with a config whose `at_mm` is that centre. **Superseded by the r4q1 section (no fallback, 2026-12-26).**
+- A changer's per-change raise (S9-C4) is job data too; the connector writes the config's safe Z. The app's check of a keep-out stays in the app (S1b-C22). **Superseded by the r4q1 section (no fallback, 2026-12-26).**
 - `{s_max}` stays as typed in a spindle job's lines: 3q0n S3-C6's golden says so, and S1b-C9's "`{s_max}` replaced" is read for a laser job, which has a maximum.
-- The change height and the spin-up are not in the config (ADR x7wr decision 1): a canonical job gets 30 mm (or the safe height) and 3 s, so Send and Export differ where the profile changed them. The round trip only compares where they are the defaults.
+- The change height and the spin-up are not in the config (ADR x7wr decision 1): a canonical job gets 30 mm (or the safe height) and 3 s, so Send and Export differ where the profile changed them. The round trip only compares where they are the defaults. **Superseded by the r4q1 section (no fallback, 2026-12-26).**
 - The block table records the `base` of the config held at assembly, also when the config has no section for the job's mode.
 - A translated text with a byte outside printable ASCII (a header line typed with one) is refused `NotAscii`, as dialect text is.
 
@@ -512,10 +512,10 @@ Applied: the laser refusal reads "The controller reports no S maximum" (S1b-C21,
 
 ### Known for the PR (slice 1b, step 3)
 
-- **Ask the customer before step 5 (CLAUDE.md §3, architect must 3)**, three behaviour differences between Send and Export that a canonical job gets with the config: (1) a change's raise over a fixture (S9-C4) is job data and is dropped, so a change route can cross the fixture the maker raised it for; (2) the spin-up (3 s) and the change height (30 mm or the safe Z) are not in the config, so Send writes the defaults where the profile changed them; (3) a plate on the workpiece (scenario D) is refused without a touch point and Move never stores one. Defaults if unanswered: record them in the PR description, keep the refusals.
+- **Ask the customer before step 5 (CLAUDE.md §3, architect must 3)**, three behaviour differences between Send and Export that a canonical job gets with the config: (1) a change's raise over a fixture (S9-C4) is job data and is dropped, so a change route can cross the fixture the maker raised it for; (2) the spin-up (3 s) and the change height (30 mm or the safe Z) are not in the config, so Send writes the defaults where the profile changed them; (3) a plate on the workpiece (scenario D) is refused without a touch point and Move never stores one. Defaults if unanswered: record them in the PR description, keep the refusals. **Superseded by the r4q1 section (no fallback, 2026-12-26).**
 - **Tester's test left failing** (`acceptance_bkdk_s1b_3_tester.rs`, `refusals_a_dialect_key_the_controller_lacks_and_an_unknown_key`): its helper stores `mill-future` through `machine_config::read`, which refuses an unknown key (S1b-C6), so the half about the unknown key cannot be set up. The behaviour it asks for is built (file held, "This machine needs a newer connector", tests `a_stored_dialect_key_the_connector_does_not_know...` in the hub and `s1b_c23_a_config_this_connector_cannot_read...` in the core); the tester restates the setup with `set_config_unreadable(true)`.
 - **Proposals**: the config refusals at Send lead with the field path (ux-notes); the new texts of adrs.md C18; `SubmitJob.tools` has `name`; `{s_max}` stays as typed in spindle lines (the product owner restates S1b-C9); `NotAscii` has no line.
-- **Debt**: two copies of the change sequence (`machine-formats-core` `plan.rs` and `curvyo-cnc-core` `gcode/plan.rs`); the round trip compares bytes and skips jobs with a raise or a profile change height or spin-up, so a divergence there is not caught. Retire when `curvyo-cnc-core` writes through the formats crate.
+- **Debt**: two copies of the change sequence (`machine-formats-core` `plan.rs` and `curvyo-cnc-core` `gcode/plan.rs`); the round trip compares bytes for every job, including a raise, a profile change height or spin-up and the stock centre (E6 to E8), so a divergence is caught. Retire when `curvyo-cnc-core` writes through the formats crate.
 - **Open for the product owner**: the header line "Work zero: front left corner of the page" is still written into canonical jobs (every CNC golden carries it, S1b-C20 wants byte equality); the neutral wording the spec promised for slice 1b conflicts with that.
 - **Not applied (may)**: passing the tool table to `submit` instead of `announced_tools` (a signature change through four functions for no behaviour); the two public `Held` types (different crates' modules, renaming is a separate refactor); the module docs of `setup.rs` and `spindle.rs` with "and" (reworded below only where it was one line); the empty change block of the let-else in `plan.rs` (unreachable after `check_tools`, the invariant is commented); the virtual-GRBL drive of the S1b-C26 test (tester's).
 - **Size**: `machine/mod.rs` is 556 lines (549 before this step; the file is the machine's state, one field group added); splitting it is a refactorer's move, not this story's.
@@ -566,9 +566,9 @@ Implementer, 2026-12-25. Affected: `machine-formats-core` (`from_spindle_job_map
 
 Decisions **(Proposal)**:
 - "Moved" for the send is: the connector holds the section of the job's mode, whether or not the block of S1b-C19 stands (the connector translates with what it holds, so what Send writes is the connector's config; the block shows the difference).
-- A job that carries what canonical text and the config cannot say goes as dialect text from the copy, as today, so nothing is silently dropped: a change raised over a fixture (job data), a profile change height or spin-up that is not the default (not in the config, adrs.md step 3 notes), a laser job that homes first, a laser job with reference marks (the canonical program has no marks' span, so its map cannot name blocks). Each is a debt row.
+- No job falls back to dialect text for a moved machine (Fragen r4q1 and ndek, the customer 2026-12-26: "That should not exist; if it cannot be expressed canonically we need a fitting extension"). The five jobs that used to fall back go canonical 2: a change raised over a fixture (E6), a profile change height or spin-up that is not the default (the spindle section's `change_height_mm` and `spin_up_s`), a plate on the workpiece without a touch point (E7), a laser job that homes first (E8) and a laser job with reference marks (the marks' lines are named in canonical lines). S1b-C32 to S1b-C36.
 
-**Known for the PR (step 5 and 6):** the three Send/Export differences of step 3 (fixture raise dropped, spin-up and change height defaults, plate scenario D refused without a touch point) were not put to the customer; the defaults stand. The LinuxCNC simulator half of S1b-C20 is not run (Simulator). `acceptance_bkdk_s1b_3_tester::refusals_a_dialect_key_the_controller_lacks_and_an_unknown_key` stays red (tester's, untouched). Cloud `sendFile` check and the `tools` param have no frontend test yet.
+**Known for the PR (step 5 and 6):** the three Send/Export differences of step 3 (fixture raise dropped, spin-up and change height defaults, plate scenario D refused without a touch point) were not put to the customer; the defaults stand. The LinuxCNC simulator half of S1b-C20 is not run (Simulator). `acceptance_bkdk_s1b_3_tester::refusals_a_dialect_key_the_controller_lacks_and_an_unknown_key` stays red (tester's, untouched). Cloud `sendFile` check and the `tools` param have no frontend test yet. **Superseded by the r4q1 section (no fallback, 2026-12-26).**
 
 ### Review round of step 5 and 6 (2026-12-25)
 
@@ -580,9 +580,9 @@ Tester's `acceptance_bkdk_s1b_3_tester::refusals_a_dialect_key_...` stays red, u
 
 **Known for the PR (review round of step 5 and 6):**
 - **(Proposal)** F2: a file whose E1 line names another mode than the controller's is refused `ModeMismatch` before its body is read; the spec is silent on the precedence, the tester asked the lead. The product owner adds it to S1b-C30.
-- `cnc_send_cause` now builds the whole job (G-code, map, canonical text) when a moved machine's section key is taken but the copy's key is not, to know whether the job falls back; Send generates twice then. Not measured; only on that rare path.
+- **Superseded by the r4q1 section (no fallback, 2026-12-26):** `cnc_send_cause` now builds the whole job (G-code, map, canonical text) when a moved machine's section key is taken but the copy's key is not, to know whether the job falls back; Send generates twice then. Not measured; only on that rare path.
 - Should 5's golden covers a one-tool job with a probe, a change height of 47 mm and a 9 s spin-up; a one-tool job with a changer is not covered.
-- The ux-notes 2.6 line on the order of the two Send causes is the implementer's wording, for UX to confirm. The laser fallback (homing, marks) is not checked with the copy's key, as before.
+- The ux-notes 2.6 line on the order of the two Send causes is the implementer's wording, for UX to confirm. The laser fallback (homing, marks) is not checked with the copy's key, as before. **Superseded by the r4q1 section: there is no fallback any more; a moved machine's job always goes canonical.**
 - `rm -rf target/debug/incremental` freed 81 GB when the disk was full (a cache, it rebuilds).
 
 ### Closing round (slice 1b, 2026-12-26)
@@ -742,9 +742,9 @@ The UX engineer's list of 2026-12-26 and the tester's open items, built; the lea
 One list, complete.
 
 - **Demo changes (accepted behaviour changed):** Send is greyed (was enabled) for a differing copy, a config not yet read and a write in
-  flight; a multi-tool scenario D job with the stock's centre goes as dialect text instead of being refused (product owner to
-  confirm); a `.damaged` file is no longer made for a readable header; a connector write is no History step for a moved machine
-  (0wpc B).
+  flight; no job of a moved machine falls back to dialect text (r4q1): every one goes canonical 2, with E6 `change_safe_z`, E7
+  `stock_centre` and E8 `home` in the program and `change_height_mm` and `spin_up_s` in the spindle section; a `.damaged` file is no
+  longer made for a readable header; a connector write is no History step for a moved machine (0wpc B).
 - **Customer question (architect):** "Send while this page's copy differs from the connector's setup": A grey (built), B send canonical
   with the checks on the connector's setup, C as built before; default A. Also not put to the customer: the three Send/Export
   differences of step 3 (fixture raise dropped, spin-up and change height defaults, plate scenario D refused without a touch point);
@@ -752,7 +752,7 @@ One list, complete.
 - **Proposals:** the static Send causes ("Reading the connector's setup", "Saving the connector's setup", "Keep the connector's
   setup first", "Update this page to the connector's setup") and their one order; leaf rows of the block and their wording; the lock
   sentences ("workshop-pi holds another setup", "This app is a member"); a stored file with a refused value is held, not moved;
-  scenario D falls back to dialect text; the two defaults live in `machine-formats-core`; a file whose E1 line names another mode
+  the two defaults live in `machine-formats-core`; a file whose E1 line names another mode
   than the controller's is refused `ModeMismatch` before its body is read (the product owner adds it to S1b-C30); the 3 s alert.
 - **Question for the lead (tester):** the footer's `{tool}` is the first run's tool, so `hello_mill.mill-grbl.header_footer.gcode`
   has `M201 P1` after T2 ran; S1b-C9 does not say which tool the footer names. Also: a spindle job keeps a literal `{s_max}` line
@@ -773,8 +773,9 @@ One list, complete.
   (68 lines) are justified as one sequence each, a refactorer's move.
 - **Coverage still open:** C22 with an equal copy (no new test), C29 progress and "Interrupted at line n" after a config change,
   cloud `tools` reach `jobMessages`, the 3q0n goldens S3-C1, S3-C3, S7-C2 through `Machine::handle`, UI-level gaps 6, 9, 11, 12, 13.
-- **Fallbacks to dialect text (debt rows):** a change raised over a fixture, a profile change height or spin-up that is not the
-  default, a laser job that homes first, a laser job with reference marks, scenario D with several tools and the stock's centre.
+- **After r4q1 (no fallback):** a changer job ignores the change height but keeps the spin-up dwell (as the dialect writer does); the CNC
+  send still builds the dialect text of a moved machine's job for the guide's "Paused at line" text only, never the wire; an older
+  connector (canonical 1 only) is tested through the client's greeting only.
 - **Tester files touched:** by arity only (`acceptance_bkdk_s1_step3_tester`, `_step4_tester`, `acceptance_bkdk_s1b_5_tester`); the
   setup of `acceptance_bkdk_s1b_3_tester::refusals_a_dialect_key...` restated with `set_config_unreadable(true)`; the S1b-C31 default
   test changed to the required form (lead's allowance); `connector_transport_yccg` and `cloud_job_path_de_yccg` pass a plain check.
@@ -785,3 +786,38 @@ One list, complete.
 - **Format:** no `format_version` change; no project file change.
 - **Dependencies:** none new (`serde_path_to_error` is a workspace dependency since the closing round).
 - **Simulator and bench (tests only):** `Bench::answers`; the virtual GRBL takes `G10 L20 P0`.
+
+## Slice 1b, no fallback (r4q1; S1b-C32 to S1b-C36; adrs.md C25; ADR x7wr decisions 9 to 12; ADR bw87 note of 2026-12-26)
+
+The customer answered Frage r4q1 "no fallback, extensions" (2026-12-26): a moved machine's job always goes canonical and the
+connector translates it. Built test-first on `story/machine-config-at-connector`; the five cases are the five former fallbacks.
+Rule (Proposal): a value of the profile record goes into the config (the lossless pair), a value of the page or the session is
+job data in the canonical text; nothing goes into a new `SubmitJob` field.
+
+Tasks (each names its criteria; two commits: the formats and connector side, then the app side with the goldens and docs):
+
+- [x] **N1** `machine-formats-core` unit `ChangeHeightMm` (0.5 to 1000 mm, micrometres) and the two spindle fields `change_height_mm`
+  and `spin_up_s`, each written only when not the default (S1b-C33). Tests: range, defaults, `config_v1*.json` keep their bytes.
+- [x] **N2** The canonical grammar: version 2 for E6 `(curvyo change_safe_z <z>)`, E7 `(curvyo stock_centre <x> <y>)` and E8
+  `(curvyo home)`; the writer writes the lowest version that holds the program; the parser refuses by name (the table of ADR bw87's
+  note): `needs canonical 2`, wrong mode, twice, after the first move, E6 without `T<n> M6` on the next line, E6 before the first
+  tool, malformed numbers (S1b-C32, C34, C35, C36). Tests: `canonical_text.rs` round trip and one `refuse/` golden per row.
+- [x] **N3** The translator reads them: E6 raises the changer for that change only and grows the probe's travel by the same amount,
+  with the three refusals and no clamp; E7 is the touch point of a plate on the workpiece without `at_mm` (a stored point wins);
+  E8 is `$H` where the dialect writer puts it; the section's change height and spin-up are the dwell and height of every change
+  kind that writes them (S1b-C32 to S1b-C35). `LaserContext.homes` is gone (the program says it).
+- [x] **N4** `curvyo-cnc-core`: the pair carries `change_height_mm` and `spin_up_s` (45 mm and 7 s round trip), and `canonical_data`
+  is the one place that says which raises and which stock centre a job's text carries (S1b-C32, C33, C34).
+- [x] **N5** `curvyo-connector-core`: `CANONICAL_VERSIONS` is `[1, 2]`, the translation gets the Z travel's top (S1b-C32, C36).
+- [x] **N6** The app, CNC: delete the `None` branches of `canonical_of` (raise, change values, scenario D) and S1b-C24's key check of a
+  fallback job; the job carries E6 and E7 (S1b-C20, S1b-C24, S1b-C32, C34).
+- [x] **N7** The app, laser: `canonical_job` replaces `canonical_text` (no `None` for a homing job), E8 for Start "Home, then machine
+  origin", the marks named in the canonical lines instead of the dialect text (S1b-C20, S1b-C35, S1b-C36).
+- [x] **N8** Send greyed "This machine needs a newer connector" from `Welcome.formats.canonical` for a version-2 job: `set_send_canonical`
+  (session, wasm), `canonical` on the connection answer (app, transport) and the link entry (S1b-C36).
+- [x] **N9** The goldens `change_raised`, `stock_centre`, `laser_home` and the tests that reach the connector with each of the five
+  cases and compare its text with the dialect text byte for byte; the permanent round trips of `curvyo-cnc-core` and
+  `curvyo-laser-core` now offer every job to the connector (a raise, a change height or spin-up and scenario D were skipped before)
+  (S1b-C32 to S1b-C36).
+- [x] **N10** `docs/guides` and `docs/technical-debt.md`: the config fields, and the debt rows the fallback left are gone.
+- [x] **N11** The gate: fmt, clippy for the touched crates and wasm, nextest for the touched crates, the frontend checks.

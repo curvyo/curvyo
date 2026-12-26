@@ -1,0 +1,10 @@
+(curvyo canonical 2 spindle)
+G21 G90 G17 G94
+T1 M6
+M3 S1000
+G0 Z5
+(curvyo change_safe_z -5)
+
+G0 X1
+T2 M6
+M2

@@ -225,6 +225,32 @@ fn s1b_c03_a_connection_that_never_asked_gets_no_push_and_the_setter_gets_one_an
 }
 
 #[test]
+fn s1b_c33_change_height_and_spin_up_out_of_range_are_refused_with_their_range() {
+    let (s, mut owner) = configured();
+    for (field, value, words) in [
+        (
+            "change_height_mm",
+            0.2,
+            "spindle.change_height_mm: 0.2 is outside 0.5 to 1000",
+        ),
+        (
+            "spin_up_s",
+            40.0,
+            "spindle.spin_up_s: 40 is outside 0 to 30",
+        ),
+    ] {
+        let mut bad = config();
+        bad["spindle"][field] = json!(value);
+        let Message::Error { code, message } = set(&mut owner, &bad, None) else {
+            panic!();
+        };
+        assert_eq!(code, ErrorCode::InvalidConfig);
+        assert!(message.starts_with(words), "{message}");
+    }
+    assert!(!s.dir.path().join(FILE).exists());
+}
+
+#[test]
 fn s1b_c04_a_config_that_breaks_a_rule_is_refused_with_its_path_and_nothing_is_stored() {
     let (s, mut owner) = configured();
     let mut unknown = config();

@@ -24,7 +24,7 @@ pub fn to_laser_program(
         out: LaserProgram {
             title: program.header.first().cloned().unwrap_or_default(),
             machine_name: String::new(),
-            homes: context.homes,
+            homes: program.home_first,
             relative: program.relative,
             constant_power: true,
             max_power: context.max_power,

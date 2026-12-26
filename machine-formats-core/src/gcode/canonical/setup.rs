@@ -2,7 +2,7 @@
 //! decision 5).
 
 use super::units::ToolNo;
-use crate::gcode::{LaserSection, MachineConfig, SpindleSection};
+use crate::gcode::{Coord, LaserSection, MachineConfig, SpindleSection};
 
 /// One tool of the job's table (`SubmitJob.tools`): what the header and the change pause say of
 /// it. A tool the table does not list is named `T<n>`.
@@ -24,6 +24,9 @@ pub struct Setup<'a> {
     pub config: Option<&'a MachineConfig>,
     /// The job's tool table.
     pub tools: &'a [ToolEntry],
+    /// The lowest and the highest machine Z of the travel the controller reported, when it
+    /// reported one: a raised change (E6) is checked against its top.
+    pub z_travel: Option<[Coord; 2]>,
 }
 
 impl Setup<'_> {

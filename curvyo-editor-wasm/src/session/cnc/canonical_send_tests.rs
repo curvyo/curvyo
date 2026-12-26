@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use super::super::Session;
 use super::super::connector_stand_in::connector_takes;
+use super::changer_tests::{changer, describe};
 use super::slice7_tests::own_page;
 use super::tool_change_tests::{rewrite_copy, two_tool_page};
 
@@ -86,22 +87,36 @@ fn s1b_c20_a_machine_the_connector_holds_no_spindle_section_for_sends_dialect_te
     assert_eq!(s.cnc_send_job().unwrap().shape.dialect, Dialect::Gcode);
 }
 
-/// S1b-C20 (Proposal): a change raised over a fixture is job data the connector never gets, so the
-/// job goes as the dialect text of the copy and nothing is dropped silently.
+/// S1b-C32 (Frage r4q1): a change raised over a fixture is job data (`(curvyo change_safe_z)`), so the
+/// job goes canonical and the connector's translation is the dialect text of Export, byte for byte.
 #[test]
-fn s1b_c20_a_job_with_a_raised_change_goes_as_dialect_text() {
-    let (mut s, id) = paired();
-    let config = moved_config(&s, &id);
-    tell(&mut s, &id, &serde_json::to_value(&config).unwrap());
-    assert_eq!(s.cnc_send_job().unwrap().shape.dialect, Dialect::Rs274ngc);
+fn s1b_c32_a_job_with_a_raised_change_goes_canonical_and_reaches_the_export() {
+    let (mut s, id) = own_two_tool_page();
+    describe(&mut s, Some(changer(2)), None);
+    let c = config_of_copy(&s);
+    tell(&mut s, &id, &c);
     let page = s.active_cnc().unwrap().id;
     s.manufacturing
         .cnc
         .raised
-        .insert(page, BTreeMap::from([(0, MachineZ::new(-5.0).unwrap())]));
+        .insert(page, BTreeMap::from([(0, MachineZ::new(-3.0).unwrap())]));
     let sent = s.cnc_send_job().unwrap();
-    assert_eq!(sent.shape.dialect, Dialect::Gcode);
-    assert_eq!(sent.tools.len(), 0);
+    assert_eq!(sent.shape.dialect, Dialect::Rs274ngc);
+    let text = String::from_utf8(sent.bytes.clone()).unwrap();
+    assert!(text.starts_with("(curvyo canonical 2 spindle)\n"), "{text}");
+    assert!(
+        text.contains("(curvyo change_safe_z -3)\nT2 M6\n"),
+        "{text}"
+    );
+    let exported = s.cnc_export().unwrap();
+    let held = connector_takes(
+        &sent,
+        Some(serde_json::from_value(c).unwrap()),
+        Family::Grbl,
+        1000,
+    );
+    assert!(held.refusals.is_empty(), "{:?}", held.refusals);
+    assert_eq!(held.text, String::from_utf8(exported.bytes).unwrap());
 }
 
 /// S1b-C23, task 4b: a stored key the controller does not list is greyed before the press, with the
@@ -132,10 +147,9 @@ fn s1b_c23_a_stored_key_the_controller_lacks_greys_send() {
     );
 }
 
-/// S1b-C24, the architect's question on a differing copy, default A: a page's copy has the section's key (a differing copy is greyed), so a
-/// job that goes as the copy's dialect text (here a raised change) is checked against the same key.
+/// S1b-C24: a job with a raised change goes canonical too, so the section's key is the only key.
 #[test]
-fn s1b_c24_a_fallback_job_is_checked_with_the_copys_key() {
+fn s1b_c24_a_raised_job_is_checked_with_the_sections_key() {
     let (mut s, id) = paired();
     let config = moved_config(&s, &id);
     let mut hal = serde_json::to_value(&config).unwrap();
@@ -153,13 +167,6 @@ fn s1b_c24_a_fallback_job_is_checked_with_the_copys_key() {
     s.set_send_dialect_keys("mill-grblhal");
     assert_eq!(s.cnc_send_cause(), None, "canonical: the key is taken");
     assert_eq!(s.cnc_send_job().unwrap().shape.dialect, Dialect::Rs274ngc);
-    let page = s.active_cnc().unwrap().id;
-    s.manufacturing
-        .cnc
-        .raised
-        .insert(page, BTreeMap::from([(0, MachineZ::new(-5.0).unwrap())]));
-    assert_eq!(s.cnc_send_cause(), None, "the copy's key is the same key");
-    assert_eq!(s.cnc_send_job().unwrap().shape.dialect, Dialect::Gcode);
 }
 
 /// S1b-C22 B, the architect's question on a differing copy, default A: a page whose copy differs from the connector's section (the block
@@ -223,57 +230,44 @@ fn config_of_copy(s: &Session) -> Value {
     serde_json::to_value(curvyo_cnc_core::config_from_profile(&copy.values)).unwrap()
 }
 
-/// S1b-C20 (Proposal), architect should 8: a job of several tools carries a change height and a
-/// spin-up the config does not hold, so a non-default one goes as the copy's dialect text, and the
-/// defaults go canonical.
+/// S1b-C33 (Frage r4q1): a change height and a spin-up are fields of the section, so a job with a
+/// non-default one goes canonical and the connector writes them as Export does.
 #[test]
-fn s1b_c20_a_multi_tool_job_with_a_non_default_change_height_or_spin_up_goes_as_dialect_text() {
+fn s1b_c33_a_multi_tool_job_with_a_non_default_change_height_or_spin_up_goes_canonical() {
     let (mut s, id) = own_two_tool_page();
-    let c = config_of_copy(&s);
-    tell(&mut s, &id, &c);
-    let sent = s.cnc_send_job().unwrap();
-    assert_eq!(
-        sent.shape.dialect,
-        Dialect::Rs274ngc,
-        "the defaults go canonical"
-    );
-    assert_eq!(sent.tools.len(), 2);
-    let exported = s.cnc_export().unwrap();
-    let held = connector_takes(
-        &sent,
-        Some(serde_json::from_value(c.clone()).unwrap()),
-        Family::Grbl,
-        1000,
-    );
-    assert!(held.refusals.is_empty(), "{:?}", held.refusals);
-    assert_eq!(held.text, String::from_utf8(exported.bytes).unwrap());
-
-    rewrite_copy(&mut s, |c| {
-        c.values.change.change_height = curvyo_document_core::Length::from_mm(45.0);
-    });
-    let c = config_of_copy(&s);
-    tell(&mut s, &id, &c);
-    let sent = s.cnc_send_job().unwrap();
-    assert_eq!(sent.shape.dialect, Dialect::Gcode, "change height 45");
-    assert_eq!(sent.tools.len(), 0);
-    assert_eq!(sent.bytes, s.cnc_export().unwrap().bytes, "Export's bytes");
-
-    rewrite_copy(&mut s, |c| {
-        c.values.change.change_height = curvyo_document_core::Length::from_mm(30.0);
-        c.values.change.spin_up = curvyo_cnc_core::SpinUpS::new(7.0).unwrap();
-    });
-    let c = config_of_copy(&s);
-    tell(&mut s, &id, &c);
-    let sent = s.cnc_send_job().unwrap();
-    assert_eq!(sent.shape.dialect, Dialect::Gcode, "spin-up 7 s");
-    assert_eq!(sent.bytes, s.cnc_export().unwrap().bytes, "Export's bytes");
+    let exported = |s: &Session| String::from_utf8(s.cnc_export().unwrap().bytes).unwrap();
+    for (height, spin_up) in [(30.0, 3.0), (45.0, 3.0), (30.0, 7.0), (45.0, 7.0)] {
+        if (height, spin_up) != (30.0, 3.0) {
+            rewrite_copy(&mut s, |c| {
+                c.values.change.change_height = curvyo_document_core::Length::from_mm(height);
+                c.values.change.spin_up = curvyo_cnc_core::SpinUpS::new(spin_up).unwrap();
+            });
+        }
+        let c = config_of_copy(&s);
+        tell(&mut s, &id, &c);
+        let sent = s.cnc_send_job().unwrap();
+        assert_eq!(
+            sent.shape.dialect,
+            Dialect::Rs274ngc,
+            "{height} mm, {spin_up} s"
+        );
+        assert_eq!(sent.tools.len(), 2);
+        let held = connector_takes(
+            &sent,
+            Some(serde_json::from_value(c).unwrap()),
+            Family::Grbl,
+            1000,
+        );
+        assert!(held.refusals.is_empty(), "{:?}", held.refusals);
+        assert_eq!(held.text, exported(&s), "{height} mm, {spin_up} s");
+    }
 }
 
-/// Architect should 5: a plate on the workpiece at the stock's centre is job data (scenario D), so a
-/// job with a change goes as the copy's text, which writes the centre; a touch point stored in the
-/// description goes canonical.
+/// S1b-C34 (Frage r4q1): a plate on the workpiece at the stock's centre is job data (E7), so a job
+/// with a change goes canonical with `(curvyo stock_centre)` and reaches Export's bytes; a touch point
+/// stored in the description wins.
 #[test]
-fn s1b_c20_scenario_d_without_a_touch_point_goes_as_dialect_text_for_several_tools() {
+fn s1b_c34_scenario_d_without_a_touch_point_goes_canonical_with_the_stock_centre() {
     use curvyo_cnc_core::{ChangeSetup, MachineZ, Measure, PlateMm, ProbeFeedMmMin, SpinDownS};
     let safe_z = MachineZ::new(-5.0).unwrap();
     let on_stock = |at| ChangeSetup {
@@ -304,19 +298,33 @@ fn s1b_c20_scenario_d_without_a_touch_point_goes_as_dialect_text_for_several_too
     tell(&mut s, &id, &c);
     assert_eq!(s.cnc_send_cause(), None, "{c}");
     let sent = s.cnc_send_job().unwrap();
-    assert_eq!(
-        sent.shape.dialect,
-        Dialect::Gcode,
-        "the stock's centre is job data"
+    assert_eq!(sent.shape.dialect, Dialect::Rs274ngc);
+    let text = String::from_utf8(sent.bytes.clone()).unwrap();
+    assert!(text.contains("(curvyo stock_centre "), "{text}");
+    let held = connector_takes(
+        &sent,
+        Some(serde_json::from_value(c).unwrap()),
+        Family::Grbl,
+        1000,
     );
-    assert_eq!(sent.bytes, s.cnc_export().unwrap().bytes, "Export's bytes");
+    assert!(held.refusals.is_empty(), "{:?}", held.refusals);
+    assert_eq!(
+        held.text,
+        String::from_utf8(s.cnc_export().unwrap().bytes).unwrap()
+    );
 
     // inside the stock, in work coordinates (the stock lies at the top of the page)
     let at = curvyo_cnc_core::WorkXy::new(100.0, 250.0).unwrap();
     rewrite_copy(&mut s, |c| c.values.change_setup = Some(on_stock(Some(at))));
     let c = config_of_copy(&s);
     tell(&mut s, &id, &c);
-    assert_eq!(s.cnc_send_job().unwrap().shape.dialect, Dialect::Rs274ngc);
+    let sent = s.cnc_send_job().unwrap();
+    assert_eq!(sent.shape.dialect, Dialect::Rs274ngc);
+    let text = String::from_utf8(sent.bytes.clone()).unwrap();
+    assert!(
+        !text.contains("stock_centre"),
+        "a stored point wins: {text}"
+    );
 }
 
 /// Closing round 4 (h), ux-notes 2.1: the Send causes come in one order for CNC and laser: waiting

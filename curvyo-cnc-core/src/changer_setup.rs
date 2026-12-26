@@ -187,6 +187,15 @@ impl ChangerSetup {
         }
     }
 
+    /// The safe Z a change raised to `z` is written at: `z` held to the Z travel's top `z_top` (the
+    /// writer's own limit), `None` unless that is higher than the changer's own safe Z. The plan
+    /// of the direct write and the job data of a canonical job both ask this, so they agree.
+    #[must_use]
+    pub fn raised_safe_z(&self, z: MachineZ, z_top: MachineZ) -> Option<MachineZ> {
+        let held = MachineZ::new(z.get().min(z_top.get()))?;
+        (held.get() > self.safe_z.get()).then_some(held)
+    }
+
     /// The changer against the machine's `travel`.
     ///
     /// # Errors

@@ -152,7 +152,6 @@ fn laser(
     );
     let context = LaserContext {
         max_power: facts.s_max,
-        homes: false,
         header_lines: section.map(|s| s.header.clone()).unwrap_or_default(),
         footer_lines: section.map(|s| s.footer.clone()).unwrap_or_default(),
         air_pump: air.is_some(),

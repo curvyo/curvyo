@@ -1,0 +1,4 @@
+(curvyo canonical 1 spindle)
+(curvyo stock_centre 10 20)
+G21 G90 G17 G94
+M2

@@ -269,7 +269,7 @@ rule for line texts and the CLI's no-capability string are not built; hand-writt
 This applies only to a **moved** machine while it is connected: its connector holds the section of the profile's job
 mode, `spindle` for a mill and `laser` for a laser (S1b-C13, S1b-C18; x7wr decision 7). "Holds a config" and "holds no
 config" are meant per mode throughout these notes: a connector that holds only the `laser` section holds none for a
-mill. Rows not listed stay the profile's, exactly as today. That includes Change height and Safe height (`3q0n` D25), Spin-up, Width,
+mill. Rows not listed stay the profile's, exactly as today. That includes Safe height (`3q0n` D25), Width,
 Height, Z travel, Spindle max, Max power (rule below), Laser mode, heads, materials, fixtures, own points, the assistant's answers (Set up steps
 1 to 5) and every `$` or INI row of the Settings table (those are the controller's).
 
@@ -278,6 +278,8 @@ Height, Z travel, Spindle max, Max power (rule below), Laser mode, heads, materi
 | Machine pane, Settings tab | **Program** group: Header lines, Footer lines (laser and CNC, `3q0n` section 4) | the connector's |
 | Machine pane, Set up tab (mill) | steps **Tool change**, **Change position**, **Plate position** / **Sensor position** / **Plate on the workpiece**, **Tool changer**, **Magazine** (`3q0n` 11.10, 13.9) | the connector's; stored with one `SetMachineConfig` at Next of the last step, where today the profile is written |
 | Machines tab, CNC body | the plain line "Tool change · <scenario>" (`3q0n` 11.13) | reads the connector's |
+| Machine pane, Set up tab (mill), step **Tool change** | **Change height** (0.5 to 1 000 mm, default 30) **(Proposal, Frage r4q1, 2026-12-26)** | the connector's (S1b-C33); a value outside the range shows the connector's refusal under the row ("spindle.change_height_mm: 0.2 is outside 0.5 to 1000"), the row stays pickable; it joins the rows of the copy comparison (S1b-C19) and a write is no History step (0wpc B) |
+| Machine pane, Set up tab (mill), step **Tool change** | **Spin-up** (0 to 30 s, default 3) **(Proposal, Frage r4q1, 2026-12-26)** | the connector's, as Change height ("spindle.spin_up_s: 40 is outside 0 to 30") |
 | Machines tab, CNC body | Probe, Plate, Distance, Probe feed (the manual pause's probe, `0161` 21.4) | the connector's (S1b-C1: part of the tool-change description) |
 | Machines tab, CNC and laser body | "**Output format pick**" (the dialect key) | the connector's (section 2.6) |
 | Machines tab, laser body | Air pump **Drive** and **Output** / **Hook** (row "Machine add-ons (`qg91` slice 4)") | the connector's, as far as they are today's air choice (S1b-C1, format 1: `none`, `analog M67 E Q` or the add-on marker, x7wr decision 1) |

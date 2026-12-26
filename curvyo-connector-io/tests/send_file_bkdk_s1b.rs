@@ -137,14 +137,14 @@ fn s1b_c12_a_job_sent_after_a_second_store_streams_the_second_header() {
 fn s1b_c30_a_canonical_file_that_is_refused_shows_the_words_and_holds_nothing() {
     connected_with(true, |c, pty, _| {
         let before = pty.received.lock().unwrap().len();
-        let newer = HELLO.replacen("canonical 1 spindle", "canonical 2 spindle", 1);
+        let newer = HELLO.replacen("canonical 1 spindle", "canonical 3 spindle", 1);
         let Err(SendError::RejectedSaying(reason, words)) =
             c.send_file_text("newer.ngc", &newer, deadline())
         else {
             panic!("the app refuses a version the connector does not read");
         };
         assert_eq!(reason, RejectReason::NotCanonical);
-        assert_eq!(words, "Line 1: canonical 2 needs a newer connector");
+        assert_eq!(words, "Line 1: canonical 3 needs a newer connector");
         // a file the connector's parser refuses: its line and word
         let bad = HELLO.replacen("G21 G90", "G20 G90", 1);
         let Err(SendError::RejectedSaying(reason, words)) =

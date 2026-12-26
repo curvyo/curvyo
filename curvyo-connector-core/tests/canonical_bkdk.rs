@@ -166,7 +166,7 @@ fn s1_c20_a_laser_job_is_refused_when_the_controller_reports_no_usable_maximum()
 #[test]
 fn s1_c38_the_formats_are_the_connectors_own_and_the_keys_are_per_kind_of_controller() {
     use curvyo_connector_core::canonical::{dialect_keys, formats};
-    assert_eq!(formats().canonical, [1]);
+    assert_eq!(formats().canonical, [1, 2]);
     // GRBL 1.1 refuses `G81`, `G98` and `T<n> M6` mid-job (error 20): no `mill-grblhal`.
     assert_eq!(
         dialect_keys(Family::Grbl),

@@ -3,9 +3,11 @@
 //! machine's dialect gives the same bytes as the direct writer (strict, as the helper does).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use curvyo_laser_core::job::{
-    PlanCache, build_job, canonical_context, canonical_program, write, write_canonical,
-};
+#[path = "support/canonical_context.rs"]
+mod canonical_context;
+
+use canonical_context::canonical_context;
+use curvyo_laser_core::job::{PlanCache, build_job, canonical_program, write, write_canonical};
 use curvyo_laser_core::settings::Dither;
 use machine_formats_core::gcode::canonical;
 

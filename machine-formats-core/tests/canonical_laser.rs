@@ -19,7 +19,6 @@ fn translated(input: &str, max: u16, pump: bool, drive: Option<&AirDrive>) -> St
     let parsed = canonical::parse(&text).unwrap();
     let context = LaserContext {
         max_power: max,
-        homes: false,
         header_lines: Vec::new(),
         footer_lines: Vec::new(),
         air_pump: pump,
@@ -91,7 +90,6 @@ fn s1_c13_the_pump_marker_of_a_machine_without_a_pump_is_refused_naming_it() {
     let parsed = canonical::parse(&text).unwrap();
     let context = LaserContext {
         max_power: 1000,
-        homes: false,
         header_lines: Vec::new(),
         footer_lines: Vec::new(),
         air_pump: false,
@@ -109,7 +107,6 @@ fn s1_c13_an_output_change_is_refused_in_slice_1_naming_it() {
     let parsed = canonical::parse(text).unwrap();
     let context = LaserContext {
         max_power: 1000,
-        homes: true,
         header_lines: Vec::new(),
         footer_lines: Vec::new(),
         air_pump: true,
@@ -127,7 +124,6 @@ fn s1_c13_the_pump_marker_round_trips_to_the_flow() {
     let parsed = canonical::parse(&text).unwrap();
     let context = LaserContext {
         max_power: 1000,
-        homes: false,
         header_lines: Vec::new(),
         footer_lines: Vec::new(),
         air_pump: true,

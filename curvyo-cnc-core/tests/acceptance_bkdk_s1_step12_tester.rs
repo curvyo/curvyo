@@ -274,7 +274,15 @@ fn s1_c4_ci_checks_the_formats_crate_has_no_curvyo_dependency() {
 #[test]
 fn s1_c4_formats_crate_writes_no_product_name_outside_the_declared_markers() {
     let src = workspace_dir().join("machine-formats-core/src");
-    let allowed = ["(curvyo canonical", "(curvyo raster", "(curvyo addon"];
+    let allowed = [
+        "(curvyo canonical",
+        "(curvyo raster",
+        "(curvyo addon",
+        // E6 to E8 of canonical 2 (ADR bw87, note of 2026-12-26)
+        "(curvyo change_safe_z",
+        "(curvyo stock_centre",
+        "(curvyo home",
+    ];
     let mut offenders = Vec::new();
     for path in files_below(&src) {
         if path.extension().is_none_or(|e| e != "rs") {

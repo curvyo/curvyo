@@ -226,8 +226,14 @@ pub enum Instruction {
     Dwell(Dwell),
     /// One hole of a drill cycle.
     Drill(DrillHole),
-    /// `T<n> M6`: this tool next (E4).
-    ToolChange(ToolNo),
+    /// `T<n> M6`: this tool next (E4); `safe_z` is the changer's safe Z for this change only
+    /// (E6, `(curvyo change_safe_z <z>)` on the line before, machine Z).
+    ToolChange {
+        /// The tool.
+        tool: ToolNo,
+        /// The raised safe Z of this change, `None` for the changer's own.
+        safe_z: Option<Length>,
+    },
     /// `M3 S` or `M4 S` in a spindle job.
     SpindleOn {
         /// `M4`: counter-clockwise.
@@ -279,6 +285,11 @@ pub struct Program {
     pub header: Vec<String>,
     /// The instructions.
     pub body: Vec<Instruction>,
+    /// E7, `(curvyo stock_centre <x> <y>)`: the centre of the stock top in work X and Y, spindle
+    /// jobs only.
+    pub stock_centre: Option<[Length; 2]>,
+    /// E8, `(curvyo home)`: the controller's homing cycle first, laser jobs only.
+    pub home_first: bool,
 }
 
 impl Program {
@@ -291,6 +302,28 @@ impl Program {
             work_offset: false,
             header: Vec::new(),
             body: Vec::new(),
+            stock_centre: None,
+            home_first: false,
+        }
+    }
+
+    /// The lowest canonical version that holds the program: 2 when it uses E6, E7 or E8, else 1,
+    /// so every job without them keeps its bytes.
+    #[must_use]
+    pub fn version(&self) -> u32 {
+        let raised = self.body.iter().any(|i| {
+            matches!(
+                i,
+                Instruction::ToolChange {
+                    safe_z: Some(_),
+                    ..
+                }
+            )
+        });
+        if raised || self.stock_centre.is_some() || self.home_first {
+            2
+        } else {
+            1
         }
     }
 }

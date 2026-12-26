@@ -267,7 +267,8 @@ pub mod job {
     };
     pub use crate::job_write_addon::{AirOut, block_flow, marker_line};
     pub use crate::job_write_canonical::{
-        canonical_context, canonical_program, canonical_text, write_canonical,
+        CanonicalJob, CanonicalMarks, canonical_job, canonical_program, canonical_version,
+        write_canonical,
     };
     pub use crate::job_write_frame::FRAME_FEED;
     pub use crate::output_settings::{

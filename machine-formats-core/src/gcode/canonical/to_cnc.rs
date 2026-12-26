@@ -1,74 +1,16 @@
 //! Turns a canonical spindle program into the typed program the dialect writers read (ADR bw87,
 //! S1-C6, S1-C14), refusing by instruction index what they cannot say yet.
 
+use std::collections::BTreeMap;
+
 use super::expand::expand_hole;
 use super::program::{Axes, DrillHole, Instruction, JobMode, Program, head_after};
-use super::refusal::{Reason, Refusal};
 use super::units::{Length, spell};
+use super::unsupported::Unsupported;
 use crate::gcode::{
     ArcTo, DrillCycle, Extra, JobTool, Mm, Move, MoveKind, Program as Typed, ToolRun, WorkPoint,
 };
 use crate::units::{Depth, FeedMmMin, Peck, Rpm};
-
-/// What the typed writers cannot say: the instruction, the word and what is missing.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Unsupported {
-    /// The index in the program's body.
-    pub index: usize,
-    /// The word, as the refusal names it.
-    pub word: String,
-    /// Why it is refused.
-    pub reason: Reason,
-}
-
-impl Unsupported {
-    /// `what` cannot be translated yet.
-    #[must_use]
-    pub fn new(index: usize, what: impl Into<String>) -> Self {
-        let what = what.into();
-        Self {
-            index,
-            word: what.clone(),
-            reason: Reason::NotTranslated(what),
-        }
-    }
-
-    /// Output `k` is not mapped on this machine.
-    #[must_use]
-    pub fn not_mapped(index: usize, k: u16) -> Self {
-        Self {
-            index,
-            word: format!("output {k}"),
-            reason: Reason::OutputNotMapped(k),
-        }
-    }
-
-    /// The add-on `id` is not mapped on this machine.
-    #[must_use]
-    pub fn addon_not_mapped(index: usize, id: &str) -> Self {
-        Self {
-            index,
-            word: format!("(curvyo addon {id})"),
-            reason: Reason::AddonNotMapped(id.to_owned()),
-        }
-    }
-
-    /// `word` is outside `range`.
-    #[must_use]
-    pub fn out_of_range(index: usize, word: String, range: &str) -> Self {
-        Self {
-            index,
-            reason: Reason::OutOfRange(word.clone(), range.to_owned()),
-            word,
-        }
-    }
-
-    /// The refusal for the line the instruction starts on.
-    #[must_use]
-    pub fn refusal(&self, line: u32) -> Refusal {
-        Refusal::new(line, self.word.clone(), self.reason.clone())
-    }
-}
 
 /// A spindle job as the dialect writers read it: its typed program and the speed it starts at.
 #[derive(Debug, Clone, PartialEq)]
@@ -77,6 +19,9 @@ pub struct SpindleJob {
     pub program: Typed,
     /// The spindle's speed at the start.
     pub rpm: Rpm,
+    /// The raised safe Z (E6) of a change, by the index of its run in `program.runs`: the z in
+    /// micrometres and the index of the change's instruction in the body.
+    pub raised: BTreeMap<usize, (Length, usize)>,
 }
 
 fn mm(um: i64) -> f64 {
@@ -116,6 +61,8 @@ struct Reverse<'a> {
     speed_origin: u32,
     /// What the spindle does.
     spin: Spin,
+    /// The raised safe Z of the changes read so far, by run index.
+    raised: BTreeMap<usize, (Length, usize)>,
 }
 
 /// What the spindle does at the point of the program being read.
@@ -196,6 +143,7 @@ pub fn to_spindle_job(
         origin: 0,
         speed_origin: 0,
         spin: Spin::Clockwise,
+        raised: BTreeMap::new(),
     };
     r.typed.work_offset = program.work_offset;
     r.tail_origins(&program.body, end, round(safe.0));
@@ -209,6 +157,7 @@ pub fn to_spindle_job(
     Ok(SpindleJob {
         program: r.typed,
         rpm,
+        raised: r.raised,
     })
 }
 
@@ -243,7 +192,9 @@ impl Reverse<'_> {
         let instruction = &body[index];
         match instruction {
             Instruction::Comment(_) => {}
-            Instruction::ToolChange(t) => self.tool_change(index, body, usize::from(t.0))?,
+            Instruction::ToolChange { tool, safe_z } => {
+                self.tool_change(index, body, usize::from(tool.0), *safe_z)?;
+            }
             Instruction::SpindleOn { reverse, speed } => {
                 self.spindle_on(index, instruction, *reverse, speed.0)?;
             }
@@ -310,6 +261,7 @@ impl Reverse<'_> {
         index: usize,
         body: &[Instruction],
         number: usize,
+        raise: Option<Length>,
     ) -> Result<(), Unsupported> {
         let mut tool = self
             .tools
@@ -340,6 +292,12 @@ impl Reverse<'_> {
                 tool.rpm = Rpm::new(u64::from(word))
                     .ok_or_else(|| no(index, "a spindle speed above 100000"))?;
             }
+        }
+        if let Some(z) = raise {
+            if first {
+                return Err(no(index, "a raised safe Z before the first tool"));
+            }
+            self.raised.insert(self.typed.runs.len(), (z, index));
         }
         self.typed.runs.push(ToolRun {
             number,
@@ -558,7 +516,7 @@ pub(crate) fn unsupported(instruction: &Instruction) -> &'static str {
         Instruction::Feed { .. } => "S on a feed move",
         Instruction::End => "M2 inside the job",
         Instruction::SpindleOn { .. } => "M3",
-        Instruction::ToolChange(_) => "a tool change",
+        Instruction::ToolChange { .. } => "a tool change",
         Instruction::Traverse(_) => "G0",
         Instruction::Arc { .. } => "G2 and G3",
         Instruction::Drill(_) => "a drill cycle",

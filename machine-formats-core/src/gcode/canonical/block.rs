@@ -475,7 +475,10 @@ impl State {
                         Reason::NotInMode(format!("T{number}"), JobMode::Laser),
                     ));
                 }
-                Instruction::ToolChange(ToolNo(number))
+                Instruction::ToolChange {
+                    tool: ToolNo(number),
+                    safe_z: None,
+                }
             }
             7 => Instruction::Coolant(Coolant::Mist),
             8 => Instruction::Coolant(Coolant::Flood),

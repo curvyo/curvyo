@@ -6,12 +6,16 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 
 use curvyo_laser_core::OutputFormat;
-use curvyo_laser_core::job::{AirOut, Job, Written, canonical_context, canonical_program};
+use curvyo_laser_core::job::{AirOut, Job, Written, canonical_program};
 use machine_formats_core::gcode::canonical;
 use machine_formats_core::gcode::{
     AirChoice, AirFlow, AirOutput, HookId, LaserSection, MachineConfig,
 };
 use machine_formats_core::laser::Dialect;
+
+#[path = "canonical_context.rs"]
+mod canonical_context;
+use canonical_context::canonical_context;
 
 fn check(format: OutputFormat, job: &Job, air: Option<&AirOut>, direct: &[u8]) {
     let built = canonical_program(job, air);
@@ -97,7 +101,7 @@ fn connector_takes(
     let Some(section) = config_of(format, job, air) else {
         return;
     };
-    if context.homes || canonical_text.len() as u64 > curvyo_connector_core::MAX_JOB_BYTES {
+    if canonical_text.len() as u64 > curvyo_connector_core::MAX_JOB_BYTES {
         return;
     }
     let family = match format {

@@ -4617,18 +4617,14 @@ reasons are logged (`curvyo-connector-core/tests/end_reasons_yccg_d1.rs`), and t
   Until slice 1 LinuxCNC refused every job. Now it takes `gcode` jobs, and an app without `dialect_keys` keeps Send
   enabled for a GRBL page there. Dialect text is the client's (C5), and the connector cannot tell its dialect. Accepted.
   The PR's demo list names it.
-- **Some jobs still go as dialect text to a connector that holds the machine's config (bkdk slice 1b step 5, 2026-12-25).**
-  The canonical text cannot say a change raised over a fixture, a changed spin-up or change height with more than one tool,
-  a laser job that homes first, or a laser job with reference marks. Those pages send the dialect text of the copy, as before
-  (Proposal). Next step: a canonical word for each, then drop the fallback in `cnc/canonical_send.rs` and
-  `output/send.rs`.
 - **A canonical drill operation names only its first hole in the job map (bkdk slice 1b step 5).** LinuxCNC merges the holes
   of an operation into one `G83` line, so only the first hole's block starts an output line (`canonical_pass_starts`).
   Next step: one entry per hole once the connector's map accepts a block that shares an output line.
 - **Send's started line count and a greyed marks job (bkdk slice 1b step 5).** `SendStarted.lines` counts the canonical
   lines of a canonical job, not the lines streamed, and Send job... reports the file's own line count. A moved laser
-  machine on a controller with no `$30` is greyed (4a) even for a marks job, which would go as dialect text. Next step: the
-  connector reports the streamed count in `Ready`; 4a asks the same question as the send.
+  machine on a controller with no `$30` is greyed (4a) also for a marks job, which is right: with C25 (r4q1, no fallback) a marks job
+  goes canonical too and needs the maximum. Only the line count remains. Next step: the connector reports the streamed
+  count in `Ready`.
 - **`send_measured` and `send_tracked_measured` take a shape tuple with the tools (bkdk slice 1b step 5).** The tuple
   `(JobShape, Option<u32>, &[JobTool])` replaces two arguments to stay under the argument limit. Next step: a `SendRequest`
   struct once a third caller needs it.
@@ -4645,3 +4641,7 @@ reasons are logged (`curvyo-connector-core/tests/end_reasons_yccg_d1.rs`), and t
   four places, over the 60 the architect allowed). Until then a connector of another formats version can show guide lines that
   are off by the lines its other cut writes. Trigger: the first release that ships a connector and an app with different
   formats versions, or the cut of `curvyo/machine-formats`.
+- **Bare millimetres in two public shapes (bkdk slice 1b, architect 2026-12-26).** `curvyo-laser-core`'s
+  `CanonicalMarks.centres: [[f64; 2]; 2]` mirrors `machine-formats-core`'s `MarkSpan.centres` (`laser/grbl.rs:27`), both bare mm
+  (CLAUDE.md section 5). No mm point newtype is at hand in either crate. Next step: one point newtype with the move of
+  `units.rs` before tag `v0.1.0` of `curvyo/machine-formats`.

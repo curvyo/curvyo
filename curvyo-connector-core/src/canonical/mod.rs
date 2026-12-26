@@ -12,5 +12,6 @@ pub use intake::{
 };
 pub use machine_formats_core::gcode::canonical::Family;
 
-/// The versions of the canonical text this connector reads: the `<v>` of the E1 line.
-pub const CANONICAL_VERSIONS: [u32; 1] = [machine_formats_core::gcode::canonical::VERSION];
+/// The versions of the canonical text this connector reads: the `<v>` of the E1 line. Version 2
+/// adds E6 to E8 (ADR bw87, note of 2026-12-26); version 1 keeps its meaning.
+pub const CANONICAL_VERSIONS: [u32; 2] = [1, machine_formats_core::gcode::canonical::VERSION];

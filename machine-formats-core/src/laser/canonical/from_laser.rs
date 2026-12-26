@@ -2,7 +2,7 @@
 //! `G0` or `G1` with the power in force, its blocks air assist (`M8`, `M9`) with the air pump's
 //! flow marker, a sweep a raster line (E5).
 
-use super::super::program::{LaserBlock, LaserProgram, MoveKind, SweepRun, Um};
+use super::super::program::{LaserBlock, LaserMove, LaserProgram, MoveKind, SweepRun, Um};
 use super::AIR_PUMP_ADDON;
 use crate::gcode::canonical::{
     Axes, Coolant, Feed, Head, Instruction, JobMode, Length, PerMille, Program, RasterRun,
@@ -23,27 +23,15 @@ impl Build {
 }
 
 /// The canonical program of `program`: `air_pump` is whether the machine has an air pump, so the
-/// blocks' flow is an output change.
+/// blocks' flow is an output change. Also the indexes in the program's body of the instruction of
+/// the job's first move and of its last reference mark, `None` for a job without marks: a client
+/// names the marks' span by the lines they start on (`SubmitJobMap.marks`).
 #[must_use]
-pub fn from_laser_program(program: &LaserProgram, air_pump: bool) -> Program {
+pub fn from_laser_program(program: &LaserProgram, air_pump: bool) -> (Program, Option<[usize; 2]>) {
     let mut out = Program::new(JobMode::Laser);
     out.relative = program.relative;
-    out.header = if let Some(notes) = &program.notes {
-        notes.iter().map(|n| clean_comment(n)).collect()
-    } else {
-        let mut header = vec![
-            clean_comment(&program.title),
-            clean_comment(&format!("Machine: {}", program.machine_name)),
-        ];
-        header.extend(
-            program
-                .blocks
-                .iter()
-                .enumerate()
-                .map(|(i, b)| clean_comment(&format!("{} {}", i + 1, b.name))),
-        );
-        header
-    };
+    out.home_first = program.homes;
+    out.header = header_of(program);
     let origin = if program.relative {
         program.home
     } else {
@@ -62,8 +50,16 @@ pub fn from_laser_program(program: &LaserProgram, air_pump: bool) -> Program {
         _ => (None, program.moves.as_slice()),
     };
     let (mut block, mut air_on) = (None, false);
-    for m in body {
+    let mark_end = program.marks.and_then(|_| {
+        body.iter()
+            .rposition(|m| matches!(m.kind, MoveKind::Mark { .. }))
+    });
+    let (mut first_move, mut last_mark) = (None, None);
+    for (index, m) in body.iter().enumerate() {
         let Some(blk) = program.blocks.get(m.block) else {
+            if index == 0 {
+                first_move = Some(b.body.len());
+            }
             if m.kind == MoveKind::Travel {
                 b.push(Instruction::Traverse(at(m.to)));
             }
@@ -73,19 +69,13 @@ pub fn from_laser_program(program: &LaserProgram, air_pump: bool) -> Program {
             block = Some(m.block);
             block_start(&mut b, blk, air_pump, &mut air_on);
         }
-        match m.kind {
-            MoveKind::Travel => b.push(Instruction::Traverse(at(m.to))),
-            MoveKind::Burn { feed, tenths } | MoveKind::Mark { feed, tenths } => {
-                b.push(burn(at(m.to), feed, tenths));
-            }
-            MoveKind::RunOut { feed } => b.push(burn(at(m.to), feed, 0)),
-            MoveKind::Z { z, feed } => b.push(burn(Axes::z(Length(z)), feed, 0)),
-            MoveKind::Sweep { sweep, feed } => {
-                for instruction in sweep_of(program, sweep, feed, origin, b.head) {
-                    b.push(instruction);
-                }
-            }
+        if index == 0 {
+            first_move = Some(b.body.len());
         }
+        if Some(index) == mark_end {
+            last_mark = Some(b.body.len());
+        }
+        push_move(&mut b, program, m, origin);
     }
     b.push(Instruction::SpindleOff);
     if let Some(last) = last {
@@ -93,7 +83,46 @@ pub fn from_laser_program(program: &LaserProgram, air_pump: bool) -> Program {
     }
     b.push(Instruction::End);
     out.body = b.body;
-    out
+    let marks = first_move.zip(last_mark).map(|(first, last)| [first, last]);
+    (out, marks)
+}
+
+/// The header comments: the maker's notes when the program has them, else its title, machine and
+/// blocks.
+fn header_of(program: &LaserProgram) -> Vec<String> {
+    if let Some(notes) = &program.notes {
+        return notes.iter().map(|n| clean_comment(n)).collect();
+    }
+    let mut header = vec![
+        clean_comment(&program.title),
+        clean_comment(&format!("Machine: {}", program.machine_name)),
+    ];
+    header.extend(
+        program
+            .blocks
+            .iter()
+            .enumerate()
+            .map(|(i, b)| clean_comment(&format!("{} {}", i + 1, b.name))),
+    );
+    header
+}
+
+/// The instruction(s) of move `m`, placed against `origin`.
+fn push_move(b: &mut Build, program: &LaserProgram, m: &LaserMove, origin: Um) {
+    let at = |to: Um| Axes::xy(Length(to.x - origin.x), Length(to.y - origin.y));
+    match m.kind {
+        MoveKind::Travel => b.push(Instruction::Traverse(at(m.to))),
+        MoveKind::Burn { feed, tenths } | MoveKind::Mark { feed, tenths } => {
+            b.push(burn(at(m.to), feed, tenths));
+        }
+        MoveKind::RunOut { feed } => b.push(burn(at(m.to), feed, 0)),
+        MoveKind::Z { z, feed } => b.push(burn(Axes::z(Length(z)), feed, 0)),
+        MoveKind::Sweep { sweep, feed } => {
+            for instruction in sweep_of(program, sweep, feed, origin, b.head) {
+                b.push(instruction);
+            }
+        }
+    }
 }
 
 fn burn(to: Axes, feed: u32, tenths: u16) -> Instruction {
@@ -152,4 +181,55 @@ fn sweep_of(
         .iter()
         .map(|r| burn(Axes::xy(r.to[0], r.to[1]), feed, r.power.0))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(x: i64, y: i64) -> Um {
+        Um { x, y }
+    }
+
+    fn mv(to: Um, kind: MoveKind, block: usize) -> LaserMove {
+        LaserMove { to, kind, block }
+    }
+
+    /// A first move that names no block must not drop the marks' span.
+    #[test]
+    fn a_first_move_without_a_block_keeps_the_marks_span() {
+        let mark = MoveKind::Mark {
+            feed: 1000,
+            tenths: 500,
+        };
+        let program = LaserProgram {
+            title: "t".to_owned(),
+            machine_name: "m".to_owned(),
+            homes: false,
+            relative: false,
+            constant_power: false,
+            max_power: 1000,
+            header_lines: Vec::new(),
+            footer_lines: Vec::new(),
+            home: Um::default(),
+            blocks: vec![LaserBlock {
+                name: "b".to_owned(),
+                air: false,
+                flow: None,
+            }],
+            moves: vec![
+                mv(at(1000, 0), MoveKind::Travel, 7),
+                mv(at(2000, 0), mark, 0),
+                mv(Um::default(), MoveKind::Travel, 0),
+            ],
+            marks: Some([at(1000, 0), at(2000, 0)]),
+            sweeps: Vec::new(),
+            notes: None,
+            origins: Vec::new(),
+        };
+        let (out, marks) = from_laser_program(&program, false);
+        // LaserArm, then the block-less travel (the first move), then the mark
+        assert_eq!(marks, Some([1, 2]));
+        assert!(matches!(out.body[1], Instruction::Traverse(_)));
+    }
 }

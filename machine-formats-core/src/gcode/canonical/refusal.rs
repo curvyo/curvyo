@@ -48,6 +48,10 @@ pub enum Reason {
     NotTaken(String),
     /// A word the job mode does not take (`M7` in a laser job).
     NotInMode(String, crate::gcode::canonical::JobMode),
+    /// An extension of canonical 2 in a file that says canonical 1 (E6 to E8).
+    NeedsVersion(String),
+    /// An E6 line before the program's first `T<n> M6`.
+    BeforeFirstTool(String),
     /// A once-per-program word given twice.
     GivenTwice(String),
     /// A once-per-program word after the first move.
@@ -137,6 +141,8 @@ impl Refusal {
             Reason::NotInMode(word, mode) => {
                 format!("{word} is not taken in a {} job", mode.word())
             }
+            Reason::NeedsVersion(word) => format!("{word} needs canonical 2"),
+            Reason::BeforeFirstTool(word) => format!("{word} before the first tool is not taken"),
             Reason::GivenTwice(word) => format!("{word} is given twice"),
             Reason::AfterFirstMove(word) => {
                 format!("{word} after the first move is not taken in a canonical job")

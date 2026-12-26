@@ -192,13 +192,14 @@ fn s1_c8_the_mode_is_a_field_of_the_typed_program_laser_and_spindle() {
 
 #[test]
 fn s1_c8_a_newer_canonical_version_needs_a_newer_connector_or_curvyo() {
-    let text = "(curvyo canonical 2 spindle)\nG21 G90 G17 G94\nM2\n";
+    // canonical 2 is read since E6 to E8 (Frage r4q1); the next version is not
+    let text = "(curvyo canonical 3 spindle)\nG21 G90 G17 G94\nM2\n";
     assert_eq!(
         connector_text(text),
-        "Line 1: canonical 2 needs a newer connector"
+        "Line 1: canonical 3 needs a newer connector"
     );
     let app = refused(text).text(Reader::App("Curvyo"));
-    assert_eq!(app, "Line 1: canonical 2 needs a newer Curvyo");
+    assert_eq!(app, "Line 1: canonical 3 needs a newer Curvyo");
 }
 
 // ---------------------------------------------------------------- S1-C9 extensions

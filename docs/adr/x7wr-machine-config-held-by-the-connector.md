@@ -7,7 +7,8 @@ the page copies keep their copy and "Update n pages" is offered, so his answer F
 0098 decision 5) stands (Frage vg4t B); a connected machine's copy stays editable offline (Frage
 hcqq B); setup edits on the connector are not undoable (Frage 0wpc B); the controller's `$30`
 scales a laser's `S` (Frage 7c26 A). Frage 9xh5 C (2026-12-24): only Move and Keep are built, no Use mine
-and no `curvyoctl` verbs. Every other part is
+and no `curvyoctl` verbs. Frage r4q1 (2026-12-26): no fallback to dialect text for a moved machine,
+extensions instead (decisions 9 to 12). Every other part is
 **(Proposal)**.
 Spec [`bkdk`](../../specs/bkdk-canonical-machine-interface/specification.md) slice 1b ("Machine
 config", "Versions"), feature notes C7 and C15 to C17 in its `adrs.md`. This ADR touches:
@@ -50,6 +51,7 @@ Options for the copy that the app keeps:
    - `spindle`, optional:
      - the dialect key, a `mill-*` key;
      - the header and footer lines of CNC jobs;
+     - the change height and the spin-up (decision 9, 2026-12-26);
      - the tool-change description (3q0n scenarios A to D, with the manual pause's probe fields);
      - the changer: pockets with their tools, drawbar word and dwell;
    - `laser`, optional:
@@ -66,8 +68,9 @@ Options for the copy that the app keeps:
    scales with the profile's Max power, as today **(Proposal)**; where Max power and `$30` differ,
    Export and Send differ, and the machine-differences block shows it.
 
-   Not in format 1: "home first", which stays `connector.toml`'s Require Home, and peck re-entry,
-   which the app has no field for and the translator keeps as today's constant. A section the
+   Not in format 1: peck re-entry, which the app has no field for and the translator keeps as
+   today's constant. A laser job's "home first" is the page's Start and travels in the job's text
+   (decision 10); `connector.toml`'s Require Home stays the connector's own gate. A section the
    config lacks is translated with the kind's defaults for that mode, as in slice 1. Two configs
    per connector, one per mode, lost: two files and two `base`s for one machine, and every
    message would need a mode key.
@@ -162,7 +165,7 @@ Options for the copy that the app keeps:
      (Frage hcqq B, customer 2026-12-23), in the browser build too (Frage 0wpc B).
    - A push replaces the record's copy without asking. The open project's page copies keep their
      copy (Frage vg4t B, customer 2026-12-23; feature `adrs.md` C22), in the rows of `ux-notes.md`
-     2.1 only (not Max power): ADR 0098 R4's offer "Update <n> pages" also stands after the config
+     2.1 only, which gain the change height and the spin-up with decision 9 (not Max power): ADR 0098 R4's offer "Update <n> pages" also stands after the config
      was taken, and until it is pressed a page shows "Differs from profile". ADRs 0039 and 0098 get
      a note in slice 1b's PR. Not chosen: pages that follow silently (vg4t A).
    - At connect the copy is compared once with the connector's section: equal, nothing happens;
@@ -205,3 +208,129 @@ Options for the copy that the app keeps:
   refusal, `spindle.changer.pockets.<i>` (Proposal, 2026-12-25).
 - The caller of a `Set` gets the answer and no second push; every other connection that asked gets one `MachineConfig`.
 - `serde_path_to_error` (MIT OR Apache-2.0, already locked) in `curvyo-connector-core` names the path of a refused field.
+
+## Decisions 9 to 12 (2026-12-26): every job of a moved machine goes canonical (Frage r4q1)
+
+The customer answered Frage r4q1 on 2026-12-26 (his words, translated): "That should not exist. If it cannot be
+expressed canonically we need a fitting extension." So r4q1 is answered **no fallback, extensions**, and none of its
+options A, B or C is built. Frage ndek A stands as built. The fallback of S1b-C20 goes away: a job whose mode has a
+section at the connector always goes as canonical text, and the connector translates it. Everything below is
+**(Proposal)** except the customer's answer.
+
+**Where a datum lives.** One rule decides each of the five cases:
+- A value of the machine profile record is the same for every job on the machine. It goes into the config, and the
+  lossless pair carries it.
+- A value of the page or of the session (a page register, a raise the maker chose, the page's stock) is job data. It
+  goes into the job's canonical text, never into a new `SubmitJob` field.
+  - An older connector ignores an unknown `SubmitJob` field (serde `default`, the 0035 minors rule), so such a field
+    would be dropped silently.
+  - The same connector refuses an unknown E1 version or an unknown `(curvyo ...)` line by name (ADR bw87 decisions 2
+    and 4).
+  - `SubmitJob` keeps carrying only what names things (`tools`), never what moves the machine.
+
+Options:
+- **A. Config fields for profile data, text extensions for job data (chosen).**
+- B. All five in the config. Lost: Start, a raise and the stock belong to one page, so two pages of one machine would
+  write each other's values.
+- C. Job data as `SubmitJob` fields. Lost: an older connector drops them silently. A canonical file from disk (Send
+  job...) also could not state its own job.
+
+9. **Change height and spin-up go into the spindle section (case 2).** Both are fields of the CNC profile record
+   (`change_height_mm` and `spin_up_s`, `curvyo-cnc-core/src/profile_copy.rs`), so they are settings of the machine.
+   - `SpindleSection.change_height_mm: ChangeHeightMm` is the work Z above Z0 at which the head waits for the
+     dialect's own (manual) change. It is a new unit in `machine-formats-core::units`, 0.5 to 1 000 mm (the profile's
+     smallest safe height to its largest Z travel), rounded to whole micrometres. Default 30.
+   - `SpindleSection.spin_up_s: SpinUpS` uses the existing unit, 0 to 30 s, rounded to milliseconds. Default 3.
+   - Serde: `default`, and each is written only when it is not its default (`skip_serializing_if`). A config without
+     them reads as today. `config_v1_stock.json` (the stock file without the fields) and every stored file keep their
+     bytes and their `base`; `config_v1.json` gains both fields. The format stays 1,
+     because it is unreleased (PR 767 is not merged), so no build ships that reads format 1 without these fields. The
+     format-1 golden gains both fields at values other than the defaults, and a second test reads a file without them
+     and writes it back byte for byte.
+   - Translation: `change_numbers` takes both from the section; without a section the kind's defaults stay.
+     - The change height written is the larger of the field and the program's safe height (its first `G0 Z`), as the
+       app's `ToolChange::clamped` holds it. Only the manual change reads it.
+     - The spin-up is the dwell of every change kind that writes one: the manual change, `M6`, a described change and
+       the changer.
+   - `SetMachineConfig` checks the unit's range only, in C18's form: "spindle.change_height_mm: 0.2 is outside 0.5 to
+     1000", "spindle.spin_up_s: 40 is outside 0 to 30". The change height is a work Z, so the machine's travel cannot
+     check it (the same as the touch point of a plate on the workpiece). The app's range, safe height to Z travel,
+     stays the profile's check.
+   - The `curvyo-cnc-core` pair:
+     - `config_from_profile` fills both from the profile's `ToolChange`, and `profile_with_config` writes them back.
+     - The round trip over the 3q0n profile goldens gains one profile with change height 45 mm and spin-up 7 s.
+     - Known limit: only a foreign program can store a value outside the profile's range (above its Z travel). The
+       copy holds such a value with `ToolChange::clamped`. That page then shows the C22 difference, and the connector
+       writes the stored value, as for the probe distance.
+
+     The `curvyo-laser-core` pair does not change.
+   - What follows from the accepted answers: both are C22 keys (ux-notes 2.1 rows). A page whose change height or
+     spin-up differs from the connector's gets the S1b-C19 block and Send greyed per Frage ndek A, and an edit of
+     either at the connector is no History step (Frage 0wpc B). UX adds the two rows.
+   - The sentence "Not in it: the work-Z Change height, the spin-up" leaves the `SpindleSection` doc.
+10. **Job data travels in the canonical text as three extensions of canonical version 2 (cases 1, 3 and 4).** The
+    grammar, the parse refusals and the goldens are in ADR bw87, note of 2026-12-26.
+    - **`(curvyo change_safe_z <z>)`** is the changer's safe Z for the next `T<n> M6` only, in machine Z, mm.
+      - It carries the maker's "Raise safe Z" over a fixture (3q0n S9-C4). That is session state of the page, so it is
+        job data.
+      - It is a parameter of the change strategy, not a move. bw87's rule that "a machine move in machine coordinates
+        is written only by the change strategy, from the machine config" holds: the strategy still writes every move,
+        and the job raises its height for one change.
+      - The connector checks at translation, with the line of the extension:
+        - the section has a changer whose path is `written`: "Line n: a raised change needs a changer with written
+          moves";
+        - z is at or above the changer's `safe_z_mm`: "Line n: change safe Z -20 is below the changer's safe Z (Z -10)";
+        - z is at or below the Z travel's top, where the connector knows the travel: "Line n: change safe Z 5 is above
+          the Z travel (Z -60 to 0)".
+      - It never clamps. The app sends the value its Export writes, already held to the travel top it knows
+        (`plan::changer_block`), so two clamps can never disagree.
+      - The translator raises the changer as the app's `ChangerSetup::with_safe_z` does, for that change only:
+        `safe_z_mm` becomes z, and `max_probe_travel_mm` grows by the same amount (z minus the stored `safe_z_mm`), so
+        the probe still reaches the sensor. A z equal to the stored safe Z changes nothing.
+    - **`(curvyo stock_centre <x> <y>)`** is the centre of the page's stock top, in work X and Y, mm, once per
+      program.
+      - It is a fact of the job: what `StockTop::centre` gives the app's Export (X and Y only; no Z of the stock reaches
+        the bytes). The app writes it from the numbers its dialect writer prints (three decimals), so a midpoint on a
+        half micrometre is rounded once, the same way in both texts.
+      - The translator reads it only where the section's change measure is `plate_on_stock` without `at_mm`. A stored
+        touch point wins, so no conflict rule is needed.
+      - A job that changes tools there and lacks it keeps today's refusal, reworded: "Line n: a plate on the workpiece
+        needs its touch point in the machine config or the job's stock centre".
+    - **`(curvyo home)`** is the page's Start "Home, then machine origin" (`Start::HomeThenOrigin`,
+      `curvyo-laser-core/src/output_settings.rs`). It is taken in laser jobs only.
+      - Start is a page register, so it is job data, not a config setting: two pages of one laser with different Starts
+        would otherwise share one value.
+      - The translator writes the dialect's home command where the dialect writer writes it today: `$H` after the
+        header comments, before `G21`. `LaserContext.homes` is read from the program instead of the `false` that
+        `translate.rs` passes now.
+      - It is not `connector.toml`'s Require Home, which stays the connector's gate before Start, unchanged.
+    - The app writes each extension only where its Export writes the datum:
+      - a raise only for the changes whose Export lines it changes;
+      - the stock centre only for a job that changes tools with a plate on the workpiece and no stored touch point;
+      - home only for that Start.
+
+      Every other job stays canonical 1, byte for byte.
+11. **Reference marks need no new datum (case 5).**
+    - The GRBL writer writes a laser mark as a burn (one arm for `Burn` and `Mark` in `laser/grbl.rs`), so the
+      canonical text already holds the bytes.
+    - The connector already maps the `marks` of a canonical job's map from block lines to output lines
+      (`Blocks::to_output`, slice 1), and the writer's air and flow lines lie inside the span of their move.
+    - The app's laser canonical writer returns the canonical lines of the job's first move and of its last mark move.
+      Send sends `SubmitJobMap { references, marks }` named in those lines, as the CNC map is named.
+    - Test: the mapped map equals the dialect text's map (step 5's pattern). If it does not, the fix is in the line
+      map. An extension would then be a new decision, reported, never a fallback.
+12. **Older and newer sides.**
+    - **Older connector.** A connector that reads canonical 1 only (slice 1, or a build of PR 767 before these
+      decisions) refuses a version-2 job with "Line 1: canonical 2 needs a newer connector" (bw87 decision 2), and
+      streams no part of it. Before sending, the app reads `Welcome.formats.canonical` and greys Send of a version-2
+      job with "This machine needs a newer connector" (C18's words).
+    - **Older connector, new config fields.** The same connector refuses a `SetMachineConfig` with the new fields
+      ("unknown field spindle.change_height_mm", S1b-C6). Only unreleased builds are such connectors, so this needs no
+      rule of its own.
+    - **App.** It never falls back to dialect text for a moved machine. The only dialect-text paths left are the ones
+      decisions 6 and 7 name: a connector without the config, a mode without a section, an older app. One more is the
+      Calibrate step's laser ticks (`machine_pane/calibrate.rs`): a measurement written from the controller's own
+      `$` settings that carries no profile or config value, so it stays dialect text (Proposal). The Frame is a
+      command, not a job.
+    - **Wire.** No `SubmitJob` field, message or error code changes. The connector wire stays additive: the grammar
+      gains three lines and one version.

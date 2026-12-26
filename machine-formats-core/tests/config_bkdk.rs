@@ -10,7 +10,7 @@ use machine_formats_core::gcode::{
 };
 use machine_formats_core::laser;
 use machine_formats_core::units::{
-    DrawbarDwellS, PlateMm, ProbeDistance, ProbeFeedMmMin, SpinDownS,
+    ChangeHeightMm, DrawbarDwellS, PlateMm, ProbeDistance, ProbeFeedMmMin, SpinDownS, SpinUpS,
 };
 use serde_json::Value;
 
@@ -85,6 +85,9 @@ fn full() -> MachineConfig {
         distance_mm: ProbeDistance::new(30.0).unwrap(),
     };
     spindle.changer = Some(changer());
+    // not the defaults (30 mm, 3 s), so the golden holds both fields (S1b-C33)
+    spindle.change_height_mm = ChangeHeightMm::new(45.0).unwrap();
+    spindle.spin_up_s = SpinUpS::new(7.0).unwrap();
     let mut laser = LaserSection::new(laser::Dialect::GrblHal);
     laser.header = vec!["M8".to_owned()];
     laser.footer = vec!["M9".to_owned()];
@@ -179,7 +182,16 @@ fn s1b_c01_the_config_holds_exactly_its_two_sections_and_their_fields() {
     assert_eq!(json["format"], 1);
     assert_eq!(
         keys(&json["spindle"]),
-        ["change", "changer", "dialect", "footer", "header", "probe"]
+        [
+            "change",
+            "change_height_mm",
+            "changer",
+            "dialect",
+            "footer",
+            "header",
+            "probe",
+            "spin_up_s"
+        ]
     );
     assert_eq!(
         keys(&json["spindle"]["change"]),
@@ -213,7 +225,8 @@ fn s1b_c01_the_config_holds_exactly_its_two_sections_and_their_fields() {
     );
     assert_eq!(keys(&json["laser"]), ["air", "dialect", "footer", "header"]);
     // No laser maximum, no `S` maximum, no output map, no home first, no peck re-entry, and none
-    // of the profile's own values (Change height, spin-up, spindle range).
+    // of the profile's own values (spindle range); the change height and the spin-up are the
+    // spindle section's since Frage r4q1.
     let text = json.to_string();
     for absent in [
         "max_power",
@@ -221,8 +234,6 @@ fn s1b_c01_the_config_holds_exactly_its_two_sections_and_their_fields() {
         "outputs",
         "home",
         "peck",
-        "change_height",
-        "spin_up",
         "spindle_max",
         "spindle_min",
     ] {
@@ -476,4 +487,17 @@ fn s1b_c01_a_laser_section_without_air_reads_as_no_air_pump() {
     let read: MachineConfig =
         serde_json::from_str(r#"{"format":1,"laser":{"dialect":"laser-grbl"}}"#).unwrap();
     assert_eq!(read.laser, Some(LaserSection::new(laser::Dialect::Grbl)));
+}
+
+/// S1b-C33: a file written before the two fields existed reads with the defaults and writes back
+/// the same bytes, so the unreleased format 1 stays 1.
+#[test]
+fn s1b_c33_a_config_without_change_height_and_spin_up_writes_back_byte_for_byte() {
+    let stored = std::fs::read_to_string(path("config_v1_stock.json")).unwrap();
+    assert!(!stored.contains("change_height_mm") && !stored.contains("spin_up_s"));
+    let read: MachineConfig = serde_json::from_str(&stored).unwrap();
+    let spindle = read.spindle.as_ref().unwrap();
+    assert!((spindle.change_height_mm.get() - 30.0).abs() < 1e-9);
+    assert!((spindle.spin_up_s.get() - 3.0).abs() < 1e-9);
+    assert_eq!(bytes(&read), stored);
 }

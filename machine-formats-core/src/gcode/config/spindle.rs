@@ -7,7 +7,8 @@ use super::key;
 use super::lines;
 use super::setup::ChangeDescription;
 use crate::gcode::Dialect;
-use crate::units::{PlateMm, ProbeDistance, ProbeFeedMmMin};
+use crate::gcode::{DEFAULT_CHANGE_HEIGHT_MM, DEFAULT_SPIN_UP_S};
+use crate::units::{ChangeHeightMm, PlateMm, ProbeDistance, ProbeFeedMmMin, SpinUpS};
 
 /// The manual pause's probe fields (`specs/0161-cnc-output` criterion 76): whether each change
 /// re-zeroes Z on a plate, the plate, the feed and the distance. The defaults are the profile's.
@@ -37,8 +38,31 @@ impl Default for PauseProbe {
     }
 }
 
-/// The section of a mill's jobs. Not in it: the work-Z Change height, the spin-up, the spindle
-/// range, tools and materials, which stay the profile's.
+/// The default change height, 30 mm (ADR x7wr decision 9).
+fn default_change_height() -> ChangeHeightMm {
+    // invariant: the default lies within the unit's range
+    ChangeHeightMm::new(DEFAULT_CHANGE_HEIGHT_MM).unwrap_or_else(|| unreachable!())
+}
+
+/// The default spin-up, 3 s.
+fn default_spin_up() -> SpinUpS {
+    // invariant: the default lies within the unit's range
+    SpinUpS::new(DEFAULT_SPIN_UP_S).unwrap_or_else(|| unreachable!())
+}
+
+// serde's `skip_serializing_if` passes a reference
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_default_change_height(value: &ChangeHeightMm) -> bool {
+    *value == default_change_height()
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_default_spin_up(value: &SpinUpS) -> bool {
+    *value == default_spin_up()
+}
+
+/// The section of a mill's jobs. Not in it: the spindle range, tools and materials, which stay the
+/// profile's.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SpindleSection {
@@ -68,6 +92,20 @@ pub struct SpindleSection {
     /// The tool changer; absent writes as before it existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changer: Option<Changer>,
+    /// The work Z above Z0 at which the head waits for the dialect's own (manual) change; the
+    /// writer holds it at the program's safe height or above. Written only when not 30 mm.
+    #[serde(
+        default = "default_change_height",
+        skip_serializing_if = "is_default_change_height"
+    )]
+    pub change_height_mm: ChangeHeightMm,
+    /// The dwell after the spindle starts again at a change, in every change kind that writes
+    /// one. Written only when not 3 s.
+    #[serde(
+        default = "default_spin_up",
+        skip_serializing_if = "is_default_spin_up"
+    )]
+    pub spin_up_s: SpinUpS,
 }
 
 impl SpindleSection {
@@ -81,6 +119,8 @@ impl SpindleSection {
             change: None,
             probe: PauseProbe::default(),
             changer: None,
+            change_height_mm: default_change_height(),
+            spin_up_s: default_spin_up(),
         }
     }
 }

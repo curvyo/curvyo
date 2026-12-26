@@ -1,1 +1,1 @@
-Line 1: canonical 2 needs a newer connector
+Line 1: canonical 3 needs a newer connector

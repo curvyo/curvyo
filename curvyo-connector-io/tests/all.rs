@@ -61,6 +61,10 @@ mod acceptance_3q0n_s9_tester;
 mod acceptance_bkdk_s1_step6_tester;
 #[path = "acceptance_bkdk_s1b_2_tester.rs"]
 mod acceptance_bkdk_s1b_2_tester;
+#[path = "acceptance_bkdk_s1b_6_tester.rs"]
+mod acceptance_bkdk_s1b_6_tester;
+#[path = "acceptance_bkdk_s1b_nofallback_gaps_tester.rs"]
+mod acceptance_bkdk_s1b_nofallback_gaps_tester;
 #[path = "acceptance_crx6_slice1_tester.rs"]
 mod acceptance_crx6_slice1_tester;
 #[path = "acceptance_crx6_slice2_tester.rs"]
