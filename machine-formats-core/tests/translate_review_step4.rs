@@ -11,7 +11,13 @@ fn job(body: &str) -> String {
 
 fn translate(body: &str) -> Result<Translation, String> {
     let parsed = parse(&job(body)).unwrap();
-    write_dialect(&parsed, "mill-grbl", &Facts::default()).map_err(|r| r.to_string())
+    write_dialect(
+        &parsed,
+        "mill-grbl",
+        &Facts::default(),
+        &machine_formats_core::gcode::canonical::Setup::default(),
+    )
+    .map_err(|r| r.to_string())
 }
 
 fn position(lines: &[&str], from: usize, what: &str) -> usize {

@@ -114,6 +114,30 @@ fn s7_c02_goldens_per_scenario_and_dialect() {
     }
 }
 
+/// S1b-C10, coverage gap 1 and 8: the connector takes every scenario golden (A to D) of every
+/// GRBL dialect, byte for byte; none is skipped, and the stock's centre of scenario D is the touch
+/// point stored in the config.
+#[test]
+fn s1b_c10_the_connector_takes_every_scenario_golden() {
+    for format in [
+        OutputFormat::Grbl,
+        OutputFormat::GrblHal,
+        OutputFormat::GrblM3,
+        OutputFormat::GrblStm,
+    ] {
+        for (scenario, letter) in SCENARIOS {
+            let before = round_trip::connector_ledger();
+            let _ = write_with(&setup(scenario), format);
+            let after = round_trip::connector_ledger();
+            assert_eq!(
+                after,
+                (before.0 + 1, before.1),
+                "scenario {letter} ({format:?}) was not taken by the connector"
+            );
+        }
+    }
+}
+
 #[test]
 fn s7_c02_a_profile_without_a_description_writes_todays_bytes() {
     let ops = tool_change();

@@ -20,6 +20,17 @@ pub fn canonical_program(job: &Job, air: Option<&AirOut>) -> Program {
     from_laser_program(&program_of(job), air.is_some())
 }
 
+/// The canonical text of `job` for a connector that translates it with its own config
+/// (`specs/bkdk` S1b-C20); `None` for a job the config cannot say as the profile does, one that
+/// homes first.
+#[must_use]
+pub fn canonical_text(job: &Job, air: Option<&AirOut>) -> Option<String> {
+    if canonical_context(job, air).homes {
+        return None;
+    }
+    Some(machine_formats_core::gcode::canonical::write(&canonical_program(job, air)).text)
+}
+
 /// What the program does not say: the machine's `S` range, the maker's lines, whether it homes.
 #[must_use]
 pub fn canonical_context(job: &Job, air: Option<&AirOut>) -> LaserContext {

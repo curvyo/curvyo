@@ -115,6 +115,8 @@ mod laser_output_goldens;
 mod lbrn2_read;
 #[path = "machine_addons_qg91.rs"]
 mod machine_addons_qg91;
+#[path = "machine_config_bkdk.rs"]
+mod machine_config_bkdk;
 #[path = "machine_db_cac8.rs"]
 mod machine_db_cac8;
 #[path = "machine_differences_cac8.rs"]
@@ -182,6 +184,8 @@ mod acceptance_bkdk_s1_step12_tester;
 #[path = "acceptance_bkdk_s1_step3_tester.rs"]
 mod acceptance_bkdk_s1_step3_tester;
 
+#[path = "acceptance_bkdk_s1b_1_tester.rs"]
+mod acceptance_bkdk_s1b_1_tester;
 #[path = "acceptance_cac8_slice3_tester.rs"]
 mod acceptance_cac8_slice3_tester;
 

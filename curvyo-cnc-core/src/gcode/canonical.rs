@@ -5,7 +5,7 @@
 use machine_formats_core::gcode::canonical::{self as c, Unsupported};
 use machine_formats_core::gcode::{self as fm, ChangePlan, JobTool};
 
-use super::{GcodeHeader, OutputFormat, Prepared, SetupWrite};
+use super::{GcodeHeader, OutputFormat, PassStart, Prepared, SetupWrite, pass_starts};
 use crate::job_moves::CncJob;
 use crate::units::Rpm;
 
@@ -19,18 +19,25 @@ pub struct CanonicalJob {
     pub tools: Vec<(usize, JobTool)>,
 }
 
-/// The canonical program of `job` with the spindle at `rpm` at the start.
+/// The canonical program of `job` with the spindle at `rpm` at the start and, for each move of `job`, the index in the program's body of the
+/// instruction the move starts as (`machine_formats_core::gcode::canonical::from_spindle_job_mapped`):
+/// the block a pass of the job's map names (`SubmitJobMap`, `specs/bkdk` S1-C23, S1b-C20).
 #[must_use]
-pub fn canonical_job(job: &CncJob, header: &GcodeHeader<'_>, rpm: Rpm) -> CanonicalJob {
+pub fn canonical_job_mapped(
+    job: &CncJob,
+    header: &GcodeHeader<'_>,
+    rpm: Rpm,
+) -> (CanonicalJob, Vec<usize>) {
     let prepared = Prepared::new(job, header);
-    let program = c::from_spindle_job(&prepared.program, &prepared.title, prepared.safe, rpm);
+    let (program, starts) =
+        c::from_spindle_job_mapped(&prepared.program, &prepared.title, prepared.safe, rpm);
     let mut tools: Vec<(usize, JobTool)> = Vec::new();
     for run in &prepared.program.runs {
         if !tools.iter().any(|(n, _)| *n == run.number) {
             tools.push((run.number, run.tool.clone()));
         }
     }
-    CanonicalJob { program, tools }
+    (CanonicalJob { program, tools }, starts)
 }
 
 /// The text of `job` in `format`, the header `header` and the change `plan`, translated from the
@@ -51,4 +58,26 @@ pub fn write_canonical(
         ..prepared
     };
     Ok(prepared.write(format, spindle.rpm, plan))
+}
+
+/// The pass starts of `job` named by canonical blocks: `blocks` is, per move, the line of the
+/// block the move starts as (`canonical_job_mapped`, then the line of that instruction). A Drill
+/// is named once, at its first hole: a hole is one block, and a translation may write all the
+/// holes of one operation as one canned cycle, so only the first block surely starts an output
+/// line (`SubmitJobMap` refuses a block that starts none, S1-C23).
+#[must_use]
+pub fn canonical_pass_starts(job: &CncJob, blocks: &[usize]) -> Vec<PassStart> {
+    let mut seen: Vec<usize> = Vec::new();
+    pass_starts(&job.moves, blocks)
+        .into_iter()
+        .filter(|start| {
+            let drills = job.drills.get(start.operation).copied().flatten().is_some();
+            if !drills {
+                return true;
+            }
+            let first = !seen.contains(&start.operation);
+            seen.push(start.operation);
+            first
+        })
+        .collect()
 }

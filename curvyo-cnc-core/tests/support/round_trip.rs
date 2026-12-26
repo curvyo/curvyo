@@ -14,13 +14,42 @@
 use std::collections::BTreeMap;
 
 use curvyo_cnc_core::{
-    ChangeSetup, ChangerError, ChangerPath, ChangerSetup, MachineZ, Rpm, StockTop,
+    ChangeSetup, ChangerError, ChangerPath, ChangerSetup, MachineZ, Measure, Rpm, StockTop,
 };
 use curvyo_cnc_core::{
-    CncJob, GcodeHeader, OutputFormat, SetupWrite, canonical_job, change_plan_changer,
+    CncJob, GcodeHeader, OutputFormat, SetupWrite, canonical_job_mapped, change_plan_changer,
     change_plan_described, write_canonical,
 };
+use machine_formats_core::gcode::MachineConfig;
 use machine_formats_core::gcode::{ChangePlan, canonical};
+
+/// What the direct write was given besides the job: the description or the changer, the stock,
+/// and whether a change was raised over a fixture (job data the connector never gets).
+#[derive(Default, Clone, Copy)]
+pub struct Described<'a> {
+    pub setup: Option<&'a ChangeSetup>,
+    pub changer: Option<&'a ChangerSetup>,
+    pub stock: Option<&'a StockTop>,
+    pub raised: bool,
+}
+
+thread_local! {
+    /// How many jobs of this test the connector took, and how many were not offered to it (a raise,
+    /// a change height or spin-up that is not the default, a changer the dialect refuses).
+    static LEDGER: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// `(taken, skipped)` connector comparisons made by this thread so far.
+pub fn connector_ledger() -> (usize, usize) {
+    LEDGER.with(std::cell::Cell::get)
+}
+
+fn note(taken: bool) {
+    LEDGER.with(|l| {
+        let (t, s) = l.get();
+        l.set(if taken { (t + 1, s) } else { (t, s + 1) });
+    });
+}
 
 /// The job as canonical text, parsed, translated with `plan`: the bytes must be the direct write's.
 pub fn check(
@@ -28,10 +57,10 @@ pub fn check(
     header: &GcodeHeader<'_>,
     format: OutputFormat,
     rpm: Rpm,
-    plan: Option<&ChangePlan>,
+    (plan, described): (Option<&ChangePlan>, Described<'_>),
     direct: &SetupWrite,
 ) {
-    let built = canonical_job(job, header, rpm);
+    let built = canonical_job_mapped(job, header, rpm).0;
     let written = canonical::write(&built.program);
     let parsed = canonical::parse(&written.text)
         .unwrap_or_else(|r| panic!("{r}\n{}", &written.text[..written.text.len().min(600)]));
@@ -52,30 +81,130 @@ pub fn check(
         first_difference(&out.text, &direct.text)
     );
     assert_eq!(out.holds, direct.holds, "the holds of the translation");
-    // No header or footer lines and no probe: those are the machine config's, slice 1b (S1b-C9).
-    let plain =
-        !header.change.probe && *header.program == curvyo_library_core::ProgramLines::default();
-    if format == OutputFormat::Grbl && plan.is_none() && plain {
-        connector_takes(&written.text, &back, direct);
+    connector_takes(
+        &written.text,
+        &back.tools,
+        (header, format),
+        described,
+        direct,
+    );
+}
+
+/// The connector a format's key belongs to: GRBL for its twins, grblHAL, `LinuxCNC`; none for a
+/// dialect no connector of ours takes.
+fn family_of(format: OutputFormat) -> Option<curvyo_connector_core::canonical::Family> {
+    use curvyo_connector_core::canonical::Family;
+    match format {
+        OutputFormat::Grbl | OutputFormat::GrblM3 | OutputFormat::GrblStm => Some(Family::Grbl),
+        OutputFormat::GrblHal => Some(Family::GrblHal),
+        OutputFormat::LinuxCnc => Some(Family::LinuxCnc),
+        _ => None,
     }
 }
 
-/// S1-C20: a connector on a GRBL controller that is sent this canonical text holds, byte for
-/// byte, the dialect text the job streams today, when the machine holds no config: the kind's
-/// default dialect, tools named `T<n>` (their names travel in `SubmitJob.tools` from slice 1b),
-/// no header or footer lines.
-fn connector_takes(canonical_text: &str, job: &curvyo_cnc_core::CanonicalJob, direct: &SetupWrite) {
-    use curvyo_connector_core::canonical::{CanonicalFacts, Family, sha256_hex};
-    use curvyo_connector_core::{Dialect, Event, JobKind, JobMode, Machine, Message, Options};
-    let _ = job;
-    if !direct.holds.is_empty() {
+/// The machine config of the page this job was written for (S1b-C1's pair), with the touch point
+/// of scenario D stored where the page's stock gave the centre.
+fn config_of(
+    header: &GcodeHeader<'_>,
+    format: OutputFormat,
+    described: &Described<'_>,
+) -> MachineConfig {
+    let mut values = curvyo_cnc_core::DEFAULT_BUILTIN.profile().values;
+    values.output_format = format;
+    values.program = header.program.clone();
+    values.change = *header.change;
+    values.change_setup = described.setup.cloned();
+    if let (Some(setup), Some(stock)) = (&mut values.change_setup, described.stock)
+        && let Measure::OnStock { at: at @ None, .. } = &mut setup.measure
+    {
+        *at = Some(stock.centre());
+    }
+    values.changer = described.changer.cloned().map(Box::new);
+    curvyo_cnc_core::config_from_profile(&values)
+}
+
+/// The crate's own entry with the config: the holds (kind, measuring lines) are those of the
+/// direct write, which the connector's held text does not show.
+fn holds_of_translation(
+    canonical_text: &str,
+    tools: &[(usize, machine_formats_core::gcode::JobTool)],
+    config: &MachineConfig,
+    format: OutputFormat,
+    direct: &SetupWrite,
+) {
+    use canonical::{Facts, Setup, ToolEntry, write_dialect};
+    let parsed = canonical::parse(canonical_text).unwrap();
+    let entries: Vec<ToolEntry> = tools
+        .iter()
+        .map(|(number, tool)| ToolEntry {
+            number: canonical::ToolNo(u16::try_from(*number).unwrap()),
+            name: Some(tool.name.clone()),
+            description: Some(tool.description.clone()),
+        })
+        .collect();
+    let setup = Setup {
+        config: Some(config),
+        tools: &entries,
+    };
+    let key = format.dialect().key();
+    let out = write_dialect(&parsed, key, &Facts::default(), &setup)
+        .unwrap_or_else(|r| panic!("not translated with the config ({format:?}): {r}"));
+    assert_eq!(
+        out.text, direct.text,
+        "the text with the config ({format:?})"
+    );
+    assert_eq!(
+        out.holds, direct.holds,
+        "the holds with the config ({format:?})"
+    );
+}
+
+/// S1-C20 and S1b-C9 to S1b-C11: a connector that holds the config of this page and is sent the
+/// canonical text with the job's tools holds, byte for byte, the dialect text the job streams
+/// today, tool names, header and footer lines, probe fields, descriptions and changer included.
+/// A job the connector cannot know the numbers of (the change height and the spin-up are the
+/// profile's, a raise is job data) or that the app refuses is not compared.
+fn connector_takes(
+    canonical_text: &str,
+    tools: &[(usize, machine_formats_core::gcode::JobTool)],
+    (header, format): (&GcodeHeader<'_>, OutputFormat),
+    described: Described<'_>,
+    direct: &SetupWrite,
+) {
+    use curvyo_connector_core::canonical::{CanonicalFacts, StoredConfig, sha256_hex};
+    use curvyo_connector_core::{
+        Dialect, Event, JobKind, JobMode, JobTool, Machine, Message, Options,
+    };
+    let Some(family) = family_of(format) else {
+        note(false);
+        return;
+    };
+    let defaults = (header.change.change_height.as_mm()
+        - curvyo_cnc_core::DEFAULT_CHANGE_HEIGHT_MM.max(header.safe.as_mm()))
+    .abs()
+        < 1e-9
+        && (header.change.spin_up.get() - curvyo_cnc_core::DEFAULT_SPIN_UP_S).abs() < 1e-9;
+    let refused = described.changer.is_some_and(|c| match c.path {
+        ChangerPath::Written => !format.uses_change_setup(),
+        ChangerPath::ControllerMacro => !format.has_controller_changer(),
+    });
+    if described.raised || !defaults || refused {
+        note(false);
         return;
     }
-    let mut m = Machine::new(Options::default()).speaking(Dialect::Gcode, Some(JobMode::Spindle));
+    let config = config_of(header, format, &described);
+    holds_of_translation(canonical_text, tools, &config, format, direct);
+    let mut m = Machine::new(Options::default())
+        .speaking(Dialect::Gcode, Some(JobMode::Spindle))
+        .of_family(family);
     m.handle(Event::ControllerConnected);
     m.handle(Event::ControllerFacts(CanonicalFacts {
-        family: Family::Grbl,
+        family,
         s_max: Some(1000),
+    }));
+    m.set_machine_config(Some(StoredConfig {
+        config,
+        base: "base".to_owned(),
     }));
     let peer = curvyo_connector_core::Peer::new("Laptop", curvyo_connector_core::Role::Owner);
     let id = curvyo_connector_core::Uuid::from_u128(20);
@@ -89,6 +218,15 @@ fn connector_takes(canonical_text: &str, job: &curvyo_cnc_core::CanonicalJob, di
             bytes: canonical_text.len() as u64,
             sha256: sha256_hex(canonical_text),
             step_um: None,
+            tools: tools
+                .iter()
+                .map(|(number, tool)| JobTool {
+                    number: u32::try_from(*number).unwrap(),
+                    name: Some(tool.name.clone()),
+                    description: Some(tool.description.clone()),
+                    rpm: Some(tool.rpm.get()),
+                })
+                .collect(),
         },
         peer.clone(),
     ));
@@ -104,39 +242,16 @@ fn connector_takes(canonical_text: &str, job: &curvyo_cnc_core::CanonicalJob, di
         out.messages
             .iter()
             .any(|x| matches!(x, Message::JobAccepted { .. })),
-        "the connector refused the job: {:?}",
+        "the connector refused the job ({format:?}): {:?}",
         out.messages
     );
     let held = m.held_job().expect("held").text.to_string();
-    // The tools' names travel in `SubmitJob.tools` from slice 1b: until then the header line and
-    // the pause of a change name a tool `T<n>` (the translator's own default), so those lines are
-    // compared by their tool number.
-    let (held, direct) = (without_tool_names(&held), without_tool_names(&direct.text));
     assert!(
-        held == direct,
-        "the connector's text differs: {}",
-        first_difference(&held, &direct)
+        held == direct.text,
+        "the connector's text differs ({format:?}): {}",
+        first_difference(&held, &direct.text)
     );
-}
-
-fn without_tool_names(text: &str) -> String {
-    text.lines()
-        .map(|line| {
-            let tool_line = line.starts_with("(T") && line.contains(": ");
-            let change = line.starts_with("(Tool change: T");
-            if tool_line {
-                line.split(": ").next().unwrap_or(line).to_owned()
-            } else if change {
-                line.split_whitespace()
-                    .take(3)
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            } else {
-                line.to_owned()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    note(true);
 }
 
 pub fn write_gcode(
@@ -151,7 +266,14 @@ pub fn write_gcode(
         holds: Vec::new(),
         move_lines: Vec::new(),
     };
-    check(job, header, format, rpm, None, &direct);
+    check(
+        job,
+        header,
+        format,
+        rpm,
+        (None, Described::default()),
+        &direct,
+    );
     direct.text
 }
 
@@ -167,7 +289,19 @@ pub fn write_gcode_setup(
     let plan = format
         .uses_change_setup()
         .then(|| change_plan_described(job, setup, stock));
-    check(job, header, format, rpm, plan.as_ref(), &direct);
+    let described = Described {
+        setup: Some(setup),
+        stock,
+        ..Described::default()
+    };
+    check(
+        job,
+        header,
+        format,
+        rpm,
+        (plan.as_ref(), described),
+        &direct,
+    );
     direct
 }
 
@@ -214,7 +348,20 @@ pub fn write_gcode_changer_within(
     )?;
     let plan = (changer.path != ChangerPath::ControllerMacro && format.uses_change_setup())
         .then(|| change_plan_changer(job, changer, stock, raised, z_top));
-    check(job, header, format, rpm, plan.as_ref(), &direct);
+    let described = Described {
+        changer: Some(changer),
+        stock,
+        raised: !raised.is_empty(),
+        ..Described::default()
+    };
+    check(
+        job,
+        header,
+        format,
+        rpm,
+        (plan.as_ref(), described),
+        &direct,
+    );
     Ok(direct)
 }
 

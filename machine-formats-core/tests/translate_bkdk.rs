@@ -21,7 +21,12 @@ fn input(case: &str) -> String {
 }
 
 fn translate(text: &str, key: &str) -> Result<Translation, Refusal> {
-    write_dialect(&parse(text).unwrap(), key, &Facts::default())
+    write_dialect(
+        &parse(text).unwrap(),
+        key,
+        &Facts::default(),
+        &machine_formats_core::gcode::canonical::Setup::default(),
+    )
 }
 
 fn golden(name: &str, text: &str) {
@@ -409,7 +414,13 @@ fn s1_c15_a_merged_raster_line_is_one_block_and_the_laser_header_names_none() {
         s_max: 255,
         air: None,
     };
-    let t = write_dialect(&parse(&input("raster_line")).unwrap(), "laser-grbl", &facts).unwrap();
+    let t = write_dialect(
+        &parse(&input("raster_line")).unwrap(),
+        "laser-grbl",
+        &facts,
+        &machine_formats_core::gcode::canonical::Setup::default(),
+    )
+    .unwrap();
     let marker = canonical_line("raster_line", "(curvyo raster");
     let moves: Vec<(&str, u32)> = t
         .text
@@ -436,13 +447,24 @@ fn s1_c13_a_laser_with_a_pump_maps_the_flow_and_without_one_refuses_the_marker()
         s_max: 1000,
         air: Some(laser::AirDrive::Analog { output: 3 }),
     };
-    let t = write_dialect(&parse(&text).unwrap(), "laser-grbl", &with).unwrap();
+    let t = write_dialect(
+        &parse(&text).unwrap(),
+        "laser-grbl",
+        &with,
+        &machine_formats_core::gcode::canonical::Setup::default(),
+    )
+    .unwrap();
     assert_eq!(
         t.text,
         std::fs::read_to_string(dir().join("air_pump.laser-grbl.gcode")).unwrap()
     );
-    let refused =
-        write_dialect(&parse(&text).unwrap(), "laser-grbl", &Facts::default()).unwrap_err();
+    let refused = write_dialect(
+        &parse(&text).unwrap(),
+        "laser-grbl",
+        &Facts::default(),
+        &machine_formats_core::gcode::canonical::Setup::default(),
+    )
+    .unwrap_err();
     assert_eq!(
         words(&refused),
         "Line 5: add-on air is not mapped on this machine"

@@ -50,6 +50,8 @@ zbus = { version = "=6.8.0", default-features = false, features = ["default-rt",
 thiserror = { version = "2", default-features = false, features = ["std"] }
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
+# Names the field of a refused value: the machine config's refusal words (`specs/bkdk` S1b-C4); MIT OR Apache-2.0.
+serde_path_to_error = "0.1"
 # The built-in document formats (`curvyo-document-core/data/document-presets.toml`) are parsed; the
 # maker's formats file (`document-formats.toml`, specs/0045-document-formats-library) is read and
 # written, which needs `display` (the `toml_writer` crate, pure Rust, builds for wasm32).

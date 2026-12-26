@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "laser": {
+    "dialect": "laser-grbl",
+    "air": {
+      "marker": {
+        "hook": "air-pump",
+        "default_flow_pct": 100
+      }
+    }
+  }
+}

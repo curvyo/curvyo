@@ -8,10 +8,6 @@ use crate::tools::Tool;
 use crate::units::{PlateMm, ProbeFeedMmMin, SpinUpS};
 use machine_formats_core::gcode::{ChangeNumbers, Mm};
 
-/// The default Change height above Z = 0 in mm (criterion 75).
-pub const DEFAULT_CHANGE_HEIGHT_MM: f64 = 30.0;
-/// The default Spin-up in seconds.
-pub const DEFAULT_SPIN_UP_S: f64 = 3.0;
 /// The default Plate thickness in mm (criterion 76).
 pub const DEFAULT_PLATE_MM: f64 = 10.0;
 /// The default Probe feed in mm/min.
@@ -20,7 +16,7 @@ pub const DEFAULT_PROBE_FEED: f64 = 50.0;
 pub const DEFAULT_PROBE_DISTANCE_MM: f64 = 25.0;
 /// The smallest Probe distance in mm.
 pub const MIN_PROBE_DISTANCE_MM: f64 = 1.0;
-pub use machine_formats_core::gcode::REMOVE_CLIP;
+pub use machine_formats_core::gcode::{DEFAULT_CHANGE_HEIGHT_MM, DEFAULT_SPIN_UP_S, REMOVE_CLIP};
 
 /// A CNC profile's tool change and probe values.
 #[derive(Debug, Clone, Copy, PartialEq)]

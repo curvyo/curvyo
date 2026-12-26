@@ -40,6 +40,25 @@ macro_rules! mm_unit {
                 (self.0 * UM).round() as i64
             }
         }
+
+        impl serde::Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_f64(self.0)
+            }
+        }
+
+        impl<'de> serde::Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let mm = <f64 as serde::Deserialize>::deserialize(deserializer)?;
+                Self::new(mm).ok_or_else(|| {
+                    serde::de::Error::custom(format!(
+                        "{mm} is outside {} to {}",
+                        Self::MIN,
+                        Self::MAX
+                    ))
+                })
+            }
+        }
     };
 }
 
@@ -151,6 +170,14 @@ mm_unit!(
     SpinUpS,
     0.0,
     30.0
+);
+
+mm_unit!(
+    /// How far the manual pause's probe moves down at most in mm, 1 to 1 000 (criterion 76: from
+    /// 1 mm to the Z travel, which is at most 1 000 mm).
+    ProbeDistance,
+    1.0,
+    1_000.0
 );
 
 mm_unit!(

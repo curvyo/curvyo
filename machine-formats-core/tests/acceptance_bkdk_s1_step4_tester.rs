@@ -54,7 +54,12 @@ fn fixture_exists(name: &str) -> bool {
 
 fn translate(text: &str, key: &str, facts: &Facts) -> Result<Translation, Refusal> {
     let parsed = parse(text)?;
-    write_dialect(&parsed, key, facts)
+    write_dialect(
+        &parsed,
+        key,
+        facts,
+        &machine_formats_core::gcode::canonical::Setup::default(),
+    )
 }
 
 /// The `.map` golden: one line per output line, the block line or `-` for none (ADR bw87 decision 8).

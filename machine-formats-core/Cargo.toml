@@ -11,3 +11,8 @@ description = "The machine writers of Curvyo: a typed program in, the text of a 
 workspace = true
 
 [dependencies]
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
