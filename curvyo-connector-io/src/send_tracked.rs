@@ -7,7 +7,7 @@ use std::time::Instant;
 use uuid::Uuid;
 
 use curvyo_connector_core::{
-    JobKind, JobShape, Message, RejectDetail, RejectReason, Resolution, SendWatch,
+    JobKind, JobShape, JobTool, Message, RejectDetail, RejectReason, Resolution, SendWatch,
 };
 
 use crate::client::{ClientError, Connection};
@@ -100,28 +100,28 @@ pub fn send_tracked_open(
     job: (&str, &str),
     deadline: Instant,
 ) -> Result<(SendEnd, Option<Connection>), ClientError> {
-    send_tracked_measured(open, watch, (shape, None), job, deadline)
+    send_tracked_measured(open, watch, (shape, None, &[]), job, deadline)
 }
 
 /// [`send_tracked_open`] with a plotter job's step in µm beside its shape, for the connector's
-/// cut meter (`specs/zxzg-machine-maintenance` MM14).
+/// cut meter (`specs/zxzg-machine-maintenance` MM14), and a canonical job's tool table
+/// (`specs/bkdk` S1b-C20).
 ///
 /// # Errors
 /// As [`send_tracked`].
 pub fn send_tracked_measured(
     open: &mut dyn FnMut() -> Result<(Connection, Message), ClientError>,
     watch: &SharedWatch,
-    shaped: (JobShape, Option<u32>),
+    shaped: (JobShape, Option<u32>, &[JobTool]),
     job: (&str, &str),
     deadline: Instant,
 ) -> Result<(SendEnd, Option<Connection>), ClientError> {
-    let (shape, step_um) = shaped;
     let (name, text) = job;
     let Some(job_id) = watched_job(watch) else {
         return Ok((SendEnd::ResolvedElsewhere, None));
     };
     let (mut connection, _) = open()?;
-    match connection.send_measured(job_id, shape, step_um, name, text, deadline) {
+    match connection.send_measured(job_id, shaped, name, text, deadline) {
         Ok(sent) => {
             let accepted = Message::JobAccepted {
                 warnings: Vec::new(),

@@ -72,6 +72,7 @@ fn run(hub: &Hub, id: u128, job: (Dialect, Option<u32>, &str), now: Instant) {
         bytes: text.len() as u64,
         sha256: sha(text),
         step_um,
+        tools: Vec::new(),
     };
     hub.handle_message(submit, &Peer::host(), now);
     let chunk = Message::JobChunk {
@@ -230,6 +231,7 @@ fn ac32_a_frame_changes_no_spindle_or_cut_counter() {
         bytes: frame.len() as u64,
         sha256: sha(frame),
         step_um: None,
+        tools: Vec::new(),
     };
     hub.handle_message(submit, &owner(), t0);
     hub.handle_message(

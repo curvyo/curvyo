@@ -163,6 +163,16 @@ pub enum AdminEvent {
         /// The cause.
         detail: String,
     },
+    /// An owner stored the machine config (`specs/bkdk` S1b-C2): the new file's `base`.
+    MachineConfigSet {
+        /// The SHA-256 of the stored file.
+        base: String,
+    },
+    /// `machine-config.json` could not be read: it is kept as `.damaged` and none is held.
+    MachineConfigDropped {
+        /// The cause.
+        detail: String,
+    },
     /// A configured hook at the connector's start (ADR gy9m R7): its add-on, name, path and
     /// SHA-256, or why it cannot run.
     Hook {
@@ -473,6 +483,12 @@ impl AdminEvent {
             Self::ServiceRemoved { name } => ("service-removed", name.clone(), String::new()),
             Self::ServiceDone { name, counter } => ("service-done", name.clone(), counter.clone()),
             Self::ServiceDropped { detail } => ("service-dropped", String::new(), detail.clone()),
+            Self::MachineConfigSet { base } => {
+                ("machine-config-set", String::new(), format!("base {base}"))
+            }
+            Self::MachineConfigDropped { detail } => {
+                ("machine-config-dropped", String::new(), detail.clone())
+            }
             Self::Hook { id, detail } => ("hook", id.clone(), detail.clone()),
             Self::HookFailed { id, detail } => ("hook-failed", id.clone(), detail.clone()),
             Self::AddonSkipped { id } => ("addon-skipped", id.clone(), String::new()),

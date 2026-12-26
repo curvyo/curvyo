@@ -21,6 +21,7 @@ fn submit(kind: JobKind, name: &str) -> Message {
         bytes: 52,
         sha256: HASH.to_owned(),
         step_um: None,
+        tools: Vec::new(),
     }
 }
 
@@ -211,6 +212,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 bytes: 52,
                 sha256: HASH.to_owned(),
                 step_um: None,
+                tools: Vec::new(),
             },
         ),
         (

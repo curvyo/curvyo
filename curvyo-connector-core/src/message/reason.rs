@@ -151,11 +151,14 @@ pub enum ErrorCode {
     /// does not hold: "This machine waits for your latest change"; the app sends
     /// `KeyringEntries` and starts once more (`specs/yccg-cloud` criterion 75).
     KeyringBehind,
+    /// A `SetMachineConfig` named a `base` that is not the stored file's: another owner stored
+    /// first. Nothing was stored; the current `MachineConfig` follows (`specs/bkdk` S1b-C5).
+    ConfigChanged,
 }
 
 impl ErrorCode {
     /// Every code, in the order of the golden files `errors/codes*.json`.
-    pub const ALL: [ErrorCode; 29] = [
+    pub const ALL: [ErrorCode; 30] = [
         ErrorCode::UnsupportedProtocol,
         ErrorCode::Malformed,
         ErrorCode::UnknownType,
@@ -185,5 +188,6 @@ impl ErrorCode {
         ErrorCode::TokenExpired,
         ErrorCode::Busy,
         ErrorCode::KeyringBehind,
+        ErrorCode::ConfigChanged,
     ];
 }

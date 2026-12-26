@@ -37,6 +37,7 @@ fn s1_c38_submit_job_rs274ngc() {
             bytes: 330,
             sha256: "afdfb1bfea4a611e31fc3372a8960825bb26d849ab5c4de252388c182ac1b7cd".into(),
             step_um: None,
+            tools: Vec::new(),
         },
     );
 }
@@ -185,6 +186,29 @@ fn s1_c28_job_rejected_mode_mismatch_names_why_on_linuxcnc() {
                 word: String::new(),
                 text: "LinuxCNC takes spindle jobs only for now".into(),
             }),
+        },
+    );
+}
+
+#[test]
+fn s1b_c09_submit_job_with_a_tool_table() {
+    golden(
+        "submit_job_rs274ngc_tools",
+        &Message::SubmitJob {
+            job_id: job_id(),
+            name: "hello_mill.ngc".into(),
+            kind: JobKind::Job,
+            dialect: Dialect::Rs274ngc,
+            mode: None,
+            bytes: 330,
+            sha256: "afdfb1bfea4a611e31fc3372a8960825bb26d849ab5c4de252388c182ac1b7cd".into(),
+            step_um: None,
+            tools: vec![curvyo_connector_core::JobTool {
+                number: 2,
+                name: Some("Flat 3.175 mm".into()),
+                description: Some("Flat 3.175 mm, 2 flutes".into()),
+                rpm: Some(12_000),
+            }],
         },
     );
 }

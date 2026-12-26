@@ -462,6 +462,7 @@ fn cloud_73_a_members_start_through_the_cloud_waits_for_an_owner() {
         job_id,
         JobShape::laser(JobKind::Job),
         None,
+        &[],
         "lid.gcode",
         "G0 X1\nG1 X2 F100\n",
     );

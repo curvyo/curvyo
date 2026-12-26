@@ -530,6 +530,7 @@ fn a_zero_byte_job_with_a_wrong_hash_is_rejected_and_the_machine_is_idle() {
         bytes: 0,
         sha256: sha256_hex("x"),
         step_um: None,
+        tools: Vec::new(),
     });
     assert!(out.messages.iter().any(|m| matches!(
         m,

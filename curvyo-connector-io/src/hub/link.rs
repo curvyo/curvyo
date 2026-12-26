@@ -266,6 +266,9 @@ impl Hub {
         let require_home = matches!(&inner.mode, HubMode::Configured(c) if c.require_home);
         inner.machine = machine_for(choice, rule, require_home);
         inner.machine.restore(kept);
+        // A fresh machine knows nothing of the stored file: a newer one still holds it.
+        inner.machine_config.tell(&mut inner.machine);
+        Self::tell_machine_addons(inner);
         Self::fail_read(inner);
         let name = self.machine_name(inner);
         inner.controller = controller_of(choice, &self.settings.state_dir, &name);

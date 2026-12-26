@@ -40,6 +40,7 @@ pub fn submit(text: &str, kind: JobKind) -> Message {
         bytes: text.len() as u64,
         sha256: sha256_hex(text),
         step_um: None,
+        tools: Vec::new(),
     }
 }
 

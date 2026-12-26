@@ -540,6 +540,7 @@ mod hub_part {
                 bytes: text.len() as u64,
                 sha256: sha(&text),
                 step_um: None,
+                tools: Vec::new(),
             },
             &owner,
             t0 + ms(2_500),

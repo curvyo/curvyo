@@ -76,6 +76,7 @@ fn stopped(hub: &Hub, t0: Instant) -> Instant {
         bytes: text.len() as u64,
         sha256: sha(&text),
         step_um: None,
+        tools: Vec::new(),
     };
     hub.handle_message(submit, &laptop(), t0 + ms(2_500));
     let chunk = Message::JobChunk {
@@ -205,6 +206,7 @@ fn under_require_local_start_the_restart_waits_for_enter() {
         bytes: text.len() as u64,
         sha256: sha(&text),
         step_um: None,
+        tools: Vec::new(),
     };
     let at = t0 + ms(2_500);
     hub.handle_message(submit, &laptop(), at);

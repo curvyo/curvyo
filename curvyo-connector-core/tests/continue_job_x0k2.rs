@@ -588,6 +588,7 @@ fn a_map_submitted_with_a_held_job_survives_its_stop_and_is_stored() {
             bytes: job.text.len() as u64,
             sha256: sha256_hex(&job.text),
             step_um: None,
+            tools: Vec::new(),
         },
     );
     assert_eq!(error_of(&out), None);

@@ -163,6 +163,7 @@ impl Rig {
                 bytes: text.len() as u64,
                 sha256: sha_hex(text),
                 step_um: None,
+                tools: Vec::new(),
             },
         );
         let chunk = self.msg(

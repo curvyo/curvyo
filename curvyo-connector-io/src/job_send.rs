@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ErrorCode, JobKind, JobShape, MAX_JOB_BYTES, Message, RejectReason, State,
+    ErrorCode, JobKind, JobShape, JobTool, MAX_JOB_BYTES, Message, RejectReason, State,
 };
 use ring::rand::{SecureRandom, SystemRandom};
 use uuid::Uuid;
@@ -29,6 +29,20 @@ pub enum SendError {
     /// The connection failed.
     #[error(transparent)]
     Client(#[from] ClientError),
+}
+
+/// What a stored or refused `SetMachineConfig` came back as.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ConfigWrite {
+    /// Stored: the `MachineConfig` the connector holds now.
+    Stored(Message),
+    /// A rule broke (`InvalidConfig`): the connector's words, led by the field's path.
+    Invalid(String),
+    /// The `base` was stale (`ConfigChanged`): the current `MachineConfig`, when it followed.
+    Changed(Option<Message>),
+    /// Any other refusal, by its code (`OwnerRequired`; `UnknownType` from a connector that
+    /// predates the config).
+    Refused(ErrorCode),
 }
 
 /// A job the connector holds and shows as `Ready`.
@@ -143,25 +157,25 @@ impl Connection {
         text: &str,
         deadline: Instant,
     ) -> Result<SentJob, SendError> {
-        self.send_measured(job_id, shape, None, name, text, deadline)
+        self.send_measured(job_id, (shape, None, &[]), name, text, deadline)
     }
 
     /// [`Self::send_shaped`] with a plotter job's step in µm, which the connector's cut meter
-    /// needs and cannot read from the text (`specs/zxzg-machine-maintenance` MM14).
+    /// needs and cannot read from the text (`specs/zxzg-machine-maintenance` MM14), and a
+    /// canonical job's tool table (`specs/bkdk` S1b-C20).
     ///
     /// # Errors
     /// As [`Self::send_shaped`].
     pub fn send_measured(
         &mut self,
         job_id: Uuid,
-        shape: JobShape,
-        step_um: Option<u32>,
+        (shape, step_um, tools): (JobShape, Option<u32>, &[JobTool]),
         name: &str,
         text: &str,
         deadline: Instant,
     ) -> Result<SentJob, SendError> {
         let (submit, parts) =
-            curvyo_connector_core::job_messages(job_id, shape, step_um, name, text);
+            curvyo_connector_core::job_messages(job_id, shape, step_um, tools, name, text);
         let bytes = text.len() as u64;
         self.send(&submit)?;
         if let Some(refusal) = self.early_rejection(job_id)? {
@@ -193,6 +207,37 @@ impl Connection {
         }
     }
 
+    /// Sends the text of a job file picked from disk (`specs/bkdk` S1b-C30, S1b-C31): a file whose
+    /// first line that is not blank and not `%` begins with `(curvyo canonical` goes as the format
+    /// `rs274ngc`, translated by the connector, and any other file as it is today. A canonical
+    /// file the connector cannot read is refused here, in the app's words, with nothing sent and
+    /// never as `gcode`.
+    ///
+    /// # Errors
+    /// [`SendError::RejectedSaying`] with `NotCanonical` for that refusal; otherwise as
+    /// [`Self::send_job`].
+    pub fn send_file_text(
+        &mut self,
+        name: &str,
+        text: &str,
+        deadline: Instant,
+    ) -> Result<SentJob, SendError> {
+        let Some(lead) = curvyo_connector_core::canonical_lead(text) else {
+            return self.send_job(name, text, deadline);
+        };
+        if let Some(words) =
+            curvyo_connector_core::canonical_refusal(lead, self.greeting.formats.as_ref())
+        {
+            return Err(SendError::RejectedSaying(RejectReason::NotCanonical, words));
+        }
+        let shape = JobShape {
+            kind: JobKind::Job,
+            dialect: curvyo_connector_core::Dialect::Rs274ngc,
+            mode: None,
+        };
+        self.send_shaped(new_job_id()?, shape, name, text, deadline)
+    }
+
     /// Announces a job of `size` bytes that is not sent (a file above the limit): the connector
     /// refuses it and logs the refusal.
     ///
@@ -215,6 +260,7 @@ impl Connection {
             bytes: size,
             sha256: String::new(),
             step_um: None,
+            tools: Vec::new(),
         })?;
         loop {
             let message = self.recv_message(deadline)?;
@@ -256,6 +302,52 @@ impl Connection {
             }
         }
         Err(ClientError::TimedOut)
+    }
+
+    /// Stores a machine config (`SetMachineConfig`, an owner's) on this connection and reads the
+    /// connector's answer: the stored `MachineConfig`, the refusal of a rule with its words, or a
+    /// stale `base` with the current `MachineConfig` that follows it
+    /// (`specs/bkdk-canonical-machine-interface` S1b-C2, S1b-C4, S1b-C5).
+    ///
+    /// # Errors
+    /// [`ClientError::TimedOut`] when nothing answers; every refusal is a [`ConfigWrite`].
+    pub fn machine_config_call(
+        &mut self,
+        config: serde_json::Value,
+        base: Option<String>,
+    ) -> Result<ConfigWrite, ClientError> {
+        self.send(&Message::SetMachineConfig { config, base })?;
+        let until = Instant::now() + COMMAND_WAIT;
+        let mut changed = false;
+        loop {
+            let frame = match self.try_recv(until) {
+                Ok(Some(frame)) => frame,
+                Ok(None) if changed => return Ok(ConfigWrite::Changed(None)),
+                Ok(None) => return Err(ClientError::TimedOut),
+                Err(e) => return Err(e),
+            };
+            match frame {
+                Frame::Core(Message::Error {
+                    code: ErrorCode::ConfigChanged,
+                    ..
+                }) => changed = true,
+                Frame::Core(Message::Error {
+                    code: ErrorCode::InvalidConfig,
+                    message,
+                }) => return Ok(ConfigWrite::Invalid(message)),
+                Frame::Core(Message::Error { code, .. }) => {
+                    return Ok(ConfigWrite::Refused(code));
+                }
+                Frame::Core(current @ Message::MachineConfig { .. }) => {
+                    return Ok(if changed {
+                        ConfigWrite::Changed(Some(current))
+                    } else {
+                        ConfigWrite::Stored(current)
+                    });
+                }
+                _ => {}
+            }
+        }
     }
 
     /// Sends one job command (`Start`, `Pause`, `Resume`, `Stop`) and waits briefly for what it

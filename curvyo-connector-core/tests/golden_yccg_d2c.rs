@@ -155,7 +155,7 @@ fn every_d2c_message_matches_its_golden_file_and_round_trips() {
         assert_eq!(decode(&golden).unwrap(), message, "decoding of {name}");
     }
     assert_eq!(
-        serde_json::to_string(&ErrorCode::ALL[28..]).unwrap(),
+        serde_json::to_string(&ErrorCode::ALL[28..29]).unwrap(),
         "[\"KeyringBehind\"]"
     );
 }

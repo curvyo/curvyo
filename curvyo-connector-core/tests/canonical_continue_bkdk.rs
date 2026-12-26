@@ -51,6 +51,7 @@ fn upload(m: &mut Machine, dialect: Dialect, mode: Option<JobMode>, text: &str) 
             bytes: text.len() as u64,
             sha256: sha256_hex(text),
             step_um: None,
+            tools: Vec::new(),
         },
     );
     send(m, common::chunk(0, text));
@@ -110,7 +111,14 @@ fn map(canonical: bool) -> JobMap {
     if canonical {
         return map;
     }
-    let done = canonize(&text, "x", (None, Some(JobMode::Spindle)), &facts(1000)).unwrap();
+    let done = canonize(
+        &text,
+        "x",
+        (None, Some(JobMode::Spindle)),
+        &facts(1000),
+        &curvyo_connector_core::canonical::Held::default(),
+    )
+    .unwrap();
     done.blocks.to_output(&map).unwrap()
 }
 
@@ -157,7 +165,14 @@ fn interrupted(
     let (dialect, text) = if canonical {
         (Dialect::Rs274ngc, canonical_text)
     } else {
-        let done = canonize(&canonical_text, "x", (None, Some(mode)), &facts(s_max)).unwrap();
+        let done = canonize(
+            &canonical_text,
+            "x",
+            (None, Some(mode)),
+            &facts(s_max),
+            &curvyo_connector_core::canonical::Held::default(),
+        )
+        .unwrap();
         (Dialect::Gcode, done.text)
     };
     upload(&mut m, dialect, Some(mode), &text);
@@ -207,6 +222,7 @@ fn s1_c24_every_interrupted_line_of_the_mill_job_offers_the_dialect_jobs_entry_a
         "x",
         (None, Some(JobMode::Spindle)),
         &facts(1000),
+        &curvyo_connector_core::canonical::Held::default(),
     )
     .unwrap();
     let lines = u32::try_from(done.text.lines().count()).unwrap();
@@ -301,6 +317,7 @@ fn lines_of_job() -> usize {
         "x",
         (None, Some(JobMode::Spindle)),
         &facts(1000),
+        &curvyo_connector_core::canonical::Held::default(),
     )
     .unwrap()
     .text
@@ -323,6 +340,7 @@ fn restored(canonical: bool) -> Machine {
             family: Family::Grbl,
             s_max: Some(1000),
         },
+        &curvyo_connector_core::canonical::Held::default(),
     )
     .unwrap();
     let text = done.text.clone();

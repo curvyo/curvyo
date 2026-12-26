@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::config_file::{CONFIG_FILE, sync_dir};
 use crate::identity::{self, IDENTITY_FILE, make_dir};
+use crate::machine_config_store::MACHINE_CONFIG_FILE;
 use crate::spki::SpkiHash;
 
 /// The lock file's name.
@@ -65,8 +66,10 @@ pub fn lock(dir: &Path) -> Result<Lock, StateDirError> {
     }
 }
 
-/// Deletes everything in `dir` but the directory itself: `connector.toml` first (a half-done
-/// wipe is maintenance mode), then the rest, `lock` last.
+/// Deletes everything in `dir` but the directory itself and the machine config
+/// (`machine-config.json` survives a Reset, `specs/bkdk` S1b-C28, Frage 2xpa B, so the heights and
+/// safety values outlive a re-pairing): `connector.toml` first (a half-done wipe is maintenance
+/// mode), then the rest, `lock` last.
 ///
 /// # Errors
 /// The first file that could not be deleted.
@@ -88,7 +91,7 @@ pub fn empty(dir: &Path) -> Result<(), StateDirError> {
     };
     for entry in entries.filter_map(Result::ok) {
         let path = entry.path();
-        if entry.file_name() == LOCK_FILE {
+        if entry.file_name() == LOCK_FILE || entry.file_name() == MACHINE_CONFIG_FILE {
             continue;
         }
         if path.is_dir() {
@@ -148,6 +151,27 @@ mod tests {
         reset(dir.path()).unwrap();
         assert!(dir.path().exists());
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn s1b_c28_reset_and_empty_keep_the_machine_config_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in [
+            CONFIG_FILE,
+            "clients.json",
+            "admin.log",
+            MACHINE_CONFIG_FILE,
+        ] {
+            std::fs::write(dir.path().join(name), "x").unwrap();
+        }
+        std::fs::create_dir(dir.path().join("jobs")).unwrap();
+        reset(dir.path()).unwrap();
+        let mut left: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left, [MACHINE_CONFIG_FILE]);
     }
 
     #[test]

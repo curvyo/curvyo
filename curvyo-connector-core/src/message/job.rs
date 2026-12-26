@@ -86,3 +86,21 @@ pub struct DroppedWord {
     /// The word (`G40`, `G43`, `G49`, `G64` or `G80`).
     pub word: String,
 }
+
+/// One tool of a canonical job's table (`SubmitJob.tools`, ADR x7wr decision 5): what the header
+/// and the change pause say of it. A tool the table does not list is named `T<n>`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JobTool {
+    /// The T number.
+    pub number: u32,
+    /// The name the change pause words ("Tool change: T2 Flat 3.175 mm"); left out when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The description the header words ("T2: Flat 3.175 mm, 2 flutes"); left out when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// The speed the maker meant, in rpm; left out when none. The program's own `M3 S` words
+    /// decide what is written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rpm: Option<u32>,
+}

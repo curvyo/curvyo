@@ -15,6 +15,7 @@ mod journal;
 mod link;
 mod linuxcnc;
 mod locks;
+mod machine_config;
 mod motion;
 mod notices;
 mod owner;
@@ -90,6 +91,8 @@ pub(crate) struct Inner {
     pub(crate) restart_returned: bool,
     /// The maintenance tasks and the clock that counts job time into them.
     service: service::ServiceState,
+    /// The stored machine config and the connections that follow it.
+    machine_config: machine_config::ConfigState,
     pub(crate) notices: Notices,
     /// Bytes the controller produced outside the serial thread's turn.
     pending_write: Vec<u8>,
@@ -266,6 +269,8 @@ impl Hub {
         let settings_spki = settings.spki;
         let loaded = job_store::load(&settings.state_dir);
         let service = crate::service_store::load(&settings.state_dir);
+        let (machine_config, config_dropped) =
+            machine_config::start(&settings.state_dir, &mut machine);
         machine.restore(loaded.restored.items.clone());
         machine.adopt_blocks(loaded.blocks.clone());
         let hub = Self {
@@ -283,6 +288,7 @@ impl Hub {
                 frozen: false,
                 restart_returned: false,
                 service: service::ServiceState::new(service.list),
+                machine_config,
                 notices: Notices::new(notices),
                 pending_write: Vec::new(),
                 mode: HubMode::Foreground,
@@ -327,6 +333,7 @@ impl Hub {
         let _ = hub.clients.upgrade(time::OffsetDateTime::now_utc());
         hub.log_restore(&loaded);
         hub.log_service_restore(service.dropped.as_deref());
+        hub.log_machine_config_restore(config_dropped.as_deref());
         {
             let mut inner = hub.lock();
             inner.stored_ids = inner

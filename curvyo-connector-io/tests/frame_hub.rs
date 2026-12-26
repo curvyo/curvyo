@@ -56,6 +56,7 @@ fn send(hub: &Hub, id: Uuid, kind: JobKind, text: &str, peer: &Peer, now: Instan
         bytes: text.len() as u64,
         sha256: sha(text),
         step_um: None,
+        tools: Vec::new(),
     };
     hub.handle_message(submit, peer, now);
     let chunk = Message::JobChunk {

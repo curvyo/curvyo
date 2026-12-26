@@ -77,6 +77,7 @@ fn p103_b_a_megabyte_of_hpgl_costs_the_connector_at_most_50_ms() {
             bytes: text.len() as u64,
             sha256,
             step_um: None,
+            tools: Vec::new(),
         },
         &host,
         started,

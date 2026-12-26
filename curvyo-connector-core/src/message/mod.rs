@@ -19,7 +19,7 @@ mod job_list;
 mod reason;
 
 pub use controller::{ControllerInfo, ControllerSettings, Formats, State};
-pub use job::{DroppedWord, JobKind, JobMode, JobResult, Progress, RejectDetail, Wait};
+pub use job::{DroppedWord, JobKind, JobMode, JobResult, JobTool, Progress, RejectDetail, Wait};
 pub use job_list::{
     EntryPoint, InterruptCause, ListEntry, OffsetAxis, OffsetChange, RowNote, ToolChoice, ToolNeed,
 };
@@ -214,6 +214,10 @@ pub enum Message {
         /// connector.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         step_um: Option<u32>,
+        /// The tool table of a canonical job (`dialect` `rs274ngc`): the names the translated
+        /// header and change pauses use; left out when none, ignored for every other dialect.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        tools: Vec<JobTool>,
     },
     /// A piece of the job text.
     JobChunk {
@@ -351,6 +355,22 @@ pub enum Message {
         job_id: Uuid,
         /// 1 or 2.
         index: u8,
+    },
+    /// Asks for the machine config the connector translates canonical jobs with; the answer is
+    /// `MachineConfig`, and the connection gets one on every change from then on (any paired
+    /// client, `specs/bkdk` S1b-C3).
+    GetMachineConfig,
+    /// Stores the machine config (owner only, S1b-C2). `config` is raw JSON so that a newer
+    /// format, an unknown field or a number out of range is answered `InvalidConfig` with the
+    /// field's path and never as a malformed frame; `base` is the `base` of the last
+    /// `MachineConfig` the owner saw, `null` for the first store. A stale `base` is
+    /// `Error { ConfigChanged }` followed by the current `MachineConfig`.
+    SetMachineConfig {
+        /// The config as JSON (`machine_formats_core::gcode::MachineConfig`).
+        config: serde_json::Value,
+        /// The SHA-256 (lower-case hex) of the stored file the owner started from; `null` when
+        /// the connector held none.
+        base: Option<String>,
     },
     /// Sets or clears "Run next automatically" on a waiting job (its sender, or an owner).
     SetRunNext {
@@ -745,6 +765,15 @@ pub enum Message {
         /// Every task in the order it was added (the units form).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         unit_tasks: Vec<crate::service::UnitEntry>,
+    },
+    /// The machine config: the answer to `GetMachineConfig` and to a stored `SetMachineConfig`,
+    /// then a push to every other connection that asked (S1b-C2, S1b-C3). Both fields are `null`
+    /// while the connector holds none.
+    MachineConfig {
+        /// The stored file as JSON; a file of a newer format is sent as it is.
+        config: Option<serde_json::Value>,
+        /// The SHA-256 (lower-case hex) of the stored file.
+        base: Option<String>,
     },
     /// The job is refused.
     JobRejected {

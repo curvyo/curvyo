@@ -92,6 +92,9 @@ pub struct Greeting {
     pub controller: Option<ControllerInfo>,
     /// Its mode; `None` from a connector before `specs/0128`.
     pub mode: Option<ConnectorMode>,
+    /// What its text formats take (`specs/bkdk` S1-C38); `None` from an older connector and from
+    /// one whose controller takes no canonical job.
+    pub formats: Option<curvyo_connector_core::Formats>,
 }
 
 /// One open connection, after `Hello` and `Welcome`.
@@ -280,6 +283,7 @@ pub fn connect_on_as(
             name: String::new(),
             controller: None,
             mode: None,
+            formats: None,
         },
         renewed: None,
         spki: verifier
@@ -408,6 +412,7 @@ impl Connection {
                 connector_name,
                 controller,
                 mode,
+                formats,
                 ..
             } => {
                 self.greeting = Greeting {
@@ -416,6 +421,7 @@ impl Connection {
                     name: connector_name,
                     controller,
                     mode,
+                    formats,
                 };
                 Ok(())
             }

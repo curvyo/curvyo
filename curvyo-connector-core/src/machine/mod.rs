@@ -234,6 +234,21 @@ pub struct Machine {
     seen: std::collections::VecDeque<Uuid>,
     /// What the controller said it is, once it took canonical jobs (`specs/bkdk` S1-C20).
     canonical: Option<crate::canonical::CanonicalFacts>,
+    /// The stored machine config is of a format this connector cannot read: a canonical job is
+    /// refused (`specs/bkdk` S1b-C6), a dialect-text job is still taken.
+    config_newer: bool,
+    /// The stored machine config cannot be read by this connector although its format is not
+    /// newer (a key it does not know): a canonical job is refused (`specs/bkdk` S1b-C23), never
+    /// translated with another dialect.
+    config_unreadable: bool,
+    /// The connector's own add-ons, id and whether it takes flow steps (a laser job's air marker
+    /// must name one, S1b-C10).
+    addons: Vec<(String, bool)>,
+    /// The machine config the connector holds and its `base`, when it holds one it can read
+    /// (`specs/bkdk` S1b-C9 to S1b-C12): a canonical job is translated with it when it is taken.
+    config_held: Option<crate::canonical::StoredConfig>,
+    /// The tool table of the `SubmitJob` being handled, for the assembly it starts.
+    announced_tools: Vec<crate::message::JobTool>,
     /// The pause is the controller's wait for a tool change, not an operator's pause.
     tool_wait: bool,
     /// The controller family whose words the restart rebuild reads (ADR 3vpj decision 8).
@@ -314,6 +329,11 @@ impl Machine {
             exit_stop: None,
             seen: std::collections::VecDeque::new(),
             canonical: None,
+            config_newer: false,
+            config_unreadable: false,
+            addons: Vec::new(),
+            config_held: None,
+            announced_tools: Vec::new(),
             family: crate::canonical::Family::Grbl,
             tool_wait: false,
             blocks: std::collections::BTreeMap::new(),

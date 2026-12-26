@@ -38,6 +38,7 @@ fn submit() -> Message {
         bytes: FRAME.len() as u64,
         sha256: sha(FRAME),
         step_um: None,
+        tools: Vec::new(),
     }
 }
 

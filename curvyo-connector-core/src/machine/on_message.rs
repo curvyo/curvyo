@@ -81,13 +81,16 @@ impl Machine {
                 sha256,
                 // The plotter step is the hub's, for the maintenance counters (`specs/zxzg` MM14).
                 step_um: _,
+                tools,
             } => {
                 let shape = JobShape {
                     kind,
                     dialect,
                     mode,
                 };
+                self.announced_tools = tools;
                 self.submit(job_id, name, shape, (bytes, sha256), &peer.name, out);
+                self.announced_tools.clear();
             }
             Message::MoveJob { .. } | Message::RemoveJob { .. } | Message::SetRunNext { .. } => {
                 self.list_message(&message, peer, out);
