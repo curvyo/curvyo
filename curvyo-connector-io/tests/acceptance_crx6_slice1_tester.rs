@@ -328,9 +328,16 @@ fn acceptance_crx6_slice1_tester_c6_first_setup_closes_the_window() {
 }
 
 /// Criterion 2: `ListPorts` lists the connector's own folder (empty: no entries).
+#[cfg(unix)] // Windows names its COM ports, not a folder
 #[test]
 fn acceptance_crx6_slice1_tester_c2_ports_of_the_connectors_folder() {
-    for names in [vec![], vec!["ttyUSB1", "ttyACM0"]] {
+    // Device names `ListPorts` names on this system: `cu.*` on macOS, `ttyUSB*`/`ttyACM*` on Linux.
+    let listed = if cfg!(target_os = "macos") {
+        vec!["cu.usbserial-1", "cu.usbmodem0"]
+    } else {
+        vec!["ttyUSB1", "ttyACM0"]
+    };
+    for names in [vec![], listed] {
         let ports = tempfile::tempdir().unwrap();
         for n in &names {
             std::fs::write(ports.path().join(n), "").unwrap();

@@ -4,7 +4,7 @@
 //! rule of the app holds for it. A wrapper script stands in for the hook program (it records
 //! what the connector gave it); the real program runs in `curvyo-connector-server`'s tests.
 //! Waiting is by message or by a deadline, never by a fixed sleep.
-#![cfg(unix)]
+#![cfg(target_os = "linux")] // the rig finds its programs in /proc
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
