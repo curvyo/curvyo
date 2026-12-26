@@ -9,9 +9,10 @@ blocker found:
     release blocked: RUSTSEC-2023-0071 (ADR k68q decision 8: ...)
 
 It exits 1 when there is one and prints `no release blocker` and exits 0 otherwise. The
-`cloud-image` job of `.github/workflows/release.yml` runs it first and pushes the image only when
-it passes (ADR k68q decision 8: "no Curvyo release ships while this ignore is present unless the
-customer decides otherwise"; specs/yccg-cloud Frage qa5n default A).
+`cloud-image` job of `.github/workflows/release.yml` runs it first and pushes the image of a full
+release only when it passes (ADR k68q decision 8: "no Curvyo release ships while this ignore is
+present unless the customer decides otherwise"; specs/yccg-cloud Frage qa5n B: a pre-release tag
+`v*-rc.*` is pushed regardless).
 Run with `python3 -I scripts/check_release_blockers.py`.
 """
 

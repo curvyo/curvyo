@@ -3,7 +3,8 @@
 # workflow artifacts only: no GitHub Release is published, nothing is signed, there are no
 # secrets. Publishing and signing are the customer's decision and are not built. The `cloud-image`
 # job at the end is the one exception: it pushes the cloud's container image to ghcr.io with the
-# run's own GITHUB_TOKEN, and only on a tag with no release blocker (its comment says more).
+# run's own GITHUB_TOKEN, on a pre-release tag `v*-rc.*` and on a full tag with no release
+# blocker (its comment says more).
 #
 # One job per platform; each runs scripts/build-app.sh, the same script a maker runs locally.
 # AppImage is not built: its start needs the copy of the connector to the app data folder, which
@@ -131,10 +132,17 @@ jobs:
 
   # The cloud image (specs/yccg-cloud criteria 96 and 107, adrs.md §e.1): a copy-only Dockerfile
   # over zigbuild's static musl binaries for amd64 and arm64, the web app and the licences, with
-  # BuildKit's SBOM and provenance. Tags `<version>` and `<major>.<minor>`, never `latest`.
-  # Frage qa5n default A: the image is pushed only on a tag and only when no release blocker is
-  # ignored; otherwise the multi-arch OCI archive is attached to the run (`docker load` it, or
-  # `skopeo copy oci-archive:...`).
+  # BuildKit's SBOM and provenance. Never a `latest` tag.
+  # Frage qa5n B (customer, 2026-12-26), three cases:
+  #  - a pre-release tag `v*-rc.*` pushes the multi-arch image tagged with the version alone
+  #    (`1.2.0-rc.1`; no `<major>.<minor>` tag, which would move a full release's tag), marked
+  #    pre-release by an image label and an index annotation (the registry has no flag of its own),
+  #    whatever the release blockers say;
+  #  - a full `v*` tag pushes `<version>` and `<major>.<minor>` only when no release blocker is
+  #    ignored (today RUSTSEC-2023-0071 is, so this stays blocked and starts by itself once the
+  #    ignore is gone);
+  #  - every other run (blocked full tag, pull request, by hand) pushes nothing: the multi-arch
+  #    OCI archive is attached to the run (`docker load` it, or `skopeo copy oci-archive:...`).
   cloud-image:
     name: cloud image (amd64, arm64)
     runs-on: ubuntu-latest
@@ -157,14 +165,40 @@ jobs:
 
       - name: Version and tags
         id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          CLEAR: ${{ steps.blockers.outputs.clear }}
         run: |
           set -euo pipefail
+          image=ghcr.io/curvyo/curvyo-sync-server
+          if [ "$EVENT" = "push" ] && [ "$REF_TYPE" = "tag" ] && [[ "$REF_NAME" == v*-rc.* ]]; then
+            # A pre-release: the version is the tag's, which is not the crate's.
+            version="${REF_NAME#v}"
+            case "$version" in
+              *[!0-9A-Za-z._-]* | [!0-9A-Za-z]*) echo "not a usable image tag: $REF_NAME" >&2; exit 1 ;;
+            esac
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+            echo "tags=$image:$version" >> "$GITHUB_OUTPUT"
+            echo "push=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "labels<<EOF"
+              echo "org.opencontainers.image.version=$version"
+              echo "org.curvyo.release-channel=pre-release"
+              echo "EOF"
+              echo "annotations<<EOF"
+              echo "index:org.opencontainers.image.version=$version"
+              echo "index:org.curvyo.release-channel=pre-release"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           version=$(sed -nE 's/^version = "(.*)"/\1/p' curvyo-sync-server/Cargo.toml | head -1)
           minor=$(echo "$version" | cut -d. -f1-2)
-          image=ghcr.io/curvyo/curvyo-sync-server
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tags=$image:$version,$image:$minor" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ steps.blockers.outputs.clear }}" = "true" ]; then
+          if [ "$EVENT" = "push" ] && [ "$CLEAR" = "true" ]; then
             echo "push=true" >> "$GITHUB_OUTPUT"
           else
             echo "push=false" >> "$GITHUB_OUTPUT"
@@ -212,7 +246,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build (and push when clear)
+      - name: Build (and push when a pre-release or clear)
         uses: docker/build-push-action@v6
         with:
           context: target/cloud-image
@@ -221,6 +255,8 @@ jobs:
           sbom: true
           provenance: mode=max
           tags: ${{ steps.version.outputs.tags }}
+          labels: ${{ steps.version.outputs.labels }}
+          annotations: ${{ steps.version.outputs.annotations }}
           push: ${{ steps.version.outputs.push == 'true' }}
           outputs: ${{ steps.version.outputs.push != 'true' && format('type=oci,dest={0}/curvyo-sync-server-{1}.oci.tar', runner.temp, steps.version.outputs.version) || '' }}
 

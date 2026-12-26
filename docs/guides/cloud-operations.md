@@ -7,13 +7,27 @@ of it are in [the server guide](sync-server.md); accounts are in [Cloud accounts
 
 ## Option B: the container image
 
-A release publishes the image for amd64 and arm64 as `ghcr.io/curvyo/curvyo-sync-server:<version>`
-and `:<major>.<minor>` (never `latest`), with an SBOM and build provenance; the licences are in
-`/licenses` (`LICENSE`, and `THIRD-PARTY.tsv` with every crate and its licence). While a release
-blocker stands (`scripts/check_release_blockers.py`) the release run attaches the image as an OCI
-archive instead (`curvyo-sync-server-<version>.oci.tar`; `docker load -i` it). To build it yourself
-from the repository root (Docker with buildx, or Podman), with `cargo-zigbuild` and `cargo-deny`
-installed:
+The image is built for amd64 and arm64 with an SBOM and build provenance; the licences are in
+`/licenses` (`LICENSE`, and `THIRD-PARTY.tsv` with every crate and its licence). There is never a
+`latest` tag. What is published depends on the tag (customer decision of 2026-12-26, Frage qa5n B):
+
+- **Pre-release, today's way to a published image.** A tag `v<version>-rc.<n>` pushes
+  `ghcr.io/curvyo/curvyo-sync-server:<version>-rc.<n>` (for example `1.0.0-rc.1`) as one multi-arch
+  image, and nothing else: no `:<major>.<minor>` tag, so a pre-release never moves the tag of a full
+  release. It is marked as a pre-release by the image label `org.curvyo.release-channel=pre-release`
+  and the same annotation on the image index; the registry has no pre-release flag of its own, so
+  the `-rc.` in the tag is what you see in the package list. Pull it with
+  `docker pull ghcr.io/curvyo/curvyo-sync-server:1.0.0-rc.1`; pin that exact tag in your compose file
+  and expect changes between candidates.
+- **Full release, blocked for now.** A full `v<version>` tag builds and tests both images, but pushes
+  nothing while a release blocker stands: `scripts/check_release_blockers.py` fails while
+  `deny.toml` ignores RUSTSEC-2023-0071 (`rsa` through `openidconnect`; ADR k68q decision 8: no
+  release ships while that ignore is present). The run attaches the image as an OCI archive
+  (`curvyo-sync-server-<version>.oci.tar`; `docker load -i` it) instead. Once the ignore is removed
+  the same tag pushes `:<version>` and `:<major>.<minor>` by itself.
+
+To build it yourself from the repository root (Docker with buildx, or Podman), with
+`cargo-zigbuild` and `cargo-deny` installed:
 
 ```sh
 (cd frontend && npm run build:wasm && npm run build)

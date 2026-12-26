@@ -257,9 +257,13 @@ local address is one setting.
   counts open channels.
 - Decision 6: lines `time= level= event= key=value`, `log_level` by file and
   `CURVYO_SYNC_LOG_LEVEL`.
-- Decision 7: the release job builds both images on every `v*` tag after `check_release_blockers.py`;
-  whether it pushes while RUSTSEC-2023-0071 is ignored is Frage qa5n (CLOUD-IMAGE-BLOCKER; default:
-  push nothing, attach the OCI archive to the run). The `Dockerfile` becomes copy-only over the
+- Decision 7: the release job builds both images on every `v*` tag after `check_release_blockers.py`.
+  **Answered 2026-12-26, Frage qa5n B (customer):** a pre-release tag `v*-rc.*` pushes the multi-arch image
+  to `ghcr.io/curvyo/curvyo-sync-server:<version>` (version tag only, never `latest`, never `<major>.<minor>`),
+  marked pre-release by the label and index annotation `org.curvyo.release-channel=pre-release`, whatever
+  the blocker check says; a full `v*` tag pushes only when no blocker stands, so while RUSTSEC-2023-0071 is
+  ignored it pushes nothing and attaches the OCI archive to the run, and the push starts by itself once the
+  ignore is gone (`specs/yccg-cloud/adrs.md` §e.1). The `Dockerfile` becomes copy-only over the
   `cargo zigbuild` outputs; no `latest` tag.
 - Decision 8: the budget test reads `/proc/<pid>/stat` (`utime + stime`) and `VmRSS` of the server
   child process; nightly, Linux only, no new dependency.
