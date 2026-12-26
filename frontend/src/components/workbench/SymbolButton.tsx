@@ -7,7 +7,6 @@ import { GLYPH, ICON_BUTTON } from "@/components/workbench/machineStyles";
 const OFF = "aria-disabled:opacity-40 aria-disabled:hover:bg-transparent";
 /** The pressed look of a toggle, as the Link corners toggle has it. */
 /** The Armed action's accent exception (as Send to machine). */
-const ARMED = "border border-[var(--armed-accent)] bg-[var(--armed-accent)] text-[var(--toolbar-icon-active-fg)] hover:bg-[var(--armed-accent)]";
 const ACTIVE = "bg-[var(--toolbar-icon-active-bg)] text-[var(--toolbar-icon-active-fg)] hover:bg-[var(--toolbar-icon-active-bg)]";
 
 interface SymbolButtonProps {
@@ -25,10 +24,6 @@ interface SymbolButtonProps {
   /** A button that opens a pane: `aria-pressed` while the pane shows what it opens, with
    * `aria-controls` always (the Operations toolbar's Jog, `specs/3q0n` UX 6.1). */
   pane?: { pressed: boolean; controls: string };
-  /** The Armed action's accent look (`docs/design-system.md` "Armed action"): the first press of a
-   * start through the cloud armed it (`specs/yccg-cloud` ux-notes 22.6); `attributes` name its arm
-   * target, so a press on it does not disarm. */
-  armed?: { on: boolean; attributes: Record<string, string> };
   onFocus?: () => void;
   onKeyDown?: (event: KeyboardEvent) => void;
   onPress: () => void;
@@ -49,7 +44,6 @@ export function SymbolButton({
   buttonRef,
   toggle,
   pane,
-  armed,
   onFocus,
   onKeyDown,
   onPress,
@@ -79,9 +73,7 @@ export function SymbolButton({
           aria-controls={pane ? pane.controls : toggle?.expanded ? toggle.controls : undefined}
           aria-describedby={cause === null ? describedBy : causeId}
           tabIndex={tabIndex}
-          data-armed={armed?.on ? true : undefined}
-          {...armed?.attributes}
-          className={`${ICON_BUTTON} ${OFF} ${armed?.on ? ARMED : toggle?.expanded || pane?.pressed ? ACTIVE : ""}`}
+          className={`${ICON_BUTTON} ${OFF} ${toggle?.expanded || pane?.pressed ? ACTIVE : ""}`}
           onFocus={onFocus}
           onKeyDown={onKeyDown}
           onClick={() => {

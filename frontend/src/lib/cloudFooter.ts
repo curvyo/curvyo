@@ -1,5 +1,5 @@
 // The Machine controls footer's facts about the cloud path (`specs/yccg-cloud` ux-notes 22.6;
-// criteria 69, 90, 92; Frage 1tx9 default A). No React and no `@/` import, so the tests load it
+// criteria 69, 90, 92). No React and no `@/` import, so the tests load it
 // without a bundler.
 
 /** Which way a profile's connector goes: through the cloud, on the local network, or `null` for a
@@ -18,22 +18,3 @@ export function footerPathKey(path: FooterPath, entry: { link: string; status: u
 export function linkUsable(desktop: boolean, room: string): boolean {
   return desktop || room !== "";
 }
-
-/** The start warning's memory of one app session (Frage 1tx9 A): which connectors this session
- * already started a job on through the cloud. */
-export function createStartWarnings() {
-  const warned = new Set<string>();
-  return {
-    /** Whether a Start or Resume to `room` on `path` arms with the warning instead of acting. */
-    due(path: FooterPath, room: string): boolean {
-      return path === "cloud" && room !== "" && !warned.has(room);
-    },
-    /** The armed second press went through: later starts to `room` act at once. */
-    started(room: string): void {
-      if (room !== "") warned.add(room);
-    },
-  };
-}
-
-/** The page's one app session. */
-export const startWarnings = createStartWarnings();

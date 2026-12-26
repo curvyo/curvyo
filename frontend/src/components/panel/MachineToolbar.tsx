@@ -1,10 +1,9 @@
 import { House, FileUp, Move, Pause, Play, Square } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useRef, useState, useSyncExternalStore } from "react";
 
 import { GLYPH } from "@/components/workbench/machineStyles";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
 import { focusMode } from "@/hooks/useFocusPoint";
-import { ARM_TRASH, ARM_ZONE, useDeleteArm } from "@/hooks/useDeleteArm";
 import type { MachineControlsModel } from "@/hooks/useMachineControls";
 import { confirmKind, jobButtons } from "@/lib/connectorText";
 import { firstWaiting, listFull, startName } from "@/lib/jobList";
@@ -32,7 +31,6 @@ interface Item {
   describedBy?: string;
   /** The button that opens the Machine pane on a tab. */
   pane?: { pressed: boolean; controls: string };
-  armed?: { on: boolean; attributes: Record<string, string> };
   icon: ReactNode;
   press: () => void;
 }
@@ -41,18 +39,6 @@ interface Item {
 export interface JogToggle {
   profileId: string;
 }
-
-/** The start warning of a start through the cloud (`specs/yccg-cloud` ux-notes 22.6, Frage 1tx9
- * A): while `due`, the first Start or Resume arms with `sentence` instead of acting. */
-export interface StartWarning {
-  due: boolean;
-  sentence: string;
-  /** The armed second press went through. */
-  onStarted: () => void;
-}
-
-/** The arm target of the footer's Start; one armed action in the app at a time. */
-const START_ARM = "cloud-start";
 
 /** Puts the keyboard back on the toolbar's current button once the checklist is gone. */
 export function focusToolbar(toolbar: RefObject<HTMLDivElement | null>): void {
@@ -67,9 +53,7 @@ export function Toolbar({
   asking,
   onCloseAsk,
   onStart,
-  startWarning = null,
   pathWord = null,
-  asksFirst = () => false,
 }: {
   model: MachineControlsModel;
   /** The Start's checklist shows: it closes, starting nothing, when Start can no longer start. */
@@ -81,12 +65,8 @@ export function Toolbar({
   jog: JogToggle | null;
   /** A CNC page: Start / Resume, Pause and Stop only (`specs/0161` `ux-notes.md` 21.5). */
   jobOnly: boolean;
-  startWarning?: StartWarning | null;
   /** The footer's path word, the toolbar's `aria-description` (ux-notes 22.6). */
   pathWord?: string | null;
-  /** Whether a Start of this name opens the safety checklist first: it then says the start
-   * warning, and Start does not arm as well (UX review M5). */
-  asksFirst?: (name: string) => boolean;
 }) {
   const { entry } = model;
   const paneNow = useSyncExternalStore(subscribeMachinePane, machinePaneState, machinePaneState);
@@ -111,13 +91,6 @@ export function Toolbar({
   // The checklist belongs to the Start it opened for (`specs/bjx3-safety-notices` 21).
   const [askedFor, setAskedFor] = useState(startLabel);
   if (asking && (!startEnabled || startLabel !== askedFor)) onCloseAsk();
-  // The start warning arms Start, never Stop (S6); it disarms when Start no longer starts.
-  const arm = useDeleteArm();
-  const startArmed = arm.armed === START_ARM;
-  const { disarm } = arm;
-  useEffect(() => {
-    if (startArmed && (!startEnabled || startWarning === null || !startWarning.due)) disarm();
-  }, [startArmed, startEnabled, startWarning, disarm]);
   const startCommand = () => onStart(startLabel, () => model.command(resume ? "resume" : "start"));
   const all: Item[] = [
     { key: "home", name: home.name ?? "Home", enabled: home.enabled, busy: home.busy, cause: home.cause, describedBy: home.name === "Confirm home" ? "machine-controls-state" : undefined, icon: <House {...GLYPH} />, press: () => model.command("home") },
@@ -150,21 +123,11 @@ export function Toolbar({
       busy: entry.busy === (resume ? "resume" : "start"),
       // The job block's state line names the requester and the job (`0128` UX notes 8.2).
       describedBy: confirm !== null ? "machine-controls-state" : undefined,
-      cause: lostCause ?? startCause ?? (startArmed && startWarning !== null ? startWarning.sentence : null),
-      armed: startWarning?.due ? { on: startArmed, attributes: { [ARM_TRASH]: START_ARM, [ARM_ZONE]: START_ARM } } : undefined,
+      cause: lostCause ?? startCause,
       icon: <Play {...GLYPH} />,
       press: () => {
         setAskedFor(startLabel);
-        if (startWarning === null || !startWarning.due || asksFirst(startLabel)) {
-          startCommand();
-          return;
-        }
-        // The first press arms; inside the 400 ms guard a press does nothing; the second starts.
-        arm.press(START_ARM, startWarning.sentence, () => {
-          startWarning.onStarted();
-          startCommand();
-          return "";
-        });
+        startCommand();
       },
     },
     { key: "pause", name: "Pause", enabled: pause.enabled, busy: pause.busy, cause: pause.cause, icon: <Pause {...GLYPH} />, press: () => model.command("pause") },
@@ -192,9 +155,6 @@ export function Toolbar({
   };
   return (
     <div ref={toolbarRef} role="toolbar" aria-label="Machine" aria-description={pathWord ?? undefined} className="flex gap-1">
-      <span role="status" className="sr-only">
-        {startArmed ? arm.status : ""}
-      </span>
       {items.map((item, at) => (
         <div key={item.key} className={item.key === (jog === null ? "home" : "jog") ? "mr-1 flex" : "flex"}>
           <SymbolButton
@@ -204,7 +164,6 @@ export function Toolbar({
             cause={item.cause}
             describedBy={item.describedBy}
             pane={item.pane}
-            armed={item.armed}
             side="top"
             tabIndex={rover === at ? 0 : -1}
             buttonRef={(node) => {

@@ -157,15 +157,24 @@ test("m7 a Stop through the cloud waits 10 s for a channel and says it did not r
   assert.deepEqual(line?.bar, { line: 58, lines: 168, failure: false });
 });
 
-test("m5 the first cloud start says the start warning in the safety checklist that comes first", () => {
-  const output = source("components/panel/OutputActions.tsx");
-  assert.match(output, /sentence=\{warning\?\.sentence\}/);
-  assert.match(output, /if \(action === "sendAndStart"\) warning\?\.onStarted\(\);/);
-  const controls = source("components/panel/MachineControls.tsx");
-  assert.match(controls, /sentence=\{asking\.warned \? startWarning\.sentence : undefined\}/);
-  assert.match(controls, /if \(warned\) startWarning\.onStarted\(\);/);
+test("1tx9 C the first Start through the cloud sends Start at once, with no arming press before it", async () => {
+  const ready = { type: "Status", state: { name: "Ready" }, job: { job_id: "j1", line: 0, lines: 168, elapsed_ms: 0 }, position: null, alarm: null } as StatusMessage;
+  const c = channelOf((message, push) => {
+    if (message.type === "Start") push(running(1));
+  });
+  const channel: CloudChannel = {
+    ...c.channel,
+    open: async () => ({ connectorName: "Laser PC", version: "0.1.0", protocol: 1, role: "Owner", clientName: "B", ownerLabel: null, controllerInfo: null, status: ready }) as CloudGreeting,
+  };
+  const transport = createCloudTransport("p1", channel, deps);
+  await transport.invoke("connector_command", { profileId: "p1", command: "start" });
+  assert.deepEqual(c.sent.map((m) => m.type), ["Start"], "the first press is the only press");
+  // The footer's Start and Send to machine carry no arming for a cloud path any more.
   const toolbar = source("components/panel/MachineToolbar.tsx");
-  assert.match(toolbar, /if \(startWarning === null \|\| !startWarning\.due \|\| asksFirst\(startLabel\)\) \{/);
+  assert.doesNotMatch(toolbar, /startWarning|useDeleteArm|START_ARM/);
+  assert.match(toolbar, /setAskedFor\(startLabel\);\n\s+startCommand\(\);/);
+  assert.doesNotMatch(source("components/panel/OutputActions.tsx"), /startWarning|cloudStartWarning/);
+  assert.doesNotMatch(source("components/panel/SendToMachine.tsx"), /warning/);
 });
 
 test("S1b-C31 Send job... through the cloud sends an E1 file as rs274ngc and never a refused one as G-code", async () => {
