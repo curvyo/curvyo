@@ -170,9 +170,19 @@ async function openTrace(s: S, file: string) {
   await s.send("Page.navigate", { url: `${ORIGIN}/` });
   await waitFor("the app", async () => ((await s.evaluate(`!!document.querySelector('[data-import-button]')`)) ? true : null));
   await sleep(1500);
-  await s.tab("Layers");
+  // The app may open the File tab a moment after the start (unsaved work it found), possibly after
+  // our click: choose the Layers tab again until it stays selected.
+  for (let attempt = 0; attempt < 6; attempt++) {
+    await s.tab("Layers");
+    if ((await s.evaluate(`document.querySelector('[role=tab][aria-selected=true]')?.getAttribute('aria-label')`)) === "Layers") {
+      break;
+    }
+    await sleep(700);
+  }
   await s.choose("[data-import-button]", file);
-  await waitFor("the image row", async () => ((await s.layerRows()).some((r) => r?.includes(path.basename(file))) ? true : null));
+  await waitFor("the image row", async () => ((await s.layerRows()).some((r) => r?.includes(path.basename(file))) ? true : null)).catch(async (error: unknown) => {
+    throw new Error(`${String(error)}: tab ${String(await s.evaluate(`document.querySelector('[role=tab][aria-selected=true]')?.getAttribute('aria-label')`))}; rows ${JSON.stringify(await s.layerRows())}; status ${await s.statusText()}`);
+  });
   await sleep(500);
   await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace')?.click()`);
   await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null), 20_000).catch(async (error: unknown) => {
