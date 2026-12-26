@@ -175,3 +175,11 @@ Options:
 - The cut moves the `canonical/` and `refuse/` goldens out of this gate. The tests that need the
   generators (S1-C6, S1-C19) and Curvyo's end-to-end fixtures stay here, so a bump that changes a
   byte still fails this gate.
+
+## Notes
+
+- **2026-12-25, slice 1b step 1.** `serde_json` is a dev-dependency of the crate, for the config goldens
+  only (architect: approved). The crate's new public items for the stored config are `Coord`, `Xy`,
+  `WorkXy`, `HookId`, `AirFlow`, `AirOutput`, `AirChoice`, the two sections, `PauseProbe`,
+  `ConfigHeader`, `FormatError` and the unit `ProbeDistance`. `gcode::MachineConfig` is now the stored
+  config the connector holds, no longer slice 1's writer input.

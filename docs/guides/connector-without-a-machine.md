@@ -141,3 +141,14 @@ names the connector and **Controller** the machine it found.
 ```bash
 cargo run -p curvyo-connector-server --bin curvyo-connector-server -- --fake-controller --pair --state-dir /tmp/curvyo-connector-fake
 ```
+
+## Canonical jobs from Curvyo (bkdk slice 1b)
+
+When the connector holds the machine config of the job's mode (spindle or laser), Curvyo sends the job as canonical
+text (format `rs274ngc`, first line `(curvyo canonical 1 <mode>)`) with the job's tool table, and the connector
+translates it once to the controller's dialect with its own config; the bytes equal what Export writes while the page's copy says what the connector holds. A page whose job the canonical text
+cannot say (a change raised over a fixture, a changed spin-up or change height with several tools, a laser job that
+homes first or has reference marks) still sends dialect text. Send job... reads the first line of a file the same way:
+`(curvyo canonical` sends it as `rs274ngc`, anything else as `gcode`. A LAN or cloud connector without the version
+refuses it in the app. On a GRBL controller the laser section needs the controller's `$30`; without it Send is greyed
+("The controller reports no S maximum").

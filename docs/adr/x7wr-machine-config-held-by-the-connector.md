@@ -85,8 +85,12 @@ Options for the copy that the app keeps:
    A `[machine]` table in `connector.toml` was the other option. It lost because `GetConfig` is an
    owner's message and replaces the whole file, while a member must read the machine config.
    - It is written atomically: a temp file, then a rename, as `identity.rs` does.
-   - `base` is the SHA-256 of the file's bytes as lower-case hex, computed in `-io` (core holds no
-     hash crate, rgmg).
+   - The stored bytes are `serde_json::to_string_pretty` of the config plus one `\n` (note 2026-12-25:
+     step 2's `-io` writer must produce exactly these, because `base` hashes them). A `Coord` is not
+     rounded, and `serde_json` has no `float_roundtrip` here, so step 2 must re-read the bytes it
+     wrote before it hashes them, or enable that feature.
+   - `base` is the SHA-256 of the file's bytes as lower-case hex, computed by `machine_config::file_text` and `load` in
+     core with `sha2`, which core already uses for job hashes (no new crate, rgmg).
    - With no file, the connector holds no config and `base` is `null`.
    - **Reset** (Frage 2xpa B, customer 2026-12-23) clears the state directory except
      `machine-config.json`, so heights and safety values survive a re-pairing.
@@ -113,7 +117,7 @@ Options for the copy that the app keeps:
      - A doubtful header or footer line is stored as typed and never refused (3q0n S3-C2).
      - A new code `ConfigChanged` when `base` is stale ("Changed by another owner"). The
        refusal stores nothing and is followed by the current `MachineConfig` to that connection.
-       `ErrorCode::ALL` grows to 27, and gets a new golden `errors/codes_bkdk.json`.
+       `ErrorCode::ALL` grows to 30, and gets a new golden `errors/codes_bkdk.json`.
      - **Format 1 has no merge per field or section (Proposal).** `base` is one hash of the
        whole file, so an owner's laser edit is refused after another owner's spindle change, too.
        What the owner sees is `ux-notes.md` 2.4:
@@ -187,3 +191,17 @@ Options for the copy that the app keeps:
 - Nothing leaves the LAN. The config travels only on the paired connection, so this needs no
   question about data leaving the machine.
 - 3q0n is amended in slice 1b's PR (spec, "Accepted behaviour this story changes").
+
+## Note, 2026-12-25: step 2 as built (store, Reset, messages)
+
+- `SetMachineConfig.config` and `MachineConfig.config` are raw JSON on the wire, so a newer format, an unknown field or a number
+  out of range reaches the handler and is answered `InvalidConfig` with the field's path, never a codec `Malformed`. `base` is
+  `null` in both messages while there is no file.
+- A `Set` is judged in this order: owner (the access table), the content (`format` first, then every field), the rules that need
+  the machine (the controller's dialect keys, a pocket within 1 mm, positions and safe Z against the travel the job machine knows),
+  a stored file of a newer format (refused, never rewritten), `base`, then the file is written before the answer. Paths name the real
+  JSON fields (`spindle.change.safe_z_mm`, `spindle.change.change_at_mm.x`); the pocket spacing keeps the words of the feature's
+  C18 (`spindle.changer.pockets.3: within 1 mm of pocket 2`); pocket numbers are list indices from 0 in every
+  refusal, `spindle.changer.pockets.<i>` (Proposal, 2026-12-25).
+- The caller of a `Set` gets the answer and no second push; every other connection that asked gets one `MachineConfig`.
+- `serde_path_to_error` (MIT OR Apache-2.0, already locked) in `curvyo-connector-core` names the path of a refused field.

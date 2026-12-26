@@ -222,10 +222,21 @@ written never stops or pauses a job; the journal says so at most once a minute.
 A connector enrolled in a Curvyo cloud: enrolment, the states and their texts, Cloud only, what the
 cloud server sees and the app's rows are in [The connector through the cloud](connector.md).
 
+## The machine config
+
+`machine-config.json` in the state directory is the config the connector translates canonical jobs with (heights, tool-change
+description, program lines; `specs/bkdk-canonical-machine-interface`, ADR x7wr). An owner stores it with `SetMachineConfig`, any paired
+client reads it with `GetMachineConfig`; every store is one `admin.log` line `machine-config-set` with the client and the file's
+SHA-256 (`base`). The file is written atomically (a temporary file, then a rename) and never edited by hand: a file that is not JSON or
+breaks a rule of its format is kept as `machine-config.json.damaged` (`admin.log`: `machine-config-dropped`) and the connector starts
+with no config. A file of a newer format (a downgraded connector) is left as it is, never rewritten, and canonical jobs are refused
+with "This machine's config needs a newer connector". **Reset keeps this file**, so the heights and safety values survive a
+re-pairing; delete it by hand to forget them.
+
 ## Reset
 
-`curvyoctl reset --confirm workshop-laser` stops a running job, deletes the state (clients, logs and maintenance tasks) and ends the
-service; it stays stopped until the next boot or `systemctl start`. On the host,
+`curvyoctl reset --confirm workshop-laser` stops a running job, deletes the state (clients, logs and maintenance tasks, but not
+`machine-config.json`, see "The machine config") and ends the service; it stays stopped until the next boot or `systemctl start`. On the host,
 `curvyo-connector-server --reset --state-dir /var/lib/curvyo-connector` does the same while the
 service is stopped. If every owner credential is lost on every computer, the only way back is that
 host-side reset.

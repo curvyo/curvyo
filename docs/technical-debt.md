@@ -4617,3 +4617,31 @@ reasons are logged (`curvyo-connector-core/tests/end_reasons_yccg_d1.rs`), and t
   Until slice 1 LinuxCNC refused every job. Now it takes `gcode` jobs, and an app without `dialect_keys` keeps Send
   enabled for a GRBL page there. Dialect text is the client's (C5), and the connector cannot tell its dialect. Accepted.
   The PR's demo list names it.
+- **Some jobs still go as dialect text to a connector that holds the machine's config (bkdk slice 1b step 5, 2026-12-25).**
+  The canonical text cannot say a change raised over a fixture, a changed spin-up or change height with more than one tool,
+  a laser job that homes first, or a laser job with reference marks. Those pages send the dialect text of the copy, as before
+  (Proposal). Next step: a canonical word for each, then drop the fallback in `cnc/canonical_send.rs` and
+  `output/send.rs`.
+- **A canonical drill operation names only its first hole in the job map (bkdk slice 1b step 5).** LinuxCNC merges the holes
+  of an operation into one `G83` line, so only the first hole's block starts an output line (`canonical_pass_starts`).
+  Next step: one entry per hole once the connector's map accepts a block that shares an output line.
+- **Send's started line count and a greyed marks job (bkdk slice 1b step 5).** `SendStarted.lines` counts the canonical
+  lines of a canonical job, not the lines streamed, and Send job... reports the file's own line count. A moved laser
+  machine on a controller with no `$30` is greyed (4a) even for a marks job, which would go as dialect text. Next step: the
+  connector reports the streamed count in `Ready`; 4a asks the same question as the send.
+- **`send_measured` and `send_tracked_measured` take a shape tuple with the tools (bkdk slice 1b step 5).** The tuple
+  `(JobShape, Option<u32>, &[JobTool])` replaces two arguments to stay under the argument limit. Next step: a `SendRequest`
+  struct once a third caller needs it.
+- **Older entry points kept for tests (bkdk slice 1b step 5).** `job_messages` (connector-core), `job_texts` (editor-wasm) and
+  `canonical_job` (cnc-core) have only test callers next to their `_with_tools` or `_mapped` versions (`from_spindle_job` was
+  folded into its `_mapped` version); `from_spindle_job_mapped` returns a bare tuple. Fold them into one version each, with the C24 debts before
+  `v0.1.0`.
+- **The guide lines ("Paused at line n") are kept without comparing the formats version (bkdk slice 1b, architect should 9,
+  closing round 4).** The page keeps the lines of its own dialect text as what the connector streams when its copy equals the
+  connector's section (`config_holds_copy`), but not when the connector's `Welcome.formats.version` differs from this build's
+  formats version (a connector built from another cut of `machine-formats-core` can translate the same section to other
+  lines). `Welcome.formats` stops in `curvyo-connector-io`'s `Connection`: the LAN host (`curvyo-app`), the link store
+  (`connectorLink.ts`), `machine_config_take` and the cloud transport each need the version passed along (about 100 lines in
+  four places, over the 60 the architect allowed). Until then a connector of another formats version can show guide lines that
+  are off by the lines its other cut writes. Trigger: the first release that ships a connector and an app with different
+  formats versions, or the cut of `curvyo/machine-formats`.

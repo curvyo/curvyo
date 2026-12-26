@@ -316,3 +316,5 @@ Facts checked in the code on 2026-11-28:
 - No page ever changes without a step the maker took on this computer, so a synced workspace
   stays as its author left it.
 - New crates: none. New dependencies: none.
+
+**2026-12-25 (bkdk slice 1b, Frage vg4t B, S1b-C25):** a machine config the connector holds and the app takes is a change of the profile record like a local edit. R4's offer "Update <n> pages" (ADR 0098 decision 5) is made after it, too; the pages keep their copy until it is pressed. The rules of this ADR are unchanged.

@@ -405,7 +405,8 @@ store's ordered writer on every change, on every exit from `Running` and once a 
 runs; an unreadable file is kept as `service.json.damaged`, the connector starts with no tasks and
 `admin.log` gets `service-dropped`). Reset deletes it with the rest, so a reset connector is a new
 machine and `curvyoctl reset` says "maintenance tasks" in its line. `admin.log` gains
-`service-added`, `service-edited`, `service-removed` and `service-done`. The counter adds the time
+`service-added`, `service-edited`, `service-removed` and `service-done`; ADR x7wr adds
+`machine-config-set` and `machine-config-dropped`. The counter adds the time
 a job spent in `Running` (a pause, a tool-change hold, Frame, Jog, Home and Go to point count
 nothing; a stop, a failure, an alarm and a lost controller count what ran). Nothing goes into the
 `.curvyo` file or a record: this feature changes neither the project format nor `CONFIG_FORMAT` (3),
