@@ -832,6 +832,7 @@ fn s4b_c04_nothing_runs_while_a_job_runs() {
             bytes: job.len() as u64,
             sha256: sha256_hex(&job),
             step_um: None,
+            tools: Vec::new(),
         })
         .unwrap();
     r.app

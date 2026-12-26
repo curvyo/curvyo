@@ -354,6 +354,7 @@ pub fn send_through(app: &mut App, job_id: Uuid, text: &str, cut: bool) -> Messa
         job_id,
         JobShape::laser(JobKind::Job),
         None,
+        &[],
         "lid.gcode",
         text,
     );

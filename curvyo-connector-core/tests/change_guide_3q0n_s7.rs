@@ -78,6 +78,7 @@ fn held(homed: bool) -> (Machine, Output) {
             bytes: JOB.len() as u64,
             sha256: sha256_hex(JOB),
             step_um: None,
+            tools: Vec::new(),
         },
     );
     app(&mut m, chunk(0, JOB));
@@ -231,6 +232,7 @@ fn s7_c26_a_plan_for_another_job_or_not_ready_is_refused_and_a_misfit_is_malform
             bytes: JOB.len() as u64,
             sha256: sha256_hex(JOB),
             step_um: None,
+            tools: Vec::new(),
         },
     );
     app(&mut m, chunk(0, JOB));

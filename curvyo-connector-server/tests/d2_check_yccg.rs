@@ -332,6 +332,7 @@ impl D2 {
             job_id,
             JobShape::laser(JobKind::Job),
             None,
+            &[],
             "lid.gcode",
             TEXT,
         );

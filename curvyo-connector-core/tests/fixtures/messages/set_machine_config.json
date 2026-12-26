@@ -1,0 +1,1 @@
+{"type":"SetMachineConfig","config":{"format":1,"spindle":{"dialect":"mill-grbl","header":["G21"]}},"base":"3f79bb7b435b05321651daefd374cdc681dc06faa65e374e38f01b2c9d0e3a2c"}

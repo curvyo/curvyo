@@ -51,6 +51,7 @@ mod launch;
 mod local_settings;
 pub mod log_chain;
 mod machine;
+pub mod machine_config;
 pub mod machine_db;
 mod message;
 mod millimetres;
@@ -119,7 +120,7 @@ pub use job_list::{
     StoredCurrent, StoredList, ToolLength, next as chain_next, restore,
 };
 pub use job_map::{JobMap, MapOperation};
-pub use job_send::job_messages;
+pub use job_send::{CanonicalLead, NO_CANONICAL, canonical_lead, canonical_refusal, job_messages};
 pub use jog::{
     EDGE, Feed, JOG_DEAD_MAN, JogAxis, JogDirection, JogStep, TravelBox, ZeroAxes, clamp,
 };
@@ -149,8 +150,9 @@ pub use machine::{
 };
 pub use message::{
     ControllerInfo, ControllerSettings, Dialect, DroppedWord, EntryPoint, ErrorCode, Formats,
-    InterruptCause, JobKind, JobMode, JobResult, ListEntry, Message, OffsetAxis, OffsetChange,
-    Progress, RejectDetail, RejectReason, RowNote, State, ToolChoice, ToolNeed, Wait, WriteReason,
+    InterruptCause, JobKind, JobMode, JobResult, JobTool, ListEntry, Message, OffsetAxis,
+    OffsetChange, Progress, RejectDetail, RejectReason, RowNote, State, ToolChoice, ToolNeed, Wait,
+    WriteReason,
 };
 pub use millimetres::Millimetres;
 pub use modal::distance_word;

@@ -54,6 +54,7 @@ fn submit(conn: &mut Connection, job: Uuid, name: &str, text: &str, kind: JobKin
         bytes: text.len() as u64,
         sha256: sha_hex(text),
         step_um: None,
+        tools: Vec::new(),
     })
     .unwrap();
     conn.send(&Message::JobChunk {

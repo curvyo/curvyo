@@ -96,7 +96,14 @@ fn cloud_113_a_cut_transfer_and_a_changed_byte_are_refused_through_the_channel()
     bench.owner_channel();
     let mark = bench.mark();
     let id = job_id(2);
-    let (submit, chunks) = job_messages(id, JobShape::laser(JobKind::Job), None, "lid.gcode", JOB);
+    let (submit, chunks) = job_messages(
+        id,
+        JobShape::laser(JobKind::Job),
+        None,
+        &[],
+        "lid.gcode",
+        JOB,
+    );
     bench.app.send(&submit);
     for chunk in chunks.iter().take(chunks.len() / 2) {
         bench.app.send(chunk);
@@ -110,11 +117,19 @@ fn cloud_113_a_cut_transfer_and_a_changed_byte_are_refused_through_the_channel()
     });
     let flipped = JOB.replacen("G1", "G2", 1);
     let id = job_id(3);
-    let (submit, _) = job_messages(id, JobShape::laser(JobKind::Job), None, "lid.gcode", JOB);
+    let (submit, _) = job_messages(
+        id,
+        JobShape::laser(JobKind::Job),
+        None,
+        &[],
+        "lid.gcode",
+        JOB,
+    );
     let (_, chunks) = job_messages(
         id,
         JobShape::laser(JobKind::Job),
         None,
+        &[],
         "lid.gcode",
         &flipped,
     );

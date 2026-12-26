@@ -59,6 +59,8 @@ mod acceptance_3q0n_s7_tester;
 mod acceptance_3q0n_s9_tester;
 #[path = "acceptance_bkdk_s1_step6_tester.rs"]
 mod acceptance_bkdk_s1_step6_tester;
+#[path = "acceptance_bkdk_s1b_2_tester.rs"]
+mod acceptance_bkdk_s1b_2_tester;
 #[path = "acceptance_crx6_slice1_tester.rs"]
 mod acceptance_crx6_slice1_tester;
 #[path = "acceptance_crx6_slice2_tester.rs"]
@@ -99,6 +101,8 @@ mod frame_hub;
 mod frame_service_0118;
 #[path = "golden_frames.rs"]
 mod golden_frames;
+#[path = "grbl_continue_bkdk_s1b.rs"]
+mod grbl_continue_bkdk_s1b;
 #[path = "grbl_continue_x0k2.rs"]
 mod grbl_continue_x0k2;
 #[path = "grbl_controls_0161.rs"]
@@ -205,6 +209,8 @@ mod local_setup_0169;
 mod locks_3q0n_s2;
 #[path = "loop_3q0n_s14.rs"]
 mod loop_3q0n_s14;
+#[path = "machine_config_bkdk.rs"]
+mod machine_config_bkdk;
 #[path = "path_legs_3q0n_s4b.rs"]
 mod path_legs_3q0n_s4b;
 #[path = "plotter_send_0159.rs"]
@@ -221,6 +227,8 @@ mod probe_modal_3q0n_s16;
 mod restart_hub;
 #[path = "rotation_cloud.rs"]
 mod rotation_cloud;
+#[path = "send_file_bkdk_s1b.rs"]
+mod send_file_bkdk_s1b;
 #[path = "send_tracked.rs"]
 mod send_tracked;
 #[path = "server_behaviour.rs"]

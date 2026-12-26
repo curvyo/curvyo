@@ -460,6 +460,7 @@ impl Rig {
                 bytes: text.len() as u64,
                 sha256: sha256_hex(text),
                 step_um: None,
+                tools: Vec::new(),
             },
         );
         out.extend(self.send(

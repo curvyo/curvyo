@@ -99,6 +99,7 @@ fn a3_in_maintenance_mode_no_message_reaches_the_controller() {
                 ring::digest::digest(&ring::digest::SHA256, text.as_bytes()).as_ref(),
             ),
             step_um: None,
+            tools: Vec::new(),
         },
         Message::JobChunk {
             job_id,

@@ -78,6 +78,7 @@ fn g15_get_status_after_the_serial_thread_died_is_not_running() {
             bytes: text.len() as u64,
             sha256,
             step_um: None,
+            tools: Vec::new(),
         },
         &Peer::host(),
         now,

@@ -63,6 +63,7 @@ fn submit(job_id: Uuid, kind: JobKind, text: &str) -> Message {
         bytes: text.len() as u64,
         sha256: sha_hex(text.as_bytes()),
         step_um: None,
+        tools: Vec::new(),
     }
 }
 
@@ -784,6 +785,7 @@ fn p11_bytes_above_64_mib_refused_before_chunks() {
         bytes: MAX_JOB_BYTES + 1,
         sha256: "00".repeat(32),
         step_um: None,
+        tools: Vec::new(),
     });
     assert!(rejected_with(&out, j1(), RejectReason::TooLarge));
     assert_eq!(f.state(), State::Idle);
@@ -803,6 +805,7 @@ fn p11_bytes_exactly_64_mib_is_accepted() {
         bytes: MAX_JOB_BYTES,
         sha256: "00".repeat(32),
         step_um: None,
+        tools: Vec::new(),
     });
     assert!(!has_error(&out));
     assert!(
@@ -1420,6 +1423,9 @@ fn p22_dependencies_are_limited_to_the_permitted_set() {
                 "uuid",
                 "thiserror",
                 "toml",
+                // The dotted path of a field a machine config read refuses (`specs/bkdk` S1b-C4,
+                // S1b-C6; serde names none): MIT OR Apache-2.0, already locked through axum.
+                "serde_path_to_error",
                 // The canonical text is parsed and translated here (`specs/bkdk`, ADR g155 and 3vpj
                 // decision 3): a pure core crate with no `curvyo-*` dependency.
                 "machine-formats-core",

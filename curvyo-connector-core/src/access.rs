@@ -31,8 +31,8 @@ enum Kind {
     Motion,
     /// `MoveJob`, `RemoveJob`, `SetRunNext`: the job list.
     List,
-    /// `MoveJob`, `RestartFromLine`, `ContinueJob`, `AddServiceTask`, `EditServiceTask`, `RemoveServiceTask`: only an
-    /// owner reorders, restarts or changes the maintenance tasks (`GetServiceTasks` and
+    /// `MoveJob`, `RestartFromLine`, `ContinueJob`, `AddServiceTask`, `EditServiceTask`, `RemoveServiceTask`, `SetMachineConfig`: only an
+    /// owner reorders, restarts or changes the maintenance tasks or the machine config (`GetServiceTasks` and
     /// `MarkServiceDone` are any paired client's).
     OwnerList,
     OwnerCall,
@@ -72,7 +72,8 @@ fn kind(message: &Message) -> Kind {
         | Message::SetJobReference { .. }
         | Message::AddServiceTask { .. }
         | Message::EditServiceTask { .. }
-        | Message::RemoveServiceTask { .. } => Kind::OwnerList,
+        | Message::RemoveServiceTask { .. }
+        | Message::SetMachineConfig { .. } => Kind::OwnerList,
         Message::RemoveJob { .. } | Message::SetRunNext { .. } => Kind::List,
         Message::GetConfig
         | Message::IssueCode { .. }
@@ -114,6 +115,8 @@ fn kind(message: &Message) -> Kind {
         | Message::Home
         | Message::JogStop
         | Message::GetServiceTasks { .. }
+        | Message::GetMachineConfig
+        | Message::MachineConfig { .. }
         | Message::GetAddons
         | Message::Addons { .. }
         | Message::MarkServiceDone { .. }

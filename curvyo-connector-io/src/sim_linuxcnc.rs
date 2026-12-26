@@ -143,6 +143,7 @@ fn sim_linuxcnc() {
         bytes: job.len() as u64,
         sha256: sha(&job),
         step_um: None,
+        tools: Vec::new(),
     };
     let now = Instant::now();
     eprintln!("submit: {:?}", hub.handle_message(submit, &me, now));

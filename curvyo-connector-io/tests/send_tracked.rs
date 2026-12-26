@@ -224,6 +224,7 @@ fn s19_a_transfer_cut_mid_way_does_not_leave_the_connector_busy() {
         bytes: big.len() as u64,
         sha256: "0".repeat(64),
         step_um: None,
+        tools: Vec::new(),
     })
     .unwrap();
     cut.send(&Message::JobChunk {
@@ -289,6 +290,11 @@ fn b5_an_idle_watcher_reports_the_loss_once_and_ends() {
         assert!(matches!(
             seen.recv_timeout(WAIT).unwrap(),
             WatchEvent::Addons(_)
+        ));
+        // Then the machine config (`specs/bkdk-canonical-machine-interface` S1b-C3).
+        assert!(matches!(
+            seen.recv_timeout(WAIT).unwrap(),
+            WatchEvent::MachineConfig(_)
         ));
         rig_server.shutdown();
         assert!(matches!(seen.recv_timeout(WAIT).unwrap(), WatchEvent::Lost));

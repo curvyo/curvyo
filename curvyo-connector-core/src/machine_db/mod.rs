@@ -2,6 +2,7 @@
 //! decision 1, `specs/cac8` MS9 to MS13). The data is `&'static str`, so nothing here reads a
 //! file or the network.
 
+mod default_key;
 mod entry;
 #[rustfmt::skip]
 mod entries;
@@ -9,6 +10,7 @@ mod parse;
 mod pick;
 mod variants;
 
+pub use default_key::default_key;
 pub use entry::{
     Baud, CncTable, ConnectionTable, Entry, EntryError, Kind, LaserTable, MAX_EXTENT_MM,
     MachineTable, MmPerMin, Nanometres, Scenario, SettingNumber, Source, Sourced, Status,

@@ -147,6 +147,7 @@ fn started(rule: StartRule, confirm: bool, text: &str, plan: ChangePlan) -> Mach
         bytes: text.len() as u64,
         sha256: sha256_hex(text),
         step_um: None,
+        tools: Vec::new(),
     };
     send(&mut m, &owner(), submit);
     send(&mut m, &owner(), chunk(0, text));

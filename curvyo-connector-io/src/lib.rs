@@ -38,6 +38,7 @@ pub mod job_store;
 pub mod linuxcnc;
 pub mod local_setup;
 pub mod log_tail;
+mod machine_config_store;
 pub mod maintenance;
 pub mod pairing;
 pub mod pairing_code;

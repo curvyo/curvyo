@@ -187,6 +187,13 @@ impl GrblSim {
                     self.print("error:28");
                     return true;
                 };
+                // GRBL 1.1: P0 is the coordinate system that is active now.
+                #[allow(clippy::cast_precision_loss)]
+                let p = if p == 0.0 {
+                    self.active as f64 + 1.0
+                } else {
+                    p
+                };
                 if !(1.0..=6.0).contains(&p) {
                     self.print("error:29");
                     return true;

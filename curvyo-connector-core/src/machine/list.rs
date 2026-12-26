@@ -175,11 +175,12 @@ impl Machine {
             Self::reject(out, job_id, RejectReason::ListFull);
             return;
         }
+        let tools = std::mem::take(&mut self.announced_tools);
         match Assembly::begin(job_id, name, shape, bytes, sha256) {
             Err(reason) => Self::reject(out, job_id, reason),
             Ok(assembly) => {
                 let transfer = Transfer {
-                    assembly,
+                    assembly: assembly.with_tools(tools),
                     sender: sender.to_owned(),
                 };
                 if transfer.assembly.is_full() {
@@ -223,9 +224,10 @@ impl Machine {
         true
     }
 
-    fn complete_waiting(&mut self, transfer: Transfer, out: &mut Output) {
+    fn complete_waiting(&mut self, mut transfer: Transfer, out: &mut Output) {
         let job_id = transfer.assembly.job_id();
         let announced = transfer.assembly.sha256().to_owned();
+        let tools = transfer.assembly.take_tools();
         let taken = transfer
             .assembly
             .finish()
@@ -233,7 +235,7 @@ impl Machine {
                 reason,
                 detail: None,
             })
-            .and_then(|job| self.take(job, announced));
+            .and_then(|job| self.take(job, announced, &tools));
         match taken {
             Ok(Taken {
                 job,

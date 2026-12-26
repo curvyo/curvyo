@@ -54,6 +54,7 @@ fn frame_submit(text: &str) -> Message {
         bytes: text.len() as u64,
         sha256: sha256_hex(text),
         step_um: None,
+        tools: Vec::new(),
     }
 }
 
@@ -416,6 +417,7 @@ fn a_frame_refuses_its_checks_before_anything_moves() {
         bytes: FRAME.len() as u64,
         sha256: sha256_hex("other"),
         step_um: None,
+        tools: Vec::new(),
     };
     app(&mut m, wrong_hash);
     let out = app(
@@ -436,6 +438,7 @@ fn a_frame_refuses_its_checks_before_anything_moves() {
         bytes: 300 * 1024,
         sha256: sha256_hex(""),
         step_um: None,
+        tools: Vec::new(),
     };
     assert_eq!(
         rejected(&app(&mut m, huge)),

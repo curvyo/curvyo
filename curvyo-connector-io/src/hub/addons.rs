@@ -202,6 +202,7 @@ impl Hub {
             super::HubMode::Configured(config) => config.addons.clone(),
             _ => Vec::new(),
         };
+        Self::tell_machine_addons(inner);
         let state = &mut inner.addons;
         let Some(folders) = &state.folders else {
             state.entries.clear();

@@ -176,6 +176,7 @@ fn d3_70_the_marker_of_a_job_is_nowhere_on_the_cloud_server() {
         job_id,
         JobShape::laser(JobKind::Job),
         None,
+        &[],
         MARKER_NAME,
         &text,
     );

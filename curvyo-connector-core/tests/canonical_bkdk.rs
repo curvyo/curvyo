@@ -55,6 +55,7 @@ fn submit_message(dialect: Dialect, mode: Option<JobMode>, text: &str) -> Messag
         bytes: text.len() as u64,
         sha256: sha256_hex(text),
         step_um: None,
+        tools: Vec::new(),
     }
 }
 
@@ -157,10 +158,7 @@ fn s1_c20_a_laser_job_is_refused_when_the_controller_reports_no_usable_maximum()
         );
         let (reason, detail) = rejected(&told).unwrap_or_else(|| panic!("{s_max:?}: {told:?}"));
         assert_eq!(reason, RejectReason::NotCanonical, "{s_max:?}");
-        assert_eq!(
-            detail.unwrap().2,
-            "The controller reports no maximum power ($30 must be 1 to 65535)"
-        );
+        assert_eq!(detail.unwrap().2, "The controller reports no S maximum");
         assert!(m.held_job().is_none(), "{s_max:?}");
     }
 }

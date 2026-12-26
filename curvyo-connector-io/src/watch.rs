@@ -28,6 +28,12 @@ pub enum WatchEvent {
     Addons(Message),
     /// The connector answered `GetAddons` with `UnknownType`: it predates add-ons (criterion 44).
     AddonsUnsupported,
+    /// The machine config the connector holds: the answer to `GetMachineConfig`, then every
+    /// change (`specs/bkdk-canonical-machine-interface` S1b-C3, S1b-C13).
+    MachineConfig(Message),
+    /// The connector answered `GetMachineConfig` with `UnknownType`: it predates the config
+    /// (S1b-C7), so the app treats the machine as holding none.
+    MachineConfigUnsupported,
     /// The controller changed (identified, lost): the `Welcome` the connector sent again.
     Controller(Option<ControllerInfo>),
     /// The connection dropped; the watcher will try again.
@@ -51,6 +57,7 @@ fn is_final(error: &ClientError) -> bool {
 enum Ask {
     Service,
     Addons,
+    MachineConfig,
 }
 
 /// The event a frame of the tasks or the add-ons makes, or the "unknown type" an older connector
@@ -66,11 +73,16 @@ fn service_event(message: &Message, asks: &mut Vec<Ask>) -> Option<WatchEvent> {
             asks.retain(|a| *a != Ask::Addons);
             Some(WatchEvent::Addons(message.clone()))
         }
+        Message::MachineConfig { .. } => {
+            asks.retain(|a| *a != Ask::MachineConfig);
+            Some(WatchEvent::MachineConfig(message.clone()))
+        }
         Message::Error {
             code: ErrorCode::UnknownType,
             ..
         } => match (!asks.is_empty()).then(|| asks.remove(0)) {
             Some(Ask::Addons) => Some(WatchEvent::AddonsUnsupported),
+            Some(Ask::MachineConfig) => Some(WatchEvent::MachineConfigUnsupported),
             Some(Ask::Service) | None => Some(WatchEvent::ServiceUnsupported),
         },
         _ => None,
@@ -169,7 +181,8 @@ pub fn watch_with(
                 // A failed send shows as the lost connection at the next read.
                 let _ = connection.send(&Message::GetServiceTasks { units: true });
                 let _ = connection.send(&Message::GetAddons);
-                let mut asks = vec![Ask::Service, Ask::Addons];
+                let _ = connection.send(&Message::GetMachineConfig);
+                let mut asks = vec![Ask::Service, Ask::Addons, Ask::MachineConfig];
                 let ended = loop {
                     if stop.load(Ordering::Relaxed) {
                         return;
@@ -223,7 +236,7 @@ mod tests {
             tasks: Vec::new(),
             unit_tasks: Vec::new(),
         };
-        let mut asks = vec![Ask::Service, Ask::Addons];
+        let mut asks = vec![Ask::Service, Ask::Addons, Ask::MachineConfig];
         assert_eq!(
             service_event(&tasks, &mut asks),
             Some(WatchEvent::Service(tasks.clone()))
@@ -237,7 +250,7 @@ mod tests {
             Some(WatchEvent::AddonsUnsupported),
             "specs/qg91-machine-heads criterion 44: a connector with tasks but no add-ons"
         );
-        let mut older = vec![Ask::Service, Ask::Addons];
+        let mut older = vec![Ask::Service, Ask::Addons, Ask::MachineConfig];
         assert_eq!(
             service_event(&unknown, &mut older),
             Some(WatchEvent::ServiceUnsupported)
@@ -246,10 +259,38 @@ mod tests {
             service_event(&unknown, &mut older),
             Some(WatchEvent::AddonsUnsupported)
         );
+        assert_eq!(
+            service_event(&unknown, &mut older),
+            Some(WatchEvent::MachineConfigUnsupported),
+            "S1b-C7: a connector with tasks and add-ons but no config"
+        );
         let other = Message::Error {
             code: ErrorCode::OwnerRequired,
             message: "no".into(),
         };
         assert_eq!(service_event(&other, &mut older), None);
+    }
+
+    #[test]
+    fn s1b_c3_the_machine_config_is_an_event_and_answers_its_own_ask() {
+        let config = Message::MachineConfig {
+            config: None,
+            base: None,
+        };
+        let mut asks = vec![Ask::MachineConfig];
+        assert_eq!(
+            service_event(&config, &mut asks),
+            Some(WatchEvent::MachineConfig(config.clone()))
+        );
+        assert!(asks.is_empty());
+        let unknown = Message::Error {
+            code: ErrorCode::UnknownType,
+            message: "no".into(),
+        };
+        let mut only_config = vec![Ask::MachineConfig];
+        assert_eq!(
+            service_event(&unknown, &mut only_config),
+            Some(WatchEvent::MachineConfigUnsupported)
+        );
     }
 }

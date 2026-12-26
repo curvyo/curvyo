@@ -182,6 +182,7 @@ fn cloud_124_a_first_signal_lets_the_job_through_the_cloud_finish() {
         job_id(0x15),
         JobShape::laser(JobKind::Job),
         None,
+        &[],
         "lid.gcode",
         JOB,
     );

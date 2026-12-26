@@ -6,7 +6,7 @@ use std::sync::Arc;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::message::{Dialect, JobKind, JobMode, RejectReason};
+use crate::message::{Dialect, JobKind, JobMode, JobTool, RejectReason};
 
 /// The largest job, in bytes (ADR 0035 §5).
 pub const MAX_JOB_BYTES: u64 = 64 * 1024 * 1024;
@@ -90,6 +90,7 @@ pub(crate) struct Assembly {
     next_index: u32,
     text: String,
     pending_cr: bool,
+    tools: Vec<JobTool>,
 }
 
 impl Assembly {
@@ -116,7 +117,20 @@ impl Assembly {
             next_index: 0,
             text: String::new(),
             pending_cr: false,
+            tools: Vec::new(),
         })
+    }
+
+    /// The assembly with the tool table of a canonical job (`SubmitJob.tools`).
+    #[must_use]
+    pub(crate) fn with_tools(mut self, tools: Vec<JobTool>) -> Self {
+        self.tools = tools;
+        self
+    }
+
+    /// The tool table, given up before the assembly is finished.
+    pub(crate) fn take_tools(&mut self) -> Vec<JobTool> {
+        std::mem::take(&mut self.tools)
     }
 
     /// The announced hash.

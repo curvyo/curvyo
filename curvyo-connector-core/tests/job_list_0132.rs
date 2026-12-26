@@ -68,6 +68,7 @@ impl Rig {
                 bytes: text.len() as u64,
                 sha256: sha256_hex(text),
                 step_um: None,
+                tools: Vec::new(),
             },
             peer,
         );
@@ -232,6 +233,7 @@ fn limits_are_twenty_jobs_and_256_mib() {
             bytes: 1,
             sha256: String::new(),
             step_um: None,
+            tools: Vec::new(),
         },
         &member(),
     );
@@ -255,6 +257,7 @@ fn limits_are_twenty_jobs_and_256_mib() {
         bytes,
         sha256: String::new(),
         step_um: None,
+        tools: Vec::new(),
     };
     for n in 2..=5 {
         let answer = rig.msg(big(n, 64 * 1024 * 1024), &member());
@@ -284,6 +287,7 @@ fn a_frame_is_never_listed_and_a_second_equal_id_is_refused() {
             bytes: 3,
             sha256: sha256_hex("G0\n"),
             step_um: None,
+            tools: Vec::new(),
         },
         &owner(),
     );
@@ -305,6 +309,7 @@ fn a_frame_is_never_listed_and_a_second_equal_id_is_refused() {
             bytes: 3,
             sha256: sha256_hex("G0\n"),
             step_um: None,
+            tools: Vec::new(),
         },
         &owner(),
     );
@@ -483,6 +488,7 @@ fn a_dropped_connection_drops_only_its_own_transfer() {
                 bytes: TEXT.len() as u64,
                 sha256: sha256_hex(TEXT),
                 step_um: None,
+                tools: Vec::new(),
             },
             &member(),
         );
@@ -518,6 +524,7 @@ fn a_dropped_connection_drops_only_its_own_transfer() {
             bytes: 100,
             sha256: String::new(),
             step_um: None,
+            tools: Vec::new(),
         },
         &owner(),
     );

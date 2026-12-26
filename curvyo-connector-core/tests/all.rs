@@ -43,6 +43,10 @@ mod acceptance_3q0n_s7_tester;
 mod acceptance_3q0n_s9_tester;
 #[path = "acceptance_bkdk_s1_step5_tester.rs"]
 mod acceptance_bkdk_s1_step5_tester;
+#[path = "acceptance_bkdk_s1b_2_tester.rs"]
+mod acceptance_bkdk_s1b_2_tester;
+#[path = "acceptance_bkdk_s1b_3_tester.rs"]
+mod acceptance_bkdk_s1b_3_tester;
 #[path = "acceptance_crx6_slice1_tester.rs"]
 mod acceptance_crx6_slice1_tester;
 #[path = "acceptance_crx6_slice2_tester.rs"]
@@ -113,6 +117,8 @@ mod golden_continue_x0k2;
 mod golden_fixed_crx6;
 #[path = "golden_list_0132.rs"]
 mod golden_list_0132;
+#[path = "golden_machine_config_bkdk.rs"]
+mod golden_machine_config_bkdk;
 #[path = "golden_messages.rs"]
 mod golden_messages;
 #[path = "golden_meter_zxzg.rs"]
@@ -147,6 +153,8 @@ mod linuxcnc_ini_3q0n_s10a;
 mod linuxcnc_machine_bkdk;
 #[path = "locks_3q0n_s2.rs"]
 mod locks_3q0n_s2;
+#[path = "machine_config_bkdk.rs"]
+mod machine_config_bkdk;
 #[path = "machine_controls_0161.rs"]
 mod machine_controls_0161;
 #[path = "machine_db_cac8.rs"]
@@ -175,6 +183,8 @@ mod smoothie_3q0n_s10b;
 mod state_machine;
 #[path = "stopped_at_3q0n_s9.rs"]
 mod stopped_at_3q0n_s9;
+#[path = "translate_config_bkdk.rs"]
+mod translate_config_bkdk;
 
 #[path = "acceptance_cac8_slice3_tester.rs"]
 mod acceptance_cac8_slice3_tester;
@@ -216,3 +226,9 @@ mod tool_x0k2_slice3;
 mod two_points_x0k2_slice6;
 #[path = "workpiece_x0k2_slice2.rs"]
 mod workpiece_x0k2_slice2;
+
+#[path = "acceptance_bkdk_s1b_4_tester.rs"]
+mod acceptance_bkdk_s1b_4_tester;
+
+#[path = "acceptance_bkdk_s1b_5_tester.rs"]
+mod acceptance_bkdk_s1b_5_tester;

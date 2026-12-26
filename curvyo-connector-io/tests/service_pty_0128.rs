@@ -46,6 +46,7 @@ fn a3_the_port_of_the_later_configuration_reads_zero_bytes_until_it_is_applied()
             bytes: 6,
             sha256: "00".repeat(32),
             step_um: None,
+            tools: Vec::new(),
         },
         Message::Start { job_id },
         Message::Home,

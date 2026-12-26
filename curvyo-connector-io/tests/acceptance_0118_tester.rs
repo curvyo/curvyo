@@ -1383,6 +1383,7 @@ fn c5_home_refused_while_receiving() {
         bytes: text.len() as u64,
         sha256: hash,
         step_um: None,
+        tools: Vec::new(),
     });
     r.send(Message::JobChunk {
         job_id: id,

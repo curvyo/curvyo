@@ -257,6 +257,7 @@ fn a_held_plain_gcode_job_takes_a_laser_map() {
             bytes: text.len() as u64,
             sha256: sha256_hex(&text),
             step_um: None,
+            tools: Vec::new(),
         },
     );
     assert_eq!(error_of(&out), None);

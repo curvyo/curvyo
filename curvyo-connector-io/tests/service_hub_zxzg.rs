@@ -78,6 +78,7 @@ fn submit(hub: &Hub, id: u128, kind: JobKind, text: &str, now: Instant) {
         bytes: text.len() as u64,
         sha256: sha(text),
         step_um: None,
+        tools: Vec::new(),
     };
     hub.handle_message(message, &owner(), now);
     let chunk = Message::JobChunk {
@@ -206,6 +207,7 @@ fn ac5_a_job_that_was_rejected_before_it_started_counts_nothing() {
         bytes: text.len() as u64,
         sha256: sha("something else"),
         step_um: None,
+        tools: Vec::new(),
     };
     hub.handle_message(message, &owner(), t0);
     let chunk = Message::JobChunk {

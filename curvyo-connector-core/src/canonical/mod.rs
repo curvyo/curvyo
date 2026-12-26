@@ -7,7 +7,9 @@ mod intake;
 pub use crate::assembly::sha256_hex;
 
 pub use blocks::{BLOCKS_FORMAT, Blocks};
-pub use intake::{CanonicalFacts, Canonized, Refused, canonize, dialect_keys, formats};
+pub use intake::{
+    CanonicalFacts, Canonized, Held, Refused, StoredConfig, canonize, dialect_keys, formats,
+};
 pub use machine_formats_core::gcode::canonical::Family;
 
 /// The versions of the canonical text this connector reads: the `<v>` of the E1 line.

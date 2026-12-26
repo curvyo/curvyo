@@ -40,6 +40,9 @@ pub struct Bench {
     pub at: Duration,
     pub pushed: Vec<Pushed>,
     pub notices: Vec<String>,
+    /// Every message the machine answered that is no status (`Error`, `JobRejected`, lists): what a
+    /// refused request says.
+    pub answers: Vec<Message>,
     pub closed: Option<String>,
     /// The bytes the controller wrote when it gave the link up.
     pub last_write: Vec<u8>,
@@ -82,6 +85,7 @@ impl Bench {
             at: Duration::ZERO,
             pushed: Vec::new(),
             notices: Vec::new(),
+            answers: Vec::new(),
             closed: None,
             last_write: Vec::new(),
             plugged: true,
@@ -147,6 +151,8 @@ impl Bench {
                     status,
                     report_age,
                 });
+            } else {
+                self.answers.push(status);
             }
         }
     }
@@ -195,6 +201,7 @@ impl Bench {
             bytes: text.len() as u64,
             sha256: sha256_hex(text),
             step_um: None,
+            tools: Vec::new(),
         });
         let mut index = 0;
         let mut rest = text;
@@ -225,6 +232,7 @@ impl Bench {
             bytes: text.len() as u64,
             sha256: sha256_hex(text),
             step_um: None,
+            tools: Vec::new(),
         });
         self.app(Message::JobChunk {
             job_id: id,

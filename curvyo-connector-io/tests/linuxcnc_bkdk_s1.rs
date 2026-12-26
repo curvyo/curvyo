@@ -214,6 +214,7 @@ impl Rig {
             bytes: text.len() as u64,
             sha256: sha(text),
             step_um: None,
+            tools: Vec::new(),
         };
         let a = self.hub.handle_message(submit, &self.me, self.at());
         assert!(
@@ -690,6 +691,7 @@ fn s1_c27_without_the_adapter_the_hubs_own_gate_refuses_a_job_too() {
         bytes: text.len() as u64,
         sha256: sha(text),
         step_um: None,
+        tools: Vec::new(),
     });
     assert!(
         a.iter().any(|m| matches!(m, Message::Error { code: ErrorCode::NotForController, message } if message == "Jobs need the Curvyo adapter on the LinuxCNC host")),

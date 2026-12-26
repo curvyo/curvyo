@@ -9,6 +9,7 @@ mod jog_arm;
 #[cfg(test)]
 mod lock_tests;
 mod login;
+mod machine_config;
 mod motion;
 mod owner;
 mod pairing;
@@ -94,6 +95,8 @@ struct Session {
     points_wait: Option<Receiver<Message>>,
     /// The tasks this connection follows once it asked for them.
     service_updates: Option<Receiver<Message>>,
+    /// The config pushes of a connection that sent `GetMachineConfig`.
+    config_updates: Option<Receiver<Message>>,
     /// The client asked for the units form of the maintenance tasks (MM11).
     service_units: bool,
     /// The add-ons this connection follows once it sent `GetAddons` (ADR gy9m R8).
@@ -238,6 +241,7 @@ impl Session {
             enrolment: None,
             cloud_heads: Vec::new(),
             service_updates: None,
+            config_updates: None,
             service_units: false,
             addon_updates: None,
             place,
@@ -471,7 +475,10 @@ impl Session {
                 }
             }
         }
-        if !self.flush_service(socket) || !self.flush_addons(socket) {
+        if !self.flush_service(socket)
+            || !self.flush_machine_config(socket)
+            || !self.flush_addons(socket)
+        {
             return false;
         }
         match self.limiter.due(now) {
@@ -655,6 +662,9 @@ impl Session {
             | Message::EditServiceTask { .. }
             | Message::RemoveServiceTask { .. }
             | Message::MarkServiceDone { .. } => self.on_service(socket, message, peer),
+            Message::GetMachineConfig | Message::SetMachineConfig { .. } => {
+                self.on_machine_config(socket, message, peer)
+            }
             Message::GetAddons => self.on_get_addons(socket),
             Message::GetCloud => send(socket, self.hub.cloud()),
             Message::KeyringEntries { entries } => self.on_keyring_entries(socket, &entries),
