@@ -63,6 +63,9 @@ export interface ProgramView {
   footer_flags: string[];
   /** An owner on a machine of their own edits; a member and a built-in only read. */
   editable: boolean;
+  /** Why the fields are read-only while the connector holds them: the block of 2.3, a config of
+   * a newer format, or a member (the fields' description). */
+  locked?: string;
 }
 
 /** A typed Program field held to the limits (50 lines, 255 characters per line). */
@@ -82,8 +85,8 @@ export const PROGRAM_FIELDS = [
 
 /** The count after the group's heading: the word marks that these live in Curvyo, not in the
  * controller (UX 4.1). */
-export function programCount(): string {
-  return `Curvyo · ${PROGRAM_FIELDS.length}`;
+export function programCount(word = "Curvyo"): string {
+  return `${word} · ${PROGRAM_FIELDS.length}`;
 }
 
 /** The text area's height in lines: 2 lines, grows to 8, then scrolls (UX 4.2). */

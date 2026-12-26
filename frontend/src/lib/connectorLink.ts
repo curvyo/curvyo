@@ -97,6 +97,9 @@ export interface LinkEntry {
   service: ServiceSlot;
   /** The add-ons the connector drives by hooks (`specs/qg91-machine-heads` criterion 43). */
   addons: AddonsSlot;
+  /** The machine config the connector holds, as the message it sent, `"unsupported"` for a
+   * connector that predates it, `null` before the first answer (`specs/bkdk` S1b-C3). */
+  machineConfig: unknown;
   /** What the connector's controller reported at its last identify (`specs/0127` G19). */
   controller: ControllerInfo | null;
   /** The connection dropped while a job was in flight; the last values stay. */
@@ -143,6 +146,8 @@ type Payload =
   | { profileId: string; kind: "serviceUnsupported" }
   | { profileId: string; kind: "addons"; addons: AddonsMessage }
   | { profileId: string; kind: "addonsUnsupported" }
+  | { profileId: string; kind: "machineConfig"; config: unknown }
+  | { profileId: string; kind: "machineConfigUnsupported" }
   | { profileId: string; kind: "sending"; name: string }
   | { profileId: string; kind: "lost" }
   | { profileId: string; kind: "failed"; error: LinkError }
@@ -185,6 +190,7 @@ const EMPTY: LinkEntry = {
   jobList: null,
   service: NO_SERVICE,
   addons: NO_ADDONS,
+  machineConfig: null,
   controller: null,
   lost: false,
   held: null,
@@ -360,15 +366,21 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
       case "addonsUnsupported":
         patch(profileId, { addons: { ...NO_ADDONS, unsupported: true } });
         break;
+      case "machineConfig":
+        patch(profileId, { machineConfig: payload.config });
+        break;
+      case "machineConfigUnsupported":
+        patch(profileId, { machineConfig: "unsupported" });
+        break;
       case "sending":
         patch(profileId, { sendingName: payload.name, discarded: null });
         break;
       case "lost":
-        patch(profileId, { service: { ...get(profileId).service, live: false }, addons: NO_ADDONS });
+        patch(profileId, { service: { ...get(profileId).service, live: false }, addons: NO_ADDONS, machineConfig: null });
         if (jobIsActive(get(profileId).status?.state ?? { name: "Idle" })) patch(profileId, { lost: true });
         break;
       case "failed":
-        patch(profileId, { service: { ...get(profileId).service, live: false }, addons: NO_ADDONS });
+        patch(profileId, { service: { ...get(profileId).service, live: false }, addons: NO_ADDONS, machineConfig: null });
         if (payload.error.kind === "keyChanged" || payload.error.kind === "noLongerPaired") {
           linkFailure(profileId, payload.error);
         } else if (jobIsActive(get(profileId).status?.state ?? { name: "Idle" })) {
@@ -538,6 +550,8 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
         changePlan?: unknown;
         /** The job map of a CNC job: its passes and tools by line (`specs/x0k2-continue-job` X1). */
         jobMap?: unknown;
+        /** The tool table of a canonical job (`SubmitJob.tools`, `specs/bkdk` S1b-C20). */
+        tools?: unknown;
       },
       settleSend: (accepted: boolean) => void,
       timedOut?: () => void,
@@ -566,7 +580,7 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
       try {
         answer = await host.invoke<PageSendAnswer>(
           "connector_send_page_job",
-          { profileId, address, name: job.name, start, dialect: job.dialect, mode: job.mode ?? null, stepUm: job.stepUm ?? null, changePlan: job.changePlan ?? null, jobMap: job.jobMap ?? null },
+          { profileId, address, name: job.name, start, dialect: job.dialect, mode: job.mode ?? null, stepUm: job.stepUm ?? null, changePlan: job.changePlan ?? null, jobMap: job.jobMap ?? null, ...(job.tools ? { tools: job.tools } : {}) },
           job.bytes,
         );
       } catch {

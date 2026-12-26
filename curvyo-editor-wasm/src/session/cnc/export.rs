@@ -4,7 +4,7 @@
 
 use curvyo_cnc_core::{GcodeHeader, OutputFormat, move_lines, write_gcode};
 
-use crate::session::machines::UNTESTED_ON_HARDWARE;
+use crate::session::machines::{Mode, UNTESTED_ON_HARDWARE};
 
 use super::super::Session;
 use super::super::output::{SendShape, SentJobFile};
@@ -25,6 +25,21 @@ pub struct CncExport {
     pub plan: Option<curvyo_connector_core::change_guide::ChangePlan>,
     /// Where each operation's passes start, for the connector's entry points; only read when the
     /// job is sent (`specs/x0k2-continue-job` adrs X1).
+    pub map: Option<curvyo_connector_core::JobMap>,
+    /// The job as canonical text for a moved machine (`specs/bkdk` S1b-C20); only built when the
+    /// job is sent.
+    pub canonical: Option<CncCanonical>,
+}
+
+/// A CNC job as the connector takes it when it holds the machine's config: the canonical text, the
+/// tools it names and the map keyed to its blocks (`SubmitJobMap`, S1-C23).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CncCanonical {
+    /// The canonical text.
+    pub text: String,
+    /// The `SubmitJob.tools` table.
+    pub tools: Vec<curvyo_connector_core::JobTool>,
+    /// Where each operation's passes start, as block lines of `text`.
     pub map: Option<curvyo_connector_core::JobMap>,
 }
 
@@ -91,6 +106,11 @@ impl Session {
                 super::job_map::job_map(&page, &job, job_moves, &lines)
             })
             .flatten();
+        let canonical = with_map
+            .then(|| {
+                self.canonical_for_send(&page, &job, job_moves, &header, rpm, !raised.is_empty())
+            })
+            .flatten();
         Some(CncExport {
             bytes: text.into_bytes(),
             page: page.page.name.clone(),
@@ -98,6 +118,7 @@ impl Session {
             extension: format.extension(),
             plan,
             map,
+            canonical,
         })
     }
 
@@ -105,8 +126,44 @@ impl Session {
     /// keys of its controller (`specs/bkdk` S1-C29, UX 1.3).
     pub(in crate::session) fn cnc_send_cause(&self) -> Option<&'static str> {
         self.send_shape_cause(SendShape::SPINDLE).or_else(|| {
-            let format = self.active_cnc()?.copy.values.output_format;
-            self.send_key_cause(format.dialect().key())
+            let page = self.active_cnc()?;
+            // A moved machine is sent what its connector holds, so the key its section names is
+            // the one the controller must take (S1b-C23).
+            let page_key = page.copy.values.output_format.dialect().key();
+            let id = page.copy.id.as_deref();
+            // One order in every family (ux-notes 2.1, after the causes of 1.3 above): while the
+            // connector's answer is not taken the page's own key is the one that counts, so a
+            // controller that does not take it is said before the wait; then waiting, the key,
+            // the copy.
+            if let Some(id) = id
+                && let Some(cause) = self.config_wait_cause(id)
+            {
+                let pending = !self.config_linked(id);
+                return Some(
+                    pending
+                        .then(|| self.send_key_cause(page_key))
+                        .flatten()
+                        .unwrap_or(cause),
+                );
+            }
+            let copy_cause = || id.and_then(|id| self.cnc_config_copy_cause(id, &page.copy.values));
+            if let Some(id) = id
+                && self.config_sends_canonical(id, Mode::Spindle)
+            {
+                if let Some(cause) = self.canonical_key_cause(id, Mode::Spindle) {
+                    return Some(cause);
+                }
+                if let Some(cause) = copy_cause() {
+                    return Some(cause);
+                }
+                // A job the text cannot say goes as the copy's dialect text, so the copy's key
+                // is the one the controller must take then (S1b-C24).
+                return self.send_key_cause(page_key).filter(|_| {
+                    self.cnc_written(true)
+                        .is_some_and(|e| e.canonical.is_none())
+                });
+            }
+            self.send_key_cause(page_key).or_else(copy_cause)
         })
     }
 
@@ -133,20 +190,49 @@ impl Session {
             return None;
         }
         let export = self.cnc_written(true)?;
+        let streamed = export.canonical.is_none()
+            || self.active_cnc().is_some_and(|page| {
+                page.copy
+                    .id
+                    .as_deref()
+                    .is_some_and(|id| self.config_holds_cnc_copy(id, &page.copy.values))
+            });
         let state = &mut self.manufacturing.cnc;
-        state.sent = Some(String::from_utf8_lossy(&export.bytes).into_owned());
+        // The guide's "Paused at line n" reads the lines the connector streams, which are the
+        // dialect text of the copy for a canonical job too (S1b-C29).
+        // A copy that differs from the connector's section is not what streams: the lines the
+        // guide reads are then unknown (S1b-C22 B).
+        state.sent = streamed.then(|| String::from_utf8_lossy(&export.bytes).into_owned());
         let token = state.next_send;
         state.next_send = state.next_send.wrapping_add(1);
+        // A canonical job sends no change plan: the connector plans the change itself (S1-C23).
+        let (bytes, shape, plan, map, tools) = match export.canonical {
+            Some(c) => (
+                c.text.into_bytes(),
+                SendShape::SPINDLE.canonical(),
+                None,
+                c.map,
+                c.tools,
+            ),
+            None => (
+                export.bytes,
+                SendShape::SPINDLE,
+                export.plan,
+                export.map,
+                Vec::new(),
+            ),
+        };
         Some(SentJobFile {
-            bytes: export.bytes,
+            bytes,
             name: export.page,
             profile_id,
             address,
             token,
-            shape: SendShape::SPINDLE,
+            shape,
             step_um: None,
-            plan: export.plan,
-            map: export.map,
+            plan,
+            map,
+            tools,
         })
     }
 }

@@ -37,7 +37,8 @@ export interface EntryFieldProps {
   messageFromLeft?: boolean;
   /** Hex fields are left-aligned, the number fields right-aligned. */
   align?: "left" | "right";
-  /** Enter or Tab: `"committed"`, `"unchanged"` or `"invalid:<code>"`. */
+  /** Enter or Tab: `"committed"`, `"unchanged"`, `"pending"` (the commit waits for a connector's
+   * answer: the typed text stays, see `keep`) or `"invalid:<code>"`. */
   onSubmit: (text: string) => string;
   /** The message of each `invalid:<code>`. */
   messages: Readonly<Record<string, string>>;
@@ -78,6 +79,13 @@ export interface EntryFieldProps {
   flagged?: boolean;
   /** The id of the line that says why the field is flagged; the input points at it. */
   flaggedBy?: string;
+  /** A commit that went to a connector is on its way (`specs/bkdk` ux-notes 2.4): the field is
+   * read-only and `aria-busy`, and keeps the typed text. */
+  busy?: boolean;
+  /** The typed text stays after a commit that answered `"pending"`, while this is true (the write
+   * is on its way, was refused or another owner was first); it ends when this turns false, and
+   * the field then shows the document's text again. */
+  keep?: boolean;
 }
 
 /**
@@ -123,6 +131,8 @@ export function EntryField({
   derivedPlaceholder = false,
   flagged = false,
   flaggedBy,
+  busy = false,
+  keep = false,
 }: EntryFieldProps) {
   const messageId = useId();
   const display = mixed ? "" : shown;
@@ -150,19 +160,29 @@ export function EntryField({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // A commit that waits for a connector's answer keeps the typed text (`keep`).
+  const kept = useRef(false);
   // Follow the document while the maker is not typing.
   useEffect(() => {
-    if (!editing.current) {
+    if (!keep) kept.current = false;
+    if (!editing.current && !kept.current) {
       setText(display);
       setInvalid(null);
     }
-  }, [display]);
+  }, [display, keep]);
 
-  const restore = () => {
+  const restore = (force = false) => {
     editing.current = false;
     touched.current = false;
+    if (force) kept.current = false;
+    if (kept.current) return;
     setText(display);
     setInvalid(null);
+  };
+
+  /** What follows a commit that was not refused: a pending one keeps the typed text. */
+  const committed = (outcome: string) => {
+    kept.current = outcome === "pending";
   };
 
   /** Commits the typed text if it was touched. `true` when focus may leave. */
@@ -176,6 +196,7 @@ export function EntryField({
       input.select();
       return false;
     }
+    committed(outcome);
     editing.current = false;
     touched.current = false;
     return true;
@@ -195,6 +216,9 @@ export function EntryField({
         compact={compact}
         derivedPlaceholder={derivedPlaceholder}
         invalid={invalid !== null || flagged}
+        readOnly={busy || undefined}
+        aria-readonly={busy || undefined}
+        aria-busy={busy || undefined}
         inputClassName="style-field"
         inputRef={(node) => {
           input.current = node;
@@ -226,6 +250,7 @@ export function EntryField({
           }
         }}
         onChange={(event) => {
+          kept.current = false;
           touched.current = true;
           setText(event.target.value);
           setInvalid(null);
@@ -242,6 +267,7 @@ export function EntryField({
             return;
           }
           const outcome = onSubmit(text);
+          committed(outcome);
           editing.current = false;
           if (outcome.startsWith("invalid:")) {
             // The text stays, with its message, until the next keystroke.
@@ -284,7 +310,7 @@ export function EntryField({
           } else if (event.key === "Escape") {
             event.preventDefault();
             settling.current = false;
-            restore();
+            restore(true);
             event.currentTarget.blur();
             onReturnFocus();
           }

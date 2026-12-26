@@ -16,7 +16,7 @@ use super::tool_change::{failure_text, play_line, row_label, strings_json};
 
 const CNC: &str = "curvyo.cnc";
 
-fn two_tool_page() -> Session {
+pub(super) fn two_tool_page() -> Session {
     let mut s = Session::new(3_700_001);
     s.resize_viewport(1200.0, 800.0);
     s.add_page_of_kind(CNC, None).unwrap();
@@ -62,12 +62,19 @@ fn setup(measure: Measure) -> ChangeSetup {
 }
 
 fn describe(s: &mut Session, setup: Option<ChangeSetup>, format: Option<OutputFormat>) {
+    rewrite_copy(s, |copy| {
+        copy.values.change_setup = setup;
+        if let Some(format) = format {
+            copy.values.output_format = format;
+        }
+    });
+}
+
+/// Writes the active page's copy after `change` as a profile pick.
+pub(super) fn rewrite_copy(s: &mut Session, change: impl FnOnce(&mut CncCopy)) {
     let active = s.active_cnc().unwrap();
     let mut copy: CncCopy = active.copy.clone();
-    copy.values.change_setup = setup;
-    if let Some(format) = format {
-        copy.values.output_format = format;
-    }
+    change(&mut copy);
     let map = write_copy(&copy);
     let contents = s.page_contents().unwrap_or_default();
     let ok = s.recording_unguarded(|this| {

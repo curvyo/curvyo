@@ -333,6 +333,7 @@ impl Session {
                     &p.values.program,
                     LASER_NAMES,
                     owner && !p.is_builtin(),
+                    self.config_lock(id),
                 ))
             }
             Family::Cnc => {
@@ -342,6 +343,7 @@ impl Session {
                     &p.values.program,
                     CNC_NAMES,
                     owner && !builtin,
+                    self.config_lock(id),
                 ))
             }
             Family::Plotter | Family::Embroidery => None,

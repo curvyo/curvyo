@@ -436,9 +436,11 @@ impl WasmMachineEnrol {
 }
 
 /// The messages that send `text` as the job `job_id` (a UUID) called `name` through a channel,
-/// as a JSON array of their texts ([`crate::machine_job::job_texts`]).
+/// as a JSON array of their texts ([`crate::machine_job::job_texts`]); `tools_json` is a
+/// canonical job's tool table, absent for any other job.
 #[wasm_bindgen]
 #[must_use]
+#[allow(clippy::needless_pass_by_value)] // wasm-bindgen takes an optional string by value
 pub fn machine_job_messages(
     job_id: &str,
     name: &str,
@@ -446,6 +448,25 @@ pub fn machine_job_messages(
     dialect: &str,
     mode: &str,
     step_um: Option<u32>,
+    tools_json: Option<String>,
 ) -> String {
-    crate::machine_job::job_texts(job_id, name, text, dialect, mode, step_um)
+    crate::machine_job::job_texts(
+        job_id,
+        name,
+        text,
+        dialect,
+        mode,
+        step_um,
+        tools_json.as_deref().unwrap_or(""),
+    )
+}
+
+/// What Send job... does with a picked file (`specs/bkdk` S1b-C30, S1b-C31): JSON `{"kind":
+/// "plain"}`, `{"kind":"canonical"}` or `{"kind":"refused","text":...}`; `canonical` is the
+/// connector's `Welcome.formats.canonical` as a JSON array, absent when it named none.
+#[wasm_bindgen]
+#[must_use]
+#[allow(clippy::needless_pass_by_value)] // wasm-bindgen takes an optional string by value
+pub fn machine_file_check(text: &str, canonical: Option<String>) -> String {
+    crate::machine_job::file_check(text, canonical.as_deref().unwrap_or(""))
 }

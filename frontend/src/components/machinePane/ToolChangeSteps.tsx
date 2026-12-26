@@ -4,7 +4,7 @@
 // last step (a Skip anywhere writes none). Not built: the jog pad inside the step (the Jog tab
 // moves the head, the answers are kept), see `docs/technical-debt.md`.
 import { ArrowDownToLine, ArrowRight, Cylinder, Hand, Target, CircleDot, CircleHelp, SkipForward } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ChangerBody, MagazineBody } from "@/components/machinePane/ChangerSteps";
 import { type BodyProps, type Here, Num, PairFields, SetHere, Strip, WORD, round } from "@/components/machinePane/ChangeFields";
@@ -12,6 +12,7 @@ import { Cards } from "@/components/machinePane/SetupCards";
 import { Button } from "@/components/ui/button";
 import { AlertLine } from "@/components/ui/notice";
 import type { ToolChangeSetup } from "@/hooks/useToolChangeSetup";
+import { stepFailure } from "@/lib/machineConfigLink";
 import { type ChangeScenario, type ChangeStepId, SCENARIOS } from "@/lib/toolChangeSetup";
 
 const ICONS = { manual: Hand, plate: CircleDot, sensor: Target, plate_on_stock: ArrowDownToLine, changer: Cylinder } as const;
@@ -145,14 +146,37 @@ export function ToolChangeStep({
   const [words, setWords] = useState("");
   // The magazine's own refusals (S9-C1) hold Next back: "Fix the pockets first".
   const fix = step === "magazine" && setup.refusal(setup.draft)?.field === "pockets";
-  const ready = setup.answered(step) && !fix;
+  // A machine whose connector holds another setup (or one this Curvyo cannot read) is not written
+  // by the steps: Next is not armed, as the rows are read-only (S1b-C14); a write on its way holds it.
+  const lock = setup.facts?.lock ?? null;
+  const writing = setup.write?.state === "writing";
+  const ready = setup.answered(step) && !fix && lock === null && !writing;
+  const cause = ready ? null : (lock ?? (writing ? "Saving the connector's setup" : fix ? "Fix the pockets first" : "Not everything answered"));
+  const failure = last && setup.write ? stepFailure(setup.write) : null;
   const body = { setup, here, onReturnFocus };
+  // A moved machine's write is answered later: the step stays current until it is stored, and a
+  // refusal leaves it open with the failure line and the kept answers (S1b-C14, ux-notes 2.4).
+  const sent = useRef<boolean | null>(null);
+  const stored = setup.stage === "stored";
+  useEffect(() => {
+    if (sent.current === null || !stored) return;
+    const byKey = sent.current;
+    sent.current = null;
+    setup.unskip(step);
+    onDone(byKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stored]);
   const press = (event: { detail: number }) => {
     if (!ready) return;
     // A Skip anywhere leaves the machine as it was: nothing is written for a half description.
-    const words = last && setup.skipped.length === 0 ? setup.store() : "";
+    const writes = last && setup.skipped.length === 0;
+    const words = writes ? setup.store() : "";
     setWords(words);
     if (words !== "") return;
+    if (writes && setup.moved) {
+      sent.current = event.detail === 0;
+      return;
+    }
     setup.unskip(step);
     onDone(event.detail === 0);
   };
@@ -174,7 +198,9 @@ export function ToolChangeStep({
           variant="primary"
           icon={ArrowRight}
           aria-disabled={ready ? undefined : true}
-          aria-description={ready ? undefined : fix ? "Fix the pockets first" : "Not everything answered"}
+          busy={writing}
+          aria-description={cause ?? undefined}
+          tooltip={cause === null ? undefined : `Next\n${cause}`}
           onClick={press}
         >
           Next
@@ -202,6 +228,11 @@ export function ToolChangeStep({
           Skip
         </Button>
       </div>
+      {failure !== null && words === "" ? (
+        <div className="mt-2">
+          <AlertLine>{failure}</AlertLine>
+        </div>
+      ) : null}
       {words !== "" ? (
         <div className="mt-2">
           <AlertLine>{words}</AlertLine>

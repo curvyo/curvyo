@@ -122,6 +122,7 @@ impl Session {
             step_um,
             plan: None,
             map: None,
+            tools: Vec::new(),
         })
     }
 }

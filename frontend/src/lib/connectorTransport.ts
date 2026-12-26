@@ -20,6 +20,12 @@ export interface ConnectorTransport extends LinkHost {
 }
 
 /** Today's desktop path: the host's commands as they are. */
+/** The connector's own words of a refusal (`JobRejected.detail.text`) as a field, none when it sent none. */
+function detailText(detail: unknown): { text?: string } {
+  const text = (detail as { text?: unknown } | null | undefined)?.text;
+  return typeof text === "string" ? { text } : {};
+}
+
 export function hostTransport(host: LinkHost): ConnectorTransport {
   return { kind: "host", invoke: host.invoke, listen: host.listen };
 }
@@ -83,6 +89,9 @@ export interface CloudGreeting {
   clientName: string;
   ownerLabel: string | null;
   controllerInfo: TestAnswer extends { controllerInfo: infer C } ? C : null;
+  /** `Welcome.formats` (`specs/bkdk` S1-C38): the canonical versions the connector reads; absent
+   * from an older connector and from one whose controller takes no canonical job. */
+  formats?: { version: string; canonical: number[] } | null;
   status: StatusMessage;
   /** `Welcome.log_heads` (criterion 81): `null` from a connector before slice d. */
   logHeads?: { admin?: { n: number; hash: string } | null; jobs?: { n: number; hash: string } | null } | null;
@@ -135,7 +144,7 @@ export const CLOUD_ANSWER_MS = 10_000;
 /** What the cloud transport needs besides its channel. */
 export interface CloudDeps {
   /** `machine_job_messages` of the wasm module: the job's `SubmitJob` and chunks as JSON texts. */
-  jobMessages: (jobId: string, name: string, text: string, dialect: string, mode: string, stepUm: number | null) => string[];
+  jobMessages: (jobId: string, name: string, text: string, dialect: string, mode: string, stepUm: number | null, tools?: unknown) => string[];
   newJobId: () => string;
   /** The words: `use-the-lan` and the state words as `LinkError` messages. */
   word: (key: string) => string;
@@ -147,6 +156,11 @@ export interface CloudDeps {
   /** The footer's Send job...: a job file the person picks, its name and text; `null` when the
    * pick was cancelled, `"unreadable"` when the file could not be read. Absent: the LAN only. */
   pickFile?: () => Promise<{ name: string; text: string } | null | "unreadable">;
+  /** What Send job... does with the picked file (`machine_file_check` of the wasm module, `specs/bkdk`
+   * S1b-C30, S1b-C31): sent as it is, sent as a canonical job, or refused in the app's words.
+   * `canonical` is the connector's `Welcome.formats.canonical`, `null` when it named none. Required:
+   * an E1 file must never go as G-code because nothing was wired. */
+  fileCheck: (text: string, canonical: number[] | null) => { kind: "plain" } | { kind: "canonical" } | { kind: "refused"; text: string };
 }
 
 /** The lines of a job file as the connector counts them: the non-empty ones. */
@@ -226,6 +240,8 @@ export function createCloudTransport(profileId: string, channel: CloudChannel, d
   let greeted: { name: string; version: string } | null = null;
   /** The controller's dialect and mode from the last opening: a job file is what it speaks. */
   let controller: ControllerInfo | null = null;
+  /** The canonical versions the connector reads, from the last opening; `null` when it named none. */
+  let canonicalVersions: number[] | null = null;
 
   /** The refusal of a job or a start to a connector older than the minimum, else `null`. */
   const outdated = (): LinkError | null => {
@@ -272,6 +288,7 @@ export function createCloudTransport(profileId: string, channel: CloudChannel, d
     last = opened.status;
     greeted = { name: opened.connectorName, version: opened.version };
     controller = (opened.controllerInfo ?? null) as ControllerInfo | null;
+    canonicalVersions = opened.formats?.canonical ?? null;
     return {
       kind: "connected",
       controller: null,
@@ -286,10 +303,23 @@ export function createCloudTransport(profileId: string, channel: CloudChannel, d
     } as TestAnswer;
   };
 
+  /** Whether `GetMachineConfig` was asked on this connection and its answer is awaited. */
+  let askedConfig = false;
+  /** Asks the connector for its machine config (any paired client may): a client that never reads
+   * it would send its own copy's text to a connector that translates with its own setup. Only a
+   * connector that announced canonical versions knows the message (`specs/bkdk` S1b-C3). */
+  const askConfig = () => {
+    const announced = (canonicalVersions?.length ?? 0) > 0 || (controller?.dialect_keys ?? null) !== null;
+    if (!announced || channel.state() !== "ready") return;
+    askedConfig = true;
+    channel.send({ type: "GetMachineConfig" } as ConnectorMessage);
+  };
+
   const watch = () => {
     if (watching) return;
     watching = channel.subscribe((event) => {
       if ("state" in event) {
+        if (event.state === "ready") askConfig();
         if (event.state !== "ready" && event.state !== "connecting") {
           cloudEvents.emit("connector-event", { profileId, kind: "lost" });
           // While watched, a lost channel opens again by itself; its first Status replaces the
@@ -307,7 +337,17 @@ export function createCloudTransport(profileId: string, channel: CloudChannel, d
       remember(message);
       if (message.type === "Status") cloudEvents.emit("connector-event", { profileId, kind: "status", status: message });
       if (message.type === "JobList") cloudEvents.emit("connector-event", { profileId, kind: "jobList", list: message });
+      if (message.type === "MachineConfig") {
+        askedConfig = false;
+        cloudEvents.emit("connector-event", { profileId, kind: "machineConfig", config: message });
+      }
+      // A connector that predates the config answers the question with `UnknownType`.
+      if (message.type === "Error" && message.code === "UnknownType" && askedConfig) {
+        askedConfig = false;
+        cloudEvents.emit("connector-event", { profileId, kind: "machineConfigUnsupported" });
+      }
     });
+    askConfig();
   };
 
   const command = async (name: string, again = true): Promise<CommandAnswer> => {
@@ -365,12 +405,13 @@ export function createCloudTransport(profileId: string, channel: CloudChannel, d
       String(args.dialect ?? "gcode"),
       typeof args.mode === "string" ? args.mode : "",
       typeof args.stepUm === "number" ? args.stepUm : null,
+      args.tools ?? null,
     );
     if (texts.length === 0) return { kind: "failed", error: { kind: "other", message: "Connector error" } };
     const resolution = next<Resolution>((message) => {
       if (message.job_id !== jobId) return null;
       if (message.type === "JobAccepted") return { kind: "accepted" };
-      if (message.type === "JobRejected") return { kind: "rejected", reason: String(message.reason) };
+      if (message.type === "JobRejected") return { kind: "rejected", reason: String(message.reason), ...detailText(message.detail) };
       return null;
     }, CLOUD_ANSWER_MS * 6);
     cloudEvents.emit("connector-event", { profileId, kind: "sendStarted", jobId, lines: 0, bytes: text.length });
@@ -405,24 +446,33 @@ export function createCloudTransport(profileId: string, channel: CloudChannel, d
       last = opened.status;
       greeted = { name: opened.connectorName, version: opened.version };
       controller = (opened.controllerInfo ?? null) as ControllerInfo | null;
+      canonicalVersions = opened.formats?.canonical ?? null;
     }
     const old = outdated();
     if (old !== null) return { kind: "failed", error: old };
     const jobId = deps.newJobId();
-    const dialect = controller?.dialect ?? "gcode";
-    const mode = controller?.mode ?? "";
+    let dialect: string = controller?.dialect ?? "gcode";
+    let mode = controller?.mode ?? "";
+    // A file that begins with the E1 line is a canonical job, any other file is sent as it is; a
+    // canonical file the connector cannot read is refused here and never sent as G-code.
+    const check = deps.fileCheck(text, canonicalVersions);
+    if (check.kind === "refused") return { kind: "rejected", name, reason: "NotCanonical", text: check.text };
+    if (check.kind === "canonical") {
+      dialect = "rs274ngc";
+      mode = "";
+    }
     const texts = deps.jobMessages(jobId, name, text, dialect, mode, null);
     if (texts.length === 0) return { kind: "unreadable", name };
     const resolution = next<Resolution>((message) => {
       if (message.job_id !== jobId) return null;
       if (message.type === "JobAccepted") return { kind: "accepted" };
-      if (message.type === "JobRejected") return { kind: "rejected", reason: String(message.reason) };
+      if (message.type === "JobRejected") return { kind: "rejected", reason: String(message.reason), ...detailText(message.detail) };
       return null;
     }, CLOUD_ANSWER_MS * 6);
     for (const part of texts) channel.send(JSON.parse(part) as ConnectorMessage);
     const resolved = await resolution;
     if (resolved === null) return { kind: "failed", error: stateError(channel.state() === "ready" ? "lost" : channel.state(), deps.word) };
-    if (resolved.kind === "rejected") return { kind: "rejected", name, reason: resolved.reason };
+    if (resolved.kind === "rejected") return { kind: "rejected", name, reason: resolved.reason, ...(resolved.text === undefined ? {} : { text: resolved.text }) };
     return { kind: "ready", name, lines: fileLines(text), bytes: new TextEncoder().encode(text).length };
   };
 

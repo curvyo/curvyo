@@ -19,6 +19,8 @@ export interface MachineField {
   rows?: { id: string; name: string; detail: string; status?: string; selected?: boolean }[];
   /** `read` for a value taken from the machine, `entered` after a hand edit over a taken value (LQ14 A). */
   state?: "read" | "entered";
+  /** Why the field is read-only while the connector holds the row (`specs/bkdk` ux-notes 2.1). */
+  locked?: string;
 }
 
 /** One value of the Motion group; `state` is read, entered, default or max_feed (empty on a built-in). */

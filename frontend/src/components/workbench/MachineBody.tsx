@@ -1,5 +1,5 @@
 import { ArrowDownToLine, Crosshair, FilePlus2, MoveVertical, Plus, RefreshCw, ToggleRight, Trash2, Wind, X, Zap } from "lucide-react";
-import { type ComponentProps, useRef, useState, useSyncExternalStore } from "react";
+import { type ComponentProps, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { InlinePickList } from "@/components/InlinePickList";
 import { EntryField } from "@/components/panel/EntryField";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { buttonClass, GLYPH, SECTION_HEADING } from "@/components/ui/looks";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { ConnectorConfigRow } from "@/components/workbench/ConnectorConfigRow";
 import { ConnectorGroup } from "@/components/workbench/ConnectorGroup";
 import { type PickRequest } from "@/hooks/usePickedTest";
 import { ConnectorFind } from "@/components/workbench/ConnectorFind";
@@ -25,6 +26,9 @@ import { ARM_TRASH, ARM_ZONE, type DeleteArm } from "@/hooks/useDeleteArm";
 import { useAddonsSlot } from "@/hooks/useLinkEntry";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import { areaLine, machineFieldLines, plainLines, plainValue } from "@/lib/machineFieldLines";
+import { writeKeepsDraft } from "@/lib/machineConfigLink";
+import { WriteAlertLine } from "@/components/workbench/WriteAlertLine";
+import { useWriteAlert } from "@/hooks/useWriteAlert";
 import type { MachineConnection, MachineField, MachineRow, MachineWorkArea } from "@/lib/machinesView";
 import type { OperationKind } from "@/lib/operationsView";
 import { unitGutter } from "@/lib/unitGutter";
@@ -110,7 +114,7 @@ function GreyedFieldLine({ field, greyed }: { field: MachineField; greyed: strin
  * 2026-12 R4). */
 function TextFieldLine({ field }: { field: MachineField }) {
   return (
-    <div className={PLAIN_LINE}>
+    <div className={PLAIN_LINE} aria-description={field.locked}>
       <span className="truncate text-[var(--panel-muted-fg)]">{field.label}</span>
       <span className="shrink-0 tabular-nums text-[var(--toolbar-icon)]">
         {plainValue(field.value)}
@@ -138,7 +142,18 @@ function SwitchField({ field, set, onReturnFocus }: { field: MachineField; set: 
 
 /** A field that is picked, not typed: a Carriages strip (`0159` UX 22.1, C36), an Output format
  * pick (`0160` UX 24.1, `0161` UX 22.1) or the Origin corner. */
-function ChoiceField({ field, set, onReturnFocus }: { field: MachineField; set: (text: string) => unknown; onReturnFocus: () => void }) {
+function ChoiceField({
+  field,
+  set,
+  onReturnFocus,
+  refusal,
+}: {
+  field: MachineField;
+  set: (text: string) => unknown;
+  onReturnFocus: () => void;
+  /** The connector's refusal of this pick: its line's id, stated for assistive technology. */
+  refusal?: string;
+}) {
   if (field.kind === "strip") {
     return (
       <PresetStrip
@@ -161,6 +176,8 @@ function ChoiceField({ field, set, onReturnFocus }: { field: MachineField; set: 
         listLabel={`${field.label} format`}
         name={field.label}
         className={PICK}
+        describedBy={refusal}
+        invalid={refusal !== undefined}
         rows={rows}
         onPick={(id) => {
           set(id);
@@ -201,6 +218,17 @@ function FieldView({
   const [notice, setNotice] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState("");
   const free = field.kind === "entry";
+  // A field the connector holds: its refusal stands at the field (`specs/bkdk` ux-notes 2.4).
+  const last = workbenches.machines.configWrite?.(row.id) ?? null;
+  const write = last && last.key === field.key ? last : null;
+  const alert = useWriteAlert(write);
+  const alertId = useId();
+  const alertLine = <WriteAlertLine id={alertId} text={alert} refusal={write?.state === "invalid"} />;
+  /** The commit went to the connector and its answer is awaited: the field keeps the typed text. */
+  const pending = () => {
+    const now = workbenches.machines.configWrite?.(row.id);
+    return now?.key === field.key && now.state === "writing";
+  };
   const set = (text: string) => {
     const result = workbenches.machines.set(row.id, field.key, text);
     setNotice(result.notice ?? null);
@@ -210,7 +238,12 @@ function FieldView({
   if (field.kind === "text") return <TextFieldLine field={field} />;
   if (field.kind === "switch") return <SwitchField field={field} set={set} onReturnFocus={onReturnFocus} />;
   if (field.kind === "strip" || field.kind === "pick" || field.kind === "corner") {
-    return <ChoiceField field={field} set={set} onReturnFocus={onReturnFocus} />;
+    return (
+      <div className="flex flex-col gap-0.5">
+        <ChoiceField field={field} set={set} onReturnFocus={onReturnFocus} refusal={write?.state === "invalid" && alert !== null ? alertId : undefined} />
+        {alertLine}
+      </div>
+    );
   }
   return (
     <div className="flex flex-col gap-0.5">
@@ -225,16 +258,21 @@ function FieldView({
         width={width}
         onSubmit={(text) => {
           const error = set(text);
-          if (error === undefined) return "committed";
+          if (error === undefined) return pending() ? "pending" : "committed";
           setFieldError(error || "Enter a number.");
           return "invalid:field";
         }}
         messages={{ field: fieldError }}
+        busy={write?.state === "writing"}
+        keep={writeKeepsDraft(write)}
+        flagged={write?.state === "invalid"}
+        flaggedBy={alert === null ? undefined : alertId}
         onReturnFocus={onReturnFocus}
         commitOnBlur
         align={free ? "left" : "right"}
         inputMode={free ? "text" : "decimal"}
       />
+      {alertLine}
       {field.state ? <p className="text-xs text-[var(--panel-muted-fg)]">{field.state === "read" ? "From machine" : "Entered by hand"}</p> : null}
       {notice ? <p className="text-[11px] text-[var(--panel-muted-fg)]">{notice}</p> : null}
     </div>
@@ -250,10 +288,12 @@ function ConnectionGroup({
   family,
   connection,
   onCommit,
+  workbenches,
 }: {
   row: MachineRow;
   family: string;
   connection: MachineConnection;
+  workbenches: WorkbenchesApi;
   onCommit: (address: string, port: string, baud: number) => string;
 }) {
   const [notice, setNotice] = useState("");
@@ -318,6 +358,7 @@ function ConnectionGroup({
         pick={pick}
         onPickTaken={() => setPick(null)}
       />
+      <ConnectorConfigRow machineId={row.id} workbenches={workbenches} />
       <ConnectorAddons addons={addons} usesHook={row.addons?.air_pump?.drive === "hook"} />
     </section>
   );
@@ -578,6 +619,7 @@ export function MachineBody({
           row={row}
           family={family}
           connection={row.connection}
+          workbenches={workbenches}
           onCommit={(address, port, baud) => workbenches.machines.setConnection(row.id, address, port, baud)}
         />
       ) : null}

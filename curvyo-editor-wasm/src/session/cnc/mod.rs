@@ -6,6 +6,9 @@
 mod arcs;
 #[cfg(test)]
 mod bn46_tests;
+mod canonical_send;
+#[cfg(test)]
+mod canonical_send_tests;
 pub(in crate::session) mod changer;
 #[cfg(test)]
 mod changer_tests;

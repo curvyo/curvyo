@@ -4,6 +4,7 @@
 
 mod addons;
 mod block;
+mod config_link;
 mod connection;
 mod database;
 #[cfg(test)]
@@ -30,6 +31,7 @@ use serde::Serialize;
 
 use super::Session;
 
+pub(in crate::session) use config_link::{ConfigLinks, Mode, config_check};
 pub(in crate::session) use edit::FollowOffer;
 
 /// A machine family as the Machines tab sorts it.
@@ -150,6 +152,10 @@ pub struct MachineFieldView {
     /// for a value never read (`specs/0174` Frage 549 C, LQ14 A: laser mode, max power, size).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<&'static str>,
+    /// Why the field is read-only while the connector holds the row (`ux-notes.md` 2.1): its
+    /// description for assistive technology.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub locked: Option<String>,
 }
 
 /// One machine row.
@@ -397,6 +403,14 @@ impl Session {
 
     /// The rows of `family`'s library, built-ins included.
     pub(super) fn machine_rows(&self, family: Family) -> Vec<MachineRowView> {
+        let mut rows = self.machine_rows_of(family);
+        for row in &mut rows {
+            self.config_lock_fields(&row.id, &mut row.fields);
+        }
+        rows
+    }
+
+    fn machine_rows_of(&self, family: Family) -> Vec<MachineRowView> {
         match family {
             Family::Laser => self
                 .manufacturing

@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use curvyo_connector_core::change_guide::ChangePlan;
 use curvyo_connector_core::{
-    Dialect, JobKind, JobMap, JobMode, JobShape, Message, RejectReason, Resolution, SendWatch,
+    Dialect, JobKind, JobMap, JobMode, JobShape, JobTool, Message, RejectReason, Resolution,
+    SendWatch,
 };
 use curvyo_connector_io::client::DEFAULT_PORT;
 use curvyo_connector_io::job_send::new_job_id;
@@ -203,7 +204,7 @@ fn run_send(
         (record, &|_| {}),
         held,
         job,
-        (start, None, None),
+        (start, None, None, &[]),
     )
 }
 
@@ -216,7 +217,7 @@ fn run_send_planned(
     (record, keep): (&PairingRecord, crate::connector_token::Keep<'_>),
     held: &Pending,
     job: ((JobShape, Option<u32>), &str, &str),
-    (start, plan, map): (bool, Option<&ChangePlan>, Option<&JobMap>),
+    (start, plan, map, tools): (bool, Option<&ChangePlan>, Option<&JobMap>, &[JobTool]),
 ) -> PageSendAnswer {
     let (shaped, name, text) = job;
     let job_id = watched_job(&held.watch);
@@ -233,7 +234,7 @@ fn run_send_planned(
     let tracked = send_tracked_measured(
         &mut open,
         &held.watch,
-        shaped,
+        (shaped.0, shaped.1, tools),
         (name, text),
         Instant::now() + SEND_TIMEOUT,
     );
@@ -305,6 +306,10 @@ struct SendArgs {
     /// absent for the others and from an older page.
     #[serde(default)]
     job_map: Option<JobMap>,
+    /// The tool table of a canonical job (`specs/bkdk` S1b-C20); absent for every other dialect
+    /// and from an older page.
+    #[serde(default)]
+    tools: Vec<JobTool>,
 }
 
 impl SendArgs {
@@ -379,7 +384,12 @@ pub(crate) fn connector_send_page_job(
         (&record, &keep),
         &held,
         ((args.shape(), args.step_um), &args.name, &text),
-        (args.start, args.change_plan.as_ref(), args.job_map.as_ref()),
+        (
+            args.start,
+            args.change_plan.as_ref(),
+            args.job_map.as_ref(),
+            &args.tools,
+        ),
     );
     if !matches!(answer, PageSendAnswer::Unresolved { .. }) {
         state
@@ -398,6 +408,24 @@ mod tests {
     use curvyo_connector_io::hub::{ControllerChoice, FakeSettings};
     use curvyo_connector_io::pin_verifier::PinMode;
     use curvyo_connector_io::server::{RunningServer, ServerConfig};
+
+    /// S1b-C20: a page that sends canonical text names its tools; an older page names none.
+    #[test]
+    fn a_page_sends_the_tool_table_of_a_canonical_job_and_an_older_page_none() {
+        let with: SendArgs = serde_json::from_str(
+            r#"{"profileId":"p","address":"a","name":"n","dialect":"rs274ngc","mode":"spindle",
+                "tools":[{"number":2,"name":"Flat","description":"Flat 3 mm"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(with.shape().dialect, Dialect::Rs274ngc);
+        assert_eq!(with.tools.len(), 1);
+        assert_eq!(with.tools[0].number, 2);
+        let older: SendArgs = serde_json::from_str(
+            r#"{"profileId":"p","address":"a","name":"n","dialect":"gcode","mode":"laser"}"#,
+        )
+        .unwrap();
+        assert_eq!(older.tools.len(), 0);
+    }
 
     const JOB: &str = "G21\nG90\nG1 X1 F100 S10\n";
     const LASER: JobShape = JobShape::laser(JobKind::Job);

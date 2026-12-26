@@ -156,6 +156,19 @@ impl Journal {
             .map(|entry| entry.kind)
     }
 
+    /// The kind and the record texts of the step `step`, `None` for a step without a record part
+    /// or one whose texts were dropped.
+    pub(in crate::session) fn records_of(
+        &self,
+        step: StepRef,
+    ) -> Option<(RecordKind, &[RecordTexts])> {
+        let entry = self.entries.iter().find(|entry| entry.step == step)?;
+        entry
+            .kept
+            .as_ref()
+            .map(|(records, _)| (entry.kind, records.as_slice()))
+    }
+
     fn recount(&mut self) {
         self.bytes = self.entries.iter().map(Entry::bytes).sum();
     }
