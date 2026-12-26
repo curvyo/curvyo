@@ -156,10 +156,18 @@ fn crx6_8_a_jog_a_frame_a_focus_or_a_pulse_refuses_the_apply_and_leaves_the_file
         .unwrap();
 }
 
+/// A device name `ListPorts` names on this system: `cu.*` on macOS, `ttyUSB*` on Linux.
+const PORT: &str = if cfg!(target_os = "macos") {
+    "cu.usbserial-3"
+} else {
+    "ttyUSB3"
+};
+
+#[cfg(unix)] // Windows names its COM ports, not a folder
 #[test]
 fn crx6_2_listports_names_the_connectors_own_folder() {
     let ports = tempfile::tempdir().unwrap();
-    std::fs::write(ports.path().join("ttyUSB3"), "").unwrap();
+    std::fs::write(ports.path().join(PORT), "").unwrap();
     let dir = tempfile::tempdir().unwrap();
     let mut config = service::service_config(dir.path(), Duration::from_mins(30));
     config.timing.ports_dir = ports.path().to_owned();
@@ -174,5 +182,5 @@ fn crx6_2_listports_names_the_connectors_own_folder() {
     let Message::Ports { paths } = answer else {
         panic!("{answer:?}");
     };
-    assert_eq!(paths, vec![format!("{}/ttyUSB3", ports.path().display())]);
+    assert_eq!(paths, vec![format!("{}/{PORT}", ports.path().display())]);
 }

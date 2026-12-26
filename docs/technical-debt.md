@@ -4645,3 +4645,30 @@ reasons are logged (`curvyo-connector-core/tests/end_reasons_yccg_d1.rs`), and t
   `CanonicalMarks.centres: [[f64; 2]; 2]` mirrors `machine-formats-core`'s `MarkSpan.centres` (`laser/grbl.rs:27`), both bare mm
   (CLAUDE.md section 5). No mm point newtype is at hand in either crate. Next step: one point newtype with the move of
   `units.rs` before tag `v0.1.0` of `curvyo/machine-formats`.
+
+## Nightly: tests skipped on macOS, and two browser tests that assume a fast runner (2026-12-26)
+
+Found in the nightly run of 2026-12-26 on ubuntu, macOS and the browser job (Windows ran no test: first the runner failed,
+then a test did not compile).
+
+- **Three goldens are not compared on macOS.** `curvyo-document-core` `sketch_fixtures` (`sketch_current_format_goldens`,
+  `slot_and_converted_goldens`) and the 20-gon of `curvyo-generators-core` (`path_box.rs`
+  `a_20_gon_is_one_strip_with_a_bent_span_at_every_kink`, `acceptance_0155_tester` criterion 5, the `path_box_20gon.txt`
+  entry) build their input with the system's `sin`, `cos` and `atan`, whose last digit differs between Linux and macOS, so
+  the written bytes differ. They are `ignore`d or skipped on macOS; Linux still compares them. The code under test is not
+  known to differ. Next step: build those inputs from literals (or the `libm` crate), then drop the skips.
+- **`hook_arm_3q0n_s6` runs on Linux only**: its rig finds the hook's programs in `/proc`.
+- **Windows: the tests of the nightly have not run yet.** The run of 2026-12-26 on the fix branch stopped at a compile error
+  (`curvyo-connector-io/tests/hardening_yccg_d1.rs` used Unix file modes; `d1_secret_files_are_0600_and_hold_no_token` is
+  `#[cfg(unix)]` now, so on Windows nothing checks that the secret files hold no token). The `ListPorts` tests of `curvyo-app`
+  (`connector_setup_tests.rs`) are not adapted to Windows, where the connector names COM ports and ignores the folder.
+- **`acceptance_3q0n_s7_tester::s7_c09_a_probe_already_closed_alarm_4_never_resumes_and_stop_ends_the_job` failed once on the
+  pull-request gate** (2026-12-26): the written lines ended with an extra `M5`, `M9` when the assertion read them. It passes
+  locally; cause not found.
+- **Two release budgets failed once in the branch's nightly** (`curvyo-editor-wasm` `raster_budget::` and
+  `raster_session_budget::`, 2026-12-26), green in the nightly of `main` the same day; the branch changes tests only. Not
+  read further.
+- **Two browser tests measure 400 ms across steps of their own**: `acceptance_0025_slice3_tester` ("the pill waits for 400 ms
+  of work") takes its start time after the typing returned, and `acceptance_0045_restyle_tester_browser` ("a press inside
+  400 ms does not delete") needs two clicks inside 400 ms. Both failed on a slow runner (231 of 233); in the branch's run a third, `0088 B1 B2 B3 B5`, failed instead. Next step: take the
+  times in the page, not in the test driver.
