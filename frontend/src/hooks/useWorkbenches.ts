@@ -6,6 +6,7 @@ import { storeExtensions } from "@/lib/extensionsFile";
 import { flushCncToolWrites } from "@/lib/cncToolsFile";
 import type { OutputsView } from "@/lib/outputsView";
 import { type ConfigView, type ConfigWrite, flushConfigWrite, moveConfig, takeConfigs, type Given } from "@/lib/machineConfigLink";
+import { decodeToolsView, flushToolTableWrite, takeTables, type GivenTables } from "@/lib/machineToolTable";
 import { linkStore, connectorHost } from "@/hooks/useLinkEntry";
 import { flushMachineWrites } from "@/lib/machineProfilesFile";
 import { flushMaterialWrites } from "@/lib/materialsFile";
@@ -180,6 +181,7 @@ export function useWorkbenches(editor: EditorSession) {
       sync();
       void flushMachineWrites(session, sync);
       void flushConfigWrite(session, addressOfRef.current, (command, args) => connectorHost.invoke(command, args), sync);
+      void flushToolTableWrite(session, addressOfRef.current, (command, args) => connectorHost.invoke(command, args), sync);
       void flushCncToolWrites(session, sync);
       void flushMaterialWrites(session, sync);
       return result;
@@ -208,6 +210,7 @@ export function useWorkbenches(editor: EditorSession) {
   }, [getSession, syncRevision]);
   // The connector's machine config goes to the session once per change, per machine.
   const given = useRef<Given>(new Map());
+  const givenTables = useRef<GivenTables>(new Map());
   useEffect(() => {
     const rows = (machinesView?.sections ?? []).flatMap((section) => section.rows);
     const ids = rows.filter((r) => r.connection !== null && !r.builtin).map((r) => r.id);
@@ -215,8 +218,11 @@ export function useWorkbenches(editor: EditorSession) {
     const take = () => {
       const session = getSession();
       if (session && takeConfigs(session, ids, (id) => linkStore.get(id), given.current, Date.now())) sync();
+      // The tool table of a CNC machine goes the same way (`specs/cac8` slice 4).
+      if (session && takeTables(session, ids, (id) => linkStore.get(id), givenTables.current, Date.now())) sync();
       // An edit that waited behind a write goes out once the push arrived.
       if (session) void flushConfigWrite(session, addressOfRef.current, (command, args) => connectorHost.invoke(command, args), sync);
+      if (session) void flushToolTableWrite(session, addressOfRef.current, (command, args) => connectorHost.invoke(command, args), sync);
     };
     take();
     return linkStore.subscribe(take);
@@ -369,6 +375,12 @@ export function useWorkbenches(editor: EditorSession) {
         return answer.message ?? answer.error?.message ?? "Connection lost";
       },
       /** The last write of `id`'s config, which outlives the link: its failure stays told. */
+      /** The Tools tab of `id` (`specs/cac8` slice 4), `null` where the tab is absent. */
+      toolsView: (id: string) => decodeToolsView(getSession()?.machine_tool_table_view_json(id)),
+      /** One edit of `id`'s tool table (`{"op":"set"|"add"|"delete",..}`): the empty string when made, else the words. */
+      toolsEdit: (id: string, command: object) => run((session) => session.machine_tool_table_edit(id, JSON.stringify(command))) ?? "",
+      /** The pocket pick of tool `number` in `id`'s machine config: the empty string when made, else the words. */
+      toolsPocket: (id: string, number: number, pocket: number) => run((session) => session.machine_tool_pocket_pick(id, number, pocket)) ?? "",
       configWrite: (id: string) => JSON.parse(getSession()?.machine_config_write_json(id) ?? "null") as ConfigWrite | null,
       /** Move the copy's setup to the connector: `null` on success, else the cause. */
       configMove: (id: string) => {

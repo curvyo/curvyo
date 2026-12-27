@@ -318,5 +318,5 @@ test("S5-C12: a blocked window (no connection, a job, Alarm, member) refuses Arm
   r.frame();
   assert.deepEqual(r.outs, []);
   const tab = source("components/machinePane/MachinePane.tsx");
-  assert.match(tab, /jog === null \? \[\]/);
+  assert.match(tab, /stripTabs\(setup !== null, jog !== null/);
 });

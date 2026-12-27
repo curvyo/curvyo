@@ -61,6 +61,8 @@ pub(in crate::session) type CncRunParams = (
     Vec<(usize, JobOperationNumbers, Vec<usize>)>,
     CncValues,
     curvyo_document_core::Length,
+    // The machine's tool table as the numbering reads it: a pushed table rebuilds the job.
+    crate::session::machines::Numbering,
 );
 
 /// An operation's numbers and tool as the job reads them.
@@ -112,6 +114,7 @@ impl Session {
                 .collect(),
             page.copy.values.clone(),
             height,
+            self.tool_numbering(page.copy.id.as_deref()),
         );
         let effects = list_index
             .iter()
@@ -159,7 +162,7 @@ impl Session {
     /// The run of `job` on `page`: the planner's time of its moves and when each ends, each
     /// operation's plan held while its moves hold (`plan.rs`).
     pub(super) fn cnc_run(&self, job: CncJob, page: &CncPage) -> CncRun {
-        let job = Arc::new(job);
+        let job = Arc::new(self.cnc_numbered(job, page));
         let (total, move_end) = self
             .manufacturing
             .effects

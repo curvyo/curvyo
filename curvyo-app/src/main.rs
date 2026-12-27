@@ -276,6 +276,7 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector::connector_list_command,
         connector_rotate::connector_rotate,
         connector_machine_config::connector_machine_config_command,
+        connector_tool_table::connector_tool_table_command,
         connector_output::connector_set_output,
         connector_service::connector_service_command,
         connector_setup::connector_setup_read,

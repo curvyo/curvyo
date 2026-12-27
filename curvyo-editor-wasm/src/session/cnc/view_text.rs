@@ -62,7 +62,7 @@ fn flute_words(t: &Tool) -> Option<String> {
 
 /// A tool's folded line: its flutes, feed, speed and step-down (a V-bit its angle and tip, a
 /// drill its plunge).
-pub(super) fn tool_line(t: &Tool) -> String {
+pub(in crate::session) fn tool_line(t: &Tool) -> String {
     let flutes = flute_words(t);
     if t.kind == ToolKind::VBit {
         let head = format!("{}°", t.angle.get());

@@ -12,6 +12,7 @@ import { DEFAULT_TYPED, STEP_FEEDS, pressedStep, readTyped, writeTyped } from ".
 import { decodeJogView, decodePress, decodeTyped, requestOf, stateLine, unlockCause } from "../src/lib/machineJogView.ts";
 import { jogCause } from "../src/lib/machineControls.ts";
 import { openingTab } from "../src/lib/machineSetupView.ts";
+import { stripTabs } from "../src/lib/machineToolTable.ts";
 import {
   closeMachinePane,
   machinePaneState,
@@ -74,10 +75,9 @@ test("S4-C1: the toolbar's Jog button opens the pane on Jog, looks pressed while
 
 test("S4-C2: the strip is Set up, Jog, Settings; the first open lands on Set up without answers, else on Jog", () => {
   const pane = source("components/machinePane/MachinePane.tsx");
-  const set = pane.indexOf('value: "setup"');
-  const jog = pane.indexOf('value: "jog"');
-  const settings = pane.indexOf('value: "settings"');
-  assert.ok(set > 0 && set < jog && jog < settings, "Set up, Jog, Settings in that order");
+  // The strip's order is `stripTabs`' (Tools follows Settings since `cac8` slice 4).
+  assert.match(pane, /tabs\.map\(/);
+  assert.deepEqual(stripTabs(true, true, false), ["setup", "jog", "settings"], "Set up, Jog, Settings in that order");
   assert.equal(openingTab(null, true, false), "setup");
   assert.equal(openingTab(null, true, true), "jog");
   assert.equal(openingTab("settings", true, true), "settings", "the last-used tab stays remembered");
@@ -89,7 +89,7 @@ test("S4-C3: a member has no Jog tab and no Jog button", () => {
   assert.equal(view, null, "the session's view of a member is not a view");
   assert.equal(decodeJogView("not json"), null);
   assert.match(source("components/panel/MachineControls.tsx"), /session\?\.role !== "Member"/);
-  assert.match(source("components/machinePane/MachinePane.tsx"), /jog === null \? \[\]/);
+  assert.match(source("components/machinePane/MachinePane.tsx"), /stripTabs\(setup !== null, jog !== null/);
 });
 
 test("S4-C4: the pad's buttons are greyed with the cause while a job runs and enabled in Idle, Ready and Done", () => {

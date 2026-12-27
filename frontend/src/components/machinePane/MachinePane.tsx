@@ -1,13 +1,14 @@
 // The Machine pane (`specs/3q0n-machine-setup-and-jog` UX notes 0.2 to 0.7): the canvas area's side
-// pane for one machine profile, with the font preview's header frame. An owner has Set up, Jog
-// and Settings, a member Settings only; with one tab no strip is drawn and the tab's name stands
-// in its place.
+// pane for one machine profile, with the font preview's header frame. An owner has Set up, Jog,
+// Settings and (a CNC machine at a connector) Tools, a member Settings and Tools; with one tab no
+// strip is drawn and the tab's name stands in its place.
 import { Maximize2, Minimize2, X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { JogTab } from "@/components/machinePane/JogTab";
 import { SettingsTab } from "@/components/machinePane/SettingsTab";
 import { SetupTab } from "@/components/machinePane/SetupTab";
+import { ToolsTab } from "@/components/machinePane/ToolsTab";
 import { ErrorBoundary, PaneFailure } from "@/components/ui/ErrorBoundary";
 import { GLYPH, iconButtonClass } from "@/components/ui/looks";
 import { ToggleGroup } from "@/components/ui/toggle-group";
@@ -21,6 +22,7 @@ import type { PaneLayout } from "@/lib/fontPreviewLayout";
 import { decodeJogView } from "@/lib/machineJogView";
 import { linkJson } from "@/lib/machineSettingsView";
 import { decodeSetupView, openingTab } from "@/lib/machineSetupView";
+import { shownTab, stripTabs } from "@/lib/machineToolTable";
 import {
   MACHINE_PANE_ID,
   type MachineTab,
@@ -33,6 +35,8 @@ import {
 } from "@/lib/machinePaneStore";
 import type { MachineRow } from "@/lib/machinesView";
 import { isTauri } from "@/platform/host";
+
+const TAB_NAMES: Record<MachineTab, string> = { setup: "Set up", jog: "Jog", settings: "Settings", tools: "Tools" };
 
 /** The row of profile `id` in the Machines tab's view. */
 function rowOf(workbenches: WorkbenchesApi, id: string): MachineRow | undefined {
@@ -81,7 +85,10 @@ export function MachinePane({
     setSeen(asked.asked);
     if (asked.tab !== null) setOpen({ id, tab: asked.tab });
   }
-  const shown: MachineTab = setup === null ? "settings" : jog === null && open.tab === "jog" ? "settings" : open.tab;
+  // The Tools tab is the CNC machine's with a connector address, in the desktop app only (`specs/cac8` slice 4, C41).
+  const tools = isTauri ? workbenches.machines.toolsView(id) : null;
+  const tabs = stripTabs(setup !== null, jog !== null, tools !== null);
+  const shown: MachineTab = shownTab(open.tab, tabs);
   useEffect(() => {
     reportShownTab(shown);
     return () => reportShownTab(null);
@@ -125,19 +132,15 @@ export function MachinePane({
       }}
     >
       <header className="flex h-11 shrink-0 items-center gap-1 border-b border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] bg-[var(--panel-bg)] p-2">
-        {setup === null ? (
+        {tabs.length === 1 ? (
           <h2 className="shrink-0 text-sm font-semibold text-[var(--toolbar-icon)]">Settings</h2>
         ) : (
           <ToggleGroup
             label="Machine view"
-            options={[
-              { value: "setup", label: "Set up", tooltip: "", icon: null, text: "Set up" },
-              ...(jog === null ? [] : [{ value: "jog" as const, label: "Jog", tooltip: "", icon: null, text: "Jog" }]),
-              { value: "settings", label: "Settings", tooltip: "", icon: null, text: "Settings" },
-            ]}
+            options={tabs.map((tab) => ({ value: tab, label: TAB_NAMES[tab], tooltip: "", icon: null, text: TAB_NAMES[tab] }))}
             value={shown}
             onChange={(next: MachineTab) => choose(next)}
-            itemWidth={76}
+            itemWidth={64}
             onReturnFocus={onReturnFocus}
           />
         )}
@@ -194,6 +197,8 @@ export function MachinePane({
             narrow={narrow}
             onReturnFocus={onReturnFocus}
           />
+        ) : shown === "tools" && tools !== null ? (
+          <ToolsTab key={row.id} id={row.id} view={tools} workbenches={workbenches} onReturnFocus={onReturnFocus} />
         ) : (
           <SettingsTab
             key={row.id}

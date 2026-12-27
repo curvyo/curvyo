@@ -8,6 +8,7 @@ mod no_outputs;
 mod outputs;
 #[cfg(test)]
 mod outputs_tests;
+mod pocket;
 #[cfg(test)]
 mod round4_tests;
 mod route;

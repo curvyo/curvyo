@@ -2,8 +2,8 @@
 // 0.1, 0.2, 0.5): which profile it shows and the tab, remembered on this computer. The pane's
 // Settings model lives in the editor session; this only says whether and for whom it is open.
 
-/** The tabs built so far, in the strip's order: Set up, Jog, Settings. */
-export type MachineTab = "setup" | "jog" | "settings";
+/** The tabs built so far, in the strip's order: Set up, Jog, Settings, Tools (`specs/cac8` slice 4). */
+export type MachineTab = "setup" | "jog" | "settings" | "tools";
 
 /** The key of the remembered tab in this computer's storage. */
 export const MACHINE_PANE_KEY = "curvyo.machine-pane";
@@ -82,7 +82,7 @@ export function rememberedTab(storage: Pick<Storage, "getItem"> | null = safeSto
   try {
     const parsed: unknown = JSON.parse(storage?.getItem(MACHINE_PANE_KEY) ?? "null");
     const tab = (parsed as { tab?: unknown } | null)?.tab;
-    return tab === "settings" || tab === "setup" || tab === "jog" ? tab : null;
+    return tab === "settings" || tab === "setup" || tab === "jog" || tab === "tools" ? tab : null;
   } catch {
     return null;
   }

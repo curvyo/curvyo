@@ -102,6 +102,8 @@ mod tool_library_tests;
 mod tool_mesh;
 pub(in crate::session) mod tool_order;
 pub(in crate::session) mod tool_page;
+#[cfg(test)]
+mod tool_table_cac8_tests;
 mod view_checks;
 mod view_json;
 mod view_rows;
@@ -111,7 +113,7 @@ mod workholding_draw;
 
 pub(in crate::session) use material_library::CncMaterialLibrary;
 pub(in crate::session) use tool_library::ToolLibrary;
-pub(in crate::session) use view_text::duration;
+pub(in crate::session) use view_text::{duration, tool_line};
 
 use curvyo_cnc_core::{
     CncCopy, CncMaterial, CncProfile, OpKind, PROCESS_ID, RecordError, Tool, ToolNumbers, read_copy,

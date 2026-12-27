@@ -172,13 +172,13 @@ export function writeName(count: number): string {
 }
 
 /** The tab that opens first (UX 0.5, S4-C2): the remembered one the viewer can use, else Set up
- * while the profile has no answers, else Jog. A member has Settings only. */
+ * while the profile has no answers, else Jog. A member has Settings and Tools. */
 export function openingTab(
-  remembered: "setup" | "jog" | "settings" | null,
+  remembered: "setup" | "jog" | "settings" | "tools" | null,
   setupAvailable: boolean,
   hasAnswers: boolean,
-): "setup" | "jog" | "settings" {
-  if (!setupAvailable) return "settings";
+): "setup" | "jog" | "settings" | "tools" {
+  if (!setupAvailable) return remembered === "tools" ? "tools" : "settings";
   if (remembered !== null) return remembered;
   return hasAnswers ? "jog" : "setup";
 }

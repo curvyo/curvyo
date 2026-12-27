@@ -22,6 +22,7 @@ mod take;
 mod take_subject;
 #[cfg(test)]
 mod tests;
+mod tool_table;
 mod undo;
 #[cfg(test)]
 mod undo_tests;
@@ -35,6 +36,7 @@ pub(in crate::session) use config_link::{
     ConfigLinks, Mode, cause_text, config_check, takes_no_outputs,
 };
 pub(in crate::session) use edit::FollowOffer;
+pub(in crate::session) use tool_table::{Numbering, TableLinks};
 
 /// A machine family as the Machines tab sorts it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -139,6 +139,14 @@ impl Session {
             &uses,
             (text, with_map),
         );
+        // A table of a newer format asks for numbers this Curvyo cannot read (nht4 decision 4).
+        let refusal = refusal.or_else(|| {
+            page.copy
+                .id
+                .as_deref()
+                .and_then(|id| self.tool_table_cause(id))
+                .map(str::to_owned)
+        });
         Some(CncExport {
             bytes: text.into_bytes(),
             page: page.page.name.clone(),

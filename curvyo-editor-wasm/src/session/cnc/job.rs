@@ -220,6 +220,22 @@ impl Session {
         (items, nodes, own)
     }
 
+    /// The run Export writes: the job of `operations` with the machine's table numbers, its time
+    /// not planned.
+    fn cnc_export_run(&self, page: &CncPage, operations: &[JobOperation]) -> Arc<CncRun> {
+        let job = build_job(
+            operations,
+            page.page.size.height,
+            page.copy.values.safe_height,
+        );
+        Arc::new(CncRun {
+            job: Arc::new(self.cnc_numbered(job, page)),
+            total: Seconds::default(),
+            move_end: Arc::from([]),
+            facts: Arc::default(),
+        })
+    }
+
     /// The job of `page`: its CNC operations with Output on in list order, each with the leaves
     /// it holds by the nearest rule (`0159` `adrs.md` OV2).
     pub(in crate::session) fn cnc_job(&self, page: &CncPage, source: CncBuild) -> CncJobView {
@@ -273,16 +289,7 @@ impl Session {
         } = lists;
         let mut placed = vec![None; n];
         let run = match source {
-            CncBuild::Export => Arc::new(CncRun {
-                job: Arc::new(build_job(
-                    &operations,
-                    page.page.size.height,
-                    page.copy.values.safe_height,
-                )),
-                total: Seconds::default(),
-                move_end: Arc::from([]),
-                facts: Arc::default(),
-            }),
+            CncBuild::Export => self.cnc_export_run(page, &operations),
             CncBuild::Cached => {
                 self.cnc_run_from_cache(page, (&operations, &list_index, &unit_at), &mut placed)
             }

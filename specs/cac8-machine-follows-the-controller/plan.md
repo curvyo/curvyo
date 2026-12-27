@@ -274,7 +274,7 @@ Core (Rust, tests first)
   `tool_runs.rs` and `profile_file.rs`. (C27, C39 rule, C41)
 
 Session (Rust)
-- [ ] 6. `editor-wasm`: `session/machines/tool_table/` (state per machine record id: raw table, `base`, owner, connector name,
+- [x] 6. (built 2026-12-27, see "Built, step 6") `editor-wasm`: `session/machines/tool_table/` (state per machine record id: raw table, `base`, owner, connector name,
   unsupported, write state; take, lost, edit, outgoing, answer; values as JSON text), the copy written to the record only
   when the content changed and never to a page, a copy that does not read counts as none, a newer-format copy refuses that
   machine's CNC Export and Send. One numbering helper called at the three job builds (`job.rs`, `job_run.rs` x2) with the page's
@@ -286,13 +286,13 @@ Session (Rust)
   the copy read-only. (C21 to C27, C38 rows, C39, C40)
 
 Frontend
-- [ ] 7. `ToolsTab.tsx`, strip with a fourth cell and a member's two-cell strip, `MachineTab` "tools", `itemWidth` 64, absent in
+- [x] 7. (built 2026-12-27, see "Built, step 7") `ToolsTab.tsx`, strip with a fourth cell and a member's two-cell strip, `MachineTab` "tools", `itemWidth` 64, absent in
   the browser build and for other families; unfolded row with eight fields, inline delete confirm, pocket list, add list,
   failure line, texts of 11.12; the design-system rows of UX section 13 (the new row, the three amendments). One test per
   behaviour. (C38, C41)
 
 Docs
-- [ ] 8. `connector-without-a-machine.md` section "The machine's tool table (cac8 slice 4)" with the six try-it steps; amendment
+- [x] 8. (built 2026-12-27, see "Built, step 8") `connector-without-a-machine.md` section "The machine's tool table (cac8 slice 4)" with the six try-it steps; amendment
   lines in `0161` C72 and `bkdk`; `docs/technical-debt.md` (copied limits, empty pocket needs a newer config format);
   spec Status "Done (...; slice 4: PR pending)"; the PR names record format 21 and that `format_version` is unchanged.
   (C41, amendments)
@@ -377,3 +377,39 @@ section 14 against the virtual GRBL is the lead's (one agent drives the browser)
 - Left: no golden file of its own for record 21 (the existing record tests are inline text, as for 17 to 20); C39 (G-code equal with and without
   table) is step 6 where the session calls `renumber`. Gate checked: fmt, clippy workspace, nextest `curvyo-cnc-core` and editor-wasm cnc/machine tests;
   frontend, wasm32 and doc build not run.
+
+### Built, step 6 (2026-12-27)
+- `curvyo-editor-wasm/src/session/machines/tool_table/`: `mod.rs` (state per machine record id: raw table, `base`, owner, connector, `unsupported`, awaiting push; `connector_tool_table_take` and `_lost`, the write's answer and
+  outgoing JSON; the copy written to the record only when its content changed, never to a page), `edit.rs` (`set` of a field, `add`, `delete`; one `SetToolTable` of the whole table on the table's `base`; the new table
+  read with `tool_table::read` first, so a refusal carries its path and nothing is sent), `numbers.rs` (the source of a machine's jobs: the link's table while a connector that knows tables is connected, else the record's copy;
+  `tool_numbering`, `cnc_numbered`, the newer-format cause), `view.rs` (the Tools tab JSON of 11.2 to 11.8: state, line, rows with pocket label and pocket list, doubtful marks, add list with "In the table as T7", last write).
+- Pocket pick: `config_link/pocket.rs`, `machine_tool_pocket_pick` writes one `SetMachineConfig` on the config's `base` and patches only `spindle.changer.pockets[i].tool` of the raw config (nothing else is re-serialised);
+  `config_pockets` reads the connector's config while linked, else the record's copy.
+- Numbering: `renumber` runs in `cnc_run` (the cached run, its patch and assemble paths) and in the Export run (`cnc_export_run`); `CncRunParams` gained the table's `Numbering` (kept out of `same_paths`, so a pushed table takes the
+  cheap patch branch) and the held view's key gained it too (a push changes neither document nor page).
+- Export and Send refuse while the machine's table is of a newer format: "Update Curvyo to read the machine's tool table" (**Proposal**, new words).
+- wasm: `machine_tool_table_take / _lost / _view_json / _edit / _outgoing_json / _answer`, `machine_tool_pocket_pick` in `wasm_machines.rs`.
+- Tests: `machines/tool_table/tests.rs` (C21 states, C22 edit write and base, C22/C26 add and delete, 99 rows, C23 member and invalid path and lost, C24 copy, C25 pick and no-config, C35 refusals, C38 doubtful marks, no-tab cases) and
+  `cnc/tool_table_cac8_tests.rs` (C27 numbers, C39 G-code equal apart from T numbers, C24 copy numbers with the connector stopped or older, a pushed table rebuilds the held job (mutation-checked), C40 another machine, newer table refuses Export).
+- Decisions (**Proposal**): a connected connector that holds no table clears the record's copy (a connected table is the truth); a failure text that names a row and field on screen goes to that field (`write.target`) and not the
+  failure line; the doubtful feed mark uses the lower of the X and Y max rate.
+- Deviation from the UX notes, under item 2 of the list above: with an older connector (`UnknownType`) and a copy the tab state is `older` and shows the copy read-only (MS25), with Add greyed "This machine needs a newer connector"; UX 11.2
+  said no rows. The tab and the numbering agree this way.
+- Not built here: the frontend (step 7), docs (step 8). The wasm bindings are not yet called by the app host (`curvyo-app` forwards the watcher's `ToolTable` event and the answers: step 7 wires it with the tab).
+
+
+### Built, step 7 (2026-12-27)
+- `frontend/src/components/machinePane/ToolsTab.tsx` (bar with "+ Tool" and the count, state and failure lines, rows with fold, inline delete confirm, unfolded body of eight fields, pocket list, add list, read-only plain lines)
+  and `lib/machineToolTable.ts` (take and flush wiring like the config's, the view types, and every pure rule the tab uses: strip tabs, fields of a write, pocket and add rows, failure lines, focus after delete).
+- `MachinePane.tsx`: the strip comes from `stripTabs` (a member now gets Settings, Tools), `itemWidth` 64, the tab only with `isTauri` and a view from the session (C41); `machinePaneStore.ts` knows `tools`, `openingTab` lets a member open on it.
+- Wiring: `connectorLink.ts` `toolTable` slot (events `toolTable`, `toolTableUnsupported`, cleared on loss), `useWorkbenches.ts` (`takeTables` with the config's, `flushToolTableWrite` in `run`, `machines.toolsView/toolsEdit/toolsPocket`),
+  `platform/host.ts` browser stand-in; `curvyo-app` registers `connector_tool_table_command` (the `allow(dead_code)` of step 4 is gone).
+- `docs/design-system.md`: new row "Tool table (`cac8` slice 4)" after the Outputs group, the slice 4 exception in "Hidden, not disabled", the tool table in "Inline delete confirm" Used by. There is no description of the Machine pane's strip in the file to amend, so the strip facts (fourth cell, `itemWidth` 64, a member's two-cell strip) are in the new row.
+- Tests: `frontend/tests/machineToolTable_cac8.test.ts` (16: take once and role wait, older and lost words, flush and failed call, strip and fallback, remembered tab, row and pocket and add words, field write targets, failure lines, focus after delete, plain values, browser build). Four older source-grep tests (`jog_3q0n_s4`, `jog_devices_3q0n_s5`, `acceptance_3q0n_s5_tester`, `qr_pick_list`) read the strip's old literal or the list-class guard; their greps now name `stripTabs` and allow `ToolsTab`, their behaviour claims are unchanged.
+- Left: no DOM test of the component (the suite has none; the browser check of UX 14 is the lead's); an edit of a row's Number remounts the row, so it folds (rows are keyed by number) and the focus goes to the region; "region takes the focus when a state change removes the focused control" is only done for a row deleted elsewhere; the add list's list class is the 320 px one, the glyph per kind is the library's. Not checked in a browser or against the virtual GRBL.
+
+### Built, step 8 (2026-12-27)
+- `docs/guides/connector-without-a-machine.md`: section "The machine's tool table (cac8 slice 4)" with the six try-it steps, the without-app test command, record format 21 and the unchanged `format_version`.
+- Amendment lines in `0161` C72 and `bkdk` "Machine config" and both `docs/technical-debt.md` entries (copied limits, empty pocket) were already written in the spec and earlier steps; checked, not duplicated.
+- Spec `Status:` set to Done (slice 4: PR pending); the lead fills in the PR number.
+- Left: the browser check of UX section 14 against the virtual GRBL (lead). The guide's app steps were not driven. The PR description must name record format 21 and that `format_version` is unchanged.

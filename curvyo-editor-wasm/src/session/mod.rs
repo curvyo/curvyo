@@ -991,6 +991,9 @@ pub struct Session {
     /// What the connectors hold of the connected machines' configs, in memory only
     /// (`specs/bkdk-canonical-machine-interface` S1b-C13 to S1b-C19; Frage hcqq B).
     config_links: machines::ConfigLinks,
+    /// What the connectors hold of the connected machines' tool tables, in memory only
+    /// (`specs/cac8` slice 4, MS21).
+    tool_tables: machines::TableLinks,
     /// The device group's library sync (`library_sync.rs`, `specs/0116-library-sync`).
     library: library_sync::LibrarySyncState,
     /// The Test grid tool (`test_grid/`, `specs/0112`).
@@ -1164,6 +1167,7 @@ impl Session {
             library_journal: library_journal::Journal::default(),
             machines_follow: None,
             config_links: machines::ConfigLinks::default(),
+            tool_tables: machines::TableLinks::default(),
             library: library_sync::LibrarySyncState::default(),
             test_grid: test_grid::TestGridTool::default(),
             generators: generators::GeneratorsState::default(),
@@ -1323,6 +1327,7 @@ impl Session {
             library_journal: library_journal::Journal::default(),
             machines_follow: None,
             config_links: machines::ConfigLinks::default(),
+            tool_tables: machines::TableLinks::default(),
             library: library_sync::LibrarySyncState::default(),
             test_grid: test_grid::TestGridTool::default(),
             generators: generators::GeneratorsState::default(),

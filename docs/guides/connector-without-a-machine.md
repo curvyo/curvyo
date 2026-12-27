@@ -376,3 +376,34 @@ cutter agrees.
 The commands in 1 to 3 without the app were run when this section was written; the app steps and the browser were not driven
 (tester's checklist `specs/bkdk-canonical-machine-interface/ux-notes.md` 10.3). No wire, `connector.toml` or config format
 changes.
+
+## The machine's tool table (cac8 slice 4)
+
+A connector keeps one tool table per machine next to the machine config, in its state directory (`tool-table.json`; same
+base hash, same `ConfigChanged` refusal, same push). A row has a number (T1 to T99), a library tool, a pocket, a length and the
+cutting values. Frage fr9x is open and its default is built: a job still uses the library tool's cutting values, the table's
+are only shown. Only the **number** reaches the job file. The table is for the Mill family; laser, plotter and embroidery
+pages have no Tools tab. Nothing here is a real tool changer: the virtual GRBL only shows that the numbers and the record agree.
+
+1. **Start.** Start the virtual GRBL and the connector as in sections 1 and 2 (`--spindle --pair --state-dir
+   /tmp/curvyo-connector-sim`) and pair the app (section 3).
+2. **Add, edit, delete.** Open a CNC page. The Machine pane's **Tools** tab shows an empty table. **+ Tool** adds from the
+   library (T1, T2); unfold a row to edit its length; the trash turns the row soft red, press again to delete.
+3. **Restart and a second client.** Stop the connector and start it with the same `--state-dir`: the table is there again.
+   `cargo run -p curvyo-connector-ctl --bin curvyoctl -- tools print` prints it as JSON. Edit in the app and print again, or
+   `curvyoctl tools apply <file>` and see the app's tab change. `apply` with a file made from an older print is refused with
+   `ConfigChanged` and the stored table stays.
+4. **A member.** Pair a second client as a member (`pair` on the connector's terminal): its Tools tab is read-only.
+5. **Offline copy and the job.** Stop the connector. The tab shows the app's copy read-only with "Edit while connected to
+   <connector>". **Export job file** for a page that uses a tool of the table: the file's `T` is the table's number, a tool not
+   in the table takes the next number no row uses. An older connector answers `UnknownType` and counts as having no table.
+6. **A pocket.** With a changer in the connector's machine config (the config section above), pick a pocket for a row: the
+   pocket's `tool` in the config record becomes the row's number (a swap with the pocket's old number, since a pocket cannot
+   be empty; `docs/technical-debt.md`). The table file is unchanged by it.
+
+Without the app: `cargo nextest run --workspace -E 'package(curvyo-connector-core) | package(curvyo-connector-io) |
+package(curvyo-connector-ctl) | package(curvyo-cnc-core) | package(curvyo-editor-wasm)' --status-level fail` (the `cac8` tests,
+for example `c22_a_restart_answers_the_same_table_and_base` in `curvyo-connector-io`). The CNC profile record goes to format
+21 for the stored copy; the project `format_version` is unchanged; the connector wire only gained messages.
+
+The app steps and the browser were not driven when this section was written (the customer's check, `specs/cac8-machine-follows-the-controller/ux-notes.md` section 14).
