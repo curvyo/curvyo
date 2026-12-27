@@ -154,3 +154,19 @@ fn the_time_excludes_the_hold() {
     stream.tick(Duration::from_millis(6_000));
     assert_eq!(stream.elapsed_ms(), 1_000);
 }
+
+#[test]
+fn a_tool_hold_names_the_m6_line_it_stands_at() {
+    let mut stream = Stream::new(
+        lines(&["G21", "T1M6", "G1X1", "M5", "T12M6", "M60", "M6"]),
+        Duration::ZERO,
+    );
+    assert_eq!(stream.begin_tool_hold(), "Tool change: T1");
+    assert_eq!(stream.begin_tool_hold(), "Tool change: T12");
+    assert_eq!(
+        stream.begin_tool_hold(),
+        "",
+        "M6 alone names no tool; M60 is no change"
+    );
+    assert_eq!(stream.hold, Hold::Tool);
+}

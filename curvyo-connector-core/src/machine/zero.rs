@@ -39,14 +39,19 @@ impl Machine {
     /// The controller holds the job at a tool change's `M0`: `Running` becomes `Paused` with the
     /// comment before the `M0` (criterion 99).
     pub(super) fn on_change_held(&mut self, out: &mut Output) {
-        if self.state != State::Running || self.stop_pending {
-            return;
-        }
         let comment = self
             .held
             .as_ref()
             .map(|h| change_comment(&h.job.text, h.line))
             .unwrap_or_default();
+        self.hold_at_change(comment, out);
+    }
+
+    /// The hold at a tool change shows `comment` as its words.
+    pub(super) fn hold_at_change(&mut self, comment: String, out: &mut Output) {
+        if self.state != State::Running || self.stop_pending {
+            return;
+        }
         self.change_hold = Some(comment);
         let answered = self.held.as_ref().map_or(0, |h| h.line);
         self.set(State::Paused, out);

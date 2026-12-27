@@ -50,6 +50,26 @@ fn pyembroidery_notice() -> String {
     )
 }
 
+/// The ported files of pyembroidery, each with the crate it lives in: the notice's paths are
+/// relative to their own crate, and the formats crate is not in this repository.
+fn pyembroidery_files() -> Vec<String> {
+    let prefixed = |crate_root: &str, notice: &str| -> Vec<String> {
+        files(notice)
+            .into_iter()
+            .map(|f| format!("{crate_root}/{f}"))
+            .collect()
+    };
+    let mut all = prefixed(
+        "machine-formats-core",
+        machine_formats_core::embroidery::NOTICE,
+    );
+    all.extend(prefixed(
+        "curvyo-embroidery-core",
+        curvyo_embroidery_core::NOTICE,
+    ));
+    all
+}
+
 /// The entries in the view's order: name, SPDX id, source, commit, copyright, files, notice and
 /// licence text, each text as compiled in.
 #[must_use]
@@ -76,7 +96,7 @@ pub fn licences() -> Value {
             "source": PYEMBROIDERY_SOURCE,
             "commit": PYEMBROIDERY_COMMIT,
             "copyright": PYEMBROIDERY_COPYRIGHT,
-            "files": files(&pyembroidery),
+            "files": pyembroidery_files(),
             "notice": pyembroidery,
             "licenceText": fenced(machine_formats_core::embroidery::NOTICE),
         },
@@ -93,6 +113,21 @@ pub fn licences_json() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every ported file of pyembroidery names its crate, so none reads as a path of this repository.
+    #[test]
+    fn pyembroidery_files_name_their_crate() {
+        let list = licences();
+        let listed = list[2]["files"].as_array().unwrap();
+        assert_ne!(listed.len(), 0);
+        for f in listed {
+            let f = f.as_str().unwrap();
+            assert!(
+                f.starts_with("machine-formats-core/") || f.starts_with("curvyo-embroidery-core/"),
+                "{f}"
+            );
+        }
+    }
 
     /// Criterion 124: every row of both notices is in the list, the pins match the notices and
     /// the full texts are there.

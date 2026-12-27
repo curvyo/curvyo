@@ -7,6 +7,10 @@
 export interface OutputRow {
   output: number;
   name: string;
+  /** The name the group shows: the name, else "Output 2". */
+  title: string;
+  /** The value in words: "On", "Off", "40 %", "Unknown". */
+  shown: string;
   kind: "digital" | "analog";
   target: "hook" | "pin";
   hook: string;
@@ -28,13 +32,15 @@ export interface OutputsView {
   add_greyed?: string;
   /** Why Edit and Delete are greyed on every row. */
   edit_greyed?: string;
+  /** Why the Pin cell of the add and edit line is greyed. */
+  pin_greyed?: string;
   free_hooks: string[];
   write?: { state: "writing" | "invalid" | "changed" | "lost"; text?: string };
 }
 
-/** The name of a row: its own, else "Output 2". */
+/** The name of a row: its own, else "Output 2" (the session's words). */
 export function outputName(row: OutputRow): string {
-  return row.name === "" ? `Output ${row.output}` : row.name;
+  return row.title;
 }
 
 /** The count beside the heading: "workshop-pi · 3". */
@@ -58,6 +64,14 @@ export function hookStrip(view: OutputsView, stored: string, picked: string): st
 /** The two-line tooltip of a greyed cell: its name, then the cause (`design-system.md`). */
 export function greyedTip(name: string, cause: string | null): string {
   return cause === null ? "" : `${name}\n${cause}`;
+}
+
+/** The output a focus goes to after row `output` was deleted: the next row's, else the previous
+ * row's, else `null` for "Add output" (`ux-notes.md` 7.10). */
+export function focusAfterDelete(rows: readonly OutputRow[], output: number): number | null {
+  const at = rows.findIndex((r) => r.output === output);
+  if (at < 0) return null;
+  return (rows[at + 1] ?? rows[at - 1])?.output ?? null;
 }
 
 /** The lowest output number no row holds, from 1. */

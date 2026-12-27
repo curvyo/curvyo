@@ -48,6 +48,8 @@ export function armText(name: string): string {
 }
 
 export const ICON = iconButtonClass("plain", 24);
+/** The same icon button after the first press of a delete: filled red. */
+export const ARMED_ICON = iconButtonClass("armed", 24);
 export const MUTED = "text-[11px] text-[var(--panel-muted-fg)]";
 
 /** A name typed in place, the shared rename field: Enter or leaving commits, Escape cancels

@@ -246,7 +246,14 @@ impl Session {
                     .to_owned(),
             )),
             Some("changed") => Some(WriteState::Changed),
-            Some("ownerRequired") => Some(WriteState::Invalid("Owner required".to_owned())),
+            Some("ownerRequired") => {
+                // The connector says this app is no owner: the tab turns to the member row
+                // (`ux-notes.md` 11.8).
+                if let Some(link) = self.tool_tables.links.get_mut(id) {
+                    link.owner = false;
+                }
+                Some(WriteState::Invalid("Owner required".to_owned()))
+            }
             Some("unsupported") => Some(WriteState::Invalid(
                 "This machine needs a newer connector".to_owned(),
             )),

@@ -4862,3 +4862,22 @@ then a test did not compile).
   (521 to 522; the row above), `curvyo-editor-wasm/src/session/machines/mod.rs` (537; the row above gives 533), `curvyo-app/src/main.rs`
   (552, the `connector_tool_table_command` registration; no older row) and `curvyo-editor-wasm/src/session/mod.rs` (2629 to 2634; the older rows give its history).
   Resolution: the refactorer chores named for each file above; no behaviour change.
+
+- **grblHAL's Tool state is tested on the bench's double only (0161 CN41, 2026-12-27).** A grblHAL job's `T<n> M6` now shows as the
+  tool-change hold (Paused, "Tool change: T<n>"); Resume sends `~`, Stop resets at once. Seen as a stall in the simulator pass
+  (matrix D1: `Controller state: Tool`, Running for 150 s). Facts taken from the grblHAL wiki and that pass, not from a board:
+  grblHAL ignores `!` in the Tool state; `~` ends it; `$341` modes with a touch-off or probe move on their own and are not covered;
+  whether a jog is taken in the Tool state is not known, so the controller offers none there. The `M6` the n-th hold belongs to is the
+  n-th `M6` line of the prepared job (a restart from a line counts from its entry lines, which write no `M6`).
+  Resolution: run the job against the machine-simulations grblHAL mill row once more; a board report of the Tool state.
+
+- **The virtual Duet pauses far slower than RepRapFirmware, so Stop looks unconfirmed (matrix D3, 2026-12-27).** The connector is right:
+  RRF's `M0` cancels only a paused print ("Pause the print before attempting to cancel it", `GCodes2.cpp` case 0), so Stop writes
+  `M25`, waits for `paused`, then `M0` (`duet/run/end.rs`), and polls `state.status` meanwhile; it gives up after `STOP_WAIT` (20 s).
+  RRF's `M25` (`DoAsynchronousPause`, `Move::PausePrint`) skips the moves still queued and stands after the running move decelerates.
+  The double (`virtual_duet/job.rs`) shows `paused` only once its whole 15-block planner has run out: the simulator mill job ran about
+  3 s per move (97 moves in 304 s), so a full queue takes about 45 s, over the 20 s. The Stop then ended `NoController` and the double
+  kept moving to the end of its queue. Derived from that log and the source, not re-measured. On a real Duet the pause is a
+  deceleration, so the 20 s is not reached; if it were (a board that never shows `paused`), no `M0` goes out and the board stands
+  paused, not moving. No production change.
+  Resolution: let the double's `M25` drop the queued blocks as RRF does (core crate, with its own tests), then re-run D3.

@@ -200,12 +200,20 @@ fn s2b_c1_a_missing_output_shows_its_number_and_a_machine_without_outputs_no_row
     let row = settings(&mut s, op)["machine_output"].clone();
     assert_eq!(row["label"], "Output: Output 1 · missing");
     assert_eq!(row["missing"], true);
+    assert_eq!(
+        row["stored"],
+        json!({"name": "Output 1", "detail": "Missing"})
+    );
     assert_eq!(row["value"], json!({"kind": "none"}));
     // not connected: the number only
     s.connector_config_lost(&id, 0);
     let row = settings(&mut s, op)["machine_output"].clone();
     assert_eq!(row["label"], "Output: Output 1");
     assert_eq!(row["missing"], false);
+    assert_eq!(
+        row["stored"],
+        json!({"name": "Output 1", "detail": "Not connected"})
+    );
     // picking None takes the row away on a machine with no output
     assert_eq!(s.set_operation_machine_output(op, 0), Ok(true));
     assert!(settings(&mut s, op).get("machine_output").is_none());

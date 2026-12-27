@@ -308,6 +308,19 @@ fn c23_a_member_reads_and_an_invalid_answer_goes_to_its_field() {
 }
 
 #[test]
+fn c23_an_owner_required_answer_turns_the_tab_to_the_member_row() {
+    let (mut s, id) = mill();
+    s.connector_tool_table_take(&id, &message(&two_rows(), BASE_A), true, CONNECTOR, 10);
+    assert_eq!(view(&s, &id)["editable"], true);
+    let edit = json!({ "op": "delete", "number": 7 }).to_string();
+    s.machine_tool_table_edit(&id, &edit).unwrap();
+    s.machine_tool_table_answer(&id, &json!({ "kind": "ownerRequired" }).to_string(), 12);
+    let v = view(&s, &id);
+    assert_eq!(v["editable"], false);
+    assert_eq!(v["state"], "member");
+}
+
+#[test]
 fn c38_a_value_beyond_the_machine_is_marked_and_stored_as_typed() {
     let rows = table(&json!([
         { "number": 1, "name": "Fast", "feed_mm_min": 40000, "plunge_mm_min": 40000, "spindle_rpm": 99999 },

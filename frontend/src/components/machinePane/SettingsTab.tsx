@@ -270,6 +270,7 @@ export function SettingsTab({
       <div
         role="region"
         aria-label="Machine settings table"
+        data-settings-body=""
         tabIndex={0}
         className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--editor-accent)]"
       >

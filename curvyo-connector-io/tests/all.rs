@@ -171,6 +171,8 @@ mod grbl_safety_review;
 mod grbl_streaming;
 #[path = "grbl_tcp_0173.rs"]
 mod grbl_tcp_0173;
+#[path = "grbl_tool_state_0161.rs"]
+mod grbl_tool_state_0161;
 #[path = "grbl_travel_0131.rs"]
 mod grbl_travel_0131;
 #[path = "grbl_two_points_x0k2.rs"]

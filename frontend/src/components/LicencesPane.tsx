@@ -30,7 +30,7 @@ function EntryText({ entry }: { entry: LicenceEntry }) {
           <h4 className="mt-3 text-xs font-semibold">Ported files</h4>
           <ul className="font-mono text-xs">
             {entry.files.map((f) => (
-              <li key={f} className="break-words">
+              <li key={f} className="overflow-x-auto whitespace-nowrap">
                 {f}
               </li>
             ))}

@@ -25,6 +25,8 @@ export interface OperationOutputRow {
   label: string;
   /** The config is held and lacks the stored output. */
   missing: boolean;
+  /** The last, selected row for a stored output the choices lack, in the session's words. */
+  stored: { name: string; detail: string } | null;
   value: OutputValue;
 }
 
@@ -62,19 +64,18 @@ export function decodeOutputRow(raw: unknown): OperationOutputRow | null | undef
   const choices = raw.choices.map(asChoice);
   const value = asValue(raw.value);
   const selected = raw.selected === null ? null : whole(raw.selected) ? raw.selected : undefined;
-  if (choices.some((c) => c === null) || value === null || selected === undefined) return undefined;
-  return { choices: choices as OutputChoice[], selected, label: raw.label, missing: raw.missing, value };
+  const stored = raw.stored === null || raw.stored === undefined ? null : isObject(raw.stored) && typeof raw.stored.name === "string" && typeof raw.stored.detail === "string" ? { name: raw.stored.name, detail: raw.stored.detail } : undefined;
+  if (choices.some((c) => c === null) || value === null || selected === undefined || stored === undefined) return undefined;
+  return { choices: choices as OutputChoice[], selected, label: raw.label, missing: raw.missing, stored, value };
 }
 
 /** The open list: None first, one row per output by number with its target as the detail, and, for
- * a stored output that is not among them, a last selected row that stays until another is picked:
- * "Missing" where the config is held and lacks it, "Not connected" where no config is held. */
+ * a stored output that is not among them, the session's last selected row, which stays until another is picked. */
 export function pickRows(row: OperationOutputRow): OutputPickRow[] {
   const rows: OutputPickRow[] = [{ id: NONE_ID, name: "None", detail: "", selected: row.selected === null }];
   for (const c of row.choices) rows.push({ id: String(c.output), name: c.name, detail: c.detail, selected: row.selected === c.output });
-  const stored = row.selected;
-  if (stored !== null && !row.choices.some((c) => c.output === stored)) {
-    rows.push({ id: String(stored), name: `Output ${stored}`, detail: row.missing ? "Missing" : "Not connected", selected: true });
+  if (row.selected !== null && row.stored !== null) {
+    rows.push({ id: String(row.selected), name: row.stored.name, detail: row.stored.detail, selected: true });
   }
   return rows;
 }
@@ -93,6 +94,6 @@ export function pickName(row: OperationOutputRow): string {
 
 /** The analog level field's name: "Air pump level, percent". */
 export function levelName(row: OperationOutputRow): string {
-  const name = row.choices.find((c) => c.output === row.selected)?.name ?? `Output ${row.selected ?? ""}`;
+  const name = row.choices.find((c) => c.output === row.selected)?.name ?? row.stored?.name ?? "";
   return `${name} level, percent`;
 }

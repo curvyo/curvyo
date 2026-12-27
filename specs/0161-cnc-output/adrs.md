@@ -685,6 +685,19 @@ quotes a criterion or an ADR.
 - **Scope:** only on the connector's stream. The exported file keeps its `M0`. The virtual GRBL's
   own `M0` hold of C6 stays for files run without the connector.
 
+- **grblHAL's Tool state (Proposal, 2026-12-27, lead's decision; a fix inside criterion 99):** a
+  grblHAL job writes `T<n> M6` (criterion 86), which grblHAL runs as a tool change and stands in its
+  `Tool` state until a cycle start. The connector treats that state as the same hold: when the
+  stream runs and a report says `Tool`, the stream stops sending and the job machine gets
+  `Event::ToolHeld { words }` (an internal event, no wire field): `Paused` with `tool_change`
+  "Tool change: T<n>", read from the n-th `M6` line of the prepared job (the lines were answered
+  long before, so the job position cannot name it). **Resume** sends the cycle start `~` and the job
+  runs on when grblHAL reports `Run` or `Idle`. **Stop** resets at once (grblHAL ignores `!` there),
+  the same as at an `M0` hold. Jog, Zero and Home are not offered by the controller there
+  (`stream_owns_link`): whether grblHAL takes a jog in its Tool state is not verified. Modes of
+  `$341` that probe or move on their own (touch-off) are not covered. Test: `grbl_tool_state_0161`
+  on the bench's GRBL, which gained a `tool_state` setting (`M6` stands as `Tool` until `~`).
+
 **CN42. Spindle mode** (criteria 101, 104).
 - **Config:** `[controller]` of `grbl-serial` gains `spindle` (bool, default false), equal to
   `--spindle`. The flag stays for the examples. `ControllerInfo.mode` reports it (PL29).

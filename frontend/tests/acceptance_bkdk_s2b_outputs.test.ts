@@ -58,7 +58,7 @@ test("S2b-C1: the closed pick and its names: On, a level, None", () => {
 });
 
 test("S2b-C5: a stored output the machine lacks stays visible and takes a Missing row", () => {
-  const lost = decodeOutputRow(row({ selected: 4, label: "Output: Output 4 · missing", missing: true }));
+  const lost = decodeOutputRow(row({ selected: 4, label: "Output: Output 4 · missing", missing: true, stored: { name: "Output 4", detail: "Missing" } }));
   assert.ok(lost);
   assert.equal(pickName(lost), "Output: Output 4, missing");
   const rows = pickRows(lost);

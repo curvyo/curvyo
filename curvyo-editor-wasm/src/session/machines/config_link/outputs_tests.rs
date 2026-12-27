@@ -129,6 +129,15 @@ fn s2_c14_the_group_shows_the_rows_and_their_hand_control() {
         (Some("Air pump"), Some("level"), Some(40), Some(true))
     );
     assert_eq!(rows[1]["control"], "switch");
+    assert_eq!(
+        (rows[0]["shown"].as_str(), rows[1]["shown"].as_str()),
+        (Some("40 %"), Some("Unknown")),
+        "the words of the value come from the session"
+    );
+    assert_eq!(
+        (rows[0]["title"].as_str(), rows[1]["title"].as_str()),
+        (Some("Air pump"), Some("Output 2"))
+    );
     assert_eq!(rows[1]["timing"], "Between moves");
     assert!(rows[1]["value"].is_null());
     assert_eq!(
@@ -159,6 +168,20 @@ fn s2_c14_the_group_shows_the_rows_and_their_hand_control() {
         group(&s, &id, ADDONS, "Idle")["add_greyed"],
         "This machine needs a newer connector"
     );
+}
+
+/// `ux-notes.md` 7.5: the Pin cell of the add and edit line is greyed where the dialect writes no
+/// pin words (laser-grbl), and not where it does (laser-grblhal).
+#[test]
+fn s2_c2_the_pin_cell_is_greyed_on_a_dialect_without_pin_words() {
+    let (mut s, id) = moved();
+    with_outputs(&mut s, &id);
+    assert_eq!(
+        group(&s, &id, ADDONS, "Idle")["pin_greyed"],
+        "This controller has no M62 to M68"
+    );
+    with_hal_outputs(&mut s, &id);
+    assert!(group(&s, &id, ADDONS, "Idle")["pin_greyed"].is_null());
 }
 
 /// S2-C14: add, edit and delete are one `SetMachineConfig` each with no History step, and the air

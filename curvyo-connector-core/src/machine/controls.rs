@@ -434,6 +434,7 @@ impl Machine {
                 self.job_ended(End::Failed, out);
             }
             Event::ChangeHeld => self.on_change_held(out),
+            Event::ToolHeld { words } => self.hold_at_change(words, out),
             Event::PauseDeferred | Event::PauseDraining
                 if self.state == State::Running && !self.stop_pending && !self.pause_pending =>
             {

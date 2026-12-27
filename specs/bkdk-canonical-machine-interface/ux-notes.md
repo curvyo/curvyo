@@ -768,7 +768,7 @@ Relay", lines of `PANEL_ROW` with a 96 px label (the Mapping rows of `3q0n` 9.6)
 | Number | `EntryField` 88 px, whole 1 to 999 | the lowest unused number from 1 |
 | Kind | `ToggleGroup` **Digital** \| **Analog** | Digital |
 | Target | `ToggleGroup` **Hook** \| **Pin** | Hook |
-| Hook (Target Hook) | the `qg91` 14.2 Hook line: a Choice strip, one cell per add-on the connector announced, the cell text the id; the stored id not announced kept as an extra pressed last cell; a cell whose add-on another row drives is greyed **"Drives Air pump"** (the other row's name) | the first announced add-on no row drives |
+| Hook (Target Hook) | the `qg91` 14.2 Hook line: a Choice strip, one cell per add-on the connector announced, the cell text the id; the stored id not announced kept as an extra pressed last cell; a cell whose add-on another row drives is **not shown** (as built, `docs/design-system.md` Outputs row; nothing is greyed, so no "Drives Air pump") | the first announced add-on no row drives |
 | Pin (Target Pin) | `EntryField` 88 px, whole 0 to 15, named "Pin number" | 0 |
 | Safe (Target Hook) | digital: `ToggleGroup` **Off** \| **On**; analog: `EntryField` 88 px, "%", whole 0 to 100 | Off, 0 % |
 | Timing | plain line, the class the target gives: "Between moves" or "With the motion" (a readout, follows Target at once) | |
@@ -872,11 +872,12 @@ line; Earlier stays, so the operator picks a line before the change.
 ### 7.10 Keyboard, focus and screen reader
 
 - **Tab order in the group:** Add output, then per row the hand control (On/Off: each cell its own Tab stop, Enter and
-  Space press, as the mask cells, `3q0n` 1.8; the level field), Edit, Delete. Read-only text and line 2 are no Tab stops.
+  Space press, as the mask cells, `3q0n` 1.8; the level field), Edit; Delete is no Tab stop: the Delete key on Edit arms the row's trash, Enter on Edit then confirms, as the Tools
+  rows (`docs/design-system.md`, "Inline delete confirm"; **Proposal**, customer may veto). Read-only text and line 2 are no Tab stops.
 - **Open line:** the focus goes to **Name** (Add and Edit); Tab runs Name, Number, Kind, Target, Hook or Pin, Safe, tick,
   cross; a `ToggleGroup` is one Tab stop with Left and Right. After a write or Cancel the focus goes to the row's Edit
   (after Add: the new row's Edit; after a cancelled Add: Add output).
-- **After a delete** the focus goes to the next row's Edit, else the previous one's, else Add output.
+- **After a delete** the focus goes to the next row's Edit, else the previous one's, else Add output (the polite status says "Press again to delete <name>." when armed).
 - **A cause appearing or clearing**, a push, the group leaving: the focus never moves, except that a focus inside a
   group that leaves goes to the Settings tab's body (its scroll region).
 - **Names:** the row `li` is named by line 1 and described by line 2 ("Relay, 2", "Hook relay, Between moves, Safe
@@ -898,7 +899,7 @@ line; Earlier stays, so the operator picks a line before the change.
 | "The setup is in this Curvyo", "LinuxCNC takes no outputs yet", "This machine needs a newer connector", "16 outputs at most", "Adding an output" | Add output's causes |
 | "Update the connector for outputs", "Add-on relay is not available (<cause>)", "workshop-pi has no add-on relay", "A job is running", "A job is ready to start" (removed by slice 2b, 11.5) | hand control's causes |
 | "Name", "Number", "Kind", "Digital", "Analog", "Target", "Hook", "Pin", "Safe", "Timing", "Between moves", "With the motion" | add and edit line |
-| "Add output", "Save Relay", "Cancel"; "Needs a hook"; "None free on workshop-pi"; "Drives Air pump"; "This controller has no M62 to M68" | its actions, causes and lines |
+| "Add output", "Save Relay", "Cancel"; "Needs a hook"; "None free on workshop-pi"; "This controller has no M62 to M68" | its actions, causes and lines |
 | "Edit Relay"; "Delete Relay", "Press again to delete Relay." | row actions |
 | "Air pump" | the air entry's name |
 | "Switch, on/off"; "relay hook failed at job end" | Connection group |

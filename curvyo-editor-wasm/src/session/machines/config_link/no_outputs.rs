@@ -28,3 +28,17 @@ pub(in crate::session) fn takes_no_outputs(mode: Mode, key: &str) -> Option<Stri
     };
     Some(format!("{name} takes no outputs yet"))
 }
+
+/// "This controller has no M62 to M68" for the dialect `key` of a section of `mode` when it takes
+/// outputs but writes no pin words (a pin row would be stored and every job would refuse it),
+/// `None` where it writes them, takes no outputs at all (Add output is greyed then) or is unknown.
+pub(in crate::session) fn pin_words_missing(mode: Mode, key: &str) -> Option<String> {
+    if takes_no_outputs(mode, key).is_some() {
+        return None;
+    }
+    let pins = match mode {
+        Mode::Laser => Dialect::parse(key)?.pin_outputs(),
+        Mode::Spindle => machine_formats_core::gcode::Dialect::parse(key)?.pin_outputs(),
+    };
+    (!pins).then(|| "This controller has no M62 to M68".to_owned())
+}

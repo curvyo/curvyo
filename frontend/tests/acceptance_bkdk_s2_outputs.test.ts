@@ -27,6 +27,8 @@ import {
 const relay: OutputRow = {
   output: 2,
   name: "",
+  title: "Output 2",
+  shown: "Unknown",
   kind: "digital",
   target: "hook",
   hook: "relay",
@@ -37,7 +39,7 @@ const relay: OutputRow = {
   control: "switch",
   value: null,
 };
-const air: OutputRow = { ...relay, output: 1, name: "Air pump", kind: "analog", hook: "air", control: "level", air: true };
+const air: OutputRow = { ...relay, output: 1, name: "Air pump", title: "Air pump", kind: "analog", hook: "air", control: "level", air: true };
 const light: OutputRow = { ...relay, output: 3, hook: "", pin: 3, safe: null, target: "pin", timing: "With the motion", control: "none" };
 
 test("S2-C14: a row reads with its name or number, its target, its timing and its safe value", () => {

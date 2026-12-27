@@ -288,6 +288,7 @@ impl GrblSim {
                 'M' if value == 5.0 => spindle = Some(Spindle::Off),
                 'M' if value == 7.0 || value == 8.0 => self.push_block(Block::Air(true)),
                 'M' if value == 9.0 => self.push_block(Block::Air(false)),
+                'M' if value == 6.0 && self.config.tool_state => self.push_block(Block::Tool),
                 'S' => power = Some(value),
                 _ => {}
             }

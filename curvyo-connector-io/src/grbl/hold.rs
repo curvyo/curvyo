@@ -40,7 +40,7 @@ impl GrblController {
         };
         match stream.hold {
             Hold::Deferred => stream.hold = Hold::Running,
-            Hold::Held { .. } | Hold::Requested(None) => {
+            Hold::Held { .. } | Hold::Tool | Hold::Requested(None) => {
                 self.out.push(b'~');
                 stream.hold = Hold::Resuming;
             }

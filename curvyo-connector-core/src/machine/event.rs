@@ -106,6 +106,13 @@ pub enum Event {
     /// before it answered; `Running` becomes `Paused`, and Jog, Zero and Home are taken
     /// (`specs/0161` criterion 99).
     ChangeHeld,
+    /// grblHAL stands in its `Tool` state at the job's `M6` and waits for a cycle start: the same
+    /// hold as `ChangeHeld`, with the words the connector read from the job's `M6` line ("Tool
+    /// change: T2"), since the lines of the job were answered long before.
+    ToolHeld {
+        /// The words of the hold; empty when the job names no tool there.
+        words: String,
+    },
     /// The connector wrote `line` itself, on the resume from a tool change's hold (`specs/0161`
     /// 99): for `jobs.log`; the job machine changes nothing.
     LineAdded {
