@@ -37,8 +37,12 @@ pub(super) enum AirWhole {
 #[derive(Debug, Serialize)]
 struct RowView {
     output: u16,
-    /// The name, empty for none (the group shows "Output 2").
+    /// The name, empty for none.
     name: String,
+    /// The name the group shows: the name, else "Output 2".
+    title: String,
+    /// The value as the read-only row and the screen reader say it: "On", "Off", "40 %", "Unknown".
+    shown: String,
     kind: &'static str,
     /// `hook` or `pin`.
     target: &'static str,
@@ -76,6 +80,9 @@ struct GroupView {
     /// Why Edit and Delete are greyed on every row.
     #[serde(skip_serializing_if = "Option::is_none")]
     edit_greyed: Option<String>,
+    /// Why the Pin cell of the add and edit line is greyed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pin_greyed: Option<String>,
     /// The announced add-ons no row drives yet, for the Hook strip.
     free_hooks: Vec<String>,
     /// The last write of the outputs: `writing`, or a failure with its words.
@@ -367,6 +374,7 @@ impl Session {
             rows,
             add_greyed,
             edit_greyed,
+            pin_greyed: super::no_outputs::pin_words_missing(mode, &key),
             free_hooks,
             write,
         })
@@ -553,8 +561,19 @@ fn row_of(
     } else {
         add_on.and_then(|a| a.value)
     };
+    let shown = match (control, value) {
+        (_, None) => "Unknown".to_owned(),
+        ("level", Some(v)) => format!("{v} %"),
+        (_, Some(0)) => "Off".to_owned(),
+        (_, Some(_)) => "On".to_owned(),
+    };
     RowView {
         output: entry.output.get(),
+        title: entry.name.as_ref().map_or_else(
+            || format!("Output {}", entry.output.get()),
+            |n| n.as_str().to_owned(),
+        ),
+        shown,
         name: entry
             .name
             .as_ref()

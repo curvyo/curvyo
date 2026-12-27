@@ -26,6 +26,9 @@ pub enum Hold {
         /// The connector switched the spindle off for the hold.
         spindle_stopped: bool,
     },
+    /// grblHAL stands in its `Tool` state at the job's `M6` and waits for a cycle start (`~`);
+    /// `Resuming` follows the `~`.
+    Tool,
     /// `~` sent; `Running` once GRBL reports `Run` or `Idle`.
     Resuming,
     /// The next line is a tool change's `M0`, which is not sent (`specs/0161` 99, adrs CN41):
@@ -53,6 +56,8 @@ pub struct Stream {
     /// A tool change (`M6`, `T<n>`) is in flight: nothing is sent behind it until GRBL answers,
     /// so a refusal leaves no job line queued that would move with the wrong tool (S9-C8).
     changing: bool,
+    /// How many of the job's `M6` lines grblHAL's Tool state has held so far.
+    tool_holds: usize,
     ran: Duration,
     last: Duration,
     /// The report count when the last line was answered: the next `Idle` report completes it.
@@ -98,6 +103,7 @@ impl Stream {
             hold: Hold::Running,
             system: false,
             changing: false,
+            tool_holds: 0,
             ran: Duration::ZERO,
             last: at,
             finished_at_report: None,
@@ -185,7 +191,7 @@ impl Stream {
     pub fn tick(&mut self, at: Duration) {
         let held = matches!(
             self.hold,
-            Hold::Held { .. } | Hold::Change { reported: true, .. }
+            Hold::Held { .. } | Hold::Tool | Hold::Change { reported: true, .. }
         );
         if !held {
             self.ran += at.saturating_sub(self.last);
@@ -349,6 +355,21 @@ impl Stream {
         matches!(self.hold, Hold::Change { reported: true, .. })
     }
 
+    /// grblHAL's Tool state began: the words of the `M6` line it holds ("Tool change: T2", empty
+    /// when the line names no tool). The state is the one after the last it held, so the n-th
+    /// hold is the n-th `M6` line of the prepared job.
+    pub fn begin_tool_hold(&mut self) -> String {
+        self.hold = Hold::Tool;
+        let nth = self.tool_holds;
+        self.tool_holds += 1;
+        self.lines
+            .iter()
+            .filter(|line| is_m6(line))
+            .nth(nth)
+            .map(|line| tool_words(line))
+            .unwrap_or_default()
+    }
+
     /// The prepared lines before the held `M0`, for its change height.
     #[must_use]
     pub fn before_change(&self) -> &[String] {
@@ -423,3 +444,26 @@ impl Stream {
 
 #[cfg(test)]
 mod tests;
+
+/// Whether a prepared line (spaces removed, upper case) has an `M6` word, not `M60` or `M6.1`.
+fn is_m6(line: &str) -> bool {
+    line.match_indices("M6").any(|(at, _)| {
+        !line[at + 2..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_digit() || c == '.')
+    })
+}
+
+/// "Tool change: T2" for the `T2` of an `M6` line, empty without one.
+fn tool_words(line: &str) -> String {
+    let digits: String = line
+        .split_once('T')
+        .map(|(_, rest)| rest.chars().take_while(char::is_ascii_digit).collect())
+        .unwrap_or_default();
+    if digits.is_empty() {
+        String::new()
+    } else {
+        format!("Tool change: T{digits}")
+    }
+}

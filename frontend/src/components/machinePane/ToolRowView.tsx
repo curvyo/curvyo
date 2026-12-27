@@ -4,7 +4,7 @@ import { LoaderCircle, Trash2 } from "lucide-react";
 
 import { GLYPH, SECTION_HEADING } from "@/components/ui/looks";
 import { Tooltip } from "@/components/ui/tooltip";
-import { ICON, MUTED } from "@/components/workbench/cncTabParts";
+import { ARMED_ICON, ICON, MUTED } from "@/components/workbench/cncTabParts";
 import { ARM_TRASH, ARM_ZONE, type useDeleteArm } from "@/hooks/useDeleteArm";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import {
@@ -143,7 +143,7 @@ export function ToolRowView({
               {...{ [ARM_TRASH]: target }}
               aria-label={armed ? armLabel : `Delete ${name}`}
               aria-busy={deleting || undefined}
-              className={ICON}
+              className={armed ? ARMED_ICON : ICON}
               onClick={() => !deleting && press()}
             >
               {deleting ? (

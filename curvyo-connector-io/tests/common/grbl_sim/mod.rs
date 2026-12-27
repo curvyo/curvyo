@@ -67,6 +67,9 @@ pub struct SimConfig {
     pub quiet_reset_alarm: bool,
     /// Steps a jog that a feed hold cancels decelerates before it stands; 0 stops it at once.
     pub jog_stop_steps: u32,
+    /// grblHAL's tool change mode: `M6` stands in the planner as a `Tool` state that only a
+    /// cycle start `~` ends (a feed hold `!` does nothing there), and a reset clears.
+    pub tool_state: bool,
 }
 
 impl Default for SimConfig {
@@ -91,6 +94,7 @@ impl Default for SimConfig {
             soft_limits: false,
             quiet_reset_alarm: false,
             jog_stop_steps: JOG_DECEL_STEPS,
+            tool_state: false,
         }
     }
 }
@@ -118,6 +122,8 @@ pub(crate) enum Block {
     },
     Spindle(Spindle, f64),
     Air(bool),
+    /// `M6` on a grblHAL: the planner stops here in the `Tool` state until a cycle start.
+    Tool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,6 +165,8 @@ pub struct GrblSim {
     /// A `?` came during a quiet homing cycle.
     report_owed: bool,
     hold: Option<Hold>,
+    /// The planner stands at an `M6` (state `Tool`).
+    pub(crate) tool_waiting: bool,
     /// Steps left of a jog that a feed hold cancels.
     jog_decel: Option<u32>,
     reports: u32,
@@ -276,6 +284,7 @@ impl GrblSim {
             door: false,
             no_jog_cancel: false,
             forced_state: None,
+            tool_waiting: false,
             clock: 0,
             last_report: None,
             motion_g1: false,
@@ -326,7 +335,9 @@ impl GrblSim {
 
     pub(crate) fn moving(&self) -> bool {
         self.homing.is_some()
-            || (!self.planner.is_empty() && !self.hold.is_some_and(|h| h.complete))
+            || (!self.planner.is_empty()
+                && !self.tool_waiting
+                && !self.hold.is_some_and(|h| h.complete))
     }
 
     /// Bytes from the connector.
@@ -380,7 +391,12 @@ impl GrblSim {
     /// hold never makes a jog `Hold`): it decelerates still reading `Jog`, every block planned
     /// meanwhile is flushed with it, then GRBL stands `Idle`; its receive buffer stays.
     fn feed_hold(&mut self) {
-        if self.homing.is_some() || self.alarm || self.hold.is_some() || self.jog_decel.is_some() {
+        if self.homing.is_some()
+            || self.alarm
+            || self.hold.is_some()
+            || self.jog_decel.is_some()
+            || self.tool_waiting
+        {
             return;
         }
         if self.jogging() && !self.no_jog_cancel {
@@ -401,6 +417,10 @@ impl GrblSim {
     }
 
     fn cycle_start(&mut self) {
+        if self.tool_waiting {
+            self.tool_waiting = false;
+            self.planner.pop_front();
+        }
         if self.hold.is_some_and(|h| h.complete) {
             self.hold = None;
             self.spindle_stop = false;
@@ -421,6 +441,7 @@ impl GrblSim {
         self.planner.clear();
         self.planned = self.pos;
         self.hold = None;
+        self.tool_waiting = false;
         self.jog_decel = None;
         self.homing = None;
         self.report_owed = false;
@@ -609,6 +630,10 @@ impl GrblSim {
                 Block::Air(on) => {
                     self.air = *on;
                     self.planner.pop_front();
+                }
+                Block::Tool => {
+                    self.tool_waiting = true;
+                    break;
                 }
             }
         }

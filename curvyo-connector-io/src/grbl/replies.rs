@@ -213,6 +213,12 @@ impl GrblController {
                     spindle_stopped: true,
                 };
             }
+            Hold::Running if report.state == "Tool" => {
+                // grblHAL's tool change at the job's `M6`: it waits for a cycle start, which the
+                // maker's Resume sends. The job machine shows the same hold as at an `M0`.
+                let words = stream.begin_tool_hold();
+                self.events.push(Event::ToolHeld { words });
+            }
             Hold::Resuming if report.state == "Run" || report.state == "Idle" => {
                 stream.hold = Hold::Running;
                 self.events.push(Event::Resumed);

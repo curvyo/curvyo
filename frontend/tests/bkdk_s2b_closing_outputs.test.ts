@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { decodeOutputRow, pickRows } from "../src/lib/operationOutputView.ts";
 
 test("S2b-C5: offline, a stored output stays the selected last row and reads Not connected", () => {
-  const offline = decodeOutputRow({ choices: [], selected: 2, label: "Output: Output 2", missing: false, value: { kind: "none" } });
+  const offline = decodeOutputRow({ choices: [], selected: 2, label: "Output: Output 2", missing: false, stored: { name: "Output 2", detail: "Not connected" }, value: { kind: "none" } });
   assert.ok(offline);
   const rows = pickRows(offline);
   assert.deepEqual(rows[rows.length - 1], { id: "2", name: "Output 2", detail: "Not connected", selected: true });

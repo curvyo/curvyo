@@ -34,8 +34,10 @@ export function glyphButtonClass(size: string): string {
   return `flex ${size} items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none not-aria-disabled:hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--toolbar-bg)] aria-disabled:cursor-default aria-disabled:[&>svg]:opacity-40`;
 }
 
-/** `plain`: bars' icon groups and list-row actions; `outlined`: panel header actions. */
-export type IconButtonLook = "plain" | "outlined";
+/** `plain`: bars' icon groups and list-row actions; `outlined`: panel header actions; `armed`: a
+ * delete control after its first press (filled red, white glyph; the colours are part of the look
+ * so no utility has to out-rank another). */
+export type IconButtonLook = "plain" | "outlined" | "armed";
 /** 24 in a list row, 28 in bars and panel headers, 40 in the rail. */
 export type IconButtonSize = 24 | 28 | 40;
 
@@ -45,15 +47,18 @@ const SIZE: Record<IconButtonSize, string> = {
   40: "size-10",
 };
 
+const REST = "bg-transparent text-[var(--toolbar-icon)] not-aria-disabled:hover:bg-[var(--editor-accent-hover)]";
+
 const LOOK: Record<IconButtonLook, string> = {
-  plain: "border-transparent bg-transparent",
-  outlined: "border-[var(--field-border)] bg-transparent",
+  plain: `border-transparent ${REST}`,
+  outlined: `border-[var(--field-border)] ${REST}`,
+  armed: "border-transparent bg-[var(--destructive)] text-white not-aria-disabled:hover:bg-[var(--destructive)]",
 };
 
 /** The class string of an icon button, for an element that is not an `IconButton` (a Radix
  * trigger rendered `asChild`). */
 export function iconButtonClass(look: IconButtonLook = "plain", size: IconButtonSize = 28, extra = "") {
-  return `inline-flex shrink-0 items-center justify-center rounded-[5px] border text-[var(--toolbar-icon)] outline-none not-aria-disabled:hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--toolbar-bg)] aria-disabled:cursor-default aria-disabled:opacity-40 disabled:opacity-40 ${SIZE[size]} ${LOOK[look]} ${extra}`;
+  return `inline-flex shrink-0 items-center justify-center rounded-[5px] border outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--toolbar-bg)] aria-disabled:cursor-default aria-disabled:opacity-40 disabled:opacity-40 ${SIZE[size]} ${LOOK[look]} ${extra}`;
 }
 
 /** The text link look, for a `<button>` that opens a page through the host (`openLicence`). */

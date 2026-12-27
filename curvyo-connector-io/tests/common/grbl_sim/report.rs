@@ -19,9 +19,17 @@ impl GrblSim {
             && !(in_hold && self.config.laser_mode && !self.config.laser_on_in_hold)
     }
 
+    /// The state word the next report shows.
+    #[must_use]
+    pub fn state_word_for_test(&self) -> &'static str {
+        self.state_word()
+    }
+
     pub(crate) fn state_word(&self) -> &'static str {
         if let Some(word) = self.forced_state {
             word
+        } else if self.tool_waiting {
+            "Tool"
         } else if self.homing.is_some() {
             "Home"
         } else if self.door {

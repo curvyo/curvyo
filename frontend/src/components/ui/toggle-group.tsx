@@ -16,6 +16,9 @@ export interface ToggleOption<T extends string> {
   /** The item's width in px when it differs from the group's `itemWidth` (text items of
    * different lengths: Document 76, Object 56). */
   width?: number;
+  /** Why the item does nothing now: it keeps its place and Tab stop, dims, and its tooltip and
+   * description name the cause (`aria-disabled`); the caller refuses the pick. */
+  greyed?: string;
 }
 
 interface ToggleGroupProps<T extends string> {
@@ -168,12 +171,13 @@ export function ToggleGroup<T extends string>({
       }
     >
       {options.map((option, index) => (
-        <Tooltip key={option.value} side={tooltipSide} content={option.tooltip}>
+        <Tooltip key={option.value} side={tooltipSide} content={option.greyed === undefined ? option.tooltip : `${option.label}\n${option.greyed}`}>
           <RadioGroup.Item
             value={option.value}
             data-value={option.value}
             aria-label={option.label}
-            aria-description={marked.includes(option.value) && option.value !== value ? "Default" : undefined}
+            aria-disabled={option.greyed === undefined ? undefined : true}
+            aria-description={option.greyed ?? (marked.includes(option.value) && option.value !== value ? "Default" : undefined)}
             // The one Tab stop: the pressed item, or the first when none is.
             data-first-focus={
               firstFocus && (option.value === value || (value === null && index === 0))
@@ -188,7 +192,7 @@ export function ToggleGroup<T extends string>({
                 keepFocus(option.value);
               }
             }}
-            className={`flex items-center justify-center bg-transparent text-[var(--toolbar-icon)] outline-none enabled:hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--editor-accent)] aria-checked:enabled:!bg-[var(--toolbar-icon-active-bg)] aria-checked:enabled:!text-[var(--toolbar-icon-active-fg)] aria-checked:disabled:bg-[color-mix(in_srgb,var(--toolbar-icon)_30%,transparent)] ${
+            className={`flex items-center justify-center bg-transparent aria-disabled:opacity-40 text-[var(--toolbar-icon)] outline-none enabled:hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--editor-accent)] aria-checked:enabled:!bg-[var(--toolbar-icon-active-bg)] aria-checked:enabled:!text-[var(--toolbar-icon-active-fg)] aria-checked:disabled:bg-[color-mix(in_srgb,var(--toolbar-icon)_30%,transparent)] ${
               rows && places[index]
                 ? `${places[index].first ? "" : `border-l ${BORDER}`} ${places[index].row > 0 ? `border-t ${BORDER}` : ""}`
                 : columns

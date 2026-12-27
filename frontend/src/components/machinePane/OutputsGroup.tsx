@@ -3,18 +3,21 @@
 // the hand switch (a hook and, from slice 2b, a pin); an owner adds, edits and deletes rows (one write each, no History
 // step). The rules live in the session (`curvyo-editor-wasm` `config_link/outputs`).
 import { CircleAlert, LoaderCircle, Pencil, Plus, Trash2, X, Check } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { SECTION_HEADING } from "@/components/ui/looks";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip } from "@/components/ui/tooltip";
-import { useArm } from "@/hooks/useArm";
+import { useArmOn } from "@/hooks/useArm";
+import { type DeleteArm, useDeleteArm } from "@/hooks/useDeleteArm";
 import {
   type OutputForm,
   type OutputRow,
   type OutputsView,
   entryOf,
+  focusAfterDelete,
   formOf,
   greyedTip,
   hookStrip,
@@ -32,8 +35,6 @@ const MUTED = "text-xs text-[var(--panel-muted-fg)]";
 const EDGE = "border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)]";
 const CELL_BASE = `h-6 border ${EDGE} text-xs aria-pressed:bg-[var(--editor-accent)] aria-pressed:text-white aria-disabled:opacity-40 hover:bg-[color-mix(in_srgb,var(--toolbar-icon)_10%,transparent)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]`;
 const CELL = `${CELL_BASE} w-8`;
-/** A cell that holds a word: it takes the width of its text. */
-const WORD = `${CELL_BASE} w-auto px-2`;
 /** The hand-control slot of a row: one width for the switch and the level field, so Edit and Delete stand in fixed columns. */
 const SLOT = "flex w-32 shrink-0 items-center justify-end gap-1";
 
@@ -72,7 +73,7 @@ function ValueControl({ row, api }: { row: OutputRow; api: OutputsApi }) {
     if (words === null) void press(Number(typed));
   };
   const shownFailure = failure ?? (row.failure ? notSwitched(row.failure) : null);
-  const unknown = row.value === null ? "Unknown" : undefined;
+  const unknown = row.value === null ? row.shown : undefined;
   return (
     <>
       {row.control === "switch" ? (
@@ -150,6 +151,11 @@ function FixedLine({ label, text }: { label: string; text: string }) {
   );
 }
 
+/** A text item of an edit line's strip (`docs/design-system.md`, `ToggleGroup`): its word is its name. */
+function option<T extends string>(value: T, text: string, width?: number, greyed?: string) {
+  return { value, label: text, tooltip: "", icon: null, text, width: width ?? 8 * text.length + 20, greyed };
+}
+
 function OutputLine({
   title,
   form,
@@ -164,7 +170,8 @@ function OutputLine({
   row: OutputRow | null;
   view: OutputsView;
   api: OutputsApi;
-  onClose: () => void;
+  /** A line that ended as stored passes the number it stored, a cancelled one nothing. */
+  onClose: (stored?: number) => void;
   onSent: () => void;
 }) {
   const [draft, setDraft] = useState(form);
@@ -180,7 +187,8 @@ function OutputLine({
   useEffect(() => {
     if (sent === null) return;
     if (view.write !== undefined) sawWrite.current = true;
-    if (view.write === undefined && (sawWrite.current || signature !== sent)) onClose();
+    if (view.write === undefined && (sawWrite.current || signature !== sent)) onClose(Number(draft.number));
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [sent, view.write, signature, onClose]);
   const set = (patch: Partial<OutputForm>) => setDraft({ ...draft, ...patch });
   const hooks = hookStrip(view, form.hook, draft.hook);
@@ -197,6 +205,13 @@ function OutputLine({
       onSent();
     } else setRefusal(words);
   };
+  const keep = () => {};
+  const strip = <T extends string>(label: string, pairs: readonly (readonly [T, string, string?])[], value: T, pick: (value: T) => void) => (
+    <div className="flex items-center gap-2 text-xs">
+      <span className="w-24">{label}</span>
+      <ToggleGroup label={label} options={pairs.map(([id, text, greyed]) => option(id, text, undefined, greyed))} value={value} onChange={(next) => !writing && !(pairs.find(([id]) => id === next)?.[2] !== undefined && next !== value) && pick(next)} itemWidth={64} itemHeight={24} onReturnFocus={keep} />
+    </div>
+  );
   const field = `h-6 border ${EDGE} bg-transparent px-1 text-xs focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]`;
   const failure = answered === null ? null : outputsFailure(view, "Not saved");
   return (
@@ -233,22 +248,8 @@ function OutputLine({
               <span className="w-24">Number</span>
               <input data-field="number" className={`${field} w-[88px] text-right`} readOnly={writing} aria-readonly={writing || undefined} value={draft.number} onChange={(e) => set({ number: e.target.value })} />
             </label>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="w-24">Kind</span>
-              {(["digital", "analog"] as const).map((kind) => (
-                <button key={kind} type="button" className={WORD} aria-pressed={draft.kind === kind} aria-disabled={writing || undefined} onClick={() => !writing && set({ kind })}>
-                  {kind === "digital" ? "Digital" : "Analog"}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="w-24">Target</span>
-              {(["hook", "pin"] as const).map((target) => (
-                <button key={target} type="button" className={WORD} aria-pressed={draft.target === target} aria-disabled={writing || undefined} onClick={() => !writing && set({ target })}>
-                  {target === "hook" ? "Hook" : "Pin"}
-                </button>
-              ))}
-            </div>
+            {strip("Kind", [["digital", "Digital"], ["analog", "Analog"]], draft.kind, (kind) => set({ kind }))}
+            {strip("Target", [["hook", "Hook"], ["pin", "Pin", view.pin_greyed]], draft.target, (target) => set({ target }))}
           </>
         )}
         {draft.target === "hook" ? (
@@ -259,22 +260,14 @@ function OutputLine({
                 {hooks.length === 0 ? (
                   <span className={MUTED}>None free on {view.connector}</span>
                 ) : (
-                  hooks.map((id) => (
-                    <button key={id} type="button" className={WORD} aria-pressed={draft.hook === id} aria-disabled={writing || undefined} onClick={() => !writing && set({ hook: id })}>
-                      {id}
-                    </button>
-                  ))
+                  <ToggleGroup label="Hook" options={hooks.map((id) => option(id, id))} value={draft.hook === "" ? null : (draft.hook as string)} onChange={(hook) => !writing && set({ hook })} itemWidth={64} itemHeight={24} onReturnFocus={keep} />
                 )}
               </div>
             )}
             <div className="flex items-center gap-2 text-xs">
               <span className="w-24">Safe</span>
               {draft.kind === "digital" ? (
-                (["Off", "On"] as const).map((word) => (
-                  <button key={word} type="button" className={CELL} aria-pressed={(Number(draft.safe) > 0) === (word === "On")} aria-disabled={writing || undefined} onClick={() => !writing && set({ safe: word === "On" ? "100" : "0" })}>
-                    {word}
-                  </button>
-                ))
+                <ToggleGroup label="Safe" options={[option("Off", "Off", 32), option("On", "On", 32)]} value={Number(draft.safe) > 0 ? "On" : "Off"} onChange={(word) => !writing && set({ safe: word === "On" ? "100" : "0" })} itemWidth={32} itemHeight={24} onReturnFocus={keep} />
               ) : (
                 <>
                   <input aria-label="Safe, percent" data-field="safe" className={`${field} w-[88px] text-right`} readOnly={writing} aria-readonly={writing || undefined} value={draft.safe} onChange={(e) => set({ safe: e.target.value })} />
@@ -312,7 +305,7 @@ function OutputLine({
             />
           </Tooltip>
           <Tooltip side="left" content="Cancel">
-            <IconButton icon={X} size={24} aria-label="Cancel" onClick={onClose} />
+            <IconButton icon={X} size={24} aria-label="Cancel" onClick={() => onClose()} />
           </Tooltip>
         </div>
       </div>
@@ -327,19 +320,35 @@ function OutputItem({
   editing,
   onEdit,
   onSent,
+  onDeleted,
+  deleteArm,
 }: {
+  deleteArm: DeleteArm;
   row: OutputRow;
   view: OutputsView;
   api: OutputsApi;
   editing: boolean;
-  onEdit: (on: boolean) => void;
+  onEdit: (on: boolean | number) => void;
   onSent: (verb: string) => void;
+  /** A delete the session took: the group moves the focus when the row has left. */
+  onDeleted: () => void;
 }) {
-  const arm = useArm(`delete-output-${row.output}`);
   const name = outputName(row);
+  const arm = useArmOn(deleteArm, `delete-output-${row.output}`, `Press again to delete ${name}.`);
   const [refusal, setRefusal] = useState("");
   const editGreyed = view.edit_greyed ?? null;
-  if (editing) return <OutputLine title={`Edit ${name}`} form={formOf(row)} row={row} view={view} api={api} onClose={() => onEdit(false)} onSent={() => onSent("Not saved")} />;
+  const remove = () =>
+    editGreyed === null &&
+    arm.press(() => {
+      const words = api.edit({ op: "delete", output: row.output });
+      setRefusal(words);
+      if (words === "") {
+        onDeleted();
+        onSent("Not deleted");
+      }
+      return words;
+    });
+  if (editing) return <OutputLine title={`Edit ${name}`} form={formOf(row)} row={row} view={view} api={api} onClose={(stored) => onEdit(stored ?? false)} onSent={() => onSent("Not saved")} />;
   return (
     <li aria-label={`${name}, ${row.output}`} aria-description={outputDetail(row)} className={`flex flex-wrap items-center gap-1 rounded-[5px] px-1 py-1 ${arm.armed ? "bg-[var(--destructive-soft)]" : ""}`} {...arm.zone}>
       <div className="min-w-0 flex-1">
@@ -349,11 +358,25 @@ function OutputItem({
         </div>
         <div className={`${MUTED} truncate`}>{outputDetail(row)}</div>
       </div>
-      {view.owner ? <ValueControl row={row} api={api} /> : <span className={`${row.value === null ? MUTED : "text-xs"} ${SLOT}`}>{row.control === "none" ? "" : row.value === null ? "Unknown" : row.control === "level" ? `${row.value} %` : row.value > 0 ? "On" : "Off"}</span>}
+      {view.owner ? <ValueControl row={row} api={api} /> : <span className={`${row.value === null ? MUTED : "text-xs"} ${SLOT}`}>{row.control === "none" ? "" : row.shown}</span>}
       {view.owner ? (
         <>
           <Tooltip side="left" content={editGreyed === null ? `Edit ${name}` : greyedTip(`Edit ${name}`, editGreyed)}>
-            <IconButton icon={Pencil} size={24} aria-label={`Edit ${name}`} aria-disabled={editGreyed !== null || undefined} aria-description={editGreyed ?? undefined} onClick={() => editGreyed === null && onEdit(true)} />
+            <IconButton
+              icon={Pencil}
+              size={24}
+              data-output-edit={row.output}
+              aria-label={`Edit ${name}`}
+              aria-disabled={editGreyed !== null || undefined}
+              aria-description={editGreyed ?? undefined}
+              onClick={() => editGreyed === null && onEdit(true)}
+              onKeyDown={(event) => {
+                // Delete on the row arms its trash, Enter then confirms (`docs/design-system.md`, "Inline delete confirm").
+                if (row.air || editGreyed !== null || (event.key !== "Delete" && !(arm.armed && event.key === "Enter"))) return;
+                event.preventDefault();
+                remove();
+              }}
+            />
           </Tooltip>
           {row.air ? (
             <span className="w-6" />
@@ -366,16 +389,9 @@ function OutputItem({
                 aria-disabled={editGreyed !== null || undefined}
                 aria-description={editGreyed ?? undefined}
                 {...(arm.armed ? arm.control : {})}
-                className={arm.armed ? "bg-[var(--destructive)] text-white" : ""}
-                onClick={() =>
-                  editGreyed === null &&
-                  arm.press(() => {
-                    const words = api.edit({ op: "delete", output: row.output });
-                    setRefusal(words);
-                    if (words === "") onSent("Not deleted");
-                    return words;
-                  })
-                }
+                tabIndex={-1}
+                look={arm.armed ? "armed" : "plain"}
+                onClick={remove}
               />
             </Tooltip>
           )}
@@ -394,6 +410,7 @@ function OutputItem({
 /** The Outputs group; `index` is the group's place for its heading id. */
 export function OutputsGroup({ view, api, index, verb, setVerb }: { view: OutputsView; api: OutputsApi; index: number; verb: string; setVerb: (verb: string) => void }) {
   const [editing, setEditing] = useState<number | "add" | null>(null);
+  const deleteArm = useDeleteArm();
   const headingId = `group-outputs-${index}`;
   // A line that is open tells its own failure.
   // A line cancelled after its failure was read takes the failure with it (a stale refusal of
@@ -401,16 +418,53 @@ export function OutputsGroup({ view, api, index, verb, setVerb }: { view: Output
   const [dismissed, setDismissed] = useState(false);
   const failure = editing === null && !dismissed ? outputsFailure(view, verb) : null;
   const addGreyed = view.add_greyed ?? (editing === "add" ? "Adding an output" : null);
-  const closeLine = () => {
+  const section = useRef<HTMLElement>(null);
+  // The control to focus once the line is gone (`ux-notes.md` 7.10): a row's Edit, else Add output.
+  const want = useRef<number | "add" | null>(null);
+  const afterDelete = useRef<{ output: number; next: number | null } | null>(null);
+  const lastFocus = useRef<Element | null>(null);
+  const closeLine = (stored?: number) => {
     setDismissed(view.write !== undefined && view.write.state !== "writing");
+    want.current = stored ?? (editing === "add" || editing === null ? "add" : editing);
     setEditing(null);
   };
+  useEffect(() => {
+    const root = section.current;
+    const edit = (n: number) => root?.querySelector<HTMLElement>(`[data-output-edit="${n}"]`);
+    const addButton = root?.querySelector<HTMLElement>("button[data-output-add]");
+    const done = afterDelete.current;
+    if (done !== null && !view.rows.some((r) => r.output === done.output)) {
+      afterDelete.current = null;
+      (done.next === null ? addButton : (edit(done.next) ?? addButton))?.focus();
+    } else if (want.current !== null && editing === null) {
+      const to = want.current === "add" ? addButton : edit(want.current) ?? addButton;
+      want.current = null;
+      to?.focus();
+    }
+  });
+  // A control that had the focus and left the page (a cause that turned the group read-only): the
+  // Settings tab's body takes it (`ux-notes.md` 7.10).
+  useEffect(() => {
+    const last = lastFocus.current;
+    if (last === null || last.isConnected) return;
+    lastFocus.current = null;
+    if (document.activeElement === null || document.activeElement === document.body) {
+      section.current?.closest<HTMLElement>("[data-settings-body]")?.focus();
+    }
+  });
+  // The group itself leaves (the link went): a focus inside it goes to the Settings tab's body.
+  useLayoutEffect(() => {
+    const node = section.current;
+    return () => {
+      if (node?.contains(document.activeElement)) node.closest<HTMLElement>("[data-settings-body]")?.focus();
+    };
+  }, []);
   const sent = (verb: string) => {
     setDismissed(false);
     setVerb(verb);
   };
   return (
-    <section aria-labelledby={headingId} className={`mt-2 border-t ${EDGE} pt-2`}>
+    <section ref={section} aria-labelledby={headingId} className={`mt-2 border-t ${EDGE} pt-2`} onFocus={(event) => (lastFocus.current = event.target)}>
       <h3 id={headingId} className={`${SECTION_HEADING} sticky top-0 z-10 flex h-7 items-center gap-1.5 border-b ${EDGE} bg-[var(--panel-bg)]`}>
         Outputs
         <span className="text-[11px] font-normal text-[var(--panel-muted-fg)]">{outputsCount(view)}</span>
@@ -421,6 +475,7 @@ export function OutputsGroup({ view, api, index, verb, setVerb }: { view: Output
             variant="secondary"
             size="bar"
             icon={Plus}
+            data-output-add=""
             aria-label={`Add output to ${view.connector}`}
             aria-disabled={addGreyed !== null || undefined}
             tooltip={addGreyed === null ? undefined : greyedTip(`Add output to ${view.connector}`, addGreyed)}
@@ -433,10 +488,13 @@ export function OutputsGroup({ view, api, index, verb, setVerb }: { view: Output
       ) : null}
       <ul aria-labelledby={headingId}>
         {view.rows.map((row) => (
-          <OutputItem key={row.output} row={row} view={view} api={api} editing={editing === row.output} onEdit={(on) => (on ? setEditing(row.output) : closeLine())} onSent={sent} />
+          <OutputItem key={row.output} deleteArm={deleteArm} row={row} view={view} api={api} editing={editing === row.output} onEdit={(on) => (on === true ? setEditing(row.output) : closeLine(on === false ? undefined : on))} onSent={sent} onDeleted={() => (afterDelete.current = { output: row.output, next: focusAfterDelete(view.rows, row.output) })} />
         ))}
         {editing === "add" ? <OutputLine title="Add output" form={newForm(view)} row={null} view={view} api={api} onClose={closeLine} onSent={() => sent("Not saved")} /> : null}
       </ul>
+      <div role="status" aria-live="polite" className="sr-only">
+        {deleteArm.status}
+      </div>
       {failure === null ? null : (
         <p role="alert" className="mt-1 flex items-start gap-1 text-xs text-[var(--destructive)]">
           <CircleAlert size={12} aria-hidden className="mt-0.5 shrink-0" />

@@ -47,6 +47,15 @@ pub enum OutputValueView {
     },
 }
 
+/// The row of a stored output that is not among the choices.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StoredPickView {
+    /// "Output 3".
+    pub name: String,
+    /// "Missing" where the config is held and lacks it, "Not connected" where none is held.
+    pub detail: String,
+}
+
 /// The Output row of one operation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct OutputRowView {
@@ -59,6 +68,9 @@ pub struct OutputRowView {
     pub label: String,
     /// Whether the config is held and lacks the output the operation names.
     pub missing: bool,
+    /// The last, selected row of the open list for a stored output the choices lack; it stays until
+    /// another is picked.
+    pub stored: Option<StoredPickView>,
     /// The value beside the pick.
     pub value: OutputValueView,
 }
@@ -160,6 +172,10 @@ impl OutputFacts {
             selected: stored.map(|s| s.output.get()),
             label,
             missing,
+            stored: stored.filter(|_| entry.is_none()).map(|s| StoredPickView {
+                name: format!("Output {}", s.output.get()),
+                detail: if missing { "Missing" } else { "Not connected" }.to_owned(),
+            }),
             value,
         })
     }

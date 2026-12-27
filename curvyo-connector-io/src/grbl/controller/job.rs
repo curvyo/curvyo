@@ -132,9 +132,10 @@ impl GrblController {
             return;
         }
         let (held, homing, hold_sent) = match self.stream.as_ref() {
-            // GRBL stands Idle in a tool change's hold: the reset goes out at once (CN41).
+            // GRBL stands Idle in a tool change's hold, grblHAL in its Tool state, and `!` does
+            // nothing there: the reset goes out at once (CN41).
             Some(stream) => (
-                matches!(stream.hold, Hold::Held { .. }) || stream.change_reported(),
+                matches!(stream.hold, Hold::Held { .. } | Hold::Tool) || stream.change_reported(),
                 stream.system_in_flight() || self.word.as_deref() == Some("Home"),
                 matches!(stream.hold, Hold::Requested(_)),
             ),
