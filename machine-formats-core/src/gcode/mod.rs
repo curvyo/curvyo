@@ -18,6 +18,7 @@ mod pass_starts;
 mod program;
 mod rules;
 mod setup_change;
+mod switch;
 mod text;
 mod writer;
 
@@ -31,8 +32,9 @@ pub use changer_write::SET_Z_AGAIN;
 pub use chords::CHORD_TOLERANCE;
 pub use config::{
     AirChoice, AirFlow, AirOutput, ChangeDescription, Changer, ChangerPath, ConfigHeader, Coord,
-    Drawbar, DrawbarWord, FORMAT_NEWEST, FormatError, HookId, LaserSection, MachineConfig, Measure,
-    PauseProbe, Pocket, Sensor, SpindleSection, WorkXy, Xy, check_format,
+    Drawbar, DrawbarWord, FORMAT_NEWEST, FormatError, HookId, LaserSection, MAX_OUTPUTS,
+    MachineConfig, Measure, OutputEntry, OutputKind, OutputName, OutputNo, OutputTarget,
+    PauseProbe, PinNo, Pocket, Sensor, SpindleSection, WorkXy, Xy, check_format,
 };
 pub use dialects::{Dialect, KEY_PREFIX};
 pub use pass_starts::{PassStart, pass_starts};
@@ -42,6 +44,7 @@ pub use program::{
     WrittenHold, arc_length,
 };
 pub use rules::CommentStyle;
+pub use switch::{OutputWord, Switch};
 pub use text::{MAX_LINE, comment, number, written};
 
 use header::header_lines;
@@ -105,7 +108,7 @@ pub fn write(
     let (mut counted, mut line_count) = (0, 0);
     let mut lines: Vec<usize> = Vec::with_capacity(program.moves.len());
     while i < program.moves.len() {
-        while let Some((k, &(_, extra))) = extras.next_if(|(_, (before, _))| *before <= i) {
+        while let Some((k, (_, extra))) = extras.next_if(|(_, (before, _))| *before <= i) {
             w.own(origin_of(&origins.extras, k));
             w.extra(extra, &mut running);
         }
@@ -143,7 +146,7 @@ pub fn write(
         counted = w.out.len();
         lines.resize(i, line_count);
     }
-    for (k, &(_, extra)) in extras {
+    for (k, (_, extra)) in extras {
         w.own(origin_of(&origins.extras, k));
         w.extra(extra, &mut running);
     }

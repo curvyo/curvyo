@@ -1,0 +1,1 @@
+Line 5: output 1 is a pin and mill-grbl writes no M64

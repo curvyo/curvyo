@@ -66,7 +66,17 @@ pub fn environment(event: HookEvent, addon: &AddonConfig) -> Vec<(&'static str, 
     ];
     match event {
         HookEvent::Start => {}
-        HookEvent::Set(value) => env.push(("CURVYO_VALUE", value.min(100).to_string())),
+        HookEvent::Set(value) => {
+            // A switch takes 0 or 100 only (ADR 57jb decision 4): any level above 0 is 100.
+            let value = if addon.flow {
+                value.min(100)
+            } else if value > 0 {
+                100
+            } else {
+                0
+            };
+            env.push(("CURVYO_VALUE", value.to_string()));
+        }
         HookEvent::End(result) => env.push(("CURVYO_VALUE", result.as_str().to_owned())),
     }
     let args: Vec<String> = addon.args.iter().map(u64::to_string).collect();

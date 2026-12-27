@@ -160,6 +160,7 @@ mod tests {
         Formats {
             version: "0.1.0".to_owned(),
             canonical: versions.to_vec(),
+            config: Vec::new(),
         }
     }
 

@@ -1,0 +1,52 @@
+{
+  "format": 2,
+  "laser": {
+    "dialect": "laser-grblhal",
+    "air": {
+      "output": {
+        "output": 4,
+        "default_flow_pct": 60
+      }
+    }
+  },
+  "outputs": [
+    {
+      "output": 1,
+      "kind": "digital",
+      "target": {
+        "pin": {
+          "number": 3
+        }
+      }
+    },
+    {
+      "output": 2,
+      "name": "Extractor relay",
+      "kind": "digital",
+      "target": {
+        "hook": {
+          "id": "relay",
+          "safe": 100
+        }
+      }
+    },
+    {
+      "output": 3,
+      "kind": "analog",
+      "target": {
+        "hook": {
+          "id": "light"
+        }
+      }
+    },
+    {
+      "output": 4,
+      "kind": "analog",
+      "target": {
+        "pin": {
+          "number": 0
+        }
+      }
+    }
+  ]
+}

@@ -42,6 +42,7 @@ pub fn program_of(job: &Job) -> LaserProgram {
                 name: block.name.clone(),
                 air: block.air,
                 flow: block.flow.map(FlowPercent::get),
+                switches: Vec::new(),
             })
             .collect(),
         moves,
@@ -50,6 +51,7 @@ pub fn program_of(job: &Job) -> LaserProgram {
             .map(|centres| centres.map(|c| um(job.machine_point(c)))),
         sweeps,
         notes: None,
+        end_switches: Vec::new(),
         origins: Vec::new(),
     }
 }

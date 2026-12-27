@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use super::expand::expand_hole;
+use super::outputs::{Action, Resolved};
 use super::program::{Axes, DrillHole, Instruction, JobMode, Program, head_after};
 use super::units::{Length, spell};
 use super::unsupported::Unsupported;
@@ -46,6 +47,7 @@ fn feed(index: usize, f: Option<super::units::Feed>) -> Result<Option<FeedMmMin>
 struct Reverse<'a> {
     typed: Typed,
     tools: &'a [(usize, JobTool)],
+    resolved: &'a Resolved,
     safe: Mm,
     head: [i64; 3],
     /// Whether a move named a Z yet: before it the head's height is not known.
@@ -124,6 +126,20 @@ pub fn to_spindle_job(
     tools: &[(usize, JobTool)],
     safe: Mm,
 ) -> Result<SpindleJob, Unsupported> {
+    to_spindle_job_with(program, tools, safe, &Resolved::none())
+}
+
+/// [`to_spindle_job`] with the output changes `resolved` (S2-C3, S2-C4): a hook switch or a pin
+/// word is written between the moves where the job has it.
+///
+/// # Errors
+/// As [`to_spindle_job`].
+pub(crate) fn to_spindle_job_with(
+    program: &Program,
+    tools: &[(usize, JobTool)],
+    safe: Mm,
+    resolved: &Resolved,
+) -> Result<SpindleJob, Unsupported> {
     if program.mode != JobMode::Spindle {
         return Err(no(0, "a laser job on a spindle dialect"));
     }
@@ -134,6 +150,7 @@ pub fn to_spindle_job(
     let mut r = Reverse {
         typed: Typed::default(),
         tools,
+        resolved,
         safe,
         head: [0; 3],
         z_known: false,
@@ -203,6 +220,7 @@ impl Reverse<'_> {
                 self.extra(Extra::SpindleOff);
                 self.spin = Spin::Off;
             }
+            Instruction::Dwell(_) if self.resolved.skips(index) => {}
             Instruction::Dwell(d) => {
                 self.guard_extra(index, instruction)?;
                 #[allow(clippy::cast_precision_loss)] // invariant: milliseconds far below 2^53
@@ -212,8 +230,22 @@ impl Reverse<'_> {
                 self.guard_extra(index, instruction)?;
                 self.extra(Extra::Pause);
             }
-            Instruction::Output { index: k, .. } => return Err(Unsupported::not_mapped(index, *k)),
-            Instruction::Addon { id, .. } => return Err(Unsupported::addon_not_mapped(index, id)),
+            Instruction::Output { index: k, .. } => match self.resolved.action(index) {
+                Some(Action::Switch(switch)) => {
+                    // no guard: at the job's start or right after a change it is written where
+                    // the writer has its word (S2-C7, permit over refuse)
+                    self.extra(Extra::Switch(switch.clone()));
+                }
+                _ => return Err(Unsupported::not_mapped(index, *k)),
+            },
+            Instruction::Addon { id, .. } => match self.resolved.action(index) {
+                Some(Action::Switch(switch)) => {
+                    // no guard: at the job's start or right after a change it is written where
+                    // the writer has its word (S2-C7, permit over refuse)
+                    self.extra(Extra::Switch(switch.clone()));
+                }
+                _ => return Err(Unsupported::addon_not_mapped(index, id)),
+            },
             Instruction::Coolant(c) => {
                 self.guard_extra(index, instruction)?;
                 self.extra(Extra::Coolant(*c));

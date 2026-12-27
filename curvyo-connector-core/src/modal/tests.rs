@@ -23,6 +23,26 @@ fn the_last_word_of_each_group_wins() {
     assert!(off.arc_incremental);
 }
 
+/// S2-C11: a restart point after a pin word refuses with the rule of Resume, the word named (the
+/// output number is not known to the reader, Proposal in the spec).
+#[test]
+fn a_restart_point_after_a_pin_word_cannot_be_rebuilt() {
+    for (line, cause) in [
+        ("M62 P3", "M62"),
+        ("M63 P3", "M63"),
+        ("M64 P3", "M64"),
+        ("M65 P3", "M65"),
+        ("M68 E1 Q40", "M68"),
+    ] {
+        let text = format!("G21\nG90\n{line}\nG0 X1 Y1\nX");
+        assert_eq!(before(&text, 5), word(cause), "{line}");
+    }
+    assert_eq!(
+        Unrebuildable::Word("M64".into()).text(1234),
+        "Cannot rebuild the state before line 1,234: M64"
+    );
+}
+
 #[test]
 fn positions_follow_units_and_distance_mode() {
     let inch = before("G20\nG90\nG0 X1 Y2 Z0.5\nG91\nG1 X1 F10\nX", 6).unwrap();

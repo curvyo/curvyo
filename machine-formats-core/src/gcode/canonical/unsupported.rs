@@ -45,6 +45,16 @@ impl Unsupported {
         }
     }
 
+    /// What the machine config cannot write for this job, in its own words.
+    #[must_use]
+    pub fn config(index: usize, text: String) -> Self {
+        Self {
+            index,
+            word: text.clone(),
+            reason: Reason::Config(text),
+        }
+    }
+
     /// `word` is outside `range`.
     #[must_use]
     pub fn out_of_range(index: usize, word: String, range: &str) -> Self {

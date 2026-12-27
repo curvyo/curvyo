@@ -64,7 +64,7 @@ const MILL_CFG: &str = r#"{"format":1,"spindle":{"dialect":"mill-grbl","header":
 const LASER_ONLY_CFG: &str =
     r#"{"format":1,"laser":{"dialect":"laser-grblhal","header":["M8"],"footer":["M9"]}}"#;
 /// A config written by a newer format than this app reads.
-const NEWER_CFG: &str = r#"{"format":2,"spindle":{"dialect":"mill-grbl","header":["G21"]}}"#;
+const NEWER_CFG: &str = r#"{"format":3,"spindle":{"dialect":"mill-grbl","header":["G21"]}}"#;
 
 fn outgoing(s: &mut Session) -> Option<Value> {
     let text = s.machine_config_outgoing_json();

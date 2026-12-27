@@ -67,6 +67,8 @@ mod acceptance_3q0n_s12_tester;
 mod acceptance_3q0n_s1b_tester;
 #[path = "acceptance_3q0n_s3_tester.rs"]
 mod acceptance_3q0n_s3_tester;
+#[path = "acceptance_bkdk_s2_tester.rs"]
+mod acceptance_bkdk_s2_tester;
 #[path = "acceptance_cac8_tester.rs"]
 mod acceptance_cac8_tester;
 #[path = "acceptance_cb8k_tester.rs"]
@@ -79,6 +81,8 @@ mod acceptance_x0k2_slice7_tester;
 mod adjust_ai_job;
 #[path = "adjust_job.rs"]
 mod adjust_job;
+#[path = "air_output_bkdk.rs"]
+mod air_output_bkdk;
 #[path = "burn_document_goldens.rs"]
 mod burn_document_goldens;
 #[path = "burn_goldens.rs"]

@@ -1,5 +1,5 @@
 import { TriangleAlert } from "lucide-react";
-import { type AddonsSlot, causeText, kindText } from "@/lib/addonsView";
+import { type AddonsSlot, causeText, endFailedText, kindText } from "@/lib/addonsView";
 
 const PLAIN_LINE = "flex h-5 items-baseline justify-between gap-2 text-xs";
 const MUTED = "text-xs text-[var(--panel-muted-fg)]";
@@ -36,7 +36,7 @@ export function ConnectorAddons({ addons, usesHook }: { addons: AddonsSlot; uses
           {endFailed?.id === addon.id ? (
             <p className="flex items-center gap-1 text-xs">
               <TriangleAlert {...SMALL} aria-hidden />
-              Air pump hook failed at job end: check the pump
+              {endFailedText(addon.id, addons.list)}
             </p>
           ) : null}
         </div>

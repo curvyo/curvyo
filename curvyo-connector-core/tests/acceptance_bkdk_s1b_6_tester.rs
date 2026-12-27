@@ -22,6 +22,7 @@ fn formats(canonical: &[u32]) -> Formats {
     Formats {
         version: "0.1.0".to_owned(),
         canonical: canonical.to_vec(),
+        config: Vec::new(),
     }
 }
 

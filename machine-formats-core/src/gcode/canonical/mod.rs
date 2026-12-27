@@ -6,6 +6,7 @@ mod block;
 mod expand;
 mod from_cnc;
 mod lex;
+mod outputs;
 mod parse;
 mod plan;
 mod program;
@@ -21,6 +22,8 @@ mod write;
 
 pub use expand::peck_depths;
 pub use from_cnc::{JobData, from_spindle_job_mapped};
+pub use outputs::HookUse;
+pub(crate) use outputs::{Action, Resolved};
 pub use parse::{Parsed, Warning, parse};
 pub(crate) use program::head_after;
 pub use program::{

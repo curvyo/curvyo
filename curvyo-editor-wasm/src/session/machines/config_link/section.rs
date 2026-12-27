@@ -103,7 +103,11 @@ pub(super) fn held_section(raw: Option<&Value>, mode: Mode) -> Held {
         return Held::Absent;
     };
     let format = raw.get("format").cloned().unwrap_or_else(|| json!(1));
-    let only = json!({ "format": format, mode.key(): section });
+    // The outputs go with the section: an air output names its entry there (S2-C1).
+    let mut only = json!({ "format": format, mode.key(): section });
+    if let Some(outputs) = raw.get("outputs") {
+        only["outputs"] = outputs.clone();
+    }
     match curvyo_connector_core::machine_config::read(&only) {
         Ok(config) => Held::Config(Box::new(config)),
         Err(refusal) => Held::Unreadable(refusal.0),

@@ -2,9 +2,10 @@
 // the controller's `$` table in groups that are always open, Read, Write, Load and Save, the
 // changed rows, and a failure line. Nothing is written but by the press of Write; there is no
 // notice after anything that worked.
-import { ArrowLeft, Download, FolderOpen, Info, Lock, RotateCcw, Save, Upload } from "lucide-react";
-import { Fragment, useEffect, useRef } from "react";
+import { ArrowLeft, CircleAlert, Download, FolderOpen, Info, Lock, RotateCcw, Save, Upload } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
+import { OutputsGroup } from "@/components/machinePane/OutputsGroup";
 import { ProgramGroup } from "@/components/machinePane/ProgramGroup";
 import { SettingRowView } from "@/components/machinePane/SettingRows";
 import { MachineDifferences } from "@/components/workbench/MachineDifferences";
@@ -15,6 +16,8 @@ import { useLinkEntry } from "@/hooks/useLinkEntry";
 import { useMachineSettingsIo } from "@/hooks/useMachineSettingsIo";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import { type SettingsView, decodeSettingsView, diffLines, footerText, groupCount, linkJson } from "@/lib/machineSettingsView";
+import { addonsAnswer } from "@/lib/addonsView";
+import { lostOutputsWrite } from "@/lib/outputsView";
 import type { MachineRow } from "@/lib/machinesView";
 import { isTauri } from "@/platform/host";
 
@@ -276,7 +279,10 @@ export function SettingsTab({
           view.groups.map((group, index) => (
             <Fragment key={group.name}>
               {view.program && index === programAt ? (
-                <ProgramGroup program={view.program} machineId={row.id} workbenches={workbenches} index={index} />
+                <>
+                  <ProgramGroup program={view.program} machineId={row.id} workbenches={workbenches} index={index} />
+                  <Outputs machineId={row.id} workbenches={workbenches} index={index} />
+                </>
               ) : null}
               <section
                 aria-labelledby={`group-${index}`}
@@ -301,7 +307,10 @@ export function SettingsTab({
           ))
         )}
         {view.program && (view.not_read || programAt >= view.groups.length) ? (
-          <ProgramGroup program={view.program} machineId={row.id} workbenches={workbenches} index={view.groups.length} />
+          <>
+            <ProgramGroup program={view.program} machineId={row.id} workbenches={workbenches} index={view.groups.length} />
+            <Outputs machineId={row.id} workbenches={workbenches} index={view.groups.length} />
+          </>
         ) : null}
       </div>
       )}
@@ -309,5 +318,36 @@ export function SettingsTab({
         {footerText(view, bar.read.cause)}
       </footer>
     </div>
+  );
+}
+
+/** The Outputs group after Program (`specs/bkdk` slice 2, UX 7.2): absent while the connector is
+ * out of reach or holds no setup for this machine's job mode. */
+function Outputs({ machineId, workbenches, index }: { machineId: string; workbenches: WorkbenchesApi; index: number }) {
+  const entry = useLinkEntry(machineId, "", false, false);
+  const view = workbenches.machines.outputsView(machineId, addonsAnswer(entry.addons), entry.status?.state.name ?? "");
+  // The group leaves with the link; the failure of a write that was on its way outlives it.
+  // The act of the last write, so a failure that comes later (also after the group left) leads with its words.
+  const [verb, setVerb] = useState("Not saved");
+  const lost = lostOutputsWrite(workbenches.machines.configWrite(machineId), verb);
+  if (view === null) {
+    return lost === null ? null : (
+      <p role="alert" className="mt-2 flex items-start gap-1 text-xs text-[var(--destructive)]">
+        <CircleAlert size={12} aria-hidden className="mt-0.5 shrink-0" />
+        {lost}
+      </p>
+    );
+  }
+  return (
+    <OutputsGroup
+      view={view}
+      index={index}
+      verb={verb}
+      setVerb={setVerb}
+      api={{
+        edit: (command) => workbenches.machines.outputsEdit(machineId, command),
+        setOutput: (output, value) => workbenches.machines.setOutput(machineId, output, value),
+      }}
+    />
   );
 }

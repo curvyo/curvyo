@@ -7,10 +7,11 @@ mod grbl;
 mod program;
 
 pub use addon::{AirDrive, marker_line};
-pub use canonical::{AIR_PUMP_ADDON, LaserContext, from_laser_program, to_laser_program};
+pub(crate) use canonical::to_laser_program_with;
+pub use canonical::{AIR_PUMP_ADDON, AirWord, LaserContext, from_laser_program, to_laser_program};
 pub use grbl::{MarkSpan, Written, coordinate, s_value, write_grbl, write_grbl_marked};
 pub use program::{
-    LaserBlock, LaserMove, LaserProgram, MoveKind, SweepRun, Um, mm_of_um, run_power,
+    BlockChange, LaserBlock, LaserMove, LaserProgram, MoveKind, SweepRun, Um, mm_of_um, run_power,
 };
 
 /// The prefix of the laser writer's dialect keys.
@@ -28,6 +29,12 @@ pub enum Dialect {
 impl Dialect {
     /// Every dialect.
     pub const ALL: [Self; 2] = [Self::Grbl, Self::GrblHal];
+
+    /// Whether the controller reads `M62` to `M68` with pin numbers: grblHAL only (S2-C4).
+    #[must_use]
+    pub const fn pin_outputs(self) -> bool {
+        matches!(self, Self::GrblHal)
+    }
 
     /// The key that names this dialect's writer: `laser-grbl`, `laser-grblhal`.
     #[must_use]

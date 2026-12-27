@@ -156,3 +156,56 @@ needs a newer connector"). Send job... reads the first line of a file the same w
 `(curvyo canonical` sends it as `rs274ngc`, anything else as `gcode`. A LAN or cloud connector without the version
 refuses it in the app. On a GRBL controller the laser section needs the controller's `$30`; without it Send is greyed
 ("The controller reports no S maximum").
+
+## Hooks without hardware (bkdk slice 2)
+
+Outputs on a connector hook (a relay, a light, the air pump's flow) run with no machine: two fixture hooks that only
+write down what the connector called. The fixtures are `curvyo-connector-io/tests/fixtures/hooks/record` (one hook, used
+under two ids) and the test that uses them, `curvyo-connector-io/tests/hub_outputs_bkdk.rs` (`s2_c16_*`), runs the whole
+chain on the built-in virtual GRBL's simulator with no hardware.
+
+1. Make a folder with the hook twice, as plain executable files you own (`--hooks-dir` lets the connector's user own them):
+
+   ```bash
+   mkdir -p ~/curvyo-hooks
+   cat > ~/curvyo-hooks/record <<'SH'
+   #!/bin/sh
+   dir=$(dirname "$0")
+   env | grep -e '^CURVYO_' | sort >> "$dir/record.out"
+   echo "--" >> "$dir/record.out"
+   SH
+   chmod 755 ~/curvyo-hooks/record
+   ```
+
+2. Enable it as two add-ons in `connector.toml` and apply it (`curvyoctl apply-config`); start the connector with
+   `--hooks-dir ~/curvyo-hooks`:
+
+   ```toml
+   format = 11
+
+   [[addons]]
+   id = "air"
+   kind = "air-pump"
+   flow = true
+   hook = "record"
+
+   [[addons]]
+   id = "relay"
+   kind = "switch"
+   flow = false
+   hook = "record"
+   ```
+
+3. In the app, move the laser machine (Machines tab, Setup row, **Move**), pick the Air pump's Drive **Connector hook**
+   with Hook `air` (the config becomes format 2, the air is output 1), and add the output **Relay** on the hook `relay`
+   with Safe Off in the Settings tab's **Outputs** group. The file `~/curvyo-hooks/record.out` then shows, for each call,
+   `CURVYO_ADDON`, `CURVYO_EVENT` (`start`, `set`, `end`) and `CURVYO_VALUE`.
+
+What to expect, and what the virtual GRBL receives:
+
+| You do | The file shows | The virtual GRBL receives |
+|---|---|---|
+| Relay **On**, then **Off**, no job | `relay start`, `relay set 100`, `relay set 0` | nothing |
+| A laser job with an air flow | `air start`, `relay start`, `air set <flow>` before each operation, then `air end done`, `relay end done` | a `G4 P0` for each call; no marker, no `M67`, no `M64` |
+| **Send job...** with `(curvyo canonical 1 laser)`, `M4 S0`, `G0 X0 Y0`, `M64 P2`, `G1 X5 Y0 S500 F6000`, `M65 P2`, `M5`, `M2` | `relay set 100` and `relay set 0` at those places | `G4 P0` where the hook runs, the moves as written |
+| Stop a job while the relay is on | `relay end stopped`, and with a safe value above 0 `relay start`, `relay set <safe>` | nothing for the relay |

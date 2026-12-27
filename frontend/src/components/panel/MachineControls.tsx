@@ -39,7 +39,7 @@ import { stoppedText } from "@/lib/endText";
 import { connector_cloud_word, controller_warnings } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { SECTION_HEADING } from "@/components/ui/looks";
 import { Button } from "@/components/ui/button";
-import { pauseText } from "@/lib/addonsView";
+import { pauseText, resumeWithoutLabel } from "@/lib/addonsView";
 import { publishToolChangeLive } from "@/lib/toolChangePane";
 import { Tooltip } from "@/components/ui/tooltip";
 
@@ -284,7 +284,7 @@ function ControlsBody({
         ? cnc.pausedLine(status.job.line)
         : null;
   // A pause by a failed hook names the add-on's cause (`specs/qg91-machine-heads` criterion 52).
-  const addonPause = status?.state.name === "Paused" && status.addon_failure ? pauseText(status.addon_failure) : null;
+  const addonPause = status?.state.name === "Paused" && status.addon_failure ? pauseText(status.addon_failure, model.entry.addons.list) : null;
   const paused = addonPause ?? own ?? (controls === "cnc" ? toolChangeLine(status) : null);
   const line =
     shown !== null && paused !== null ? { ...shown, text: paused, alerts: shown.alerts || addonPause !== null } : shown;
@@ -434,7 +434,7 @@ function JobBlock({
           size="bar"
           icon={Play}
           className="self-start"
-          aria-label="Resume without the air pump"
+          aria-label={resumeWithoutLabel(status?.addon_failure?.id ?? "", model.entry.addons.list)}
           disabled={entry.busy !== null}
           onClick={() => model.command("resume_without_addons")}
         >

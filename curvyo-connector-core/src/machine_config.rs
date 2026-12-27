@@ -48,6 +48,17 @@ fn at(path: &serde_path_to_error::Path) -> String {
     }
 }
 
+/// Whether a rule's message starts with the dotted path it names (`outputs[1].output: ...`):
+/// path characters only, then `: `. serde's own wording (`invalid type: ...`) holds a space first.
+fn names_its_path(message: &str) -> bool {
+    message.split_once(": ").is_some_and(|(path, _)| {
+        !path.is_empty()
+            && path
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '[' | ']'))
+    })
+}
+
 fn refusal_of(error: &serde_path_to_error::Error<serde_json::Error>) -> ConfigRefusal {
     let path = at(error.path());
     let message = error.inner().to_string();
@@ -62,6 +73,9 @@ fn refusal_of(error: &serde_path_to_error::Error<serde_json::Error>) -> ConfigRe
         Some(_) => refused(format!("unknown field {path}")),
         // A rule of the type names its own path ("spindle.header[1] holds a line break").
         None if message.starts_with(&path) => refused(message),
+        // A rule between entries of the list or with the air choice is refused by the config as a
+        // whole and names its own path (`outputs[1].output: ...`, `laser.air.output: ...`).
+        None if path == "config" && names_its_path(&message) => refused(message),
         None => refused(format!("{path}: {message}")),
     }
 }

@@ -129,6 +129,12 @@ impl Dialect {
         self.rules().words.reverse
     }
 
+    /// Whether the controller reads `M62` to `M68` with pin numbers: grblHAL only (S2-C4).
+    #[must_use]
+    pub const fn pin_outputs(self) -> bool {
+        self.rules().words.pin_outputs
+    }
+
     /// Whether the dialect has `M7`, `M8` and `M9`.
     #[must_use]
     pub const fn has_coolant(self) -> bool {

@@ -97,6 +97,9 @@ pub(crate) enum TestAnswer {
         /// The canonical versions the connector reads (`Welcome.formats.canonical`); absent from
         /// an older connector and from one whose controller takes no canonical job.
         canonical: Option<Vec<u32>>,
+        /// The machine config versions the connector reads (`Welcome.formats.config`); absent
+        /// from a connector before bkdk slice 2, which reads format 1 only.
+        config_formats: Option<Vec<u32>>,
     },
     /// A connector in maintenance mode, reached without a pairing (`specs/0128` UX notes 8.4): the
     /// key it shows, how long its setup window stays open and the ports of its computer

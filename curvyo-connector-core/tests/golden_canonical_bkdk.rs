@@ -110,6 +110,7 @@ fn s1_c38_welcome_formats_and_dialect_keys() {
             formats: Some(Formats {
                 version: "0.1.0".into(),
                 canonical: vec![1],
+                config: Vec::new(),
             }),
             log_heads: None,
             cloud: None,

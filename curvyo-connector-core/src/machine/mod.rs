@@ -244,6 +244,10 @@ pub struct Machine {
     /// The connector's own add-ons, id and whether it takes flow steps (a laser job's air marker
     /// must name one, S1b-C10).
     addons: Vec<(String, bool)>,
+    /// The add-ons whose hook cannot run, with the cause the `Addons` list gives (`missing`,
+    /// `not-root-owned`, `writable`, `not-executable`): a job that switches a hook output on one
+    /// is refused (`specs/bkdk` S2-C6). A failed last call is not listed.
+    unavailable: Vec<(String, String)>,
     /// The machine config the connector holds and its `base`, when it holds one it can read
     /// (`specs/bkdk` S1b-C9 to S1b-C12): a canonical job is translated with it when it is taken.
     config_held: Option<crate::canonical::StoredConfig>,
@@ -332,6 +336,7 @@ impl Machine {
             config_newer: false,
             config_unreadable: false,
             addons: Vec::new(),
+            unavailable: Vec::new(),
             config_held: None,
             announced_tools: Vec::new(),
             family: crate::canonical::Family::Grbl,

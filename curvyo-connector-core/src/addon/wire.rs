@@ -11,7 +11,7 @@ pub const KIND_AIR_PUMP: &str = "air-pump";
 pub struct AddonEntry {
     /// The id the markers name.
     pub id: String,
-    /// The kind (`air-pump`).
+    /// The kind (`air-pump` or `switch`).
     pub kind: String,
     /// Percent steps; `false`: on/off.
     pub flow: bool,
@@ -21,6 +21,10 @@ pub struct AddonEntry {
     /// call's `exit <n>` / `timed out`; left out when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    /// What the connector last set the add-on to, 0 to 100 (`SetOutput`, S2-C12); left out when
+    /// unknown, for example before the first call (an older reader ignores it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<u8>,
 }
 
 /// Why a job paused for an add-on, in `Status` (only for connections that asked for add-ons).

@@ -1,6 +1,6 @@
 {"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"air-pump","flow":true,"hook":"pwm-sysfs","args":[0,0,40000]}]} -> valid
 {"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"Air","kind":"air-pump","flow":true,"hook":"pwm-sysfs"}]} -> addons[0].id: "Air" is not 1 to 32 of a-z, 0-9, -
-{"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"camera","flow":true,"hook":"pwm-sysfs"}]} -> addons[0].kind: "camera" is not air-pump
+{"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"camera","flow":true,"hook":"pwm-sysfs"}]} -> addons[0].kind: "camera" is not air-pump or switch
 {"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"air-pump","flow":true,"hook":"../bin/sh"}]} -> addons[0].hook: "../bin/sh" is not a hook name
 {"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"air-pump","flow":true,"hook":"/usr/bin/x"}]} -> addons[0].hook: "/usr/bin/x" is not a hook name
 {"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"air-pump","flow":true,"hook":"pwm.sh"}]} -> addons[0].hook: "pwm.sh" is not a hook name

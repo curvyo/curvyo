@@ -55,7 +55,7 @@ fn s1b_c06_a_newer_format_is_refused_with_the_numbers_and_before_any_field() {
     value["spindle"]["surprise"] = json!(1);
     assert_eq!(
         refusal(&value),
-        "format: 3 was written by a newer version (this one reads 1 to 1)"
+        "format: 3 was written by a newer version (this one reads 1 to 2)"
     );
     value["format"] = json!(0);
     assert!(refusal(&value).starts_with("format: 0 is no format"));
@@ -240,11 +240,11 @@ fn s1b_c02_the_file_is_the_pretty_json_and_a_newline_and_the_base_is_its_sha256(
 
 #[test]
 fn s1b_c06_a_file_of_a_newer_format_is_held_as_it_is_and_its_base_is_of_its_bytes() {
-    let bytes = "{\"format\":2,\"outputs\":[1]}";
+    let bytes = "{\"format\":3,\"outputs\":[1]}";
     let held = load(bytes.as_bytes()).unwrap();
-    assert_eq!(held.newer, Some(2));
+    assert_eq!(held.newer, Some(3));
     assert_eq!(held.base, sha256_hex(bytes));
-    assert_eq!(held.value, json!({"format": 2, "outputs": [1]}));
+    assert_eq!(held.value, json!({"format": 3, "outputs": [1]}));
 }
 
 #[test]
@@ -330,4 +330,20 @@ fn s1b_c06_while_the_stored_config_is_newer_a_canonical_job_is_refused_and_diale
             .iter()
             .any(|x| matches!(x, Message::JobAccepted { .. }))
     );
+}
+
+/// S2-C2: a format-2 config reads, and a rule of the output list is refused with its dotted path
+/// and nothing else in front of it.
+#[test]
+fn s2_c02_a_format_2_config_reads_and_a_broken_list_rule_names_its_path() {
+    let text = include_str!("../../machine-formats-core/tests/fixtures/config/config_v2.json");
+    let mut value: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(read(&value).unwrap().outputs.len(), 4);
+    value["outputs"][2]["output"] = json!(1);
+    assert_eq!(refusal(&value), "outputs[2].output: 1 is also outputs[0]");
+    value["outputs"][2]["output"] = json!(3);
+    value["laser"]["air"]["output"]["output"] = json!(9);
+    assert_eq!(refusal(&value), "laser.air.output: 9 is no output");
+    value["format"] = json!(3);
+    assert!(refusal(&value).starts_with("format: 3 was written by a newer version"));
 }

@@ -10,6 +10,8 @@ use crate::session::machines::Mode;
 const NEEDS_NEWER_CONNECTOR: &str = "This machine needs a newer connector";
 /// The cause of a laser job on a controller that reports no `S` maximum (S1b-C21).
 const NO_S_MAX: &str = "The controller reports no S maximum";
+/// The cause of a stored config whose air output has no entry in its outputs.
+const NO_AIR_ENTRY: &str = "The connector's config names an air output it does not list";
 
 impl Session {
     /// Why a canonical job that needs version `needs()` cannot go to the page's connector: it
@@ -73,5 +75,6 @@ impl Session {
                 })
             })
             .or_else(|| self.laser_config_copy_cause(id))
+            .or_else(|| self.config_air_entry_missing(id).then_some(NO_AIR_ENTRY))
     }
 }

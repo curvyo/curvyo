@@ -85,6 +85,12 @@ impl FlowState {
         air.set_lines(flow)
     }
 
+    /// Records that the closing lines set the flow to `flow`, so a trailing change to it writes
+    /// nothing twice.
+    pub(crate) fn closed(&mut self, air: &AirDrive, flow: u8) {
+        self.last = Some(air.value(flow));
+    }
+
     /// Whether any flow line was written.
     pub(crate) const fn wrote(&self) -> bool {
         self.last.is_some()

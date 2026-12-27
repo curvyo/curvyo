@@ -385,7 +385,7 @@ fn acceptance_crx6_slice2_tester_wire_app_owner_and_the_mark() {
 /// Criterion 16: a file with a newer format, or any key a newer connector wrote, is refused.
 #[test]
 fn acceptance_crx6_slice2_tester_c16_newer_format_refused_and_old_files_unchanged() {
-    let err = config_file::parse(&MILL.replace("format = 10", "format = 11")).unwrap_err();
+    let err = config_file::parse(&MILL.replace("format = 10", "format = 12")).unwrap_err();
     assert!(err.to_string().contains("newer version"), "{err}");
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/config");
     let mut nines = 0;

@@ -1,0 +1,1 @@
+{"type":"Addons","addons":[{"id":"relay","kind":"switch","flow":false,"usable":true,"value":100},{"id":"air","kind":"air-pump","flow":true,"usable":true}]}

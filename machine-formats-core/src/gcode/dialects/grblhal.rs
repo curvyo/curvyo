@@ -14,5 +14,8 @@ pub(super) const RULES: Rules = Rules {
     comment: CommentStyle::Parens,
     end: &["M30"],
     arcs: ArcWords::Helical,
-    words: Words::ALL,
+    words: Words {
+        pin_outputs: true,
+        ..Words::ALL
+    },
 };

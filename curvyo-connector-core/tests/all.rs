@@ -47,6 +47,8 @@ mod acceptance_bkdk_s1_step5_tester;
 mod acceptance_bkdk_s1b_2_tester;
 #[path = "acceptance_bkdk_s1b_3_tester.rs"]
 mod acceptance_bkdk_s1b_3_tester;
+#[path = "acceptance_bkdk_s2_tester.rs"]
+mod acceptance_bkdk_s2_tester;
 #[path = "acceptance_crx6_slice1_tester.rs"]
 mod acceptance_crx6_slice1_tester;
 #[path = "acceptance_crx6_slice2_tester.rs"]
@@ -163,6 +165,8 @@ mod machine_db_cac8;
 mod mill_pair_x0k2_slice8;
 #[path = "no_home_x0k2_slice4.rs"]
 mod no_home_x0k2_slice4;
+#[path = "outputs_connector_bkdk.rs"]
+mod outputs_connector_bkdk;
 #[path = "owner_rule_0128.rs"]
 mod owner_rule_0128;
 #[path = "pause_pending_0133.rs"]

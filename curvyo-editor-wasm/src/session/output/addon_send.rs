@@ -15,6 +15,14 @@ pub const ANALOG_NEEDS_GRBLHAL: &str = "Analog air flow needs grblHAL: no flow w
 pub const HOOK_NOT_AVAILABLE: &str =
     "Air pump hook is not available on the connector: no air flow set.";
 
+/// The warn line of a job that uses an output on a connector hook (S2-C9).
+#[must_use]
+pub fn hook_output_warning(output: u16) -> String {
+    format!(
+        "Output {output} runs on a connector hook: a controller that is not a Curvyo connector ignores it"
+    )
+}
+
 /// What the page's connector told of its add-ons.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum ConnectorAddons {
@@ -105,9 +113,35 @@ impl Session {
         let Some(copy) = self.active_copy() else {
             return Vec::new();
         };
+        // A machine whose connector holds the air as an output (S2-C8, S2-C9): the hook's warning
+        // replaces the two lines above, which no longer hold (S2-C6); the controller ignores a
+        // hook when the job is exported to it.
+        if air_pump(&copy.read.copy.values.addons).is_some()
+            && let Some(id) = &copy.read.copy.id
+            && let Some((output, on_hook)) = self.config_air_output(id)
+        {
+            return on_hook
+                .then(|| warn(&hook_output_warning(output)))
+                .into_iter()
+                .collect();
+        }
         addon_check(&copy.read.copy.values, &self.output.send.addons)
             .map(warn)
             .into_iter()
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod hook_output_tests {
+    use super::hook_output_warning;
+
+    /// S2-C9: the export check names a hook output in the spec's words.
+    #[test]
+    fn s2_c9_the_export_warning_names_the_hook_output() {
+        assert_eq!(
+            hook_output_warning(2),
+            "Output 2 runs on a connector hook: a controller that is not a Curvyo connector ignores it"
+        );
     }
 }

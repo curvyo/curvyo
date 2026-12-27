@@ -154,7 +154,7 @@ fn acceptance_crx6_slice2_tester_c16_formats() {
     }
     assert!(seen >= 5);
     let mut newer = serial();
-    newer.format = 11;
+    newer.format = 12;
     let err = newer.validate().unwrap_err().to_string();
     assert!(err.contains("newer version"), "{err}");
     // The mark in a file that claims an old format still validates here (the writer lifts the

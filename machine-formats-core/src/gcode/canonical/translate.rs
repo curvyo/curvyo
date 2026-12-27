@@ -1,13 +1,14 @@
 //! Turns a parsed canonical program into one dialect's text, with its line map, plus warnings (ADR g155,
 //! ADR 3vpj decision 3, `specs/bkdk-canonical-machine-interface` S1-C10, S1-C13, S1-C14, S1-C18).
 
+use super::outputs::{HookUse, Route, resolve};
 use super::parse::{Parsed, Warning};
 use super::program::JobMode;
 use super::refusal::{Reason, Refusal};
 use super::setup::Setup;
 use super::spindle::spindle;
-use crate::gcode::{self as g, AirChoice};
-use crate::laser::{self, AirDrive, LaserContext, to_laser_program};
+use crate::gcode::{self as g, AirChoice, OutputEntry, OutputTarget};
+use crate::laser::{self, AirDrive, LaserContext, to_laser_program_with};
 
 /// What the controller reports and the machine has, as the translation needs it. A connector
 /// passes the controller's own `$30` as `s_max`; [`Facts::default`] is the 1000 of a test or a
@@ -68,6 +69,8 @@ pub struct Translation {
     pub holds: Vec<g::WrittenHold>,
     /// The words read and dropped by the parser, with their lines.
     pub warnings: Vec<Warning>,
+    /// The hooks the job calls, in file order: what a connector checks against its add-ons.
+    pub hooks: Vec<HookUse>,
 }
 
 /// [`write_dialect`] with the machine config and the job's tool table (`specs/bkdk` S1b-C9 to
@@ -123,10 +126,27 @@ pub(super) fn line_for(parsed: &Parsed, origin: u32) -> u32 {
 
 /// How the section's air choice is written on `dialect`: `None` for no pump, and for an analog
 /// output on a dialect that has none (`laser-grbl` never writes `M67`, the translator note of
-/// 2026-12-25); a marker add-on takes percent steps, as an export's does.
-fn air_of(dialect: laser::Dialect, choice: &AirChoice) -> Option<AirDrive> {
+/// 2026-12-25); a marker add-on takes percent steps, as an export's does. An `output` choice is
+/// the pin or the hook of the config's entry (S2-C8).
+fn air_of(
+    dialect: laser::Dialect,
+    choice: &AirChoice,
+    outputs: &[OutputEntry],
+) -> Option<AirDrive> {
     match choice {
         AirChoice::None => None,
+        AirChoice::Output { output, .. } => {
+            let entry = outputs.iter().find(|e| e.output == *output)?;
+            match &entry.target {
+                OutputTarget::Hook { id, .. } => Some(AirDrive::Marker {
+                    id: id.as_str().to_owned(),
+                    flow_capable: true,
+                }),
+                OutputTarget::Pin { number } => dialect.pin_outputs().then(|| AirDrive::Analog {
+                    output: number.get(),
+                }),
+            }
+        }
         AirChoice::Analog { output, .. } => {
             (dialect == laser::Dialect::GrblHal).then(|| AirDrive::Analog {
                 output: output.get(),
@@ -146,9 +166,10 @@ fn laser(
     setup: &Setup<'_>,
 ) -> Result<Translation, Refusal> {
     let section = setup.laser();
+    let outputs = setup.config.map_or(&[][..], |c| c.outputs.as_slice());
     let air = section.map_or_else(
         || facts.air.clone(),
-        |section| air_of(dialect, &section.air),
+        |section| air_of(dialect, &section.air, outputs),
     );
     let context = LaserContext {
         max_power: facts.s_max,
@@ -156,7 +177,20 @@ fn laser(
         footer_lines: section.map(|s| s.footer.clone()).unwrap_or_default(),
         air_pump: air.is_some(),
     };
-    let typed = to_laser_program(&parsed.program, &context)
+    let route = Route {
+        mode: parsed.program.mode,
+        key: dialect.key(),
+        pins: dialect.pin_outputs(),
+        outputs,
+        air_output: section.and_then(|s| match s.air {
+            AirChoice::Output { output, .. } => Some(output),
+            _ => None,
+        }),
+        air: air.as_ref(),
+    };
+    let resolved = resolve(parsed, &route);
+    let typed = resolved
+        .first(to_laser_program_with(&parsed.program, &context, &resolved))
         .map_err(|u| u.refusal(line_of(parsed, u.index)))?;
     let written = laser::write(&typed, dialect, air.as_ref());
     // invariant: the writer writes ASCII
@@ -173,5 +207,6 @@ fn laser(
         line_map,
         holds: Vec::new(),
         warnings: parsed.warnings.clone(),
+        hooks: resolved.hooks,
     })
 }

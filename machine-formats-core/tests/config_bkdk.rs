@@ -98,6 +98,7 @@ fn full() -> MachineConfig {
     MachineConfig {
         spindle: Some(spindle),
         laser: Some(laser),
+        outputs: Vec::new(),
     }
 }
 
@@ -110,6 +111,7 @@ fn stock() -> MachineConfig {
     MachineConfig {
         spindle: Some(spindle),
         laser: None,
+        outputs: Vec::new(),
     }
 }
 
@@ -122,6 +124,7 @@ fn marker() -> MachineConfig {
     MachineConfig {
         spindle: None,
         laser: Some(laser),
+        outputs: Vec::new(),
     }
 }
 
@@ -250,6 +253,7 @@ fn s1b_c01_the_dialect_key_is_of_its_sections_mode() {
         let config = MachineConfig {
             spindle: Some(SpindleSection::new(dialect)),
             laser: None,
+            outputs: Vec::new(),
         };
         let back: MachineConfig = serde_json::from_str(&bytes(&config)).unwrap();
         assert_eq!(back, config, "{}", dialect.key());
@@ -258,6 +262,7 @@ fn s1b_c01_the_dialect_key_is_of_its_sections_mode() {
         let config = MachineConfig {
             spindle: None,
             laser: Some(LaserSection::new(dialect)),
+            outputs: Vec::new(),
         };
         let back: MachineConfig = serde_json::from_str(&bytes(&config)).unwrap();
         assert_eq!(back, config, "{}", dialect.key());
@@ -329,15 +334,15 @@ fn s1b_c01_an_unknown_field_is_refused_with_its_name_and_never_dropped() {
 
 #[test]
 fn s1b_c01_a_newer_format_is_refused_as_newer_and_this_version_reads_1_to_n() {
-    assert_eq!(FORMAT_NEWEST, 1);
+    assert_eq!(FORMAT_NEWEST, 2);
     assert!(check_format(1).is_ok());
     assert_eq!(
         check_format(3).unwrap_err().to_string(),
-        "format: 3 was written by a newer version (this one reads 1 to 1)"
+        "format: 3 was written by a newer version (this one reads 1 to 2)"
     );
     assert_eq!(
         check_format(0).unwrap_err().to_string(),
-        "format: 0 is no format (this one reads 1 to 1)"
+        "format: 0 is no format (this one reads 1 to 2)"
     );
     // The header is read alone, so a newer file's new fields do not hide that it is newer.
     let newer = r#"{"format":3,"spindle":{"dialect":"mill-grbl"},"outputs":[]}"#;
@@ -347,12 +352,12 @@ fn s1b_c01_a_newer_format_is_refused_as_newer_and_this_version_reads_1_to_n() {
         check_format(3).unwrap_err().to_string()
     );
     // Read whole, a newer format is refused with the same words.
-    let newer = r#"{"format":2,"spindle":{"dialect":"mill-grbl"}}"#;
+    let newer = r#"{"format":3,"spindle":{"dialect":"mill-grbl"}}"#;
     let error = serde_json::from_str::<MachineConfig>(newer)
         .unwrap_err()
         .to_string();
     assert!(
-        error.contains("format: 2 was written by a newer version (this one reads 1 to 1)"),
+        error.contains("format: 3 was written by a newer version (this one reads 1 to 2)"),
         "{error}"
     );
 }
@@ -437,6 +442,7 @@ fn s1b_c01_the_four_scenarios_and_the_air_choices_read_back() {
         let config = MachineConfig {
             spindle: Some(spindle),
             laser: None,
+            outputs: Vec::new(),
         };
         let back: MachineConfig = serde_json::from_str(&bytes(&config)).unwrap();
         assert_eq!(back, config);
@@ -451,6 +457,7 @@ fn s1b_c01_the_four_scenarios_and_the_air_choices_read_back() {
         let config = MachineConfig {
             spindle: None,
             laser: Some(laser.clone()),
+            outputs: Vec::new(),
         };
         let back: MachineConfig = serde_json::from_str(&bytes(&config)).unwrap();
         assert_eq!(back, config);

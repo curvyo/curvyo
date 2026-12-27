@@ -1,0 +1,1 @@
+Line 5: output 4 is analog and M64 sets a digital output

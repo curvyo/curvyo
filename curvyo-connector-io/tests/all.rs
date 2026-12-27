@@ -65,6 +65,8 @@ mod acceptance_bkdk_s1b_2_tester;
 mod acceptance_bkdk_s1b_6_tester;
 #[path = "acceptance_bkdk_s1b_nofallback_gaps_tester.rs"]
 mod acceptance_bkdk_s1b_nofallback_gaps_tester;
+#[path = "acceptance_bkdk_s2_tester.rs"]
+mod acceptance_bkdk_s2_tester;
 #[path = "acceptance_crx6_slice1_tester.rs"]
 mod acceptance_crx6_slice1_tester;
 #[path = "acceptance_crx6_slice2_tester.rs"]
@@ -183,6 +185,8 @@ mod hpgl_pty_0159;
 mod hpgl_stream_budget;
 #[path = "hub_addons_qg91.rs"]
 mod hub_addons_qg91;
+#[path = "hub_outputs_bkdk.rs"]
+mod hub_outputs_bkdk;
 #[path = "job_completes.rs"]
 mod job_completes;
 #[path = "job_completes_cloud.rs"]

@@ -11,12 +11,14 @@ use curvyo_connector_core::addon::{
     AddonConfig, AddonEntry, AddonFailure, EndResult, FailureAction, HookEvent, environment,
     on_failure, values_before,
 };
-use curvyo_connector_core::{ErrorCode, JobResult, LogLevel, Message, Peer, Role, State};
+use curvyo_connector_core::{ErrorCode, Message, Peer, Role, State};
 
 use super::{Hub, Inner, Refused};
 use crate::admin_log::AdminEvent;
 use crate::grbl::stream::AddonWait;
 use crate::hooks::{HookFolders, Reply, Request, Runner, Unusable, call, sha256_hex};
+
+mod outputs;
 
 /// The host's own name in the logs.
 const CONNECTOR: &str = "connector";
@@ -58,6 +60,8 @@ pub(crate) struct AddonState {
     /// The ids last told to the controller.
     told: Vec<String>,
     subscribers: Vec<Sender<Message>>,
+    /// Safe values, hand switches and the values shown (`specs/bkdk` S2-C10 to S2-C12).
+    outputs: outputs::OutputState,
 }
 
 impl AddonState {
@@ -88,6 +92,7 @@ impl AddonState {
                         Err(unusable) => Some(unusable.cause().to_owned()),
                         Ok(_) => e.failure.clone(),
                     },
+                    value: self.outputs.value_of(&e.config.id),
                 })
                 .collect(),
             end_failed: self.end_failed.clone(),
@@ -99,9 +104,17 @@ impl AddonState {
         self.subscribers.retain(|s| s.send(message.clone()).is_ok());
     }
 
-    fn request(&self, id: &str, event: HookEvent) -> Option<Request> {
+    pub(super) fn request(&self, id: &str, event: HookEvent) -> Option<Request> {
         let entry = self.entries.iter().find(|e| e.config.id == id)?;
         let path = entry.path.clone().ok()?;
+        // A switch takes 0 or 100 only (ADR 57jb decision 4): mapped once here, so the env, the
+        // recorded value, the config comparison and the wire agree.
+        let event = match event {
+            HookEvent::Set(value) if !entry.config.flow => {
+                HookEvent::Set(if value > 0 { 100 } else { 0 })
+            }
+            other => other,
+        };
         Some(Request {
             addon: entry.config.clone(),
             path,
@@ -112,19 +125,6 @@ impl AddonState {
     /// The pause cause `Status` carries while the job waits for a Resume.
     pub(super) fn pause_cause(&self) -> Option<AddonFailure> {
         self.paused.as_ref().map(|(failure, _)| failure.clone())
-    }
-}
-
-/// The job result a hook's `end` gets for the state the job ended in.
-fn end_result(state: State) -> EndResult {
-    match state {
-        State::Done {
-            result: JobResult::Completed,
-        } => EndResult::Done,
-        State::Done {
-            result: JobResult::Stopped,
-        } => EndResult::Stopped,
-        _ => EndResult::Failed,
     }
 }
 
@@ -143,22 +143,29 @@ impl Hub {
     /// pump left on by a crash is turned off (criteria 54, 55). Blocks up to `limit` per add-on.
     pub fn start_hooks(&self, limit: Duration) {
         let calls: Vec<Request> = {
-            let inner = self.lock();
+            let mut inner = self.lock();
             for entry in &inner.addons.entries {
                 self.log_hook(&inner, CONNECTOR, entry);
             }
             let ids: Vec<String> = inner.addons.running_ids();
-            ids.iter()
-                .filter_map(|id| inner.addons.request(id, HookEvent::End(EndResult::Stopped)))
-                .collect()
+            let ends = ids
+                .iter()
+                .filter_map(|id| inner.addons.request(id, HookEvent::End(EndResult::Stopped)));
+            let mut calls: Vec<Request> = ends.collect();
+            calls.extend(Self::safe_calls(&mut inner));
+            calls
         };
         for request in calls {
             let env = environment(request.event, &request.addon);
             let outcome = call(&request.path, &env, limit);
             if let Err(cause) = outcome.result {
-                let inner = self.lock();
-                let detail = format!("end {}", cause.text());
+                let mut inner = self.lock();
+                let detail = format!("{} {}", request.event.name(), cause.text());
                 let id = request.addon.id.clone();
+                if request.event == HookEvent::Start {
+                    // a failed start leaves the add-on unstarted: a hand switch starts it again
+                    inner.addons.outputs.parked.retain(|s| *s != id);
+                }
                 self.append_admin(&inner, CONNECTOR, &AdminEvent::HookFailed { id, detail });
             }
         }
@@ -206,6 +213,12 @@ impl Hub {
         let state = &mut inner.addons;
         let Some(folders) = &state.folders else {
             state.entries.clear();
+            // no hook runs: every add-on is as good as missing for a job's hook outputs
+            let missing = configs
+                .iter()
+                .map(|c| (c.id.clone(), "missing".to_owned()))
+                .collect();
+            inner.machine.set_unavailable(missing);
             return;
         };
         let entries: Vec<Entry> = configs
@@ -229,6 +242,18 @@ impl Hub {
                 .zip(&state.entries)
                 .any(|(a, b)| a.config != b.config || a.path != b.path);
         state.entries = entries;
+        // what a job's hook outputs are checked against: the hook's path, not a failed call
+        let unavailable = state
+            .entries
+            .iter()
+            .filter_map(|e| {
+                Some((
+                    e.config.id.clone(),
+                    e.path.as_ref().err()?.cause().to_owned(),
+                ))
+            })
+            .collect();
+        inner.machine.set_unavailable(unavailable);
         if changed {
             state.push();
         }
@@ -319,12 +344,18 @@ impl Hub {
             .and_then(|r| r.try_recv().ok())
         {
             inner.addons.in_flight = None;
-            self.on_reply(inner, reply, now);
+            Self::note_output(inner, &reply);
+            if std::mem::take(&mut inner.addons.outputs.own_in_flight) {
+                self.own_reply(inner, &reply);
+            } else {
+                self.on_reply(inner, reply, now);
+            }
         }
         let state = inner.machine.state();
         if inner.addons.job_active && !matches!(state, State::Running | State::Paused) {
-            Self::job_ended(inner, end_result(state));
+            Self::job_ended(inner, state);
         }
+        Self::outputs_watch(inner);
         if inner.addons.in_flight.is_some() {
             return;
         }
@@ -334,7 +365,10 @@ impl Hub {
             Self::submit(inner, request);
             return;
         }
-        if inner.addons.paused.is_some() || !inner.addons.queue.is_empty() {
+        if inner.addons.paused.is_some()
+            || !inner.addons.queue.is_empty()
+            || Self::outputs_next(inner)
+        {
             return;
         }
         if inner.addons.serving.take().is_some() {
@@ -370,6 +404,12 @@ impl Hub {
                 state.job_active = true;
                 state.end_failed = None;
                 for id in state.running_ids() {
+                    // an add-on already started (a safe value, a hand switch) since its last
+                    // `end` gets no second `start`: `start` and `end` stay paired (gy9m)
+                    let outputs = &state.outputs;
+                    if outputs.parked.contains(&id) || outputs.started.contains(&id) {
+                        continue;
+                    }
                     state.queue.extend(state.request(&id, HookEvent::Start));
                 }
                 if let Some(line) = state.restart_from.take() {
@@ -398,42 +438,16 @@ impl Hub {
         inner.addons.in_flight = Some(runner.submit(request));
     }
 
-    /// The job ended: every configured add-on gets `end` with its result, also a skipped one.
-    fn job_ended(inner: &mut Inner, result: EndResult) {
-        let state = &mut inner.addons;
-        state.job_active = false;
-        state.skipped = false;
-        state.paused = None;
-        state.resume_by = None;
-        state.serving = None;
-        state.queue.clear();
-        let ids: Vec<String> = state.running_ids();
-        for id in ids {
-            state
-                .queue
-                .extend(state.request(&id, HookEvent::End(result)));
-        }
-    }
-
     fn on_reply(&self, inner: &mut Inner, reply: Reply, now: Instant) {
-        if !reply.outcome.output.is_empty() {
-            let _ = inner.notices.send_at(
-                LogLevel::Info,
-                format!(
-                    "Hook {}: {}",
-                    reply.request.addon.hook,
-                    reply.outcome.output.trim_end()
-                ),
-            );
-        }
         let id = reply.request.addon.id.clone();
         let event = reply.request.event;
         let entry = inner.addons.entries.iter_mut().find(|e| e.config.id == id);
         let cause = match reply.outcome.result {
             Ok(()) => {
                 let changed = entry.is_some_and(|e| e.failure.take().is_some());
-                let ended =
-                    matches!(event, HookEvent::End(_)) && inner.addons.end_failed.take().is_some();
+                let shown = inner.addons.outputs.record(&id, event);
+                let ended = matches!(event, HookEvent::End(_));
+                let ended = ended && (inner.addons.end_failed.take().is_some() || shown);
                 if changed || ended {
                     inner.addons.push();
                 }

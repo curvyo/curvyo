@@ -383,6 +383,16 @@ pub enum Message {
     /// connection gets one on every change of an add-on's usability and the add-on pause cause
     /// in `Status` from then on (ADR gy9m R8).
     GetAddons,
+    /// Switches one hook-driven output by hand (owner only, `specs/bkdk` S2-C12): the connector
+    /// runs the add-on's `set` and pushes `Addons` with its `value`. `value` is 0 to 100; a
+    /// switch takes 0 or 100. Refused `Busy` while a job runs, is held or is paused, and
+    /// `NotForController` for a pin; an older connector answers `UnknownType`.
+    SetOutput {
+        /// The logical output's number in the machine config.
+        output: u16,
+        /// 0 (off) to 100 (on).
+        value: u8,
+    },
     /// The configured add-ons, at most 2: the answer to `GetAddons`, then a push to each
     /// connection that asked.
     Addons {

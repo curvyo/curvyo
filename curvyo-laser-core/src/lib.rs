@@ -267,8 +267,8 @@ pub mod job {
     };
     pub use crate::job_write_addon::{AirOut, block_flow, marker_line};
     pub use crate::job_write_canonical::{
-        CanonicalJob, CanonicalMarks, canonical_job, canonical_program, canonical_version,
-        write_canonical,
+        CanonicalJob, CanonicalMarks, canonical_job, canonical_job_with, canonical_program,
+        canonical_program_with, canonical_version, write_canonical,
     };
     pub use crate::job_write_frame::FRAME_FEED;
     pub use crate::output_settings::{
@@ -425,7 +425,9 @@ pub use grid_layout::{
 pub use head_spot::{SpotSize, grid_interval_range, new_interval};
 pub use head_watts::{mismatch, remembered, scale_lowest, scale_power, scale_settings, set_watts};
 pub use library_merge::{merge_machine_record, merge_material_record};
-pub use machine_config::{config_from_profile, profile_with_config};
+pub use machine_config::{
+    air_word, config_from_profile, config_with_air_output, profile_with_config,
+};
 pub use machine_db_profile::{output_format_of, pick_state, profile_from};
 pub use machine_profile::{
     Acceleration, BaudRate, Connection, DefaultNumbers, FeedRate, FocusPulse, GENERIC_LASER_ID,

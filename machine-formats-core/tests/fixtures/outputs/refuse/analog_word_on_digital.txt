@@ -1,0 +1,1 @@
+Line 5: output 1 is digital and M67 sets an analog output

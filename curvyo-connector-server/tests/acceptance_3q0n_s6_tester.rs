@@ -1054,7 +1054,7 @@ fn s6_c10_config_format_7_round_trips_and_format_6_still_loads() {
         config_file::parse(&old).unwrap_or_else(|e| panic!("format {format}: {e}"));
     }
     assert!(
-        config_file::parse("format = 11\nname = \"w\"\n[controller]\nkind = \"fake\"\n").is_err()
+        config_file::parse("format = 12\nname = \"w\"\n[controller]\nkind = \"fake\"\n").is_err()
     );
     // A configuration with an input needs format 7, and the connector writes it that way.
     let mut with = parsed;

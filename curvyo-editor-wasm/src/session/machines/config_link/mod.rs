@@ -4,6 +4,9 @@
 //! "moved" mark.
 
 mod history;
+mod outputs;
+#[cfg(test)]
+mod outputs_tests;
 #[cfg(test)]
 mod round4_tests;
 mod route;
@@ -91,6 +94,8 @@ pub(in crate::session) struct ConfigLinks {
     outgoing: Option<Outgoing>,
     writes: HashMap<String, Write>,
     queued: Vec<Queued>,
+    /// The machine config versions each connector reads (`Welcome.formats.config`).
+    formats: HashMap<String, Vec<u32>>,
 }
 
 /// A machine record of a family that has a config: its values (the mode follows from them).
@@ -268,6 +273,7 @@ impl Session {
     /// today (Frage hcqq B).
     pub fn connector_config_lost(&mut self, id: &str, now_ms: i64) {
         self.config_links.links.remove(id);
+        self.config_links.formats.remove(id);
         // A write that was on its way fails with the connection: its line stays (S1b-C14).
         if let Some(write) = self.config_links.writes.get_mut(id)
             && write.state == WriteState::Writing
@@ -380,8 +386,13 @@ impl Session {
             // The connector holds this mode's section now: another owner moved it first.
             return Err("Changed by another owner".to_owned());
         }
-        let mut config = link.raw.clone().unwrap_or_else(|| json!({ "format": 1 }));
-        config[subject.values.mode().key()] = subject.values.section();
+        let config = self
+            .config_move_whole(id, &subject.values)
+            .unwrap_or_else(|| {
+                let mut config = link.raw.clone().unwrap_or_else(|| json!({ "format": 1 }));
+                config[subject.values.mode().key()] = subject.values.section();
+                config
+            });
         let base = link.base.clone();
         self.config_links.writes.insert(
             id.to_owned(),

@@ -1,12 +1,13 @@
-# UX notes: Canonical machine interface (`bkdk`), slices 1 and 1b
+# UX notes: Canonical machine interface (`bkdk`), slices 1, 1b and 2
 
 ux-engineer, 2026-12-23, fifth pass (the customer's answers of 2026-12-23 applied: Frage fssz C, hcqq B, 0wpc B,
 7c26 A, 0faj, js0z A, 2xpa B, vg4t B; Frage 9xh5 C, 2026-12-24). Sixth pass 2026-12-25: review of the step 6 build;
 section 1 gained the words the build needs (Unlock, the Jog toggle and the Machine pane on LinuxCNC, the refused Send
 job..., the `NAK` lines, the wait line's number, a stop at a tool change), each marked where it is new. Seventh pass 2026-12-26: section 2 follows the slice 1b build where it differs by
 decision (each such place says "built 2026-12-26"), and section 5's rows are in `docs/design-system.md`. These notes cover slice 1 (S1-C1 to S1-C42) and slice 1b (S1b-C1 to S1b-C31) of
-[specification.md](specification.md) in the product owner's restated revision of 2026-12-23 (Status Ready). Slices 2
-to 5 get notes when they are scheduled. Everything marked **(Proposal)** is vetoable at the demo. Light theme only.
+[specification.md](specification.md) in the product owner's restated revision of 2026-12-23 (Status Ready). Eighth
+pass 2026-12-27: section 7 covers slice 2, Outputs (S2-C1 to S2-C17), before its build; sections 1 to 6 are unchanged.
+Slices 3 to 5 get notes when they are scheduled. Everything marked **(Proposal)** is vetoable at the demo. Light theme only.
 
 Checked against:
 - the built code: `MachineBody.tsx` (`hasSettings`), `curvyo-editor-wasm/src/session/machines/mod.rs`
@@ -27,8 +28,9 @@ Rules applied throughout:
 - a control that cannot act is greyed in place with its cause, never removed (rights are drawn, not greyed).
 
 These notes add no new colour token and no new component kind. They hold no question block of their own: the
-customer's questions are the spec's (Frage fssz, 9xh5, hcqq, 0wpc, 7c26, 0faj, js0z, 2xpa, vg4t), referred to here as
-`Frage <id>` (CLAUDE.md §1). Section 4 lists the answers and the texts they select; all are answered.
+customer's questions are the spec's (Frage fssz, 9xh5, hcqq, 0wpc, 7c26, 0faj, js0z, 2xpa, vg4t; for slice 2 Frage
+4bxh and 0rf4, open, their defaults built in section 7), referred to here as `Frage <id>` (CLAUDE.md §1). Section 4
+lists the answers of slices 1 and 1b and the texts they select; all of those are answered.
 
 Examples use the connector `workshop-pi`, the CNC machine `Bed mill`, the owner app `Laptop` and the member app `Phone`.
 
@@ -631,3 +633,306 @@ setup block is not an "Inline confirm" (no frame, no Cancel), so those two rows 
      "Differs from profile", Export writes the old line and Send is greyed "Update this page to the connector's
      setup"; the machine's body offers "1 page uses Bed mill. Update it too?", and after Update pages, Export writes the
      new line and Send is enabled.
+
+## 7. Slice 2: Outputs (S2-C1 to S2-C17)
+
+ux-engineer, 2026-12-27, before the build. Checked against the spec's section "Slice 2: Outputs", `3q0n` ux-notes 0.4,
+1.2 to 1.8, 4.1, 7.7, 7.8 (the Settings tab, the Program group, the inline add line, the inline delete), `qg91` ux-notes
+14.2 to 14.6 (the Air pump block, the Hook line, the add-on lines, the hook pause) and sections 1.3, 2.1, 2.4 here.
+Frage 4bxh (meaning of the hand switch) and Frage 0rf4 (an operation that switches an output) are the spec's; these
+notes build their defaults (4bxh A: hook outputs only, never while a job runs or is held; 0rf4 A: no operation field).
+No new colour token, no new component kind. Examples: output 1 **Air pump** on the hook `air`, output 2 **Relay** on the
+hook `relay`, output 3 **Light** on grblHAL pin 3.
+
+### 7.1 What changes, in one look
+
+| Where | Change |
+|---|---|
+| Machine pane, Settings tab | a new group **Outputs** after Program (7.2 to 7.6) |
+| Machines tab, laser body, Air pump block | nothing visible; on a moved machine its Drive pick writes the air as an output (7.7) |
+| Connection group, add-on lines | the kind `switch` reads "Switch, on/off" (7.8) |
+| Send to machine, Export job file, Send job... | new causes and refusal words (7.9) |
+| Job list, Continue bar | one new cause for a pin's state (7.9) |
+| A job with an air flow | nothing visible: the same bytes reach the controller (S2-C8, S2-C17) |
+
+### 7.2 Where the group lives (Proposal)
+
+- **The Settings tab**, as its own group directly after **Program** and before "Other $ settings" (`3q0n` 1.3 order). Not
+  the Jog tab: a member has no Jog tab (`3q0n` 0.4) and S2-C14 shows him the rows read-only. Like Program, the group
+  is not the controller's `$` table: no changed dot, no revert slot, not counted in Write, not in Load or Save, never
+  locked, and shown in every read state of the tab (also "Not read yet.").
+- **Heading:** `h3` **Outputs**, 6 px, the count in 11 px `--panel-muted-fg` **"workshop-pi · 3"** (the connector's
+  name, as the moved Program heading of 2.1, then the number of rows); at the right the secondary bar button **Add
+  output** (`Plus` 16 px + "Add output", name "Add output to Ortur LM3"), owner only.
+- **One write per commit:** every add, edit and delete is one `SetMachineConfig` on the current `base`, no History step
+  (0wpc B); the commit, refusal, `ConfigChanged` and lost-connection rules are 2.4's, unchanged.
+
+**States of the group** (first row that applies):
+
+| State | Group | Add output | Hand controls |
+|---|---|---|---|
+| Connector out of reach, browser build, never paired | absent (as the Setup row, 2.2: "moved" is never stored, so nothing true can be shown) | | |
+| Connected, the connector holds no config for this machine's mode (not moved) | heading, no rows | greyed **"The setup is in this Curvyo"** (the Setup row's value; Move is the step) | |
+| Connected to LinuxCNC | heading and rows | greyed **"LinuxCNC takes no outputs yet"** (S2-C7) | greyed, same words |
+| The connector reads config format 1 only (S2-C1) | heading, no rows | greyed **"This machine needs a newer connector"** (S2-C1's words) | |
+| The connector predates `SetOutput` but reads format 2 (S2-C13) | rows | enabled | greyed **"Update the connector for outputs"** |
+| Moved, no `outputs` | heading alone, no empty text (the `qg91` 14.1 rule) | enabled | |
+| Moved, rows | 7.3 | greyed **"16 outputs at most"** at 16 rows, **"Adding an output"** while the add line is open | 7.4 |
+| Member | rows read-only (7.6) | not in the tree (rights are drawn) | not in the tree |
+
+Two words for "the connector is too old", each the spec's: "This machine needs a newer connector" where the config
+cannot be written (S2-C1, as Send's cause of S1b-C36), "Update the connector for outputs" where the message is unknown
+(S2-C13, the `qg91` "Update the connector for add-ons" pattern).
+
+### 7.3 Rows
+
+A list (`ul`, `aria-labelledby` the heading), one `li` per output, ordered by output number. Row 40 px (the Device row
+of `3q0n` 9.2), left to right: the 12 px gutter (empty: the group has no changed dot), a two-line block, flex, the hand
+control (7.4), 4 px, **Edit** and **Delete** as two 24 px action cells, 4 px apart, in fixed columns so they align
+from row to row (the right edge as the Settings rows', 28 px from the body's edge).
+
+- **Line 1:** the name 14 px `--toolbar-icon` ("Relay"; **"Output 2"** when it has none, **Proposal**), 6 px, the number
+  11 px `--panel-muted-fg` ("2"), as the `$n` of a Settings row.
+- **Line 2,** 12 px `--panel-muted-fg`, one readout, `·` separated: the target, the timing class, for a hook the safe
+  value:
+  - "Hook relay · Between moves · Safe off" (digital), "Hook air · Between moves · Safe 0 %" (analog);
+  - "Pin 3 · With the motion" (a pin has no safe value, S2-C2).
+  The timing class is derived from the target and never edited (S2-C1 decision); these are its only two words.
+- **Under 440 px** of pane width the line 2 ellipsises at its end; the full text is the row's description.
+- **Edit:** `Pencil` 16 px, `iconButtonClass("plain", 24)`, name and tooltip "Edit Relay"; opens the edit line (7.5).
+- **Delete:** the inline delete confirm (`useDeleteArm`, `3q0n` 7.8): names "Delete Relay" and "Press again to delete
+  Relay."; the second press sends the write. The air pump's row has no Delete cell, its cell stays empty (7.7).
+- **A failed write** of a delete: the group's own failure line (design-system.md, Outputs group) reads "Not deleted: <the connector's words>"
+  and the row stays.
+
+### 7.4 The hand switch (S2-C12, Frage 4bxh A)
+
+A hook row's value control. A pin row has none, the slot stays empty (out of scope: a pin by hand, S2-C12; the line
+"With the motion" is the readout, no cause is drawn because nothing will make it act) **(Proposal)**.
+
+**Which control (Proposal):**
+- **On/Off,** for a digital entry, and for an analog entry on a `switch` add-on (it treats any level above 0 as 100):
+  a two-cell strip in the Settings mask look (`3q0n` 1.3, `SEGMENT_STRIP` cells, 32 px each, 64 px in all, the width of
+  the Settings switch), cells **Off** and **On**, each `aria-pressed`, in a `role="group"` named "Relay". A press on
+  **Off** sends `SetOutput { output: 2, value: 0 }`, on **On** `value: 100`. Not the Settings 64 x 28 toggle: that one
+  stages a changed row for Write, this one acts at once, and its value can be unknown (below), which a single toggle
+  cannot show.
+- **Level,** for an analog entry on an `air-pump` add-on that takes a flow (the air pump): an `EntryField` 88 px,
+  right-aligned, unit "%", whole 0 to 100, named "Air pump level, percent". Enter or Tab commits and sends
+  `SetOutput` with the typed value; Escape reverts (the `EntryField` rule); a value outside is refused in the field
+  with "0 to 100".
+
+**What it shows:** the `value` of the connector's last `Addons` push, never the press (not optimistic):
+- known: the cell of that value is pressed ("On" for 100, "Off" for 0); the level field shows the number;
+- unknown (`value` left out, e.g. after the connector's start): no cell pressed, the field empty; the group's or
+  field's `aria-description` is **"Unknown"** (a state word, not a hint);
+- a push from another app, a job end setting the safe value (S2-C10), a hand switch elsewhere: the control takes the
+  new value silently. This needs the connector to push `Addons` after it sets a safe value (job end, abort, alarm, link
+  loss), also where a 0 needs only `end` (S2-C10); without that push the relay would still read "On" after a stop.
+
+**A press:** the pressed cell (or the field) is busy (`LoaderCircle` in the cell, `aria-busy`) until the push arrives;
+then the pushed value shows. A press on the cell that is already pressed sends again (permit over refuse; it retries
+a hook whose state the maker doubts). Nothing shows after a success.
+
+**Failure** (the hook answers its cause, S2-C12): one `AlertLine` under the row (12 px `--destructive`, `CircleAlert`
+14 px, `role="alert"`): **"Not switched: exit 1"**, "Not switched: timed out", "Not switched: Connection lost". The
+value stays as it was. The line stays until the next press on this row or the next push that changes its value.
+
+**Greyed** in place (`aria-disabled`, 40 %, Tab stop kept, two-line tooltip, sr-only description), first cause that
+applies:
+1. "LinuxCNC takes no outputs yet" (7.2);
+2. "Update the connector for outputs" (S2-C13);
+3. the add-on is not usable: **"Add-on relay is not available (Hook missing)"**, with the cause the `Addons` entry
+   gives ("Not owned by root", "Timed out", or as sent); the add-on not announced at all: **"workshop-pi has no add-on
+   relay"** (S2-C2: the config keeps it, the add-on may be installed later);
+4. a job runs or is paused: **"A job is running"** (S2-C14's words); a job is held (Ready, not started): **"A job is
+   ready to start"** (**Proposal**: the connector answers `Busy` for both, Frage 4bxh A, but "running" would be wrong for a
+   held job).
+
+### 7.5 Add and edit (S2-C1, S2-C2)
+
+**Add output** and **Edit** open one inline line in place (pushes the rows below; nothing else opens, and only on a
+press; the Add point rule of `3q0n` 7.7): at the end of the list for Add, in place of the row for Edit. It is the inline
+form frame (1 px `--toolbar-icon` at 25 %, `rounded-[5px]`, 8 px padding), a `role="group"` named "Add output" or "Edit
+Relay", lines of `PANEL_ROW` with a 96 px label (the Mapping rows of `3q0n` 9.6), 4 px apart:
+
+| Label | Control | Default on Add |
+|---|---|---|
+| Name | text `EntryField`, 160 px, 1 to 24 printable ASCII characters, may stay empty | empty |
+| Number | `EntryField` 88 px, whole 1 to 999 | the lowest unused number from 1 |
+| Kind | `ToggleGroup` **Digital** \| **Analog** | Digital |
+| Target | `ToggleGroup` **Hook** \| **Pin** | Hook |
+| Hook (Target Hook) | the `qg91` 14.2 Hook line: a Choice strip, one cell per add-on the connector announced, the cell text the id; the stored id not announced kept as an extra pressed last cell; a cell whose add-on another row drives is greyed **"Drives Air pump"** (the other row's name) | the first announced add-on no row drives |
+| Pin (Target Pin) | `EntryField` 88 px, whole 0 to 15, named "Pin number" | 0 |
+| Safe (Target Hook) | digital: `ToggleGroup` **Off** \| **On**; analog: `EntryField` 88 px, "%", whole 0 to 100 | Off, 0 % |
+| Timing | plain line, the class the target gives: "Between moves" or "With the motion" (a readout, follows Target at once) | |
+
+then a 24 px `Check` named "Add output" or "Save Relay" and a 24 px `X` "Cancel" (the axis line's pair, `3q0n` 7.6).
+
+- **Hook strip with nothing to pick** (no add-on announced, or every one driven by another row): the 20 px plain line
+  "Hook" muted, at the right **"None free on workshop-pi"** muted; the tick is greyed **"Needs a hook"**.
+- **Pin on a controller without the words** (the connector's keys known and none of them grblHAL's): the **Pin** cell
+  is greyed **"This controller has no M62 to M68"** (**Proposal**: the config would take it, S2-C2, but every job would
+  refuse it, S2-C4; a stored pin row keeps its pressed cell and reads as stored).
+- **Keys:** Enter in any field, or the tick, writes; Escape in a field reverts that field (the `EntryField` rule), a
+  second Escape, or the cross, closes the line without writing (`3q0n` 0.6's order: the open line before the pane).
+- **Writing:** the fields are `aria-readonly`, the tick busy (`LoaderCircle`, `aria-busy`), as 2.4. On the answer the
+  line closes and the row shows the stored values. No notice.
+- **`InvalidConfig`:** the field the path names takes the refusal look (`--field-invalid`, `aria-invalid`, the
+  connector's words under it, path first, 2.4) and the focus goes to it; the line stays open with the typed values:
+  - "outputs[1].output: 3 is also outputs[0]" (Number);
+  - "outputs[2].target.hook: air is already driven by outputs[0]" (Hook; the greyed cell normally prevents it);
+  - "outputs[2].target.pin: 16 is above 15" (Pin), "outputs[2].safe: 120 is above 100" (Safe);
+  - "outputs[2].name: ..." for a character outside printable ASCII (Name);
+  - any other path (more than 16 entries, an id outside `[a-z0-9-]{1,32}` from a hand-written config): the line's own
+    failure line under the tick, the words as sent.
+- **`ConfigChanged`:** the line stays open with the typed values, its failure line reads "Changed by another owner.
+  Nothing was stored." (2.4), the rows behind it take the new values; a second tick writes on the new `base`.
+- **Connection lost** before the answer: the group leaves (7.2), the line is dropped, and the failure line in the group's place (end of the Settings tab) reads
+  **"<verb>: Connection lost"** ("Not saved" or "Not deleted", 2.4's words).
+- **The air pump's row** opens an edit line with **Name** and **Safe** only; Number, Kind, Target and Hook or Pin show
+  as plain lines (label and value, not Tab stops): they are the Drive pick's (7.7).
+
+### 7.6 Member
+
+Every row as 7.3 without Edit and Delete; a hook row's value as plain text at the control's place, right-aligned:
+"On", "Off", "40 %", or "Unknown" in `--panel-muted-fg`. Plain text is no Tab stop. The Settings member line (`3q0n`
+1.7) is the only line.
+
+### 7.7 The air pump through outputs (S2-C8, S2-C14, S2-C15)
+
+- **The Air pump block** of the Machines tab (`qg91` 14.2) keeps every control, word and step: Drive (Controller
+  (analog) \| Connector hook), Default flow, Output or Hook, Delete air pump.
+- **On a moved machine** a commit there (Drive, Output, Hook, Default flow, or the block's add) writes the air as an
+  output: one `SetMachineConfig` with `air: output { n }` and the entry (S2-C15). The entry's name is **"Air pump"**
+  (**Proposal**), its number the grblHAL output for a pin, else the lowest unused number from 1, kept once written. The
+  Outputs group then shows its row. **Delete air pump** removes the entry with the air choice in the same write.
+- **In the Outputs group** the air pump's row is the Drive pick's: no Delete cell (the config refuses an air choice no
+  entry holds, S2-C2), and its edit line changes Name and Safe only (7.5). Its hand control is the level field (hook)
+  or none (pin).
+- **A connector that reads format 1 only** (Proposal, for the architect to confirm in `adrs.md`): the block's commit
+  keeps writing the format-1 air choice, which carries the same bytes (S2-C8), so an older connector keeps working; the
+  Outputs group reads as 7.2's row.
+- **A machine not moved:** the block works as today (`qg91`, qg91 criterion 42 kept, S2-C6).
+
+### 7.8 Add-ons in the Connection group (`qg91` 14.5)
+
+- A usable add-on of kind `switch` reads muted **"Switch, on/off"** at the right (beside "Air pump, flow" and "Air pump,
+  on/off"). Everything else in the list is as built: read-only, no Tab stop, no `value` shown here (the Outputs group
+  shows it).
+- A failed `end` of a switch add-on at job end shows the standing warn line **"relay hook failed at job end"** (the
+  `qg91` 14.5 look, the id as the list shows it, no clause after it). A failed `set <safe>` after it is a connector log
+  line only, nothing in the app (S2-C10).
+
+### 7.9 Jobs: causes and refusal words (S2-C3 to S2-C9, S2-C11)
+
+**Send to machine,** a moved machine whose job writes the air through an output, greyed in place (tooltip line 2,
+sr-only description); in 2.1's one order these go after the key causes and before the copy's causes:
+- **"Output 1: add-on air is not available (Hook missing)"** (S2-C6; the cause as the `Addons` entry gives it, or
+  "workshop-pi has no add-on air");
+- **"Output 1 is a pin and this controller has no M67"** (S2-C4);
+- **"This machine needs a newer connector"** (S2-C1, a format-1 connector; S1b-C36's words).
+
+For a moved machine these replace the two `qg91` 14.4 check lines ("Analog air flow needs grblHAL: no flow written.",
+"Air pump hook is not available on the connector: no air flow set."), which no longer hold: nothing is dropped any
+more (S2-C6). A machine not moved keeps both lines.
+
+**Export job file** (S2-C9): never greyed for a missing connector (R-SYS-002). The Output checks gain one warn line per
+hook output the job uses (ink, `TriangleAlert`, no button, the `qg91` 14.4 look): **"Output 1 runs on a connector hook:
+a controller that is not a Curvyo connector ignores it"** (S2-C9's words; the check line wraps, the one text of this
+slice over 70 characters). A pin-mapped output on a
+dialect without the word, and a hook change where the machine cannot stop (S2-C7), grey Export job file with the
+refusal's words, and the Output check line reads the same with `TriangleAlert` (the 2.6 pattern). Curvyo's own jobs
+put the air only where the laser is off, so S2-C7 meets a Curvyo job only through such a config.
+
+**Send job...** (hand-written files): the connector's refusal in the job block's failure line, as 1.3 ("Not received: "
+and the words unchanged), nothing held, nothing sent:
+- "Not received: Line 12: output 7 is not mapped on this machine" (S2-C5);
+- "Not received: Line 12: output 2 is a pin and this controller has no M64" (S2-C4);
+- "Not received: Line 12: output 2: add-on relay is not available (Hook missing)" (S2-C6);
+- "Not received: Line 12: output 2 is on a hook and the machine cannot stop here" (S2-C7);
+- "Not received: Line 12: Q 130 is outside 0 to 100" (S2-C3);
+- "Not received: Line 12: LinuxCNC takes no outputs yet" (S2-C7).
+
+**A running job** shows nothing new: a hook call between moves is a dwell the counts already hold (2.9). A hook that
+fails inside a job pauses it with `qg91` 14.6's line, the add-on's id in place of "Air pump" for a switch ("Paused:
+relay hook failed (exit 1)") and its **Resume without the add-on** (name "Resume without relay").
+
+**Continue job and Restart from line** (S2-C11): the hook values are set before the entry, nothing to see. A restart
+point after a pin-mapped change other than the air pump's `M67` is a cause from the job text (`x0k2` section 9, cause
+3): **"Output 3: a pin's state cannot be rebuilt"**, on Continue job and on the Continue bar's Start for the picked
+line; Earlier stays, so the operator picks a line before the change.
+
+### 7.10 Keyboard, focus and screen reader
+
+- **Tab order in the group:** Add output, then per row the hand control (On/Off: each cell its own Tab stop, Enter and
+  Space press, as the mask cells, `3q0n` 1.8; the level field), Edit, Delete. Read-only text and line 2 are no Tab stops.
+- **Open line:** the focus goes to **Name** (Add and Edit); Tab runs Name, Number, Kind, Target, Hook or Pin, Safe, tick,
+  cross; a `ToggleGroup` is one Tab stop with Left and Right. After a write or Cancel the focus goes to the row's Edit
+  (after Add: the new row's Edit; after a cancelled Add: Add output).
+- **After a delete** the focus goes to the next row's Edit, else the previous one's, else Add output.
+- **A cause appearing or clearing**, a push, the group leaving: the focus never moves, except that a focus inside a
+  group that leaves goes to the Settings tab's body (its scroll region).
+- **Names:** the row `li` is named by line 1 and described by line 2 ("Relay, 2", "Hook relay, Between moves, Safe
+  off"); the On/Off group "Relay" with cells "Off" and "On" (`aria-pressed`), so a reader hears "Relay, On, pressed";
+  the level field "Air pump level, percent"; Edit "Edit Relay"; Delete "Delete Relay".
+- **Announced:** only the failure lines (`role="alert"`): "Not switched: ...", "Not saved: ...", "Not deleted: ...",
+  the field refusals (`aria-invalid` with the words as description). **Never announced:** a switch done, a write done,
+  a push, the safe value after a job.
+- **No new shortcut.**
+
+### 7.11 Texts of slice 2 (each at most 70 characters)
+
+| Text | Where |
+|---|---|
+| "Outputs"; "workshop-pi · 3"; "Add output", "Add output to <machine>" | group heading, count, add button |
+| "Output 2"; "Hook relay · Between moves · Safe off"; "Pin 3 · With the motion"; "Safe 0 %" | row lines |
+| "Off", "On", "Unknown"; "Air pump level, percent" | hand control, its state word, level field name |
+| "Not switched: <cause>"; "Not saved: <cause>"; "Not deleted: <cause>" | failure lines |
+| "The setup is in this Curvyo", "LinuxCNC takes no outputs yet", "This machine needs a newer connector", "16 outputs at most", "Adding an output" | Add output's causes |
+| "Update the connector for outputs", "Add-on relay is not available (<cause>)", "workshop-pi has no add-on relay", "A job is running", "A job is ready to start" | hand control's causes |
+| "Name", "Number", "Kind", "Digital", "Analog", "Target", "Hook", "Pin", "Safe", "Timing", "Between moves", "With the motion" | add and edit line |
+| "Add output", "Save Relay", "Cancel"; "Needs a hook"; "None free on workshop-pi"; "Drives Air pump"; "This controller has no M62 to M68" | its actions, causes and lines |
+| "Edit Relay"; "Delete Relay", "Press again to delete Relay." | row actions |
+| "Air pump" | the air entry's name |
+| "Switch, on/off"; "relay hook failed at job end" | Connection group |
+| "Output 1: add-on air is not available (<cause>)", "Output 1 is a pin and this controller has no M67" | Send's causes |
+| "Output 1 runs on a connector hook: a controller that is not a Curvyo connector ignores it" (wraps) | Output check (warn) |
+| "Output 3: a pin's state cannot be rebuilt" | Continue job, Continue bar Start |
+
+### 7.12 Design-system rows (land with the build)
+
+- **New row "Outputs group (`bkdk` slice 2)"** in the Machine pane's Settings tab: place, heading and count, the states
+  of 7.2, the row of 7.3, the hand switch of 7.4 (the mask-cell On/Off strip that acts at once; the level field), the
+  inline line of 7.5, the member look of 7.6, the keys and names of 7.10.
+- **"Machine add-ons (`qg91` slice 4)":** on a moved machine the block writes the air as an output named "Air pump"; the
+  two check lines hold only for a machine not moved; the kind text "Switch, on/off"; the switch add-on's end-failure
+  line and pause line.
+- **"Send to machine button (`0125`)":** the causes of 7.9 in 2.1's order.
+- **"Rows the connector holds (`bkdk` slice 1b)":** the Outputs group is the connector's, 2.4's commit rules.
+- **"Job list (`0132`)":** the cause "Output k: a pin's state cannot be rebuilt" (cause 3, from the job text).
+
+### 7.13 Tester checklist (slice 2, virtual GRBL laser, no hardware; S2-C16)
+
+Setup from the guide's section "Hooks without hardware": the connector with `--hooks-dir` on the fixture hooks `air`
+(flow) and `relay` (switch), a moved laser machine, the fixture's file open.
+1. Connection group: "air · Air pump, flow" and "relay · Switch, on/off".
+2. Set the Air pump's Drive to Connector hook, Hook `air`. Machine pane, Settings: **Outputs** after Program, one row,
+   line 1 "Air pump 1", line 2 "Hook air · Between moves · Safe 0 %", a level field and no Delete cell.
+3. Add output: Name "Relay", Target Hook, Hook `relay`, Safe Off, tick. A second row, line 1 "Relay 2", line 2 "Hook
+   relay · Between moves · Safe off"; no notice; the History has no new step.
+4. Relay **On**: the cell is busy, then pressed; the fixture's file shows `start` then `set 100`. **Off**: `set 0`.
+5. A laser job with an air flow, Send and start: the fixture's file shows `set <flow>` before each operation, then
+   `end done`; while it runs, the relay's cells are greyed "A job is running"; the virtual GRBL's log shows `G4 P0` and
+   no marker, no `M64`, no `M67`.
+6. Send job... with the guide's two-line file (`M64 P2`, a rapid, `M65 P2`): `set 100` and `set 0` of the relay at
+   those places. Relay On by hand, then a job stopped in the middle: the relay reads **Off** (its safe value) without a
+   notice.
+7. Rename the `relay` hook's file and restart the connector: the relay's cells are greyed "Add-on relay is not available (Hook
+   missing)"; Send job... of the two-line file: "Not received: Line 1: output 2: add-on relay is not available (Hook
+   missing)".
+8. Add output with Number 2 typed: the connector's words ("outputs[2].output: 2 is also outputs[1]") under Number,
+   the line stays open with the typed values.
+9. A member app: the rows read-only, values as text, no Add output, no Edit, no Delete.
+10. Keyboard only: Add output, Name, ..., Enter writes; Delete twice on a row removes it and the focus goes to the next
+    row's Edit.

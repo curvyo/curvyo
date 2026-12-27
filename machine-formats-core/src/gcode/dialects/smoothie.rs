@@ -22,5 +22,6 @@ pub(super) const RULES: Rules = Rules {
     words: Words {
         reverse: false,
         coolant: false,
+        pin_outputs: false,
     },
 };

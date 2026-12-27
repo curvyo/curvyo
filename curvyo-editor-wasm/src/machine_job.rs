@@ -69,6 +69,7 @@ pub fn file_check(text: &str, canonical: &str) -> String {
         .map(|canonical| Formats {
             version: String::new(),
             canonical,
+            config: Vec::new(),
         });
     match curvyo_connector_core::canonical_refusal(lead, formats.as_ref()) {
         Some(text) => serde_json::json!({ "kind": "refused", "text": text }).to_string(),

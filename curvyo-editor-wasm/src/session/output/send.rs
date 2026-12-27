@@ -353,7 +353,13 @@ impl Session {
         // with reference marks names them in the lines of the text (S1b-C35, S1b-C36). Any other
         // machine is sent the dialect text of its copy, as before.
         let (bytes, shape, marks) = if self.config_sends_canonical(&profile_id, Mode::Laser) {
-            let canonical = curvyo_laser_core::job::canonical_job(&job.built.job, air.as_ref());
+            // An air pump the connector holds as an output is carried by `M68`/`M67` (S2-C8).
+            let canonical = match self.config_air_word(&profile_id) {
+                Some(word @ machine_formats_core::laser::AirWord::Output { .. }) => {
+                    curvyo_laser_core::job::canonical_job_with(&job.built.job, word)
+                }
+                _ => curvyo_laser_core::job::canonical_job(&job.built.job, air.as_ref()),
+            };
             (
                 canonical.text.into_bytes(),
                 SendShape::LASER.canonical(),

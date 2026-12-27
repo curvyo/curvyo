@@ -211,6 +211,7 @@ pub fn config_from_profile(values: &CncValues) -> MachineConfig {
     MachineConfig {
         spindle: Some(section),
         laser: None,
+        outputs: Vec::new(),
     }
 }
 
