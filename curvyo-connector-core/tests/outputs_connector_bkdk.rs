@@ -8,7 +8,8 @@ mod common;
 
 use common::{fixture, sha256_hex};
 use curvyo_connector_core::addon::{
-    AddonConfig, AddonEntry, KIND_SWITCH, check_addons, hand_switch, job_blocks_hand_switch,
+    AddonConfig, AddonEntry, HandNow, HandSwitch, KIND_SWITCH, check_addons, hand_busy_cause,
+    hand_switch,
 };
 use curvyo_connector_core::canonical::{CanonicalFacts, Family, StoredConfig};
 use curvyo_connector_core::{
@@ -195,52 +196,68 @@ fn relay_entry(value: Option<u8>) -> AddonEntry {
     }
 }
 
+fn at(state: &State) -> HandNow<'_> {
+    HandNow {
+        state,
+        call_busy: false,
+        held_mode: None,
+    }
+}
+
 #[test]
 fn s2_c12_the_hand_switch_decides_by_the_config_the_add_on_and_the_job() {
     let cfg = config();
     let add = [relay_entry(None)];
-    let ok = hand_switch(Some(&cfg), &add, 2, 100, false).unwrap();
-    assert_eq!((ok.addon.as_str(), ok.value), ("relay", 100));
-    assert_eq!(hand_switch(Some(&cfg), &add, 2, 0, false).unwrap().value, 0);
+    let idle = State::Idle;
+    let ok = hand_switch(Some(&cfg), &add, 2, 100, &at(&idle)).unwrap();
+    assert_eq!(
+        ok,
+        HandSwitch::Hook {
+            addon: "relay".to_owned(),
+            value: 100
+        }
+    );
 
-    let refuse = |output, value, busy| {
-        let e = hand_switch(Some(&cfg), &add, output, value, busy).unwrap_err();
+    let refuse = |output, value, state: &State| {
+        let e = hand_switch(Some(&cfg), &add, output, value, &at(state)).unwrap_err();
         (e.code, e.message)
     };
-    // a pin is the controller's, never switched by hand
-    let (code, text) = refuse(1, 100, false);
+    // a pin of a config with no dialect section has no word to write (S2b-C10 replaces the
+    // slice 2 rule that a pin is never switched by hand)
+    let (code, text) = refuse(1, 100, &idle);
     assert_eq!(code, ErrorCode::NotForController);
     assert!(text.contains("output"), "{text}");
     // an output the config does not hold
-    let (code, text) = refuse(7, 100, false);
+    let (code, text) = refuse(7, 100, &idle);
     assert_eq!(code, ErrorCode::InvalidConfig);
     assert!(text.contains("output"), "{text}");
     // a value out of range, or a level on an on/off output
     for value in [101, 50] {
-        let (code, text) = refuse(2, value, false);
+        let (code, text) = refuse(2, value, &idle);
         assert_eq!(code, ErrorCode::InvalidConfig, "{value}");
         assert!(text.contains("value"), "{text}");
     }
-    // never beside a running, held or paused job
-    assert_eq!(refuse(2, 100, true).0, ErrorCode::Busy);
+    // never beside a running job
+    assert_eq!(refuse(2, 100, &State::Running).0, ErrorCode::Busy);
     // no config, or an add-on this connector does not have
-    let none = hand_switch(None, &add, 2, 100, false).unwrap_err();
+    let none = hand_switch(None, &add, 2, 100, &at(&idle)).unwrap_err();
     assert_eq!(none.code, ErrorCode::InvalidConfig);
-    let gone = hand_switch(Some(&cfg), &[], 2, 100, false).unwrap_err();
+    let gone = hand_switch(Some(&cfg), &[], 2, 100, &at(&idle)).unwrap_err();
     assert_eq!(gone.code, ErrorCode::InvalidConfig);
     assert!(gone.message.contains("relay"), "{}", gone.message);
 }
 
 #[test]
-fn s2_c12_a_job_blocks_the_hand_switch_while_it_runs_is_held_or_paused() {
+fn s2_c12_a_running_job_blocks_the_hand_switch_and_a_held_one_does_not() {
     for (state, blocks) in [
         (State::Idle, false),
         (State::Ready, false),
         (State::Running, true),
-        (State::Paused, true),
+        // S2b-C11: a held job no longer answers Busy
+        (State::Paused, false),
         (State::Homing, true),
     ] {
-        assert_eq!(job_blocks_hand_switch(&state), blocks, "{state:?}");
+        assert_eq!(hand_busy_cause(&state).is_some(), blocks, "{state:?}");
     }
 }
 
@@ -286,6 +303,7 @@ fn s2_c13_the_addon_entry_carries_the_switch_kind_and_an_optional_value() {
             },
         ],
         end_failed: None,
+        pins: Vec::new(),
     };
     let golden = fixture("messages/addons_switch.json");
     assert_eq!(encode(&message).unwrap(), golden);

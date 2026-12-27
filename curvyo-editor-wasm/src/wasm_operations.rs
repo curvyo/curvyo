@@ -310,6 +310,24 @@ impl WasmSession {
             .unwrap_or_default()
     }
 
+    /// Picks output `output` (0 for None) for operation `id` (`specs/bkdk` S2b-C1): one step "Edit
+    /// output". The refusal, empty when taken.
+    pub fn set_operation_machine_output(&mut self, id: &str, output: u16) -> String {
+        node(id)
+            .map(|id| self.session.set_operation_machine_output(id, output))
+            .and_then(Result::err)
+            .unwrap_or_default()
+    }
+
+    /// Types `text` into the level of operation `id`'s output (S2b-C1). The chip "0 to 100",
+    /// empty when taken.
+    pub fn set_operation_machine_output_level(&mut self, id: &str, text: &str) -> String {
+        node(id)
+            .map(|id| self.session.set_operation_machine_output_level(id, text))
+            .and_then(Result::err)
+            .unwrap_or_default()
+    }
+
     /// Scale all mismatching operations (`specs/qg91-machine-heads` criterion 20). Whether it
     /// changed.
     pub fn scale_all_operation_power(&mut self) -> bool {

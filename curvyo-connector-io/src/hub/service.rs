@@ -153,6 +153,7 @@ impl Inner {
             | ControllerCommand::ChangeReplay { .. }
             | ControllerCommand::ResumePlanned { .. }
             | ControllerCommand::SetZero { .. }
+            | ControllerCommand::SetPin { .. }
             | ControllerCommand::ReadSettings
             | ControllerCommand::ReadPoints
             | ControllerCommand::SetPoint { .. }

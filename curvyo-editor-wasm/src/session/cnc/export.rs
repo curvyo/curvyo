@@ -11,6 +11,7 @@ use crate::session::machines::{Mode, UNTESTED_ON_HARDWARE};
 use super::super::Session;
 use super::super::output::{SendShape, SentJobFile};
 use super::tool_change::stock_top;
+use crate::session::output::operation_outputs::cnc_output_uses;
 
 /// A CNC job file for the save dialog.
 #[derive(Debug, Clone, PartialEq)]
@@ -32,6 +33,9 @@ pub struct CncExport {
     /// The job as canonical text for a moved machine (`specs/bkdk` S1b-C20); only built when the
     /// job is sent.
     pub canonical: Option<CncCanonical>,
+    /// Why the outputs its operations switch cannot go out, with the operation named
+    /// (`specs/bkdk` S2b-C4 to S2b-C6); the job is then neither exported nor sent.
+    pub refusal: Option<String>,
 }
 
 /// A CNC job as the connector takes it when it holds the machine's config: the canonical text, the
@@ -53,11 +57,11 @@ impl Session {
     /// Export. Nothing is written to the project, so an export is no history step.
     #[must_use]
     pub fn cnc_export(&self) -> Option<CncExport> {
-        self.cnc_written(false)
+        self.cnc_written(false).filter(|e| e.refusal.is_none())
     }
 
     /// [`Self::cnc_export`], with the job map when `with_map` (it writes the lines of the moves).
-    fn cnc_written(&self, with_map: bool) -> Option<CncExport> {
+    pub(super) fn cnc_written(&self, with_map: bool) -> Option<CncExport> {
         let page = self.active_cnc()?;
         let job = self.cnc_job(&page, super::job::CncBuild::Export);
         // A description that fails its check writes no job file (S7-C4).
@@ -112,25 +116,29 @@ impl Session {
             })
             .flatten();
         // E6 and E7: what the page says of its changes and the connector's config does not hold
-        let canonical = with_map
-            .then(|| {
-                let data = canonical_data(
-                    job_moves,
-                    ChangeSource {
-                        changer: super::changer::of(&page),
-                        setup: page.copy.values.change_setup.as_ref(),
-                        stock: stock_top(&page).as_ref(),
-                    },
-                    format,
-                    (
-                        &raised,
-                        // invariant: the travel is validated finite
-                        MachineZ::new(travel.max[2]).unwrap_or_else(|| unreachable!()),
-                    ),
-                );
-                self.canonical_for_send(&page, &job, job_moves, &header, (rpm, &data))
-            })
-            .flatten();
+        let uses = cnc_output_uses(&page, &job);
+        let data = (with_map || !uses.is_empty()).then(|| {
+            canonical_data(
+                job_moves,
+                ChangeSource {
+                    changer: super::changer::of(&page),
+                    setup: page.copy.values.change_setup.as_ref(),
+                    stock: stock_top(&page).as_ref(),
+                },
+                format,
+                (
+                    &raised,
+                    // invariant: the travel is validated finite
+                    MachineZ::new(travel.max[2]).unwrap_or_else(|| unreachable!()),
+                ),
+            )
+        });
+        let (text, refusal, canonical) = self.cnc_with_outputs(
+            (&page, &job, job_moves),
+            (&header, rpm, data.as_ref()),
+            &uses,
+            (text, with_map),
+        );
         Some(CncExport {
             bytes: text.into_bytes(),
             page: page.page.name.clone(),
@@ -139,6 +147,7 @@ impl Session {
             plan,
             map,
             canonical,
+            refusal,
         })
     }
 
@@ -209,6 +218,10 @@ impl Session {
             return None;
         }
         let export = self.cnc_written(true)?;
+        // S2b-C4 to S2b-C6: nothing is sent of a job whose outputs the machine cannot switch.
+        if export.refusal.is_some() {
+            return None;
+        }
         let streamed = export.canonical.is_none()
             || self.active_cnc().is_some_and(|page| {
                 page.copy

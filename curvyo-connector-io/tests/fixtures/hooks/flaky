@@ -1,0 +1,9 @@
+#!/bin/sh
+# Records its call like `record`, but exits 3 for a `set` while a file `fail.flag` stands next to it.
+dir=$(dirname "$0")
+if [ -f "$dir/fail.flag" ] && [ "$CURVYO_EVENT" = "set" ]; then
+  echo "relay stuck" >&2
+  exit 3
+fi
+env | grep -v -e '^PWD=' -e '^SHLVL=' -e '^_=' | sort >> "$dir/record.out"
+echo "--" >> "$dir/record.out"

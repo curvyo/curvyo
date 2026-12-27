@@ -3,7 +3,8 @@
 //! settings) until stopped. Run the connector with `--serial <that path> --spindle`. By default
 //! its clock runs as fast as the host allows; `--real-time` runs it at the wall clock for the
 //! demo; `--probe-z <mm>` puts a probe plate's top at that machine Z (`0161` criterion 78), else
-//! the probe never touches. Not part of the shipped connector; Linux and macOS.
+//! the probe never touches; `--grblhal` makes it a grblHAL (`GrblHAL` banner, the output words
+//! `M62` to `M65`, `M67` and `M68`; each pin change is printed). Not part of the shipped connector; Linux and macOS.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 #[cfg(not(unix))]
@@ -29,6 +30,7 @@ fn main() {
         .position(|a| a == "--probe-z")
         .and_then(|i| args.get(i + 1))
         .map(|z| z.parse::<f64>().expect("--probe-z takes a number in mm"));
+    let hal = args.iter().any(|a| a == "--grblhal");
     let mut settings = GrblSettings::default();
     // The Generic GRBL router (`0161` criterion 2): spindle up to 12 000 rpm, 300 x 300 x 60 mm.
     for (n, v) in [(30, "12000"), (130, "300"), (131, "300"), (132, "60")] {
@@ -37,7 +39,10 @@ fn main() {
     let (mut master, slave) = TTYPort::pair().expect("a pseudo-terminal pair");
     let path = slave.name().expect("the slave's path");
     drop(slave);
-    println!("Virtual GRBL 1.1 on {path}");
+    println!(
+        "Virtual {} on {path}",
+        if hal { "grblHAL 1.1f" } else { "GRBL 1.1" }
+    );
     println!(
         "Clock: {}",
         if real_time {
@@ -49,7 +54,12 @@ fn main() {
     master
         .set_timeout(Duration::from_millis(2))
         .expect("a read timeout");
-    let mut grbl = VirtualGrbl::new(settings);
+    let mut grbl = if hal {
+        VirtualGrbl::grblhal(settings)
+    } else {
+        VirtualGrbl::new(settings)
+    };
+    let mut logged = 0;
     grbl.set_probe_z(probe_z);
     if let Some(z) = probe_z {
         println!("Probe plate at machine Z {z} mm");
@@ -67,6 +77,10 @@ fn main() {
         };
         last = now;
         let out = grbl.advance(step);
+        for (pin, value) in &grbl.pin_log[logged..] {
+            println!("Pin {pin} set to {value} %");
+        }
+        logged = grbl.pin_log.len();
         if !out.is_empty() {
             let _ = master.write_all(&out);
         }

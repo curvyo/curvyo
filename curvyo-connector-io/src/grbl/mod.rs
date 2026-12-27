@@ -14,6 +14,7 @@ mod homing;
 pub mod identify;
 pub mod jog;
 mod path;
+pub mod pins;
 mod points;
 pub mod prepare;
 mod probe;

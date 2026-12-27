@@ -12,6 +12,8 @@ Spec [`1n95`](../../specs/1n95-open-machine-connector/specification.md) slice B.
 [ADR 0035](0035-machine-connector-protocol.md) §6 (exact version equality) and
 [ADR 0071](0071-connector-api-ctl-and-maintenance-mode.md) (the client list) by reader's notes.
 
+*Amended by [ADR 0hq1](0hq1-outputs-from-operations-and-the-held-hand-switch.md), 2026-12-27: `Addons.pins`, an optional field.*
+
 ## Context
 
 - Today `PROTOCOL_VERSION = 1` and `Handshake` accepts only `Hello.protocol == 1`. A newer client

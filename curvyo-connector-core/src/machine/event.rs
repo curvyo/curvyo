@@ -313,6 +313,17 @@ pub enum Event {
         /// The line that went out.
         line: String,
     },
+    /// The controller answered a pin word of `ControllerCommand::SetPin` (`specs/bkdk` S2b-C10): `ok`,
+    /// or `error:n` with the controller's own text in `error`; the pin value stands as it was then.
+    PinAnswered {
+        /// The controller's pin number the word named.
+        pin: u32,
+        /// The cause when the controller refused the word, `None` for `ok`.
+        error: Option<String>,
+        /// The word was refused because the controller still owes answers to the job's lines
+        /// (internal, not on the wire): the hub answers `Busy`.
+        busy: bool,
+    },
     /// A Zero X Y or Zero Z was refused before any line went out (no `$G` answer, "Active
     /// system not known"): the status carries the sentence (`specs/3q0n` S4c-C16).
     ZeroRefused(String),
@@ -392,6 +403,13 @@ pub enum ControllerCommand {
     ResumePlanned {
         /// The safe Z when a jog or Home moved the head.
         to_safe_z: Option<f64>,
+    },
+    /// Write one pin word (`M64 P3`, `M65 P3`, `M68 E1 Q40`) to the controller at once, outside
+    /// the job's stream (`specs/bkdk` S2b-C10); answered by `Event::PinAnswered`. Every controller
+    /// but GRBL refuses it.
+    SetPin {
+        /// The word.
+        line: String,
     },
     /// Run the controller's homing cycle.
     Home,

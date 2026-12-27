@@ -18,6 +18,8 @@ mod group_tests;
 mod heads_tests;
 mod heads_watts_tests;
 mod image_kind_tests;
+mod operation_outputs_closing_tests;
+mod operation_outputs_tests;
 mod part_tests;
 mod play_tests;
 mod program_lines_tests;

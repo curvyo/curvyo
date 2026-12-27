@@ -160,6 +160,7 @@ fn c57_the_addon_messages_match_their_goldens() {
                     },
                 ],
                 end_failed: None,
+                pins: Vec::new(),
             },
         ),
         (
@@ -174,6 +175,7 @@ fn c57_the_addon_messages_match_their_goldens() {
                     value: None,
                 }],
                 end_failed: Some(failure.clone()),
+                pins: Vec::new(),
             },
         ),
         ("resume_skip_addons", Message::Resume { skip_addons: true }),

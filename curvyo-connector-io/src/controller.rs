@@ -22,6 +22,17 @@ pub struct Advance {
     pub reopen: Option<String>,
 }
 
+/// The answer of a controller that writes no pin word (`ControllerCommand::SetPin`): every
+/// controller but GRBL, which has its own in slice 2b step Q6.
+#[must_use]
+pub(crate) fn pin_refused(line: &str, controller: &str) -> Vec<Event> {
+    vec![Event::PinAnswered {
+        pin: curvyo_connector_core::pin_word(line).map_or(0, |(pin, _)| pin),
+        error: Some(format!("{controller} writes no pin word")),
+        busy: false,
+    }]
+}
+
 /// A controller: the fake one or GRBL over serial.
 pub trait Controller: Send {
     /// What it reports about itself; `None` until identified.
@@ -92,6 +103,41 @@ pub trait Controller: Send {
     fn addon_wait(&self) -> Option<crate::grbl::stream::AddonWait> {
         None
     }
+    /// The pins the connector set since the last job's end and the value (0 to 100) each holds,
+    /// by the controller's own pin number (`specs/bkdk` S2b-C13); only GRBL tracks them.
+    fn pins(&self) -> Vec<(u32, u8)> {
+        Vec::new()
+    }
     /// The awaited hook calls succeeded or were skipped: the stream goes on.
     fn addon_passed(&mut self) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use curvyo_connector_core::{ControllerCommand, Event};
+
+    use super::Controller;
+
+    #[test]
+    fn s2b_c10_a_controller_without_pin_words_refuses_a_pin_word_by_name() {
+        let mut fake = crate::fake_controller::FakeController::new(100, None);
+        let events = fake.command(
+            &ControllerCommand::SetPin {
+                line: "M64 P3".to_owned(),
+            },
+            None,
+            Duration::ZERO,
+        );
+        assert_eq!(
+            events,
+            [Event::PinAnswered {
+                pin: 3,
+                error: Some("The fake controller writes no pin word".to_owned()),
+                busy: false,
+            }]
+        );
+        assert!(fake.pins().is_empty());
+    }
 }

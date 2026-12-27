@@ -164,6 +164,7 @@ impl FakeController {
             | ControllerCommand::ChangeReplay { .. }
             | ControllerCommand::ResumePlanned { .. }
             | ControllerCommand::SetZero { .. }
+            | ControllerCommand::SetPin { .. }
             | ControllerCommand::ReadSettings
             | ControllerCommand::ReadPoints
             | ControllerCommand::SetPoint { .. }
@@ -309,6 +310,9 @@ impl Controller for FakeController {
         if let (ControllerCommand::Frame { .. }, Some(job)) = (command, job) {
             self.take_frame(job, at);
             return Vec::new();
+        }
+        if let ControllerCommand::SetPin { line } = command {
+            return crate::controller::pin_refused(line, "The fake controller");
         }
         if matches!(command, ControllerCommand::ReadSettings) {
             return vec![Event::SettingsNotAvailable];

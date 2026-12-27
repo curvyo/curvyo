@@ -93,6 +93,8 @@ struct Session {
     write_wait: Option<Receiver<Message>>,
     /// The answer of a `ReadPoints` or `SetPoint` this connection waits for.
     points_wait: Option<Receiver<Message>>,
+    /// The cause of a pin word the controller refused, for the `SetOutput` this connection sent.
+    output_wait: Option<Receiver<Message>>,
     /// The tasks this connection follows once it asked for them.
     service_updates: Option<Receiver<Message>>,
     /// The config pushes of a connection that sent `GetMachineConfig`.
@@ -238,6 +240,7 @@ impl Session {
             fire_wait: None,
             write_wait: None,
             points_wait: None,
+            output_wait: None,
             enrolment: None,
             cloud_heads: Vec::new(),
             service_updates: None,
@@ -459,6 +462,19 @@ impl Session {
                 return false;
             }
         }
+        if let Some(wait) = &self.output_wait {
+            match wait.try_recv() {
+                Ok(answer) => {
+                    self.output_wait = None;
+                    if !send(socket, answer) {
+                        return false;
+                    }
+                }
+                // the controller said ok (shown as `Addons.pins`) or was lost: nothing to tell
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.output_wait = None,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
         if !self.flush_enrolment(socket) {
             return false;
         }
@@ -620,6 +636,9 @@ impl Session {
             | Message::Probe { .. }
             | Message::SetZero { .. }
             | Message::GoToPoint { .. } => self.on_motion(socket, message, peer, now),
+            Message::SetOutput { output, value } => {
+                self.on_set_output(socket, (output, value), peer, now)
+            }
             Message::ReadSettings => match self.hub.read_settings(now) {
                 crate::hub::ReadStart::Answer(answer) => send(socket, *answer),
                 crate::hub::ReadStart::Wait(receiver) => {
@@ -695,6 +714,23 @@ impl Session {
                 answers
                     .into_iter()
                     .all(|m| send(socket, self.addon_form(m)))
+            }
+        }
+    }
+
+    /// `SetOutput`: a refusal at once, a pin's cause when the controller answers.
+    fn on_set_output(
+        &mut self,
+        socket: &mut Socket,
+        (output, value): (u16, u8),
+        peer: &Peer,
+        now: Instant,
+    ) -> bool {
+        match self.hub.set_output(output, value, peer, now) {
+            crate::hub::OutputStart::Done(answers) => answers.into_iter().all(|m| send(socket, m)),
+            crate::hub::OutputStart::Wait(receiver) => {
+                self.output_wait = Some(receiver);
+                true
             }
         }
     }

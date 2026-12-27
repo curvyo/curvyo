@@ -29,6 +29,7 @@ mod iconify_listing;
 mod iconify_tile;
 mod keywords;
 mod machine_shape;
+mod operation_output;
 mod program_lines;
 mod record_envelope;
 mod record_kind;
@@ -84,6 +85,7 @@ pub use keywords::{IconWords, KeywordSource, Keywords, MAX_KEYWORDS_BYTES, MAX_R
 pub use machine_shape::{
     Answer, Axis, Drive, Kinematics, MachineKind, MachineShape, MillClass, Rigidity, ShapeJson,
 };
+pub use operation_output::{KEY as OPERATION_OUTPUT_KEY, LevelPct, OperationOutput};
 pub use program_lines::{
     Cut, LINE_LENGTH, LineFlag, MAX_CHARS, MAX_LINES, ProgramLines, field_flags, fill, flags,
     limited, lines_of, text_of,

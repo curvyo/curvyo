@@ -10,7 +10,8 @@ pub use crate::assembly::sha256_hex;
 pub use blocks::{BLOCKS_FORMAT, Blocks};
 pub use family::{Entry, FamilyRow, row};
 pub use intake::{
-    CanonicalFacts, Canonized, Held, Refused, StoredConfig, canonize, dialect_keys, formats,
+    CanonicalFacts, Canonized, Held, Refused, StoredConfig, canonize, dialect_keys, family_of_key,
+    formats,
 };
 pub use machine_formats_core::gcode::canonical::Family;
 

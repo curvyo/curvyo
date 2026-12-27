@@ -35,8 +35,24 @@ fn with_outputs(s: &mut Session, id: &str) {
     s.connector_config_take(id, &message(Some(&config), Some("b2")), true, CONNECTOR, 20);
 }
 
+/// The same outputs on a dialect that writes pin words.
+fn with_hal_outputs(s: &mut Session, id: &str) {
+    let config = json!({
+        "format": 2,
+        "laser": {"dialect": "laser-grblhal", "header": []},
+        "outputs": [
+            {"output": 1, "kind": "digital", "target": {"hook": {"id": "relay", "safe": 0}}},
+            {"output": 2, "kind": "digital", "target": {"pin": {"number": 3}}}]
+    });
+    s.connector_config_take(id, &message(Some(&config), Some("h1")), true, CONNECTOR, 20);
+}
+
 fn group(s: &Session, id: &str, addons: &str, state: &str) -> Value {
-    serde_json::from_str(&s.machine_outputs_json(id, addons, state)).unwrap()
+    group_with_pins(s, id, addons, state, "")
+}
+
+fn group_with_pins(s: &Session, id: &str, addons: &str, state: &str, pins: &str) -> Value {
+    serde_json::from_str(&s.machine_outputs_json(id, addons, state, pins)).unwrap()
 }
 
 fn outgoing(s: &mut Session) -> Value {
@@ -117,18 +133,15 @@ fn s2_c14_the_group_shows_the_rows_and_their_hand_control() {
     assert!(rows[1]["value"].is_null());
     assert_eq!(
         (rows[2]["control"].as_str(), rows[2]["timing"].as_str()),
-        (Some("none"), Some("With the motion"))
+        (Some("switch"), Some("With the motion")),
+        "a pin has the hand switch too (S2b-C14)"
     );
     assert!(v["add_greyed"].is_null());
     let running = group(&s, &id, ADDONS, "Running");
     assert_eq!(running["rows"][1]["greyed"], "A job is running");
-    assert!(
-        running["rows"][2]["greyed"].is_null(),
-        "a pin has no hand control"
-    );
     assert_eq!(
-        group(&s, &id, ADDONS, "Ready")["rows"][1]["greyed"],
-        "A job is ready to start"
+        running["rows"][2]["greyed"], "laser-grbl writes no M64",
+        "the dialect cause comes before the state's"
     );
     let none = r#"[{"id":"air","kind":"air-pump","flow":true,"usable":false,"cause":"missing"}]"#;
     let v = group(&s, &id, none, "Idle");
@@ -287,4 +300,86 @@ fn s2_c14_add_edit_and_delete_are_greyed_with_the_causes_of_their_refusals() {
     let v = group(&s, &id, ADDONS, "Idle");
     assert_eq!(v["add_greyed"], "Saving another change");
     assert_eq!(v["edit_greyed"], "Saving another change");
+}
+
+/// S2b-C14 (ux-notes 11.5): the hand switch is greyed by the machine's state in the Machine
+/// controls' words; a paused or ready job greys nothing, and "A job is ready to start" is gone.
+#[test]
+fn s2b_c14_the_state_causes_of_the_hand_switch() {
+    let (mut s, id) = moved();
+    with_hal_outputs(&mut s, &id);
+    for (state, cause) in [
+        ("Running", "A job is running"),
+        ("Homing", "Homing"),
+        ("Jogging", "Jogging"),
+        ("Framing", "Framing"),
+        ("Focusing", "Focus point"),
+        ("Pulsing", "Pulse"),
+        ("Alarm", "Alarm"),
+        ("Resuming", "Resuming"),
+    ] {
+        let v = group(&s, &id, ADDONS, state);
+        assert_eq!(v["rows"][0]["greyed"], cause, "hook in {state}");
+        assert_eq!(v["rows"][1]["greyed"], cause, "pin in {state}");
+    }
+    for state in ["Idle", "Receiving", "Ready", "Done", "Paused"] {
+        let v = group(&s, &id, ADDONS, state);
+        assert!(v["rows"][0]["greyed"].is_null(), "hook in {state}");
+        assert!(v["rows"][1]["greyed"].is_null(), "pin in {state}");
+    }
+}
+
+/// S2b-C13, S2b-C14: a pin row's value is the connector's readout of `Addons.pins`, unknown
+/// without it, and the level field follows an analog pin.
+#[test]
+fn s2b_c14_a_pin_row_shows_the_connectors_readout() {
+    let (mut s, id) = moved();
+    with_outputs(&mut s, &id);
+    let unknown = group(&s, &id, ADDONS, "Idle");
+    assert!(unknown["rows"][2]["value"].is_null());
+    let pins = r#"[{"output":3,"value":100}]"#;
+    let v = group_with_pins(&s, &id, ADDONS, "Paused", pins);
+    assert_eq!(v["rows"][2]["value"], 100);
+    assert!(
+        v["rows"][1]["value"].is_null(),
+        "the hook's value is its own"
+    );
+    let config = json!({
+        "format": 2,
+        "laser": {"dialect": "laser-grbl", "header": []},
+        "outputs": [{"output": 4, "kind": "analog", "target": {"pin": {"number": 4}}}]
+    });
+    s.connector_config_take(
+        &id,
+        &message(Some(&config), Some("b3")),
+        true,
+        CONNECTOR,
+        20,
+    );
+    let v = group_with_pins(&s, &id, ADDONS, "Idle", r#"[{"output":4,"value":70}]"#);
+    assert_eq!(v["rows"][0]["control"], "level");
+    assert_eq!(v["rows"][0]["value"], 70);
+}
+
+/// S2b-C14 (ux-notes 11.5): a pin on a dialect without pin words says so in the connector's
+/// words; the hand words are `M64` and, analog, `M68`.
+#[test]
+fn s2b_c14_a_pin_on_a_dialect_without_pin_words_is_greyed_with_the_words() {
+    let (mut s, id) = moved();
+    with_outputs(&mut s, &id);
+    let v = group(&s, &id, ADDONS, "Idle");
+    assert_eq!(v["rows"][2]["greyed"], "laser-grbl writes no M64");
+    let config = json!({
+        "format": 2,
+        "laser": {"dialect": "laser-grblhal", "header": []},
+        "outputs": [{"output": 3, "kind": "digital", "target": {"pin": {"number": 3}}}]
+    });
+    s.connector_config_take(
+        &id,
+        &message(Some(&config), Some("b4")),
+        true,
+        CONNECTOR,
+        20,
+    );
+    assert!(group(&s, &id, ADDONS, "Idle")["rows"][0]["greyed"].is_null());
 }

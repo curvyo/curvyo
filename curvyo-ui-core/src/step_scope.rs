@@ -166,6 +166,7 @@ pub const FREE_STEPS: &[&str] = &[
     "scale_power",
     "scale_all",
     "edit_air_flow",
+    "edit_output",
     "edit_material",
     "rename_material",
     "delete_material",

@@ -12,6 +12,8 @@ C4 and C28 in its `adrs.md`. This ADR amends:
 - [e7py](e7py-open-connector-protocol.md): one message and two optional fields, as minors;
 - [g7d3](g7d3-machine-type-extension-points-are-descriptor-tables.md): one column of the dialect tables.
 
+*Amended by [ADR 0hq1](0hq1-outputs-from-operations-and-the-held-hand-switch.md), 2026-12-27: decisions 5 and 7: `SetOutput` also takes pins and a held job; pins get an off word at a job's end.*
+
 ## Context
 
 - The canonical parser already reads `M62` to `M65`, `M67`, `M68` (`Instruction::Output`, logical numbers, E3) and the

@@ -891,6 +891,8 @@ fn c36_old_files_have_no_adjacent_rows_with_the_same_legacy_label() {
                 | "fixture_sets_damaged_v47.curvyo"
                 // `specs/0067` slice 1: groups and clip groups made one after the other.
                 | "clip_group_v101.curvyo"
+                // `specs/bkdk` S2b-C2: the golden adds its operations one after the other.
+                | "machine_operation_output_v1.curvyo"
         );
         // `trace_mask_clone_v45` (0114) holds a linked clone and a second clone made by its own command.
         if matches!(

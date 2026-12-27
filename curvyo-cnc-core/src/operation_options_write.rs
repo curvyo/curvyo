@@ -1,6 +1,7 @@
 //! Writing an operation's numbers into its stored `op_options` and `op_settings` maps
 //! (`specs/0161-cnc-output` criteria 37, 38, `adrs.md` CN17).
 
+use curvyo_library_core::OPERATION_OUTPUT_KEY;
 use serde_json::{Map, Value};
 
 use crate::operation::OpKind;
@@ -73,6 +74,9 @@ impl OperationSettings {
         }
         if let Some(p) = self.safe_range {
             map.insert("safe_range_pct".into(), Value::from(p.get()));
+        }
+        if let Some(output) = self.output {
+            map.insert(OPERATION_OUTPUT_KEY.to_owned(), output.to_value());
         }
         if let Some(s) = self.step_down.filter(|_| self.kind == OpKind::Pocket) {
             map.insert("step_down_mm".into(), Value::from(s.get()));

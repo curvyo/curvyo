@@ -95,8 +95,15 @@ impl WasmSession {
 
     /// The Outputs group of machine `id` as JSON (`null` while it is not shown); `addons` is the
     /// connection's `Addons` answer and `job_state` the machine's state word.
-    pub fn machine_outputs_json(&self, id: &str, addons: &str, job_state: &str) -> String {
-        self.session.machine_outputs_json(id, addons, job_state)
+    pub fn machine_outputs_json(
+        &self,
+        id: &str,
+        addons: &str,
+        job_state: &str,
+        pins: &str,
+    ) -> String {
+        self.session
+            .machine_outputs_json(id, addons, job_state, pins)
     }
 
     /// An edit of the outputs of machine `id` (`{"op":"add"|"edit"|"delete", ...}`); the write

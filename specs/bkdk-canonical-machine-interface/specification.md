@@ -1,6 +1,6 @@
 # Canonical machine interface: one G-code language into the connector, dialects in one place
 
-Status: Done (PR #775; slices 2 to 5 and the cut to `curvyo/machine-formats` v0.1.0, 2026-12-27; Fragen 0rf4 and 4bxh carry built defaults). Before: In progress (slice 5 The other families' writers: criteria S5-C1 to S5-C11 written 2026-12-27, built 2026-12-27 in steps W1 to W6, PR pending, no Frage open; slice 4 Further G-code laser dialects: criteria S4-C1 to S4-C15 written 2026-12-27, built 2026-12-27 in steps L1 to L8, PR pending, no Frage open; slice 3 Smoothie and Duet jobs: criteria S3j-C1 to S3j-C16 written 2026-12-27, built 2026-12-27 in steps Q1 to Q8, PR pending; slice 2 Outputs, criteria S2-C4, C7, C11, C12, C15 restated 2026-12-27 to the built words: criteria S2-C1 to S2-C17 written 2026-12-27, UX notes section to follow, Fragen 0rf4 and 4bxh carry built defaults; slice 1: PR #763 merged; slice 1b: PR #767; Frage r4q1 answered 2026-12-26 (no fallback: what canonical cannot say gets an extension, E6 to E8, criteria S1b-C32 to S1b-C36) and Frage ndek answered A (as built)). History: concept 2026-12-15; `linuxcncrsh` probe 2026-12-23 (see "Probe result"); spike 2026-12-17; revised 2026-12-17 for Frage mhd0 B and Frage 3drq C; revised 2026-12-23 by the product owner: slices 1 and 1b have numbered acceptance criteria, restated after the architect's ADRs and three reviews. Revised again 2026-12-23 for the customer's answers given in chat that day: Fragen fssz C, hcqq B, 0wpc B, 7c26 A, js0z A, 2xpa B and vg4t B are answered; Frage 0faj is answered in his words and is moot, because the probe found the file run (nothing to confirm); Frage 9xh5 was answered C on 2026-12-24, so every Frage of the 2026-12-23 batch is answered. None blocks the start of slice 1, and nothing is built before it.
+Status: Done (PR #775; slices 2 to 5, the cut to `curvyo/machine-formats` v0.1.0 and slice 2b Outputs from operations and the wider hand switch, criteria S2b-C1 to S2b-C16, Fragen 0rf4 B and 4bxh B + C answered 2026-12-27, built and verified 2026-12-27). Before: In progress (PR #775; slice 2b Outputs from operations and the wider hand switch: Ready 2026-12-27, criteria S2b-C1 to S2b-C16, Fragen 0rf4 B and 4bxh B + C answered 2026-12-27, built 2026-12-27 in steps Q1 to Q8, PR pending). Before: Done (PR #775; slices 2 to 5 and the cut to `curvyo/machine-formats` v0.1.0, 2026-12-27; Fragen 0rf4 and 4bxh carry built defaults). Before: In progress (slice 5 The other families' writers: criteria S5-C1 to S5-C11 written 2026-12-27, built 2026-12-27 in steps W1 to W6, PR pending, no Frage open; slice 4 Further G-code laser dialects: criteria S4-C1 to S4-C15 written 2026-12-27, built 2026-12-27 in steps L1 to L8, PR pending, no Frage open; slice 3 Smoothie and Duet jobs: criteria S3j-C1 to S3j-C16 written 2026-12-27, built 2026-12-27 in steps Q1 to Q8, PR pending; slice 2 Outputs, criteria S2-C4, C7, C11, C12, C15 restated 2026-12-27 to the built words: criteria S2-C1 to S2-C17 written 2026-12-27, UX notes section to follow, Fragen 0rf4 and 4bxh carry built defaults; slice 1: PR #763 merged; slice 1b: PR #767; Frage r4q1 answered 2026-12-26 (no fallback: what canonical cannot say gets an extension, E6 to E8, criteria S1b-C32 to S1b-C36) and Frage ndek answered A (as built)). History: concept 2026-12-15; `linuxcncrsh` probe 2026-12-23 (see "Probe result"); spike 2026-12-17; revised 2026-12-17 for Frage mhd0 B and Frage 3drq C; revised 2026-12-23 by the product owner: slices 1 and 1b have numbered acceptance criteria, restated after the architect's ADRs and three reviews. Revised again 2026-12-23 for the customer's answers given in chat that day: Fragen fssz C, hcqq B, 0wpc B, 7c26 A, js0z A, 2xpa B and vg4t B are answered; Frage 0faj is answered in his words and is moot, because the probe found the file run (nothing to confirm); Frage 9xh5 was answered C on 2026-12-24, so every Frage of the 2026-12-23 batch is answered. None blocks the start of slice 1, and nothing is built before it.
 Priority: Could (Should once a second live G-code controller kind is scheduled)
 Origin: Customer, 2026-12-15 ("only an idea for now: plan it in theory, refine it, play it through, carry it out later if it fits"). The measurements are the architect's; every design choice below is **(Proposal)**.
 
@@ -626,11 +626,12 @@ connector pins the formats crate wherever it lives. `cac8` slice 4 (the tool tab
 | **1** LinuxCNC job, format `rs274ngc` | The formats crate (all writers, canonical form E1 to E5), the connector takes canonical text, LinuxCNC takes jobs (spindle jobs, stop, continue per Decision 8g5t), no `curvyoctl send` (Frage fssz C) | A CNC job from Curvyo runs on the LinuxCNC simulator |
 | **1b** One machine config, held by the connector | Config type, store, three messages, Machine pane edits it at the connector, migration offer, Curvyo's jobs go canonical, Send job... takes a canonical file; changes accepted `3q0n` behaviour | Two clients see one config; one press moves a profile's setup; a hand-written `.ngc` runs on the virtual GRBL and on LinuxCNC through Send job...; SD-card export works offline |
 | **2** Outputs (criteria S2-C1 to S2-C17) | Logical outputs `M62` to `M65`, `M67`, `M68` with timing class and safe value; the air pump re-expressed through them (old markers still read); one relay or light on a hook, switchable by hand | The air pump and one hook-driven relay run from the job on the virtual GRBL |
+| **2b** Outputs from operations and the wider hand switch (criteria S2b-C1 to S2b-C16) | An operation names one machine output and a value, switched on for it and back to its safe value after it (laser and mill, hook or pin; a stored field, feature `machine.operation_output`); the hand switch also works while a job is held and also for pins; Resume restores the job's value | A laser and a mill operation with an output run on the virtual GRBL with a hook add-on and on a grblHAL-keyed connector; the hand switch sets a hook and a pin while a job is held |
 | 3 Smoothie and Duet jobs (criteria S3j-C1 to S3j-C16) | Each a dialect and a link that takes jobs, in 8dpk's order (Smoothie, then Duet), with its modal reader; a virtual controller of each as the simulator (none exists) | A CNC job runs on the Smoothie simulator, then the Duet one |
 | 4 Further G-code laser dialects (criteria S4-C1 to S4-C15) | Smoothie, FluidNC and Marlin laser dialects as tables the one laser writer reads (GRBL and grblHAL become rows, bytes unchanged), selectable for a laser, FluidNC on the GRBL link, Smoothie on the slice 3 link, Marlin export only; what a dialect cannot say is refused by name | A laser job exports in each; the FluidNC one runs on the virtual GRBL, the Smoothie one on `smoothie_virtual` |
 | 5 The other families' writers (criteria S5-C1 to S5-C11) | The plotter writers (HPGL, GPGL, CutcutGo, with DXF and Design Space SVG) move into the formats crate on a `PlotterJob` of their own, goldens renamed byte for byte; embroidery's seven writers move on a `StitchJob` unless the architect records a reason to stay; the builders stay and end in the job types; Ruida, Epilog, xTool are `1n95` H to J, not built | Exports of each plotter format equal the files from before; an HPGL page runs on the fake cutter, a CutcutGo page on the virtual GRBL; no GP-GL fake exists |
 
-Slices 2 to 5 have their criteria below (2026-12-27). Slices 3 and 4 are Ready for the architect's ADR and the UX notes, slice 5 for the architect's ADR only (no UI changes) (decisions marked Proposal; no Frage is open).
+Slices 2 to 5 and 2b have their criteria below (2026-12-27). Slices 3 and 4 are Ready for the architect's ADR and the UX notes, slice 5 for the architect's ADR only (no UI changes) (decisions marked Proposal; no Frage is open).
 
 ### Slice 1: LinuxCNC job (format `rs274ngc`)
 
@@ -1157,7 +1158,7 @@ pin, or a connector hook; the air pump is one such output; one relay or light on
 - **LinuxCNC takes no output in this slice** (neither a hook, whose "wait until motion is complete" is unverified there,
   nor a pin): it stays refused as in S1-C10 with a sharper reason (S2-C7).
 - **The air pump stays the one output a Curvyo job writes by itself.** A Curvyo operation that switches another output
-  (an extractor while milling) is Frage 0rf4; the default is: not in this slice.
+  (an extractor while milling) is Frage 0rf4 (answered B, 2026-12-27: built in slice 2b).
 
 **The config, format 2.**
 - **S2-C1** Given the config type, then format 2 adds one optional top-level list `outputs` (at most 16 entries; outputs are
@@ -1224,13 +1225,13 @@ pin, or a connector hook; the air pump is one such output; one relay or light on
   pin word (`M62` to `M68`) is refused with the rule of Resume above, the word named: "Cannot rebuild the state before
   line n: M64" (restated 2026-12-27 **(Proposal)**: the reader knows words, not output numbers, and the generic
   refusal is the one the tests pin).
-- **S2-C12** *Switching by hand (Frage 4bxh).* Given a hook output, then a new owner-only message `SetOutput { output, value }`
+- **S2-C12** *Switching by hand (Frage 4bxh; widened 2026-12-27 by S2b-C10 to C12: pins too, and while a job is held; the text below is the hook case with the busy rule of slice 2).* Given a hook output, then a new owner-only message `SetOutput { output, value }`
   (value 0 to 100; 0 or 100 for a switch) runs the add-on's `set` (after `start`, once since its last `end`; an add-on the connector started to set its safe value
   needs none) and
   answers by pushing `Addons` to every connection that asked for it, whose entries gain an optional `value`
   (what the connector last set; left out when unknown, for example after its start). A member's message is refused
   `OwnerRequired`; an output that is a pin or is not in the config, `NotForController` or `InvalidConfig` naming
-  `output`; a moment when a job runs, is held or paused, `Busy` (never a hand switch beside a running job: the connector
+  `output`; a moment when a job runs, is held or paused, `Busy` (restated by S2b-C11: a held job no longer answers `Busy`) (never a hand switch beside a running job: the connector
   has one thing to say to the hook at a time); a hook that fails answers its cause ("exit 1", "timed out") and leaves
   `value` as it was. A job's end sets the output to its safe value also where a maker switched it on by hand. A hook's `start` and `end` stay
   paired: the connector's safe value starts the add-on, a job's gate and a hand switch send no second `start`; a config
@@ -1268,10 +1269,10 @@ pin, or a connector hook; the air pump is one such output; one relay or light on
   passes unchanged (S2-C8 is their oracle); `format_version` of the project is not touched and no project field is added.
 
 **Out of scope for slice 2.**
-- A Curvyo operation that switches an output (Frage 0rf4); output rows in a page's machine copy (the config is the
+- (Lifted 2026-12-27: a Curvyo operation that switches an output is slice 2b, Frage 0rf4 B.) Output rows in a page's machine copy (the config is the
   connector's; the app's copy follows by S1b-C19, as the rest).
 - The coolant word as a target; more than 2 add-ons; a hook that reports its own state (the connector knows only that a
-  call succeeded, `connector-hooks.md`); an analog or digital pin switched by hand outside a job (motion rules of #685).
+  call succeeded, `connector-hooks.md`); (lifted 2026-12-27: a pin by hand is slice 2b, Frage 4bxh C.)
 - Outputs on LinuxCNC (hooks or pins), Smoothie, Duet (refused by name in slice 3, S3j-C6); pin words on dialects other than grblHAL's.
 - A new hook protocol number; any hook installation by message (qg91 criterion 47 stands).
 - Cameras (785t); lights as part of a frame or focus test.
@@ -1761,6 +1762,174 @@ page and read the record; with the Cricut Maker (CutcutGo), start the built-in v
 Design Space file and an embroidery file of each format. What the customer cannot try is a real plotter, and the GP-GL send
 (no fake); both are the connector's tests and the byte-equal files.
 
+### Slice 2b: Outputs from operations and the wider hand switch
+
+Added 2026-12-27 by the product owner; on the branch of slices 1b to 5, one PR at the end (PR 775). Customer answers of
+2026-12-27: Frage 0rf4 B (an operation may switch an output other than the air pump; the operation field is built now) and
+Frage 4bxh B + C (the hand switch also works while a job is held, and also for pin outputs, not only hooks). Related:
+slice 2 above (S2-C1 to S2-C17, restated by this slice where it says so), `qg91-machine-heads` (the Air flow field, hooks),
+`docs/guides/format-features.md` (the stored field is a feature with a level). Everything marked **(Proposal)** is
+vetoable at the demo; no Frage is open.
+
+**What exists today (read in the code on 2026-12-27).** A Curvyo job writes an output only for the air pump
+(`curvyo-laser-core/src/job_write_addon.rs`, `AirWord`). The operation's only output field is `air_flow_pct` (project
+feature `laser.air_pump`, Readonly; `curvyo-editor-wasm/src/session/operations/air_flow.rs`), shown only while the page's
+copy has an Air pump; plotter and embroidery operations have no outputs. `SetOutput` (`addon/hand.rs`,
+`hub/addons/outputs.rs`) refuses every pin (`NotForController`) and, by `job_blocks_hand_switch`, every state except
+no controller, Idle, Receiving, Ready and Done: a held (Paused) job answers `Busy`. `values_before` rebuilds only hook
+values; the modal reader refuses any `M6x` before a restart point (S2-C11, ADR 57jb). The crate
+`machine-formats-core` is no longer a workspace member (`curvyo/machine-formats`, tag v0.1.0, ADR g155): canonical
+already has `Output` instructions, config format 2 holds `outputs`, and the translator resolves hooks and pins
+(S2-C3, S2-C4), so this slice needs **no crate change** unless the architect finds one (a crate change is reported
+OPEN for the lead, never made from here).
+
+**One line.** An operation can name one of the machine's outputs and a value, which the job switches on for that operation
+and back to its safe value after it; the hand switch also works while a job is held and also for pin outputs.
+
+**Meaning of the hand switch (Frage 4bxh B + C, restated).** *Switch output sets one output of the machine, a hook or a
+pin, on, off or to a level by hand, for the owner only, while no job runs or while a job is held; never while a job is
+running.* (Before: hook outputs only, never while a job runs or is held.)
+
+**Decisions of the product owner (Proposal each; safe defaults, no Frage).**
+- **Operation kinds:** every laser operation kind and every CNC (mill) operation kind gets the field; plotter and embroidery
+  have no outputs and show none.
+- **One output per operation.** Several outputs per operation wait for a maker who needs them (the field is one pick and one
+  value; the stored key can grow into a list under a new feature level).
+- **The value:** a digital output is On (the operation switches it on, then to its safe value, which is off for a pin and the
+  entry's `safe` for a hook); an analog output takes a level 0 to 100 %, default 100. The words are the ones the air pump
+  already uses for that target kind (S2-C8): hook `M64`/`M65` (digital) and `M68 E<n> Q<v>` (analog); pin `M62`/`M63`
+  and `M67 E<n> Q<v>`. A pin has no safe value in the config (S2-C2): its safe value is off (0), by definition, for what an operation or a hand switched.
+- **The air pump's field is unchanged:** `air_flow_pct` and the Air pump's Drive pick stay as slice 2 built them; an operation
+  with an Output that names the air pump's own output is allowed and is written after the flow word (the last word wins).
+- **Nothing is switched twice:** when the next operation names the same output at the same value directly after this one, the off
+  and on words between them are left out, so a hook is not called for nothing (each hook call can take 5 s).
+- **Pause leaves the output as it is** (the operation is not over); Stop, end, alarm and link loss use the safe-value rule of
+  slice 2 (S2-C10), for pins too (S2b-C8).
+- **Continue job keeps S2-C11's rule:** hook outputs are rebuilt, a restart point after any pin word is refused with the word
+  named (ADR 57jb); making pins rebuildable is out of scope (a debt, below).
+- **A stored field on a machine without that output** is refused by name at Send and at export (S2b-C5); no silent drop.
+
+**The stored field.**
+- **S2b-C1** *The field.* Given a laser or a CNC page whose machine's connector config, as the session holds it, lists at least one output (a moved
+  machine on config format 2; the app's copy holds no output list, ADR 0hq1, restated 2026-12-27), then the operation's settings show one row **Output** in the place
+  of the Air flow row (the laser) and in the operation's own option place (the mill: next to its coolant and spindle
+  options), with a pick (**None**, then each output by its name, the number when it has none) and, once an output is picked,
+  a value (**On** for a digital one; a level field 0 to 100 % for an analog one, 88 px, unit "%"). Picking is one step "Edit
+  output" in History; **None** removes the key. The row is not shown on a page whose held config has no output (a stored field then shows by its number, and Export of such a job is refused by name until the machine is connected), on a plotter or
+  an embroidery page; no hint text, no success notice (design-system.md); a value outside 0 to 100 is refused in the
+  field with "0 to 100". Texts and layout: `ux-notes.md`, section "Slice 2b" (the ux-engineer, before the build).
+- **S2b-C2** *The project file.* Given an operation with an Output, then the file holds one key in the operation's settings
+  (`output: { n, pct }`, `pct` left out for a digital output) written only when set, under the new feature
+  `machine.operation_output` v1 at level `Readonly` **(Proposal)** (an older build would write a job without the
+  switch, and Send and Export are off for a Readonly document, so no wrong job is made); a golden
+  `tests/fixtures/machine_operation_output_v1.curvyo` exists with a test that the same file with the key removed opens in
+  an older reading; a file without the field is written byte for byte as before; `format_version` and every other
+  project field stay as they are; the field survives copy, paste, duplicate and Undo.
+
+**The job text.**
+- **S2b-C3** *The words.* Given a laser or mill job whose operation 2 names output 1 (value v) and whose neighbours name none,
+  then the job carries, in this order, the operation's own air-flow word (if any), the output's on word (v), the operation's
+  moves, the output's safe word, and then the next operation's air-flow word; a hook carries the pair as slice 2 writes a hook
+  (`G4 P0` and the marker on GRBL-family controllers, S2-C3), a pin as its word on grblHAL; the canonical version stays 1; two
+  operations in a row with the same output and the same value carry the words once around both (the decision above); a golden
+  per kind (laser hook, laser grblHAL pin, mill hook, mill grblHAL pin, analog and digital each) fixes the bytes.
+- **S2b-C4** *Where a controller cannot.* Given an operation whose output is a pin and a dialect that lists no pin words
+  (GRBL 1.1 and every other key), then Send and Export are refused with the operation named and the dialect key
+  ("Operation Cut 1: output 2 is a pin and mill-grbl writes no M62"), S2-C4's words with the operation in front, no byte sent;
+  an output on LinuxCNC, Smoothie or the Duet is refused as S2-C7 and S3j-C6 say, with the operation named.
+- **S2b-C5** *An output the machine lacks.* Given an operation whose stored output is not in the config the session holds, or in the
+  connector's config at Send (or the connector holds no config), then Send and Export are refused before the first byte with
+  "Operation Cut 1 switches output 2, which this machine does not have"; the operation's row shows the number with its cause
+  (the pick reads "Output 2 · missing"); nothing is dropped and nothing falls back (Frage r4q1). With no config held at all
+  (the connector out of reach) the stored output stays the selected last row of the pick with the detail word **"Not connected"**
+  **(Proposal)**; "Missing" is said only where a config is held and lacks the output.
+- **S2b-C6** *A hook that is not there.* Given an operation whose output is a hook the connector did not announce or announced
+  unusable, then Send is refused as S2-C6 says, with the operation named: "Operation Cut 1: output 2: add-on relay is not
+  available (Hook missing)", before the first byte; an operation without the field is not affected; export is not blocked
+  (S2-C9) and names the hook as a warning.
+- **S2b-C7** *Where a mill may not stop.* Given a mill operation with a hook output, then the on word sits between the last
+  rapid and the first feed, and the off word after the last retract rapid, so S2-C7 (as restated by ADR 57jb decision 1: refused
+  only when the nearest motion before and after are both feed, arc or drill) never refuses a job Curvyo wrote; a hand-written
+  file keeps that refusal; a laser job is never refused by it.
+
+**The connector.**
+- **S2b-C8** *Safe values, pins too.* Given a job that switched outputs by an operation, then at Done, Stop, a failed job and
+  a lost link each hook goes to its safe value as S2-C10 says (the recording-hook order `end`, `start`, `set v`), and each
+  pin an operation or a hand switched since the last job's end or since the link opened (so a pin switched by hand before the job
+  too, ADR 0hq1 decision 8, S2b-C10) gets its off word as soon as the controller takes lines (Idle),
+  not in Alarm (the controller's own, Not verified); a pin whose word the controller refuses is a log line and the cause in
+  the job's final status, never a blocked job end.
+- **S2b-C9** *Pause, Stop and Continue.* Given a job paused inside an operation that switched an output, then the output stays
+  as it is until Resume or Stop; Stop acts as S2b-C8; Continue job from a point inside or after an operation that switched a hook sets
+  that hook's last value before the point first (S2-C11, now for operation outputs), and from a point after a pin word is
+  refused "Cannot rebuild the state before line n: M62" (S2-C11 stands); a restart point before the first switch is allowed.
+
+**The hand switch.**
+- **S2b-C10** *Pins by hand.* Given a pin output in the config and no job (no controller job: Idle, Receiving, Ready, Done),
+  then `SetOutput { output, value }` from the owner writes the immediate word to the controller (`M64 P<n>` or `M65 P<n>`
+  digital, `M68 E<n> Q<v>` analog; the pin word the dialect lists) and the answer is the controller's `ok`; a dialect that
+  lists no pin words, or a controller that answers `error:n`, gives the cause by name and leaves the value as it was
+  (`NotForController` naming the dialect key, or the controller's error text); a member's message is `OwnerRequired`.
+  A pin switched by hand is off again at the next job's end (S2b-C8). This replaces "a pin answers `NotForController`" of S2-C12.
+- **S2b-C11** *While a job is held.* Given a job that is Paused (a feed hold, or the hold at a tool change) and no add-on call
+  in flight, then `SetOutput` for a hook or a pin is accepted; a Running, Homing, Jogging or Alarm state still answers `Busy`
+  (or the alarm's cause), as does a moment with a hook call in flight (the connector speaks to a hook one call at a time);
+  a hook's `start` and `end` stay paired (S2-C12). A pin word by hand is written only while the controller has taken every
+  sent job line (restated 2026-12-27, ADR 0hq1 decision 5: a word behind unanswered lines would act only after Resume); that
+  is always so at a tool-change hold or `M0`, and in a feed hold only once the planner has room; otherwise the answer is `Busy`,
+  "The controller is still taking the job's lines" (a job's last `M5` waits for the planner, so a feed hold of a short job
+  often answers it). On a real controller whether the word acts at once is **Not verified** and the answer shown is the controller's.
+- **S2b-C12** *Resume restores the job's value.* Given outputs switched by hand while the job was held, then Resume first sets each
+  of them back to **the job's own value at the held place** (the last word or marker of the job before the acked line, or its
+  safe value when none), hook by `set`, pin by its word, and only then lets the job go on; the hand value is never what the
+  job runs with; a restore that fails keeps the job held and shows the cause (never a silent resume with the wrong
+  value); Stop while held takes S2b-C8's safe values; a restart by Continue job takes S2-C11's rebuilt values, not the hand's.
+- **S2b-C13** *Readout.* Given any output, then the connector tells the app the last value it set (hook or pin, by a job or by
+  hand), left out when unknown (after its start, after a pin the connector did not set); the push is additive (ADR e7py; the
+  architect names the carrier, `Addons.value` stays for hooks), has a golden and is ignored by an older app; the
+  message `SetOutput` keeps its shape; no new error code.
+- **S2b-C14** *The Machine pane.* Given a connected machine, then every Outputs row has the hand switch of ux-notes 7.4, a pin row
+  too (an On/Off pair or a level, as its kind); the switch is greyed with the state's own cause (restated 2026-12-27: "A job is running" while a job runs, "Alarm" while an alarm stands, "Homing" while homing, "Resuming" while this app's Resume sets the outputs back),
+  works while a job is held and when none runs, shows a failure cause under the row, and shows no notice after a success; a
+  pin row's line "With the motion" stays its timing class. This replaces 7.4's "a pin row has none".
+
+**Trying it and the proof.**
+- **S2b-C15** *End to end without hardware.* Given the guide's new section "Outputs from operations" in
+  `docs/guides/connector-without-a-machine.md` (written with the build) and the two fixture hooks of "Hooks without hardware":
+  (a) the virtual GRBL as a laser and a connector with the hook add-on `relay`: a laser page with one operation whose Output
+  is the relay (On) and one without, sent from Curvyo, shows in the fixture's file `relay set 100` before the first and
+  `relay set 0` after it and none around the second; the virtual GRBL's log shows `G4 P0` and no marker; (b) the same page
+  against a connector whose config is keyed `laser-grblhal` and an output on pin 3: the log shows `M62 P3` before and `M63 P3`
+  after the operation's moves; (c) a mill page, the same, on the virtual GRBL (CNC) with the hook, and on the grblHAL key with the pin;
+  (d) hold the job (the relay in a feed hold; the pin at a tool-change hold or `M0`, restated 2026-12-27), press the relay's hand switch (a hook) and the pin's switch: the file shows `relay set 0`,
+  the log shows the pin's word; press Resume: `relay set 100` and the pin's job value come first, then the job goes on;
+  (e) Stop in the middle leaves the relay at its safe value and the pin off.
+- **S2b-C16** *Nothing else moves.* Given every golden and acceptance test of slices 1 to 5 and of qg91, then each passes
+  unchanged; the air pump's Air flow field and Drive pick behave as before; a project without the field is byte-equal;
+  `format_version` is not touched; the crate `machine-formats-core` stays at v0.1.0, or any change it needs is named by the
+  architect (file, type, bytes) and reported OPEN for the lead.
+
+**Out of scope for slice 2b.**
+- Several outputs per operation; an output on a plotter or an embroidery operation; an output in a frame, a focus test, a
+  probe or a tool change; the coolant word as a target; more than 2 add-ons.
+- Rebuilding a pin for Continue job (a restart after a pin word stays refused; the connector's modal reader learning
+  `M62` to `M68` is its own change, a debt in `docs/technical-debt.md` from the build).
+- A pin switched while a job runs (`Busy`); a hook that reports its own state; any change to the hook protocol.
+- Outputs on LinuxCNC, Smoothie and the Duet (refused by name); pin words on dialects other than grblHAL's.
+
+**Accepted behaviour this slice changes** (also in the table "Accepted behaviour this story changes"): the hand switch meaning
+(S2-C12: now also while a job is held and also for pins; "Busy" only while running, homing, jogging or in alarm); ux-notes 7.4's "a pin
+row has no control"; a pin by hand is no longer `NotForController`; Resume of a held job first restores hand-switched outputs;
+S2's out-of-scope lines "A Curvyo operation that switches an output (Frage 0rf4)" and "an analog or digital pin switched by hand
+outside a job" are lifted; a project can now hold an operation's `output` (new feature, Readonly).
+
+**How the customer tries it (no hardware).** Follow the guide's new section: start the built-in virtual GRBL as a laser, start
+the connector with `--hooks-dir` on the two fixture hooks, map output 2 to the hook `relay`, pick **Output: Relay · On** on one
+operation of a laser page and Send: the fixture's file shows the relay on before the operation and off after it, the virtual
+GRBL shows only dwells. Change the connector's config key to `laser-grblhal` with output 3 on pin 3 and Send again: the
+words `M62 P3` and `M63 P3` stand around the operation's moves. Repeat with a CNC page. Press Pause, press the relay's and the pin's
+switch in the Machine pane, press Resume, and read that the job's value comes back before the job goes on.
+
 ## Accepted behaviour this story changes
 
 Each needs the customer's veto at the demo. Customer decisions behind them: Frage mhd0 B, 3drq C, ete8 A. The customer
@@ -1905,6 +2074,14 @@ S12-C11; `cac8` slices 1 to 3.
 
 **Slice 5** (details in "Slice 5: The other families' writers"): no accepted behaviour changes; the writers' code moves, the files, the send path and the goldens stay. ADR 0097 decision 2 (the CutcutGo text rule copy) and ADR 0064's note are corrected.
 
+**Slice 2b** (details in "Slice 2b: Outputs from operations and the wider hand switch")
+- **S2-C12 hand switch** (Frage 4bxh B + C). Old: hooks only; `Busy` while a job runs, is held or is paused; a pin answers
+  `NotForController`. New: hooks and pins; allowed while a job is held (Paused); `Busy` only while running, homing, jogging or
+  in alarm; Resume of a held job first sets hand-switched outputs back to the job's value (S2b-C10 to C12).
+- **`ux-notes.md` 7.4** ("a pin row has no control"). New: a pin row has the switch too (S2b-C14).
+- **Operation field** (Frage 0rf4 B): a laser or mill operation may hold one output and its value; new project feature
+  `machine.operation_output` v1, Readonly, `format_version` unchanged (S2b-C2).
+
 **Slice 4, changed tests as built (for the PR; each changes only a sentence or a spelling, never a golden byte)**
 - `curvyo-laser-core`: the "newer record" probes moved from format 17 to 18 (record 17 is known now; fixture `newer_format.json`);
   `job_builder` (`OutputFormat::ALL`, `parse("marlin")`); `laser_output_goldens::c32` (the v48 golden's `marlin` spelling is a
@@ -1986,22 +2163,25 @@ connector, are in [connector-neighbour-standards.md](../../docs/guides/connector
 
 ## Customer questions
 
+**Customer's word, 2026-12-27 (air pump as a level), recorded by the product owner:** "Die Luftpumpe kann auch ein Wert sein"
+(the air pump can also be a level, not only on or off). It is **accepted behaviour** and needs no new criterion: it is carried by
+S2-C8 and S2-C9 (the air pump as an output of the machine writes the operation's air flow percent, `FlowPercent` or the
+pump's default, as the analog word `M68 E<n> Q<v>`, `M67 E<n> Q<v>` for an analog pin, or the hook's marker with the value) and by
+S2b-C3 and S2b-C4 (an operation's Output on an analog output writes its level, `LevelPct`, and the row shows it). Tests: the
+`l7_` tests of `curvyo-editor-wasm` (level 60, not the default 50 and not a bare on).
+
 **Frage 0rf4 (OUTPUT-SOURCE, slice 2): Which Curvyo jobs switch an output other than the air pump?**
-Today only the air pump is written by a Curvyo job. A relay (extractor, light) can be switched by a hand-written canonical
-file and by hand; a Curvyo operation that says "extractor on while this operation runs" needs an operation field, a project
-format feature (`docs/guides/format-features.md`) and its own UX.
-- A. None in slice 2: the air pump from Curvyo jobs; the relay from files and by hand (the two ways the demo shows).
-- B. Also an operation field "Output on" (pick from the machine's outputs), a format feature, in this slice.
-- C. As A, and the field as its own slice after slice 5.
-- Recommendation: **C**. Default if unanswered: **A** (built; nothing is lost, C can follow).
+- A. None in slice 2. B. Also an operation field "Output on" (a format feature). C. As A, and the field as its own slice.
+- **Answered 2026-12-27: B** (an operation may switch an output other than the air pump; the field is built now, as slice 2b:
+  S2b-C1 to S2b-C9). Slice 2 itself kept the default A.
 
 **Frage 4bxh (HAND-SWITCH, slice 2): One-line meaning of the new operation "Switch output".**
-Proposed meaning: **Switch output sets one hook-driven output on, off or to a level by hand, for the owner only, while no job
-runs or is held; it never touches a controller pin.** (S2-C12.)
-- A. As proposed.
-- B. Also while a job is held or paused (a light on at a hold for a look).
-- C. Also pins, by `M64`/`M68` sent to the controller outside a job.
-- Recommendation: **A**. Default if unanswered: **A** (built).
+Slice 2's meaning: sets one hook-driven output on, off or to a level by hand, owner only, while no job runs or is held; never
+a pin. Answered 2026-12-25: A (that meaning; Send was enabled before, listed under "Accepted behaviour this story changes").
+- **Answered again 2026-12-27: B + C** (B: the hand switch also works while a job is held; C: also for pin outputs, not only
+  hooks). **Restated meaning:** *Switch output sets one output of the machine, a hook or a pin, on, off or to a level by
+  hand, for the owner only, while no job runs or while a job is held; never while a job is running.* (S2-C12 as widened by
+  S2b-C10 to C12.)
 
 **Frage v003 (SCOPE): How far does the "canonical interface" go? Answered B, then made precise by Frage ete8 A (customer, 2026-12-16): all writers of all families, not the generators.**
 - A. Part: the G-code writers move into one shared crate in the connector repository. Generators stay in Curvyo. Plotters,
@@ -2280,6 +2460,14 @@ changed. Verified unless marked.
 - G-code import into the editor; macros, O-words, variables, subroutines; camera functions in G-code (785t).
 
 ## Not verified
+
+- **Slice 2b (all of it, Proposal):** whether a real grblHAL applies a pin word (`M62`/`M63`/`M64`/`M65`/`M67`/`M68`) at once
+  while a job is in a feed hold or a tool-change hold, or queues it behind the held planner (S2b-C11: the virtual GRBL applies
+  it; the answer shown is the controller's); whether a pin keeps its level after an alarm or a reset (S2b-C8: the controller's);
+  whether `M62`/`M63` on a pin is exactly synchronised with the first move of an operation on every board. Read for this section:
+  `addon/hand.rs`, `hub/addons.rs`, `addon/marker.rs`, `operations/air_flow.rs`, `features.rs`, ADR 57jb as C28 reports it, the
+  guide's "Hooks without hardware". Not read: the formats crate's source at v0.1.0 (the architect checks whether a
+  change is needed), the mill operation option place in the editor.
 
 - **Slice 4 (all of it, Proposal):** every Smoothieware, FluidNC and Marlin laser word the three tables use (`M3`/`M4`/`M5`,
   `M3 I` inline power, the `S` scale and its assumed maximum, `$H` or `G28` homing, `M8`/`M9`, whether FluidNC answers `$30`, whether

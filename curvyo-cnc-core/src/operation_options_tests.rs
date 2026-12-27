@@ -269,3 +269,28 @@ fn c12_c16_the_typed_spindle_speed_and_the_own_safe_range_round_trip_and_reset()
         OperationSettings::read(OpKind::Profile, &s.options(), &bad, &tools, 10.0);
     assert_eq!((read.rpm, read.safe_range, damaged), (None, None, 2));
 }
+
+/// `specs/bkdk` S2b-C2: an operation's `output` is stored in `op_settings` only when set, read
+/// back, kept by an edit of another field, and a damaged key reads as none and is counted.
+#[test]
+fn s2b_c2_the_operations_output_round_trips_and_damage_is_counted() {
+    let tools = vec![Tool::default_with_id("a")];
+    let mut s = OperationSettings::new(OpKind::Profile, &tools[0], 10.0);
+    assert!(
+        s.settings().get("output").is_none(),
+        "written only when set"
+    );
+    s.output = Some(OperationOutput::new(2, Some(70)).unwrap());
+    let stored = s.settings();
+    assert_eq!(stored["output"], serde_json::json!({ "n": 2, "pct": 70 }));
+    let (read, damaged) =
+        OperationSettings::read(OpKind::Profile, &s.options(), &stored, &tools, 10.0);
+    assert_eq!((read, damaged), (s.clone(), 0));
+    let edited = s.edit("rpm", "12,000", &tools, 10.0).unwrap();
+    assert_eq!(edited.output, s.output, "another edit keeps it");
+    let mut bad = stored;
+    bad.insert("output".into(), serde_json::json!({ "n": 0 }));
+    let (read, damaged) =
+        OperationSettings::read(OpKind::Profile, &s.options(), &bad, &tools, 10.0);
+    assert_eq!((read.output, damaged), (None, 1));
+}

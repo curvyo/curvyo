@@ -4,6 +4,7 @@
 //! "moved" mark.
 
 mod history;
+mod no_outputs;
 mod outputs;
 #[cfg(test)]
 mod outputs_tests;
@@ -23,6 +24,8 @@ use curvyo_laser_core::LibraryWrite;
 use serde_json::{Value, json};
 
 use super::super::Session;
+pub(in crate::session) use no_outputs::takes_no_outputs;
+pub(in crate::session) use outputs::cause_text;
 pub(in crate::session) use section::Mode;
 use section::{Held, Values, held_section};
 pub(in crate::session) use view::config_check;

@@ -84,6 +84,10 @@ impl VirtualGrbl {
         }
         if self.running.is_none() && !self.start_next() {
             self.speed_sq = 0.0;
+            // every block ahead of a queued output word has run: it acts now
+            while let Some((_, pin, value)) = self.pin_queue.pop_front() {
+                self.set_pin(pin, value);
+            }
             return false;
         }
         let Some(r) = self.running.as_mut() else {
@@ -115,6 +119,14 @@ impl VirtualGrbl {
         let blocks: Vec<Block> = self.queue.iter().map(|q| q.0).collect();
         let plan = durations(&blocks, self.speed_sq, &self.settings);
         self.queue.pop_front();
+        self.started += 1;
+        while let Some(&(ahead, pin, value)) = self.pin_queue.front() {
+            if ahead >= self.started {
+                break;
+            }
+            self.pin_queue.pop_front();
+            self.set_pin(pin, value);
+        }
         let (duration, exit_sq) = plan.first().copied().unwrap_or((0.0, 0.0));
         self.running = Some(Running {
             from: self.pos,

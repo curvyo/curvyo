@@ -371,6 +371,9 @@ impl Controller for SmoothieController {
         self.now = at;
         let busy = !matches!(self.step, Step::Idle);
         match command {
+            ControllerCommand::SetPin { line } => {
+                crate::controller::pin_refused(line, "Smoothieware")
+            }
             ControllerCommand::Start { .. }
             | ControllerCommand::StartAt { .. }
             | ControllerCommand::Pause

@@ -14,6 +14,8 @@ pub use config::{
 };
 pub use event::{EndResult, HOOK_PATH, HOOK_PROTOCOL, HookEvent, environment};
 pub use failure::{FailureAction, HookCause, cause_phrase, on_failure};
-pub use hand::{HandRefusal, HandSwitch, hand_switch, hook_safe_values, job_blocks_hand_switch};
+pub use hand::{
+    HandNow, HandRefusal, HandSwitch, hand_busy_cause, hand_switch, hook_safe_values, pin_values,
+};
 pub use marker::{MAX_MARKER_BYTES, MarkerRead, read_marker, values_before};
-pub use wire::{AddonEntry, AddonFailure, KIND_AIR_PUMP, with_failure};
+pub use wire::{AddonEntry, AddonFailure, KIND_AIR_PUMP, PinValue, with_failure};

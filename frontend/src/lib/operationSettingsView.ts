@@ -5,6 +5,7 @@
  * Rust fixtures `operations_view/settings_*.json` pin both sides. No cast: a missing field, a wrong
  * type or an enum text this build does not know decodes to `null`.
  */
+import { decodeOutputRow, type OperationOutputRow } from "./operationOutputView.ts";
 import { asPickKind, type PickKind } from "./picks.ts";
 
 /** The kinds of a material's set. */
@@ -97,6 +98,9 @@ export interface OperationSettings {
   /** The Air flow field while the machine has an Air pump (`specs/qg91-machine-heads` criterion
    * 36): the operation's own flow (`null`: the pump's default) and that default. */
   airFlow?: { value: number | null; default: number };
+  /** The Output row while the machine's config holds an output or the operation stores one
+   * (`specs/bkdk` S2b-C1); absent otherwise. */
+  machineOutput?: OperationOutputRow;
 }
 
 /** The lower part of an unfolded row (`specs/0111` criterion 20). */
@@ -485,6 +489,7 @@ export function decodeSettings(value: unknown): OperationSettings | null | undef
   const options = asOptions(value.options);
   const pick = asPickKind(value.pick);
   const picks = asPickChoices(value.picks);
+  const machineOutput = decodeOutputRow(value.machine_output);
   if (
     pick === null ||
     picks === null ||
@@ -494,6 +499,7 @@ export function decodeSettings(value: unknown): OperationSettings | null | undef
     !whole(value.max_speed_mm_min) ||
     (value.head_w !== undefined && !finite(value.head_w)) ||
     (value.air_flow !== undefined && !isAirFlow(value.air_flow)) ||
+    machineOutput === undefined ||
     !STATES.includes(value.state) ||
     needs === null ||
     reason === undefined ||
@@ -538,6 +544,7 @@ export function decodeSettings(value: unknown): OperationSettings | null | undef
     maxSpeedMmMin: value.max_speed_mm_min as number,
     ...(value.head_w === undefined ? {} : { headW: value.head_w as number }),
     ...(isAirFlow(value.air_flow) ? { airFlow: value.air_flow } : {}),
+    ...(machineOutput ? { machineOutput } : {}),
   };
 }
 

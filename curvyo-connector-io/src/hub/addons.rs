@@ -8,8 +8,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::addon::{
-    AddonConfig, AddonEntry, AddonFailure, EndResult, FailureAction, HookEvent, environment,
-    on_failure, values_before,
+    AddonConfig, AddonEntry, AddonFailure, EndResult, FailureAction, HookEvent, PinValue,
+    environment, on_failure, values_before,
 };
 use curvyo_connector_core::{ErrorCode, Message, Peer, Role, State};
 
@@ -18,7 +18,8 @@ use crate::admin_log::AdminEvent;
 use crate::grbl::stream::AddonWait;
 use crate::hooks::{HookFolders, Reply, Request, Runner, Unusable, call, sha256_hex};
 
-mod outputs;
+mod held;
+pub(super) mod outputs;
 
 /// The host's own name in the logs.
 const CONNECTOR: &str = "connector";
@@ -60,8 +61,12 @@ pub(crate) struct AddonState {
     /// The ids last told to the controller.
     told: Vec<String>,
     subscribers: Vec<Sender<Message>>,
+    /// The pins the controller holds as far as known, as outputs (`Addons.pins`, S2b-C13).
+    pins: Vec<PinValue>,
     /// Safe values, hand switches and the values shown (`specs/bkdk` S2-C10 to S2-C12).
     outputs: outputs::OutputState,
+    /// The outputs switched by hand while the job is held and their restore at Resume (S2b-C12).
+    held: held::HeldState,
 }
 
 impl AddonState {
@@ -96,6 +101,7 @@ impl AddonState {
                 })
                 .collect(),
             end_failed: self.end_failed.clone(),
+            pins: self.pins.clone(),
         }
     }
 
@@ -124,7 +130,8 @@ impl AddonState {
 
     /// The pause cause `Status` carries while the job waits for a Resume.
     pub(super) fn pause_cause(&self) -> Option<AddonFailure> {
-        self.paused.as_ref().map(|(failure, _)| failure.clone())
+        let paused = self.paused.as_ref().map(|(failure, _)| failure.clone());
+        paused.or_else(|| self.held.failure())
     }
 }
 
@@ -302,6 +309,9 @@ impl Hub {
         if skip && (inner.addons.paused.is_some() || inner.addons.job_active) {
             inner.addons.skipped = true;
             inner.addons.paused = None;
+            // the owner chose the rest of the job without add-ons: no hook is set back, a pin is
+            Self::keep_pin_notes(inner);
+            inner.addons.resume_by = None;
             inner.addons.queue.clear();
             for id in inner.addons.running_ids_all() {
                 self.append_admin(inner, &peer.name, &AdminEvent::AddonSkipped { id });
@@ -312,12 +322,28 @@ impl Hub {
             {
                 controller.addon_passed();
             }
+            if inner.machine.state() == State::Paused && inner.addons.held.has_notes() {
+                inner.addons.resume_by = Some(peer.clone());
+                return Some(vec![inner.machine.status()]);
+            }
             return None;
         }
-        let (_, request) = inner.addons.paused.take()?;
-        inner.addons.queue.push_front(request);
-        inner.addons.resume_by = Some(peer.clone());
-        Some(vec![inner.machine.status()])
+        inner.addons.held.retry();
+        if inner.addons.resume_by.is_some() {
+            // a Resume is on its way: the job goes on once the add-ons are done
+            return Some(vec![inner.machine.status()]);
+        }
+        if let Some((_, request)) = inner.addons.paused.take() {
+            inner.addons.queue.push_front(request);
+            inner.addons.resume_by = Some(peer.clone());
+            return Some(vec![inner.machine.status()]);
+        }
+        if inner.machine.state() == State::Paused && inner.addons.held.has_notes() {
+            // outputs switched by hand are set back to the job's value before the job goes on
+            inner.addons.resume_by = Some(peer.clone());
+            return Some(vec![inner.machine.status()]);
+        }
+        None
     }
 
     /// Tells the controller which add-ons the stream holds for.
@@ -331,7 +357,9 @@ impl Hub {
 
     /// The add-on work of one turn: a finished call, a job that ended, the next call.
     pub(super) fn addons_turn(&self, inner: &mut Inner, now: Instant) {
-        if inner.addons.entries.is_empty() && inner.addons.told.is_empty() {
+        Self::sync_pins(inner);
+        let restoring = inner.addons.resume_by.is_some() || inner.addons.held.busy();
+        if inner.addons.entries.is_empty() && inner.addons.told.is_empty() && !restoring {
             return;
         }
         if inner.addons.running_ids() != inner.addons.told || inner.addons.serving.is_none() {
@@ -369,6 +397,9 @@ impl Hub {
             || !inner.addons.queue.is_empty()
             || Self::outputs_next(inner)
         {
+            return;
+        }
+        if inner.addons.serving.is_none() && self.held_resume(inner, now) {
             return;
         }
         if inner.addons.serving.take().is_some() {

@@ -486,6 +486,11 @@ export function OperationsSection({ api, selectionCount, onReturnFocus, fixtureJ
                           row={entry.row}
                           body={entry.row.body}
                           onEdit={(field, text) => api.editField(entry.row.id, field, text)}
+                          output={
+                            entry.row.body.family === "cnc"
+                              ? { pick: (output) => settings.machineOutput(entry.row.id, output), level: (text) => settings.machineOutputLevel(entry.row.id, text) }
+                              : undefined
+                          }
                           hsv={api.hsv}
                           onReturnToRow={() => focusRow(listRef.current, entry.index, true)}
                           rowKey={operationIdKey(entry.row.id)}

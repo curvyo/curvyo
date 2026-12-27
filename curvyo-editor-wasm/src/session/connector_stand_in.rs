@@ -28,6 +28,18 @@ pub(crate) fn connector_takes(
     family: Family,
     s_max: u32,
 ) -> Held {
+    connector_takes_with(sent, config, family, s_max, Vec::new())
+}
+
+/// [`connector_takes`] for a connector that has the add-ons `addons` (id and whether it takes
+/// flow steps), which a hook output names (`specs/bkdk` S2b-C6).
+pub(crate) fn connector_takes_with(
+    sent: &SentJobFile,
+    config: Option<MachineConfig>,
+    family: Family,
+    s_max: u32,
+    addons: Vec<(String, bool)>,
+) -> Held {
     let mode = match sent.shape.mode_word() {
         Some("laser") => JobMode::Laser,
         _ => JobMode::Spindle,
@@ -40,6 +52,7 @@ pub(crate) fn connector_takes(
         family,
         s_max: Some(s_max),
     }));
+    machine.set_addons(addons);
     machine.set_machine_config(config.map(|config| StoredConfig {
         config,
         base: "base".to_owned(),

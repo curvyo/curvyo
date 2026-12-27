@@ -499,7 +499,9 @@ export const SETTLES: Record<
   // The connector's answer ends the press; the status then drives the busy look (`specs/0118` W29).
   frame: { done: () => true, ms: 0 },
   // A pending pause is the connector's answer: from there the status drives Pause (`specs/0133`).
-  resume: { done: (s) => s?.state.name !== "Paused" && !pausePending(s), ms: 3_000 },
+  // Also the end of a Resume whose restore failed: a failure stands again (S2b-C12). The hub starts a
+  // Resume with no failure, so one that stands is the restore's or the retried hook's.
+  resume: { done: (s) => (s?.state.name !== "Paused" && !pausePending(s)) || (s?.state.name === "Paused" && s.addon_failure != null), ms: 10_000 },
   // An owner's Resume without the add-on (`specs/qg91-machine-heads` criterion 53).
   resume_without_addons: { done: (s) => s?.state.name !== "Paused", ms: 3_000 },
   pause: { done: (s) => s?.state.name !== "Running" || pausePending(s), ms: 3_000 },

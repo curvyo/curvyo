@@ -109,6 +109,7 @@ pub use focus::{
 pub use frame_text::{
     FrameMoves, NotAFrame, check as check_frame, check_in as check_frame_in, check_spindle,
 };
+pub use gcode_words::{pin_word, pin_word_kind};
 pub use go_position::{Here, PositionError, SAME_PLACE, position_legs, travel_and_homing};
 pub use handshake::{Handshake, Outcome, PROTOCOL_VERSION};
 pub use input_config::{InputConfig, MAX_INPUTS, check_inputs, input_environment};

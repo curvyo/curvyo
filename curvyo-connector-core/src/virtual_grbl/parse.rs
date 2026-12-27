@@ -107,6 +107,16 @@ pub enum Action {
     Dwell(f64),
     /// `M0`: a program pause until cycle start.
     Pause,
+    /// grblHAL's `M62` to `M65`, `M67`, `M68`: output `pin` to `value` percent; `now` acts at
+    /// parse (`M64`, `M65`, `M68`), else with the next block (`M62`, `M63`, `M67`).
+    Output {
+        /// The pin or analog channel, 0 to 15.
+        pin: u32,
+        /// 0 to 100.
+        value: u8,
+        /// Acts at once, not with the motion.
+        now: bool,
+    },
 }
 
 fn words(line: &str) -> Result<Vec<(char, f64)>, u16> {
@@ -138,6 +148,12 @@ const G_CODES: &[i64] = &[
 ];
 /// The M codes GRBL 1.1 has, in tenths (no `M6`).
 const M_CODES: &[i64] = &[0, 10, 20, 30, 40, 50, 70, 80, 90, 300];
+/// The M codes grblHAL adds that the virtual one has: the output words `M62` to `M65`, `M67`, `M68`.
+const M_CODES_HAL: &[i64] = &[
+    0, 10, 20, 30, 40, 50, 70, 80, 90, 300, 620, 630, 640, 650, 670, 680,
+];
+/// The pins and analog channels the virtual grblHAL has.
+const OUTPUTS: u32 = 16;
 
 /// A G or M number in whole tenths; `None` for a value that is not.
 fn tenths(value: f64) -> Option<i64> {
@@ -167,6 +183,8 @@ fn known(value: f64, list: &[i64]) -> Result<i64, u16> {
 
 /// The value words GRBL 1.1 takes.
 const VALUE_WORDS: &str = "FIJKLNPRSTXYZ";
+/// The value words grblHAL's analog output words add.
+const VALUE_WORDS_HAL: &str = "FIJKLNPRSTXYZEQ";
 
 /// A non-modal command of a block (modal group 0).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,9 +234,13 @@ struct Block {
     ijk: [Option<f64>; 3],
     /// The `R` word.
     radius: Option<f64>,
+    /// The output word of the block (`M62` to `M65`, `M67`, `M68` as whole tenths), grblHAL only.
+    output: Option<i64>,
+    /// The `E` and `Q` words of an analog output word.
+    eq: [Option<f64>; 2],
 }
 
-fn read_block(line: &str, next: &mut Modal) -> Result<Block, u16> {
+fn read_block(line: &str, next: &mut Modal, hal: bool) -> Result<Block, u16> {
     let mut b = Block::default();
     let mut seen = String::new();
     for (letter, value) in words(line)? {
@@ -263,8 +285,9 @@ fn read_block(line: &str, next: &mut Modal) -> Result<Block, u16> {
                 }
             }
             'M' => {
-                let m = known(value, M_CODES)?;
+                let m = known(value, if hal { M_CODES_HAL } else { M_CODES })?;
                 match m {
+                    620..=680 => b.output = Some(m),
                     0 => b.pause = true,
                     30 => b.spindle = Some(Spindle::Cw),
                     40 => b.spindle = Some(Spindle::Ccw),
@@ -272,7 +295,7 @@ fn read_block(line: &str, next: &mut Modal) -> Result<Block, u16> {
                     _ => {}
                 }
             }
-            l if VALUE_WORDS.contains(l) => {
+            l if (if hal { VALUE_WORDS_HAL } else { VALUE_WORDS }).contains(l) => {
                 if seen.contains(l) {
                     return Err(codes::REPEATED_WORD);
                 }
@@ -282,6 +305,8 @@ fn read_block(line: &str, next: &mut Modal) -> Result<Block, u16> {
                     'F' => next.feed = Some(value * scale),
                     'S' => next.rpm = value,
                     'P' => b.words[0] = Some(value),
+                    'E' => b.eq[0] = Some(value),
+                    'Q' => b.eq[1] = Some(value),
                     'L' => b.words[1] = Some(value),
                     'X' => b.axes[0] = Some(value * scale),
                     'Y' => b.axes[1] = Some(value * scale),
@@ -436,8 +461,54 @@ fn motion_action(b: &Block, next: &Modal, pos: [f64; 3], feed_mm_min: f64) -> Re
 /// # Errors
 /// The GRBL 1.1 error number of a line GRBL refuses; the modal state is then unchanged.
 pub fn parse_line(line: &str, modal: &mut Modal, pos: [f64; 3]) -> Result<Vec<Action>, u16> {
+    parse_line_for(line, modal, pos, false)
+}
+
+/// The output word of `b` as an action: the pin and the percent, `now` for the words that act at
+/// parse. The error numbers are a guess of grblHAL's (Not verified): 28 for a missing word, 3
+/// for a number out of range.
+fn output_action(b: &Block, word: i64) -> Result<Action, u16> {
+    let whole = |v: f64, limit: u32| -> Result<u32, u16> {
+        if v.fract().abs() > 1e-9 || v < 0.0 || v >= f64::from(limit) {
+            return Err(codes::INVALID_STATEMENT);
+        }
+        // invariant: a whole number from 0 to under `limit`
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        Ok(v as u32)
+    };
+    let now = matches!(word, 640 | 650 | 680);
+    if matches!(word, 670 | 680) {
+        let (Some(e), Some(q)) = (b.eq[0], b.eq[1]) else {
+            return Err(codes::VALUE_WORD_MISSING);
+        };
+        let pin = whole(e, OUTPUTS)?;
+        if !(0.0..=100.0).contains(&q) {
+            return Err(codes::INVALID_STATEMENT);
+        }
+        // invariant: 0 to 100 checked, rounded to a whole percent
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let value = q.round() as u8;
+        return Ok(Action::Output { pin, value, now });
+    }
+    let p = b.words[0].ok_or(codes::VALUE_WORD_MISSING)?;
+    let pin = whole(p, OUTPUTS)?;
+    let value = if matches!(word, 620 | 640) { 100 } else { 0 };
+    Ok(Action::Output { pin, value, now })
+}
+
+/// As [`parse_line`], for GRBL 1.1 (`hal` false) or the virtual grblHAL (`hal` true), which adds
+/// the output words `M62` to `M65`, `M67` and `M68`.
+///
+/// # Errors
+/// The error number of a line the controller refuses; the modal state is then unchanged.
+pub fn parse_line_for(
+    line: &str,
+    modal: &mut Modal,
+    pos: [f64; 3],
+    hal: bool,
+) -> Result<Vec<Action>, u16> {
     let mut next = *modal;
-    let b = read_block(line, &mut next)?;
+    let b = read_block(line, &mut next, hal)?;
     let has_axes = b.axes.iter().any(Option::is_some);
     check(&b, has_axes)?;
     if let Some(m) = b.motion {
@@ -460,6 +531,9 @@ pub fn parse_line(line: &str, modal: &mut Modal, pos: [f64; 3]) -> Result<Vec<Ac
         return Err(codes::NO_AXIS_WORDS);
     }
     let mut actions = Vec::new();
+    if let Some(word) = b.output {
+        actions.push(output_action(&b, word)?);
+    }
     if let Some(s) = b.spindle {
         next.spindle = s;
     }

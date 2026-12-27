@@ -5,6 +5,8 @@
 **(Proposal)** are the architect's. Decided before the first release, because after it every file in the
 wild is one a later build must read.
 
+*Amended by [ADR 0hq1](0hq1-outputs-from-operations-and-the-held-hand-switch.md), 2026-12-27: the feature `machine.operation_output` v1, Readonly.*
+
 ## Context
 
 `format_version` (now 110, `document.rs`) rises with almost every story that adds a key. A build that

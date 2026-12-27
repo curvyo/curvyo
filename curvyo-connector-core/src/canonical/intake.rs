@@ -87,6 +87,21 @@ pub fn dialect_keys(family: Family) -> Vec<String> {
     keys.iter().map(|k| (*k).to_owned()).collect()
 }
 
+/// The first family that takes dialect `key` (GRBL before grblHAL, so `mill-grbl` is GRBL's): the
+/// inverse of [`dialect_keys`]. `None` for a key no family takes (`laser-marlin`, export only).
+#[must_use]
+pub fn family_of_key(key: &str) -> Option<Family> {
+    [
+        Family::Grbl,
+        Family::GrblHal,
+        Family::LinuxCnc,
+        Family::Smoothie,
+        Family::Duet,
+    ]
+    .into_iter()
+    .find(|family| dialect_keys(*family).iter().any(|k| k == key))
+}
+
 /// The versions of the machine config this connector reads (`MachineConfig.format`): 2 adds the
 /// logical outputs (`specs/bkdk` slice 2).
 pub const CONFIG_VERSIONS: [u32; 2] = [1, 2];

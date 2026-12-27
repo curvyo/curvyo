@@ -115,6 +115,7 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("scale_power", "Scale power"),
     ("scale_all", "Scale all"),
     ("edit_air_flow", "Edit air flow"),
+    ("edit_output", "Edit output"),
     ("edit_material", "Edit material"),
     ("rename_material", "Rename material"),
     ("delete_material", "Delete material"),

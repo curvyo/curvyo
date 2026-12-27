@@ -60,6 +60,15 @@ fn settings_hold(document: &Document, key: &str) -> bool {
     })
 }
 
+/// `machine.operation_output`: an operation of a laser or a CNC page holds `output` (ADR 0hq1).
+pub(crate) fn machine_operation_output(document: &Document) -> bool {
+    [LASER, CNC].into_iter().any(|process| {
+        any_operation(document, process, |_, settings| {
+            settings.and_then(|s| s.get("output")).is_some()
+        })
+    })
+}
+
 /// `laser.head_watts`: an operation's `op_settings` holds `set_for_w`.
 pub(crate) fn laser_head_watts(document: &Document) -> bool {
     settings_hold(document, "set_for_w")
@@ -314,6 +323,8 @@ mod tests {
             &json!({ "set_for_w": 10.0, "air_flow_pct": 5 }),
         );
         operation(&d, laser_all, "cut", &json!({}));
+        // An `output` on a CNC operation lists `machine.operation_output`.
+        operation(&d, cnc, "profile", &json!({ "output": { "n": 1 } }));
         operation(&d, embroidery, "lettering", &json!({ "trim": "never" }));
         d.set_process_register(
             cnc,

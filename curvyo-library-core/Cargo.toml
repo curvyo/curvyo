@@ -26,3 +26,5 @@ sha2.workspace = true
 # Inflates the shipped keyword file (spec `0153`, ADR 0087 decision 7); already in both builds
 # through `zip`, now direct.
 flate2.workspace = true
+# The canonical output words an operation's Output becomes (`operation_output`, ADR 0hq1); the external crate's pinned tag (ADR g155).
+machine-formats-core.workspace = true

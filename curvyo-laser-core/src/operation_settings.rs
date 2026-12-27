@@ -2,6 +2,7 @@
 //! 24 to 28, ADR 0056 §5; `specs/0150` criterion 15): its numbers, its material link and its
 //! typed overrides, read with their damage.
 
+use curvyo_library_core::{OPERATION_OUTPUT_KEY, OperationOutput};
 use serde_json::{Map, Value, json};
 
 use crate::machine_profile::{DefaultNumbers, FeedRate};
@@ -49,6 +50,9 @@ pub struct StoredSettings {
     pub set_for_w: Option<OpticalPower>,
     /// The operation's air flow (criterion 36); `None` is the Air pump's Default flow.
     pub air_flow_pct: Option<FlowPercent>,
+    /// The machine output the operation switches for its moves (`specs/bkdk` S2b-C2); `None`
+    /// switches none.
+    pub output: Option<OperationOutput>,
 }
 
 /// Why a stored `op_settings` does not read: it is kept, runs nothing and is never repaired.
@@ -75,6 +79,8 @@ pub enum SettingsDamage {
     BadWatts,
     /// An `air_flow_pct` that is no whole number 0 to 100 (adrs H13).
     BadFlow,
+    /// An `output` that is no `{ n, pct }` of an output 1 to 999 and a level 0 to 100.
+    BadOutput,
 }
 
 /// The stored value as read; an absent value reads as own numbers (`specs/0150` criterion 15).
@@ -278,6 +284,7 @@ fn read_stored(value: &Value, kind: OperationKind) -> Result<StoredSettings, Set
         "overrides",
         KEY_SET_FOR_W,
         KEY_AIR_FLOW,
+        OPERATION_OUTPUT_KEY,
     ];
     if map.keys().any(|k| !known.contains(&k.as_str())) {
         return Err(SettingsDamage::UnknownKey);
@@ -314,6 +321,10 @@ fn read_stored(value: &Value, kind: OperationKind) -> Result<StoredSettings, Set
         None => None,
         Some(value) => Some(read_flow(value).ok_or(SettingsDamage::BadFlow)?),
     };
+    let output = match map.get(OPERATION_OUTPUT_KEY) {
+        None => None,
+        Some(value) => Some(OperationOutput::read(value).ok_or(SettingsDamage::BadOutput)?),
+    };
     Ok(StoredSettings {
         main,
         interval,
@@ -322,6 +333,7 @@ fn read_stored(value: &Value, kind: OperationKind) -> Result<StoredSettings, Set
         overrides,
         set_for_w,
         air_flow_pct,
+        output,
     })
 }
 
@@ -338,6 +350,7 @@ impl StoredSettings {
             overrides: Overrides::default(),
             set_for_w: None,
             air_flow_pct: None,
+            output: None,
         }
     }
 
@@ -381,6 +394,9 @@ impl StoredSettings {
         }
         if let Some(flow) = self.air_flow_pct {
             map.insert(KEY_AIR_FLOW.to_owned(), json!(flow.get()));
+        }
+        if let Some(output) = self.output {
+            map.insert(OPERATION_OUTPUT_KEY.to_owned(), output.to_value());
         }
         Value::Object(map)
     }

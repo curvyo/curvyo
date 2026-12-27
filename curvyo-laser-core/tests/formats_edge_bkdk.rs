@@ -32,7 +32,7 @@ fn s1_c3_the_crate_holds_no_writer_of_the_grbl_text() {
         .collect();
     names.sort();
     // The writers (`job_write_grbl`) moved; the dispatch, the add-on facts, the adapter, its canonical translation, the
-    // frame writer (until 1n95 slice D), the ramp and the ticks stay.
+    // frame writer (until 1n95 slice D), the operation outputs' words (2b), the ramp and the ticks stay.
     assert_eq!(
         names,
         [
@@ -41,6 +41,8 @@ fn s1_c3_the_crate_holds_no_writer_of_the_grbl_text() {
             "job_write_canonical.rs",
             "job_write_frame.rs",
             "job_write_lacks.rs",
+            "job_write_outputs.rs",
+            "job_write_outputs_tests.rs",
             "job_write_program.rs",
             "job_write_ramp.rs",
             "job_write_ramp_tests.rs",

@@ -1,0 +1,19 @@
+; Curvyo job: Laser 1
+; Machine: K40
+; 1 Cut 1
+G21
+G90
+G17
+M5
+M4 S0
+G4 P0
+(curvyo addon dimmer 40)
+G0 X10.000 Y270.000
+G1 X10.000 Y290.000 F600 S600
+G1 X30.000 Y290.000
+G1 X30.000 Y270.000
+G1 X10.000 Y270.000
+M5
+G4 P0
+(curvyo addon dimmer 0)
+G0 X0.000 Y0.000

@@ -324,6 +324,7 @@ impl Controller for GpglController {
             | ControllerCommand::ChangeReplay { .. }
             | ControllerCommand::ResumePlanned { .. }
             | ControllerCommand::SetZero { .. } => Vec::new(),
+            ControllerCommand::SetPin { line } => crate::controller::pin_refused(line, "A cutter"),
         }
     }
 

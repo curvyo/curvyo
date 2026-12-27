@@ -10,6 +10,8 @@ slice 3. Extends [ADR 0038](0038-machine-profile-records.md) (records),
 [ADR 0039](0039-machine-profile-copy-in-the-project-file.md) (the page's copy) and
 [ADR dqvc](dqvc-project-file-features-instead-of-a-version-per-change.md) (features).
 
+*Amended by [ADR 0hq1](0hq1-outputs-from-operations-and-the-held-hand-switch.md), 2026-12-27: `curvyo-library-core` holds a second type, `OperationOutput`, that both families share.*
+
 ## Context
 
 bCNC keeps header and footer G-code on the PC. The customer's request brings them back.

@@ -272,3 +272,37 @@ fn the_link_stores_a_pick_but_never_best() {
         );
     }
 }
+
+#[test]
+fn an_operations_output_round_trips_and_a_bad_one_is_damage() {
+    let value = json!({
+        "main": {"power_pct": 50.0, "speed_mm_min": 600, "passes": 1},
+        "output": {"n": 2, "pct": 40},
+    });
+    let SettingsRead::Stored(stored) = read_settings(
+        Some(&value),
+        OperationKind::Cut,
+        crate::DefaultNumbers::BUILT_IN,
+    ) else {
+        panic!("reads");
+    };
+    assert_eq!(
+        stored.output,
+        Some(OperationOutput::new(2, Some(40)).unwrap())
+    );
+    assert_eq!(stored.to_value(), value, "written back as read");
+    let plain = StoredSettings::own(OperationKind::Cut, set(50.0, 600, 1), None);
+    assert_eq!(plain.output, None);
+    assert!(
+        plain.to_value().get("output").is_none(),
+        "written only when set"
+    );
+    for bad in [json!(2), json!({"n": 0}), json!({"n": 2, "pct": 101})] {
+        let mut damaged = value.clone();
+        damaged["output"] = bad;
+        assert_eq!(
+            damage(&damaged, OperationKind::Cut),
+            Some(SettingsDamage::BadOutput)
+        );
+    }
+}

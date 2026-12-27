@@ -33,6 +33,7 @@ mod look_burn;
 mod look_overlay;
 mod look_picture;
 mod options;
+mod output;
 pub(in crate::session) mod path_marks;
 pub(in crate::session) mod path_options;
 #[cfg(test)]

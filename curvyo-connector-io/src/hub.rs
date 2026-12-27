@@ -49,6 +49,7 @@ use crate::job_store::{self, JobStore};
 use crate::pairing_code::PairingCodes;
 use crate::spki::SpkiHash;
 
+pub use addons::outputs::OutputStart;
 pub use credentials::{AuthAnswer, RotateError, Rotation};
 use link::{controller_of, serial_port_of};
 pub use locks::Origin;
@@ -417,7 +418,11 @@ impl Hub {
             return answer;
         }
         if let Message::SetOutput { output, value } = message {
-            return Self::set_output(&mut inner, output, value, peer);
+            return match self.switch_output(&mut inner, output, value, peer, now) {
+                OutputStart::Done(answers) => answers,
+                // a pin's answer belongs to the connection that waits for it (`set_output`)
+                OutputStart::Wait(_) => Vec::new(),
+            };
         }
         if let Message::SubmitJob { name, .. } = &message
             && inner.machine.exits_after_job()
@@ -659,6 +664,7 @@ impl Hub {
                 self.finish_points(inner, event);
                 return Some(written);
             }
+            Event::PinAnswered { .. } => self.finish_pin(inner, event),
             Event::PointsRead(_)
             | Event::PointsNotRead(_)
             | Event::PointsRefused(_)

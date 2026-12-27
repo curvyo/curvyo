@@ -22,7 +22,7 @@ use std::collections::VecDeque;
 
 pub use arc::arc_segments;
 pub use coords::{Coords, SYSTEMS};
-pub use parse::{Action, Modal, Motion, Spindle, parse_line};
+pub use parse::{Action, Modal, Motion, Spindle, parse_line, parse_line_for};
 pub use planner::{Block, PlanTime, Seconds, block, durations, junction_max_sq, plan_time};
 pub use probe::{ProbeEnd, ProbeKind, Scene, probe};
 pub use settings::GrblSettings;
@@ -102,6 +102,17 @@ pub struct VirtualGrbl {
     /// A scripted refusal (a test double): a line that starts with the text answers
     /// `error:<code>` and does nothing else.
     scripted_error: Option<(String, u16)>,
+    /// The machine is grblHAL: its banner, and the output words `M62` to `M65`, `M67`, `M68`.
+    hal: bool,
+    /// The pin states, by pin, of the pins a word set.
+    pin_states: Vec<(u32, u8)>,
+    /// Queued output words (`M62`, `M63`, `M67`): the number of blocks ahead of the word when it
+    /// was read, the pin and the percent. A word acts when the block after it starts.
+    pin_queue: VecDeque<(u64, u32, u8)>,
+    /// The blocks started so far.
+    started: u64,
+    /// Every output word that acted, in order: the pin and the percent.
+    pub pin_log: Vec<(u32, u8)>,
     /// Every move finished, in order.
     pub executed: Vec<Executed>,
     /// What a sender did wrong: an overflowed buffer, a real-time byte inside a line.
@@ -141,12 +152,46 @@ impl VirtualGrbl {
             spindle_stopped: None,
             true_steps: None,
             scripted_error: None,
+            hal: false,
+            pin_states: Vec::new(),
+            pin_queue: VecDeque::new(),
+            started: 0,
+            pin_log: Vec::new(),
             executed: Vec::new(),
             faults: Vec::new(),
             lines: Vec::new(),
         };
         grbl.banner();
         grbl
+    }
+
+    /// A machine just powered up with `settings` that is a grblHAL: its banner says `GrblHAL`,
+    /// and it takes the output words `M62` to `M65`, `M67` and `M68` that GRBL 1.1 refuses
+    /// with `error:20` (`specs/bkdk` S2b-C15's double).
+    #[must_use]
+    pub fn grblhal(settings: GrblSettings) -> Self {
+        let mut grbl = Self::new(settings);
+        grbl.hal = true;
+        grbl.out.clear();
+        grbl.banner();
+        grbl
+    }
+
+    /// The pins an output word set and the percent each holds, by pin number.
+    #[must_use]
+    pub fn pins(&self) -> Vec<(u32, u8)> {
+        let mut pins = self.pin_states.clone();
+        pins.sort_unstable();
+        pins
+    }
+
+    /// An output word acts: the pin holds `value` and the log has it.
+    fn set_pin(&mut self, pin: u32, value: u8) {
+        match self.pin_states.iter_mut().find(|(p, _)| *p == pin) {
+            Some(state) => state.1 = value,
+            None => self.pin_states.push((pin, value)),
+        }
+        self.pin_log.push((pin, value));
     }
 
     /// The settings.
@@ -259,7 +304,11 @@ impl VirtualGrbl {
 
     fn banner(&mut self) {
         self.print("");
-        self.print(&format!("Grbl {VERSION} ['$' for help]"));
+        if self.hal {
+            self.print("GrblHAL 1.1f ['$' or '$HELP' for help]");
+        } else {
+            self.print(&format!("Grbl {VERSION} ['$' for help]"));
+        }
         if self.locked {
             self.print("[MSG:'$H'|'$X' to unlock]");
         }
@@ -315,6 +364,8 @@ mod tests_c6;
 mod tests_c7;
 #[cfg(test)]
 mod tests_s11;
+#[cfg(test)]
+mod tests_s2b;
 #[cfg(test)]
 mod tests_s4b;
 #[cfg(test)]

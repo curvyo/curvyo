@@ -1,0 +1,24 @@
+(curvyo canonical 1 laser)
+(Curvyo job: Laser 1)
+(Machine: Diode 10 W)
+(1 Cut 1)
+(2 Cut 2)
+(3 Cut 3)
+G21 G90 G17 G94
+M4 S0
+M68 E1 Q40
+M64 P3
+G0 X20 Y100
+G1 X80 Y100 F600 S500
+M65 P3
+M68 E1 Q40
+M68 E4 Q60
+G0 X80 Y150
+G1 X20 Y150
+M68 E4 Q0
+M68 E1 Q40
+G0 X20 Y200
+G1 X80 Y200
+M5
+G0 X0 Y0
+M2

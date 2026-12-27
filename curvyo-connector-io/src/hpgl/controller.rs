@@ -240,6 +240,7 @@ impl Controller for HpglController {
             | ControllerCommand::ChangeReplay { .. }
             | ControllerCommand::ResumePlanned { .. }
             | ControllerCommand::SetZero { .. } => Vec::new(),
+            ControllerCommand::SetPin { line } => crate::controller::pin_refused(line, "A plotter"),
         }
     }
 

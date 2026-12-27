@@ -187,8 +187,13 @@ impl Session {
             return None;
         }
         let format = job.input.machine.values.output_format;
-        // invariant: `dialect_refusal` found nothing, so the dialect lacks nothing the job needs and `write` cannot refuse
-        let bytes = write(format, &job.built.job).ok()?;
+        // An operation's output is written as the connector translates it (S2b-C3); a refusal of
+        // it, with the operation named, is the Export button's cause (S2b-C4, S2b-C5).
+        let bytes = match self.laser_output_bytes(&job) {
+            Some(translated) => translated.ok()?,
+            // invariant: `dialect_refusal` found nothing, so the dialect lacks nothing the job needs and `write` cannot refuse
+            None => write(format, &job.built.job).ok()?,
+        };
         let exports = &mut self.output.exports;
         let token = exports.next;
         exports.next = exports.next.wrapping_add(1);

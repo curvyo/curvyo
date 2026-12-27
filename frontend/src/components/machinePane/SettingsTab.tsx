@@ -16,7 +16,7 @@ import { useLinkEntry } from "@/hooks/useLinkEntry";
 import { useMachineSettingsIo } from "@/hooks/useMachineSettingsIo";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import { type SettingsView, decodeSettingsView, diffLines, footerText, groupCount, linkJson } from "@/lib/machineSettingsView";
-import { addonsAnswer } from "@/lib/addonsView";
+import { RESUMING, addonsAnswer, pinsAnswer } from "@/lib/addonsView";
 import { lostOutputsWrite } from "@/lib/outputsView";
 import type { MachineRow } from "@/lib/machinesView";
 import { isTauri } from "@/platform/host";
@@ -325,7 +325,9 @@ export function SettingsTab({
  * out of reach or holds no setup for this machine's job mode. */
 function Outputs({ machineId, workbenches, index }: { machineId: string; workbenches: WorkbenchesApi; index: number }) {
   const entry = useLinkEntry(machineId, "", false, false);
-  const view = workbenches.machines.outputsView(machineId, addonsAnswer(entry.addons), entry.status?.state.name ?? "");
+  // This app's own Resume sets the outputs back before the job goes on: the switches read "Resuming".
+  const state = entry.busy === "resume" ? RESUMING : (entry.status?.state.name ?? "");
+  const view = workbenches.machines.outputsView(machineId, addonsAnswer(entry.addons), state, pinsAnswer(entry.addons));
   // The group leaves with the link; the failure of a write that was on its way outlives it.
   // The act of the last write, so a failure that comes later (also after the group left) leads with its words.
   const [verb, setVerb] = useState("Not saved");

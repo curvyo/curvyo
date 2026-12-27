@@ -280,6 +280,11 @@ pub fn use_pick(
             SettingsRead::Stored(stored) => stored.air_flow_pct,
             SettingsRead::Damaged(_) => None,
         },
+        // likewise the Output row alone writes the output
+        output: match previous {
+            SettingsRead::Stored(stored) => stored.output,
+            SettingsRead::Damaged(_) => None,
+        },
     })
 }
 
@@ -413,6 +418,7 @@ pub fn refresh(
         overrides: stored.overrides,
         set_for_w: stored.set_for_w,
         air_flow_pct: stored.air_flow_pct,
+        output: stored.output,
     })
 }
 
@@ -446,6 +452,7 @@ pub fn use_own_numbers(
     own.interval = stored.overrides.main.interval.or(stored.interval);
     own.set_for_w = stored.set_for_w;
     own.air_flow_pct = stored.air_flow_pct;
+    own.output = stored.output;
     Some(own)
 }
 

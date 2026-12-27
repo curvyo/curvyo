@@ -1,12 +1,13 @@
 //! One job streaming to GRBL (`specs/0127` G6, G8 to G11): the prepared lines, what is in flight,
 //! the hold and the running time without pauses. Pure: time comes in as `at`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::time::Duration;
 
 use curvyo_connector_core::distance_word;
 
 use crate::grbl::flow::Flow;
+use crate::grbl::pins::PinSet;
 use crate::grbl::prepare::{is_system, is_tool_change};
 
 /// Where the job stands with GRBL's feed hold.
@@ -69,6 +70,12 @@ pub struct Stream {
     addon_due: Option<(String, u8)>,
     /// A line with `G91` was written since the controller last asked (`take_sent_relative`).
     sent_relative: bool,
+    /// The pin words in flight, by job line (`specs/bkdk` S2b-C13).
+    pin_flight: VecDeque<(u32, PinSet)>,
+    /// The pin words written since the controller last asked (`take_written_pins`).
+    written_pins: Vec<PinSet>,
+    /// The pin word the last answered line was.
+    answered_pin: Option<PinSet>,
 }
 
 /// What the stream waits for from the add-on hooks.
@@ -100,6 +107,9 @@ impl Stream {
             addon_gate: false,
             addon_due: None,
             sent_relative: false,
+            pin_flight: VecDeque::new(),
+            written_pins: Vec::new(),
+            answered_pin: None,
         }
     }
 
@@ -234,6 +244,10 @@ impl Stream {
             out.push(b'\n');
             let distance = distance_word(line);
             self.sent_relative |= distance == Some(true);
+            if let Some(set) = PinSet::of(line) {
+                self.pin_flight.push_back((job_line, set));
+                self.written_pins.push(set);
+            }
             self.flow.push_line(job_line, bytes, distance);
             self.next += 1;
             if alone {
@@ -258,11 +272,24 @@ impl Stream {
     /// GRBL answered the oldest line: its job line, `None` when none was in flight.
     pub fn answer(&mut self) -> Option<u32> {
         let line = self.flow.answer();
+        self.answered_pin = line
+            .filter(|l| self.pin_flight.front().is_some_and(|(f, _)| f == l))
+            .and_then(|_| self.pin_flight.pop_front().map(|(_, set)| set));
         if self.flow.is_idle() {
             self.system = false;
             self.changing = false;
         }
         line
+    }
+
+    /// The pin word the line answered last was, taken once.
+    pub fn take_answered_pin(&mut self) -> Option<PinSet> {
+        self.answered_pin.take()
+    }
+
+    /// The pin words written since the last call, oldest first.
+    pub fn take_written_pins(&mut self) -> Vec<PinSet> {
+        std::mem::take(&mut self.written_pins)
     }
 
     /// Whether a line with `G91` went out since the last call; clears the flag.

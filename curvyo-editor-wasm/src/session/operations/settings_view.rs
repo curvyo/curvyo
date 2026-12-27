@@ -168,6 +168,10 @@ pub struct SettingsView {
     /// criterion 36); absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub air_flow: Option<super::air_flow::AirFlowView>,
+    /// The Output row while the machine's config holds an output or the operation stores one
+    /// (`specs/bkdk` S2b-C1); absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine_output: Option<super::output::OutputRowView>,
 }
 
 /// The lower part of an unfolded row (`specs/0111` criterion 20).
@@ -411,6 +415,8 @@ pub(super) struct PageFacts {
     pub(super) head_w: Option<curvyo_laser_core::OpticalPower>,
     /// The Air pump's Default flow, `None` without an Air pump (criterion 36).
     pub(super) air_default: Option<u8>,
+    /// What the machine's config offers the Output rows (`specs/bkdk` S2b-C1).
+    pub(super) outputs: super::output::OutputFacts,
 }
 
 impl PageFacts {
@@ -429,6 +435,7 @@ impl PageFacts {
             effective: session.effective_feed_lines(),
             head_w: session.active_head_watts(),
             air_default: session.active_air_pump().map(|p| p.default_flow.get()),
+            outputs: session.output_facts(),
         }
     }
 }
@@ -557,6 +564,10 @@ pub(super) fn settings_view(
         max_speed_mm_min: u64::from(page.max_feed.get()),
         head_w: page.head_w.map(curvyo_laser_core::OpticalPower::watts),
         air_flow: super::air_flow::air_flow_view(&read, page.air_default),
+        machine_output: page.outputs.row(match &read {
+            SettingsRead::Stored(stored) => stored.output,
+            SettingsRead::Damaged(_) => None,
+        }),
     })
 }
 
