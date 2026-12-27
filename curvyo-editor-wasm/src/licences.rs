@@ -8,7 +8,8 @@ const CURVYO_LICENSE: &str = include_str!("../../LICENSE");
 /// Ink/Stitch's upstream and the commit the port follows (`curvyo-inkstitch-core/NOTICE.md`).
 const INKSTITCH_SOURCE: &str = "https://github.com/inkstitch/inkstitch";
 const INKSTITCH_COMMIT: &str = "42e771e9d4338ce32a80f4d8c0df186a8c8210e7";
-/// pyembroidery's upstream and the commit every writer follows (`machine-formats-core/NOTICE.md`).
+/// pyembroidery's upstream and the commit every writer follows (the `NOTICE.md` of `machine-formats-core`, compiled into the crate
+/// as `embroidery::NOTICE`; no file of the dependency is read here).
 const PYEMBROIDERY_SOURCE: &str = "https://github.com/EmbroidePy/pyembroidery";
 const PYEMBROIDERY_COMMIT: &str = "c16d1b46390a1632ee36ff98eb8b3ec01934a8e9";
 /// The copyright line of pyembroidery's MIT licence.

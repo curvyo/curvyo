@@ -57,3 +57,24 @@ fn s1_c3_the_crate_holds_no_writer_of_the_grbl_text() {
         }
     }
 }
+
+/// S4-C14, moved here by the cut (ADR g155 decision 6): the guide has its section for the three
+/// laser dialects and names the goldens by their place in the formats crate's own repository, not
+/// by a workspace path that no longer exists; the crate's CI compares those goldens.
+#[test]
+fn s4_c14_the_guide_has_its_section_and_names_the_goldens_of_the_crate_repository() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let guide =
+        std::fs::read_to_string(root.join("docs/guides/connector-without-a-machine.md")).unwrap();
+    assert!(guide.contains("## Laser dialects without hardware (bkdk slice 4)"));
+    assert!(guide.contains("https://github.com/curvyo/machine-formats"));
+    for g in ["smoothie", "fluidnc", "marlin"] {
+        assert!(guide.contains(&format!("laser_{g}_dynamic.gcode")), "{g}");
+    }
+    assert!(
+        !guide.contains("machine-formats-core/tests"),
+        "the crate's tests are no workspace path since the cut"
+    );
+    assert!(!root.join("machine-formats-core").exists());
+    assert!(guide.contains("not from firmware") && guide.contains("is not FluidNC"));
+}

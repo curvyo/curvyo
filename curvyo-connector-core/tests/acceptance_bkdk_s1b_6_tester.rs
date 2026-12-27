@@ -11,12 +11,9 @@
 use curvyo_connector_core::canonical::CANONICAL_VERSIONS;
 use curvyo_connector_core::{Formats, canonical_lead, canonical_refusal};
 
-const RAISED: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/change_raised.ngc");
-const HOME: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/laser_home.ngc");
-const STOCK: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/stock_centre.ngc");
+const RAISED: &str = include_str!("fixtures/canonical/change_raised.ngc");
+const HOME: &str = include_str!("fixtures/canonical/laser_home.ngc");
+const STOCK: &str = include_str!("fixtures/canonical/stock_centre.ngc");
 
 fn formats(canonical: &[u32]) -> Formats {
     Formats {

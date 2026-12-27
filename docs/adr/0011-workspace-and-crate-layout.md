@@ -373,3 +373,14 @@ fork's Ink/Stitch fonts into the stitch font catalogue. It uses the `-ctl` suffi
 for a command-line binary over the core crates. Edges: `→ text-core, embroidery-core,
 geometry-core, library-core`. No crate depends on it, it is not built for wasm32, and it gets a
 `deny.toml` exception row like every first-party crate.
+
+## Note 2026-12-27 ([ADR g155](g155-machine-formats-core-in-its-own-repository.md), the cut)
+
+`machine-formats-core` is no workspace member any more: it lives in https://github.com/curvyo/machine-formats and the
+workspace pins it as a git dependency at the tag `v0.1.0`, like `vectrace` (ADR 0048). Consequences for this ADR: section 2
+lists one crate fewer in the workspace; section 4's edges `curvyo-cnc-core`, `-laser-core`, `-cutter-core`,
+`-embroidery-core`, `-connector-core` and `curvyo-editor-wasm` (six crates; editor-wasm takes the crate directly) → `machine-formats-core` now point at the git dependency, and the `dependency-edges`
+job no longer asserts "no `curvyo-*` dependency" for it (its own CI does); section 6's `discover-core-crates` appends it by
+name for the wasm32 build and ban-list legs (the clippy leg only builds it: cargo caps lints on a git dependency, as for
+`vectrace`; the crate's own CI does the linting); `Cargo.lock` must hold exactly one copy (a CI step). The crate-name
+suffix rule is unchanged.

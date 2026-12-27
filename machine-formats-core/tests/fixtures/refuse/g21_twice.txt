@@ -1,1 +1,0 @@
-Line 3: G21 is given twice

@@ -34,6 +34,11 @@
             "enabled": false
         },
         {
+            "description": "machine-formats-core is a git dependency at a release tag of curvyo/machine-formats (ADR g155 decisions 6 and 8): the tag bump is one PR, with the lock file; a release whose bytes differ for an unchanged input fails this gate through the end-to-end fixtures.",
+            "matchPackageNames": ["machine-formats-core"],
+            "groupName": "machine-formats-core"
+        },
+        {
             "description": "rten moves with the vectrace tag (one rten in the wasm, ADR 0075 §5; CI checks the lock file): one PR for every rten crate and vectrace.",
             "matchPackageNames": ["rten", "rten-tensor", "vectrace"],
             "groupName": "rten and vectrace"

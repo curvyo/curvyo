@@ -74,6 +74,34 @@ fn s5_c4_the_cutter_crate_has_no_writer_left() {
     assert!(hits.is_empty(), "{hits:?}");
 }
 
+/// S5-C4 (the cross-crate half; the crate's own half, "defined once in `units.rs`", runs in
+/// `curvyo/machine-formats` since the cut): no Curvyo crate defines the micrometre rule again.
+#[test]
+fn s5_c4_no_curvyo_crate_defines_the_micrometre_rule() {
+    let mut crates: Vec<String> = std::fs::read_dir(root())
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("curvyo-") && root().join(n).join("src").is_dir())
+        .collect();
+    crates.sort();
+    assert!(crates.len() > 10, "{crates:?}");
+    let mut found = Vec::new();
+    for krate in &crates {
+        for (file, line, text) in code_lines(krate) {
+            // `PointUm`'s own `mm_of_um` (`curvyo-geometry-core/src/point_um.rs`, `i64` to mm, from before
+            // the formats crate) is the document's point type's, not a writer's unit rule.
+            let own_point_helper = file.ends_with("curvyo-geometry-core/src/point_um.rs");
+            if !own_point_helper
+                && (text.contains("fn micrometres(") || text.contains("fn mm_of_um("))
+            {
+                found.push(format!("{}:{line}", file.display()));
+            }
+        }
+    }
+    assert!(found.is_empty(), "{found:#?}");
+}
+
 /// S5-C8: the embroidery crate holds no writer function of a file format and no format magic;
 /// its table points into the formats crate.
 #[test]
@@ -125,12 +153,10 @@ fn s5_c10_dependencies_are_the_formats_crate_only() {
         .unwrap();
     for dep in block.lines().filter(|l| l.starts_with(" \"")) {
         assert!(
-            ["serde", "serde_json", "thiserror", "wasm-bindgen-test"]
-                .iter()
-                .any(|d| dep
-                    .trim()
-                    .trim_matches(|c| c == '"' || c == ',')
-                    .starts_with(d)),
+            ["serde", "thiserror"].iter().any(|d| dep
+                .trim()
+                .trim_matches(|c| c == '"' || c == ',')
+                .starts_with(d)),
             "unexpected dependency {dep}"
         );
     }
@@ -140,31 +166,30 @@ fn doc(path: &str) -> String {
     std::fs::read_to_string(root().join(path)).unwrap()
 }
 
-/// S5-C9: ADR g155 and the crate's README name the four families and Ruida, Epilog, xTool as
-/// `1n95` H to J, not built; the debt list has its "Before the cut" entry.
+/// S5-C9: ADR g155 names the four families and Ruida, Epilog, xTool as `1n95` H to J, not built.
+/// The crate's README and debt list are in its own repository since the cut and are not checked
+/// by a test since the cut (the README at v0.1.0 names them); the "Before the cut" debt row is gone
+/// from this repository's list.
 #[test]
-fn s5_c9_adr_readme_and_debts_name_the_families() {
+fn s5_c9_adr_names_the_families() {
     let adr = doc("docs/adr/g155-machine-formats-core-in-its-own-repository.md");
-    let readme = doc("machine-formats-core/README.md");
-    for text in [&adr, &readme] {
-        for word in [
-            "plotter",
-            "embroidery",
-            "HPGL",
-            "DST",
-            "Ruida",
-            "Epilog",
-            "xTool",
-        ] {
-            assert!(text.contains(word), "{word} missing");
-        }
+    for word in [
+        "plotter",
+        "embroidery",
+        "HPGL",
+        "DST",
+        "Ruida",
+        "Epilog",
+        "xTool",
+        "H to J",
+    ] {
+        assert!(adr.contains(word), "{word} missing");
     }
-    assert!(readme.contains("H to J"));
-    assert!(doc("docs/technical-debt.md").contains("Before the cut"));
+    assert!(!doc("docs/technical-debt.md").contains("Before the cut"));
 }
 
-/// S5-C9: the workspace blueprint lists the families the crate holds. Currently false: the
-/// blueprint never names `machine-formats-core` (reported by the tester, round 1).
+/// S5-C9: the workspace blueprint lists the families the crate holds. The blueprint
+/// names the crate and its families.
 #[test]
 fn s5_c9_the_blueprint_lists_the_families() {
     let blueprint = doc("docs/guides/rust-workspace-blueprint.md");

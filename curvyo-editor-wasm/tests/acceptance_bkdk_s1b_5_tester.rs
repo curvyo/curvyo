@@ -10,7 +10,7 @@ use curvyo_editor_wasm::machine_job::file_check;
 use serde_json::{Value, json};
 
 const HELLO: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/hello_mill.ngc");
+    include_str!("../../curvyo-connector-core/tests/fixtures/canonical/hello_mill.ngc");
 
 fn check(text: &str, canonical: &str) -> Value {
     serde_json::from_str(&file_check(text, canonical)).expect("file_check answers JSON")

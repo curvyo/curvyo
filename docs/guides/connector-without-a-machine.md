@@ -286,9 +286,10 @@ A job that runs here proves that Curvyo speaks the words the table chose, not th
 unverified in `docs/technical-debt.md` ("What bkdk slice 4 leaves").
 
 1. **Export, each dialect.** In the Machines tab, own laser machine, set the Output format to **Smoothie**, **FluidNC** or
-   **Marlin** (the three rows read "Untested on hardware"), then **Export job file** on a laser page. The files equal the goldens
-   `machine-formats-core/tests/fixtures/laser_smoothie_dynamic.gcode`, `laser_fluidnc_dynamic.gcode` and
-   `laser_marlin_dynamic.gcode` (with the Laser mode switch off: `..._constant.gcode`). What a dialect cannot write is refused by
+   **Marlin** (the three rows read "Untested on hardware"), then **Export job file** on a laser page. The files equal the goldens of
+   the formats crate's own repository (https://github.com/curvyo/machine-formats, at the tag the workspace `Cargo.toml` pins):
+   `tests/fixtures/laser_smoothie_dynamic.gcode`, `laser_fluidnc_dynamic.gcode` and `laser_marlin_dynamic.gcode` (with the
+   Laser mode switch off: `..._constant.gcode`); they run in that repository's CI. What a dialect cannot write is refused by
    name and Export is greyed with the words: an air pump or air assist on Smoothieware ("Smoothieware has no air assist word
    yet"), outputs and constant power the same way. Marlin's Max power and Smoothie's read "Set by the dialect".
 2. **FluidNC on the virtual GRBL.** Start `cargo run -p curvyo-connector-io --example grbl_pty`, connect a GRBL connector to it
@@ -310,7 +311,8 @@ dialect key list.
 
 ## Plotters without hardware (bkdk slice 5)
 
-The plotter writers (HPGL, GP-GL, CutcutGo, DXF, Design Space SVG) live in `machine-formats-core::plotter` and write from a
+The plotter writers (HPGL, GP-GL, CutcutGo, DXF, Design Space SVG) live in `machine-formats-core::plotter` (repository
+https://github.com/curvyo/machine-formats, a git dependency since the cut) and write from a
 `PlotterJob` that `curvyo-cutter-core` converts the builder's job into. Nothing here is a Graphtec, Silhouette, Cricut or
 Brother machine, and none of the doubles is one: a job that runs shows that the bytes are the ones the goldens hold, not that a
 cutter agrees.
@@ -319,8 +321,8 @@ cutter agrees.
    (CutcutGo), Brother ScanNCut SDX, Cricut Maker 3), then **Export job file** on a plotter page. The files equal the goldens in
    `curvyo-cutter-core/tests/fixtures/` (`cutter_hpgl_*.plt`, `cutter_gpgl_*.gpgl` and `cutter_graphtec_*.gpgl`,
    `cutter_cutcutgo_*.nc`, `cutter_scanncut_*.dxf`, `cutter_mat*.svg`) and, for a hand-written job, the crate's own
-   `machine-formats-core/tests/fixtures/plotter/`. Without the app:
-   `cargo nextest run --workspace -E 'package(curvyo-cutter-core) | package(machine-formats-core)' --status-level fail`.
+   `tests/fixtures/plotter/` in its repository. Without the app:
+   `cargo nextest run --workspace -E 'package(curvyo-cutter-core)' --status-level fail`.
 2. **HPGL on the fake cutter.** `cargo run -p curvyo-connector-io --example hpgl_fake -- --record /tmp/page.plt` prints
    `Fake HPGL cutter on /dev/pts/<n>`. Run a connector with `[controller] kind = "hpgl-serial"`, that port and
    `flow_control = "xon-xoff"`, pair the app and **Send** an HPGL page. The record `/tmp/page.plt` equals the page's Export.

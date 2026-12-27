@@ -32,7 +32,6 @@ members = [
     "curvyo-storage-io",
     "curvyo-dnssd-io",
     "curvyo-app",
-    "machine-formats-core",
 ]
 
 [workspace.package]
@@ -113,6 +112,10 @@ moxcms = "=0.9.3"
 # The trace library lives in its own public repository (ADR 0048, specs/0108); Curvyo takes it
 # at a release tag; Renovate bumps the tag (docs/adr/0048).
 vectrace = { version = "0.1.0", git = "https://github.com/curvyo/vectrace", tag = "v0.1.2" }
+# The machine writers and readers live in their own public repository (ADR g155, ADR myjw; MIT OR
+# Apache-2.0); Curvyo takes them at a release tag and Renovate bumps the tag. One version in the lock
+# file (CI checks it, ADR g155 decision 7).
+machine-formats-core = { version = "0.1.0", git = "https://github.com/curvyo/machine-formats", tag = "v0.1.0" }
 # Property tests (dev-dependency of the geometry, ui and text crates).
 proptest = "1"
 

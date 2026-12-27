@@ -1801,3 +1801,53 @@ virtual GRBL still ran the job to Done (20 of 20 lines, no faults). No profile o
 embroidery goldens (CI); the app steps and a hand-driven `hpgl_fake` plus connector session of the guide; GP-GL has no fake cutter (its send rests on
 `p100_every_gpgl_golden`); the embroidery `literal.*` goldens were written by the same code, the independent checks are the 71 pins of main's bytes and the
 independent DST and EXP decoders. Not built: Ruida, Epilog, xTool, a GP-GL fake cutter, the cut itself. `format_version` unchanged; the wire is unchanged.
+
+## The cut (g155 decision 6, step 5 to 7; implementer, 2026-12-27)
+
+- [x] The crate leaves the workspace in the last commit of the branch, on the customer's order of 2026-12-27 (restating g155's
+  "own `chore/` PR, shown first" by a dated note in the ADR).
+
+### Known for the PR (the cut)
+
+**Published:** https://github.com/curvyo/machine-formats, `main`, tag `v0.1.0` = `94bd52fb32699ba106c81c6b2c8208d575c5c4bc`,
+MIT OR Apache-2.0, its own CI green (first push and tag by the lead on the customer's word). Compared with the workspace member
+it differs in the manifest, the licence files, the SPDX lines of 20 embroidery files, README, NOTICE and the crate doc, a debt
+list, and two tests. Authorship: one human author; 13 older commits of the public history have no `Signed-off-by` (the README
+says so).
+
+**Dependency change (CLAUDE.md section 3):** `machine-formats-core` is a git dependency
+(`git = "https://github.com/curvyo/machine-formats", tag = "v0.1.0"`, workspace `Cargo.toml`) in place of six path
+dependencies. Licence MIT OR Apache-2.0 (in `deny.toml`'s allow-list, so the AGPL exception row is deleted; `allow-git`
+gains the URL). Reason: the customer's decision (Frage js0z A, ADR g155). `Cargo.lock`: one package, `source =` added, its
+dev-dependencies `serde_json` and `wasm-bindgen-test` gone from the package's list; nothing else moved.
+
+**The two tests that changed home:**
+- S4-C14 (the guide has its section and names goldens) is `s4_c14_the_guide_has_its_section_and_names_the_goldens_of_the_crate_repository`
+  in `curvyo-laser-core/tests/formats_edge_bkdk.rs`; the guide names the crate repository's goldens, not workspace paths.
+- S5-C4's cross-crate half (no Curvyo crate defines `fn micrometres(` or `fn mm_of_um(`) is
+  `s5_c4_no_curvyo_crate_defines_the_micrometre_rule` in `curvyo-cutter-core/tests/acceptance_bkdk_s5_tester.rs`.
+  The scan allows the one pre-existing `mm_of_um` of `PointUm` (`curvyo-geometry-core/src/point_um.rs`).
+- The tests that read the crate's own files from `curvyo-cnc-core` (S1-C3 "the writer files live in the formats crate", S1-C4
+  no `curvyo-*` dependency, `forbid(unsafe_code)`, no product name outside the markers, the neutral pause sentence) cannot read a
+  dependency's source; they are replaced by `s1_c4_machine_formats_core_is_a_git_dependency_at_a_tag_not_a_member`. The crate's
+  own CI has the no-`curvyo-*` check and `forbid(unsafe_code)`; the product-name scan of the gcode and laser sources (S1-C4) and the "no word connector" source check are no longer
+  run anywhere. The pause sentence's bytes are still covered: the copied `curvyo-connector-core/tests/fixtures/canonical/change_raised.mill-grbl.gcode`
+  holds "(Set Z again: no tool length offset)" twice and connector-core r3 and connector-io s1b_6 compare against it.
+- S5-C9 in `curvyo-cutter-core` no longer reads the crate's README or the "Before the cut" debt row (deleted here).
+
+**Open before the push (lead, blocks the PR):** (1) CLAUDE.md section 6 has no `curvyo/machine-formats` line next to `vectrace` (g155 step 6); (2) delete `target/machine-formats-cut/` after the push (g155 step 1). Non-blocking: Renovate tag detection for cargo git dependencies is unverified (check on the first v0.1.1); the Licences view lists no MIT OR Apache-2.0 text of the crate, as for vectrace **(Proposal)**; `core-wasm32` building the crate as a git dependency is not run locally.
+
+**Fixtures:** every golden a Curvyo test read from `machine-formats-core/tests/fixtures/` is copied from the tag `v0.1.0` into
+`curvyo-connector-core/tests/fixtures/canonical/` (the `.ngc` inputs and the goldens of `hello_mill`, `change_raised`,
+`stock_centre`, `laser_home`, `raster_grey_m4`) and `.../machine_config/` (the five `config_v*.json`; not `config/`, whose
+files the connector's own format test enumerates). The other crates' tests read these copies by path.
+
+**Licences view:** unchanged. `machine_formats_core::embroidery::NOTICE` is compiled into the crate (`include_str!` of its own
+`NOTICE.md`), so the view needs no file of the dependency and still shows one pyembroidery entry with every ported file.
+
+**CI:** `discover-core-crates` appends `machine-formats-core` by name (as `vectrace`); the crate's `dependency-edges` entry and its
+wasm embroidery-goldens step are gone (its repository runs both); new step "One machine-formats-core in the lock file".
+Renovate: group `machine-formats-core`.
+
+**Not checked:** the CI jobs themselves (`discover-core-crates`, `core-wasm32 (machine-formats-core)` on a git dependency with
+`cargo clippy -p`, the new lock step, Renovate's tag detection) have not run; the full gate is the lead's.

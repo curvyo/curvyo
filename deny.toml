@@ -97,11 +97,6 @@ name = "curvyo-codes-core"
 allow = ["AGPL-3.0-or-later"]
 name = "curvyo-connector-core"
 
-# The machine writers (ADR g155), a crate of this workspace.
-[[licenses.exceptions]]
-allow = ["AGPL-3.0-or-later"]
-name = "machine-formats-core"
-
 # The connector's transport and its thin binary (ADR 0035 §1, spec 0064 second slice).
 [[licenses.exceptions]]
 allow = ["AGPL-3.0-or-later"]
@@ -214,5 +209,9 @@ wildcards = "deny"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# The trace library, pinned by revision in the workspace `Cargo.toml` (ADR 0048).
-allow-git = ["https://github.com/curvyo/vectrace"]
+# The trace library and the machine writers, each pinned by release tag in the workspace `Cargo.toml`
+# (ADR 0048; ADR g155 decision 6, the crate is MIT OR Apache-2.0 and needs no licence exception).
+allow-git = [
+    "https://github.com/curvyo/vectrace",
+    "https://github.com/curvyo/machine-formats",
+]

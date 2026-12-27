@@ -172,7 +172,7 @@ fn s3j_c9_a_sent_job_runs_to_done_over_the_pty_and_the_board_moved() {
 fn s4_c12_a_laser_file_runs_to_done_over_the_pty_and_the_board_burned_the_jobs_burns() {
     let (server, board, mut owner, _dir) = bench();
     let text =
-        include_str!("../../machine-formats-core/tests/fixtures/canonical/raster_grey_m4.ngc");
+        include_str!("../../curvyo-connector-core/tests/fixtures/canonical/raster_grey_m4.ngc");
     let job = owner
         .send_file_text("raster.ngc", text, deadline())
         .unwrap();

@@ -1316,3 +1316,22 @@ The other functions over 60 lines stay. The crate holds 16 more, measured at 730
 2. `refactor(machine-formats-core)` for (b) and (c), with the callers.
 
 The debt rows that close here are removed in the same commit as the code that closes them.
+
+## C33 (2026-12-27): the cut, where the moved criteria are checked now (ADR g155 decision 6)
+
+`machine-formats-core` is a git dependency at `v0.1.0` of https://github.com/curvyo/machine-formats. Each item is **(Proposal)**.
+
+- **S1-C4:** the git dependency at a tag and no workspace member is `s1_c4_machine_formats_core_is_a_git_dependency_at_a_tag_not_a_member`
+  in `curvyo-cnc-core/tests/acceptance_bkdk_s1_step12_tester.rs`; "no `curvyo-*` dependency" and the wasm32 build are in the crate's CI
+  (and `core-wasm32` here). The scan of the gcode and laser sources for product names outside the `(curvyo ...)` markers is pending: it is
+  to be ported to the crate's `tests/` as a test-only PR (no tag needed). `forbid(unsafe_code)` is at the crate's `src/lib.rs` and
+  checked by the compiler only.
+- **S4-C14:** `curvyo-laser-core/tests/formats_edge_bkdk.rs` (the guide's section, the crate repository's golden names).
+- **S5-C4:** the cross-crate half (no Curvyo crate defines `micrometres` or `mm_of_um`) is in `curvyo-cutter-core/tests/acceptance_bkdk_s5_tester.rs`;
+  the crate half (plotter and embroidery bytes name no product) is in the crate's `tests/acceptance_bkdk_s5_r3_tester.rs`.
+- **S5-C9:** ADR text only (`s5_c9_adr_names_the_families`, `s5_c9_the_blueprint_lists_the_families`); the README's family list and
+  "H to J" are no longer checked by a test.
+
+For the product owner: S5-C9's wording still names the crate's README and the "Debts before the cut" list; the README now lives in the
+crate's repository and nothing here reads it. The wording needs a decision (name the ADR and blueprint only, or keep the README as a
+reviewed item at each tag).

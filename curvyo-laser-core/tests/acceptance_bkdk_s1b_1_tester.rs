@@ -126,7 +126,8 @@ fn s1b_c1_a_laser_config_holds_no_spindle_section() {
 // Edge: a config with only a spindle section does not overwrite the laser values.
 #[test]
 fn edge_a_spindle_only_config_leaves_the_laser_values_unchanged() {
-    let golden = include_str!("../../machine-formats-core/tests/fixtures/config/config_v1.json");
+    let golden =
+        include_str!("../../curvyo-connector-core/tests/fixtures/machine_config/config_v1.json");
     let mut value: Value = serde_json::from_str(golden).expect("the full golden is JSON");
     value.as_object_mut().unwrap().remove("laser");
     let spindle_only: MachineConfig =

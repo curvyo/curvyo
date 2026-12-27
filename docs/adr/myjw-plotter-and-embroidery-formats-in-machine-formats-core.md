@@ -204,3 +204,12 @@ Read in the code on 2026-12-27 (branch `story/bkdk-slices-2-to-5`):
 - An embroidery format fix becomes a crate release, as a dialect fix already is (g155 decision 8). Curvyo's end-to-end
   goldens keep failing this gate on a changed byte.
 - A family crate still never depends on another family crate. Both depend only on the formats crate.
+
+## Notes
+
+- **2026-12-27, the cut ([ADR g155](g155-machine-formats-core-in-its-own-repository.md) note of the same day).** Decision 7
+  is done: the 20 embroidery files with a pyembroidery port carry `(MIT OR Apache-2.0) AND MIT`, the crate's `NOTICE.md` holds
+  the pyembroidery entries with its MIT text, and a grep found no Ink/Stitch code among them. The authorship check found one
+  human author. The Licences view still shows one pyembroidery entry through `machine_formats_core::embroidery::NOTICE`
+  (compiled into the crate). The two edges of this ADR (`curvyo-cutter-core`, `curvyo-embroidery-core` to the crate) are
+  now edges to a git dependency at the tag `v0.1.0`.

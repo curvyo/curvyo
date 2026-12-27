@@ -174,7 +174,7 @@ fn s1b_c1_the_config_fills_description_and_program_lines_onto_a_plain_base() {
 #[test]
 fn edge_a_laser_only_config_leaves_the_cnc_values_unchanged() {
     let laser_only: MachineConfig = serde_json::from_str(include_str!(
-        "../../machine-formats-core/tests/fixtures/config/config_v1_laser_marker.json"
+        "../../curvyo-connector-core/tests/fixtures/machine_config/config_v1_laser_marker.json"
     ))
     .expect("the laser golden reads");
     let mut values = base();

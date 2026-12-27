@@ -19,24 +19,14 @@ use curvyo_connector_core::{
 };
 use machine_formats_core::gcode::MachineConfig;
 
-const CHANGE_RAISED_NGC: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/change_raised.ngc");
-const CHANGE_RAISED_CONFIG: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/change_raised.config.json");
-const CHANGE_RAISED_GCODE: &str = include_str!(
-    "../../machine-formats-core/tests/fixtures/canonical/change_raised.mill-grbl.gcode"
-);
-const STOCK_CENTRE_NGC: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/stock_centre.ngc");
-const STOCK_CENTRE_CONFIG: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/stock_centre.config.json");
-const STOCK_CENTRE_GCODE: &str = include_str!(
-    "../../machine-formats-core/tests/fixtures/canonical/stock_centre.mill-grbl.gcode"
-);
-const LASER_HOME_NGC: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/laser_home.ngc");
-const LASER_HOME_GCODE: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/laser_home.laser-grbl.gcode");
+const CHANGE_RAISED_NGC: &str = include_str!("fixtures/canonical/change_raised.ngc");
+const CHANGE_RAISED_CONFIG: &str = include_str!("fixtures/canonical/change_raised.config.json");
+const CHANGE_RAISED_GCODE: &str = include_str!("fixtures/canonical/change_raised.mill-grbl.gcode");
+const STOCK_CENTRE_NGC: &str = include_str!("fixtures/canonical/stock_centre.ngc");
+const STOCK_CENTRE_CONFIG: &str = include_str!("fixtures/canonical/stock_centre.config.json");
+const STOCK_CENTRE_GCODE: &str = include_str!("fixtures/canonical/stock_centre.mill-grbl.gcode");
+const LASER_HOME_NGC: &str = include_str!("fixtures/canonical/laser_home.ngc");
+const LASER_HOME_GCODE: &str = include_str!("fixtures/canonical/laser_home.laser-grbl.gcode");
 
 /// A config read the way the connector reads a stored file (S1b-C6, S1b-C23).
 fn config(json: &str) -> MachineConfig {

@@ -27,7 +27,7 @@ curvyo-document-core = { path = "../curvyo-document-core", version = "0.1.0" }
 curvyo-geometry-core = { path = "../curvyo-geometry-core", version = "0.1.0" }
 curvyo-library-core = { path = "../curvyo-library-core", version = "0.1.0" }
 # The writers (ADR g155): the typed program, the dialects, the units the writer reads.
-machine-formats-core = { path = "../machine-formats-core", version = "0.1.0" }
+machine-formats-core.workspace = true
 libm.workspace = true
 serde.workspace = true
 serde_json.workspace = true

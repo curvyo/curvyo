@@ -1,1 +1,0 @@
-Line 4: G0 after the program end is not taken

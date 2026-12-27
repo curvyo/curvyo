@@ -1,1 +1,0 @@
-Line 6: (curvyo change_safe_z 1e3) is not a canonical extension
