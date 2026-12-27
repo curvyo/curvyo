@@ -4,6 +4,8 @@ Architect, 2026-12-20. Short dated notes, no new ADR file: no new crate, no new 
 for slices 1 to 3, no project `format_version` change. Everything here is a **(Proposal)** unless it quotes an ADR, a
 criterion or a customer answer. The spec is [specification.md](specification.md); the code was read on `main`
 at `77dcfad06`. **2026-12-22:** slice 3 adds dependency edges but no new package, crate or message (MS9 to MS17).
+**2026-12-27:** slice 4 adds three messages, a connector file and a CNC record format step, so it has its own ADR
+[nht4](../../docs/adr/nht4-machine-tool-table-held-by-the-connector.md) (MS18 to MS25); no new crate or dependency.
 
 ## ADRs this feature uses
 
@@ -19,6 +21,8 @@ at `77dcfad06`. **2026-12-22:** slice 3 adds dependency edges but no new package
 | [qhxy](../../docs/adr/qhxy-machine-database-vendored-from-a-pinned-release.md) | Entry shape, `PIN`, refresh script, pin job, Renovate, gate tests, `check_docs.py` checks; amended 2026-12-22 (MS12, MS17) | 3 |
 | [e7py](../../docs/adr/e7py-open-connector-protocol.md) | Slice 4's tool-table messages are minor additions | 4 |
 | [bkdk C7](../bkdk-canonical-machine-interface/adrs.md) | The connector's machine-config store and messages; slice 4 is a second record in it | 4 |
+| [x7wr](../../docs/adr/x7wr-machine-config-held-by-the-connector.md) | The config's file, `base`, Reset rule and message order; the table copies them | 4 |
+| [nht4](../../docs/adr/nht4-machine-tool-table-held-by-the-connector.md) | The tool table: type in `connector-core`, `tool-table.json`, three messages, older peers, the CNC record copy (format 21), numbers, pocket swap | 4 |
 
 ## What the code does today (answers to "Not verified")
 
@@ -150,6 +154,9 @@ converts and rounds the controller's numbers once, so what no profile value can 
   config's `base`, not the table's.
 - **Cutting values.** Under Frage fr9x A they are stored and shown, and read by no generator.
 - **Tool numbers.** Criterion 27's numbers come from the table where the tool is in it.
+- **Correction 2026-12-27:** the store is not "one type instantiated for two records": it is free functions with the
+  file names as constants (`machine_config_store.rs`). They take the file names as a parameter instead, with no type and
+  no trait (nht4 decision 2, MS19).
 
 **MS8: Slice 3 waits for 1n95 slice A.** The loader and copy in `connector-core` (5wxg) do not exist, and the
 repository's `v1` tag is open. Slice 3 adds no second picker (spec).
@@ -432,6 +439,137 @@ Six entries carry `[settings]` and none carries `[tool_change]`. Everything belo
 - **Wasm32.** `connector-core`, `laser-core` and `cnc-core` are already in `core-wasm32`'s discovered matrix, so they
   need no CI change. The data is `&'static str`, and parsing it needs no I/O.
 - qhxy is amended with a dated section for the exemption and the file-name reading.
+
+## Slice 4: the machine's tool table (architect, 2026-12-27)
+
+The code was read at `14101bba3` and the crate checkout `machine-formats` 94bd52f (v0.1.0). The ADR is
+[nht4](../../docs/adr/nht4-machine-tool-table-held-by-the-connector.md). Everything below is **(Proposal)** unless it
+quotes nht4, a criterion or Frage wzq1 A.
+
+**MS18: The home is confirmed (criterion 28).**
+- The type and its pure rules are in `curvyo-connector-core/src/tool_table/`: `mod.rs` and `pockets.rs`, each with a
+  one-sentence doc comment.
+- The store is in `curvyo-connector-io`.
+- **No file of `curvyo/machine-formats` is changed or needed.**
+  - `Pocket.tool: u32` is the T number (`src/gcode/config/changer.rs`).
+  - The plan takes the first pocket of a run's number (`canonical/plan.rs` `pocket_of`).
+  - `FeedMmMin` and `Rpm` are used as they are.
+- Rejected homes, with the reasons in nht4:
+  - `machine-formats-core`: a tag per rule change, and no writer reads the table;
+  - `cnc-core`: the connector does not depend on it.
+
+**MS19: Connector registration points, listed so that none is missed.**
+- **Core.**
+  - `message/mod.rs`: `GetToolTable`, `SetToolTable { table, base }`, `ToolTable { table, base }`, with raw JSON as
+    for the config.
+  - `codec.rs`: the three names.
+  - `access.rs`: `SetToolTable` goes in the owner list beside `SetMachineConfig`; `GetToolTable` and `ToolTable` go in
+    the any-paired list.
+  - `message/reason.rs`: the docs of `ConfigChanged` and `InvalidConfig` name both records.
+- **`-io`.**
+  - `hub/tool_table.rs`: `TableState { held, subscribers }`, subscribe, set, and the restore log. It follows
+    `hub/machine_config.rs`, without the job-machine `tell`.
+  - `session/tool_table.rs` and a `table_updates` receiver. Its flush joins the pre-send chain beside
+    `flush_machine_config` (`session.rs` about line 495) and the routing (about line 684).
+  - `watch.rs`: `Ask::ToolTable` is sent after `Ask::MachineConfig`, with `WatchEvent::ToolTable(Message)` and
+    `ToolTableUnsupported`.
+  - `admin_log.rs`: `ToolTableSet { base, changes }` and `ToolTableDropped { detail }`.
+  - `state_dir.rs`: the Reset keep list (line 94) gains `tool-table.json`.
+- **Store.** `machine_config_store.rs` becomes `record_store.rs`, a behaviour-preserving rename. Its read, set-aside and
+  `write` take the file name and the `.damaged` name. The store returns the bytes, and the hub calls
+  `machine_config::load` or `tool_table::load` and, on an error, the set-aside. No trait, no generic.
+- **Goldens.**
+  - `tests/fixtures/messages/`: `get_tool_table.json`, `set_tool_table.json`, `set_tool_table_first.json`,
+    `tool_table.json` and `tool_table_none.json`.
+  - `tests/fixtures/tool_table/`: one fixture per rule of criterion 35, each expecting its path.
+
+**MS20: The rules of criterion 35 (nht4 decision 1).**
+- `number` is 1 to 99 and unique.
+- `name` is trimmed, 1 to 40 characters.
+- `tool_id` is unique. It may be any id an operation names, the built-ins (`builtin-*`) included.
+- `length_mm` is 0 to 500.
+- Feed and plunge are `FeedMmMin` (1 to 50,000), and `spindle_rpm` is `Rpm`.
+- `step_down_mm` is 0.1 to 25.
+- There are at most 99 rows.
+- A number that no pocket holds is valid.
+- **Range checks.** The test `the_tool_table_ranges_are_the_library_ranges` in `curvyo-cnc-core/tests/` checks the
+  step-down range and the name limit against `StepDown` and `MAX_TOOL_NAME_CHARS`. The guard of MS14 reads `src/`
+  only, so the test may name `connector_core::tool_table`.
+
+**MS21: The app's side.**
+- **`curvyo-app/src/connector_tool_table.rs`.** It sends one `SetToolTable` over a fresh connection and reads the answer,
+  as `connector_machine_config.rs` does. The table itself arrives on the watcher, whose events are forwarded as the
+  config's are.
+- **`curvyo-editor-wasm/src/session/machines/tool_table/`.** It holds the state per machine record id, as
+  `ConfigLinks` does: raw table, `base`, owner, connector name, unsupported, and the write state. It has the
+  take, lost, edit, outgoing and answer functions. Values cross as JSON text (ADR 0001 §5).
+- **Pocket pick.** It is sent through the config link's `Outgoing`, with the config's `base`, so queueing,
+  `ConfigChanged` and a lost connection behave as an Outputs edit does (MS23).
+- **The Tools tab.** It is a view in `session/machine_pane/`; UX notes section 11 sets the layout. It shows for a CNC
+  machine with a link or a copy.
+- **No table.**
+  - The browser build has no connector, so it has no tab and no table.
+  - A built-in CNC machine has no user record (`config_subject` is `None`), so it has no link and no copy, as for
+    the config.
+
+**MS22: The copy and the numbers (criteria 24, 27, 39 to 41; nht4 decision 5).**
+- **The copy.**
+  - The CNC record format goes 20 → 21 with a record-only `tool_table`. `cnc-core` keeps it as an opaque JSON object,
+    and `editor-wasm` reads it with `tool_table::read`.
+  - It is written only when the content changed, never copied to a page, and the project `format_version` is
+    untouched. The PR names format 21 (criterion 41).
+  - A copy that does not read counts as no table.
+  - A copy of a newer table format refuses that machine's CNC Export and Send (nht4 decision 4).
+- **Numbering.** `curvyo-cnc-core/src/tool_runs.rs` gains
+  `renumber(runs: &mut [ToolRun], linked: &[(&str, u32)], taken: &[u32])`.
+  - **Rule.** A linked tool takes its row's number. Every other tool takes the next number in order of first run that no
+    row uses, blank rows included (criterion 27).
+  - **Tests.** Table T7 = Flat 3 mm with a job of Flat 3 mm and Drill 2 mm writes `T7` and `T1`. A blank T1 with a job
+    of one unlinked tool writes `T2`.
+  - **Callers.** It is called from one session helper at the three CNC job builds: `session/cnc/job.rs` about line
+    277, and `job_run.rs` about lines 82 and 155.
+  - **Cache key.** The job caches key on `linked` and `taken`, so a pushed table rebuilds the job.
+  - **What stays.** `tool_numbers` and its one-tool label rule are unchanged.
+- **Which page (criterion 40).** `linked` and `taken` come from the table of the machine record id that the page's machine names.
+  Any other page gets no pairs.
+- **Criterion 39.** No generator reads the table's cutting values; the G-code test compares with and without the
+  table.
+
+**MS23: The pocket of a row (criterion 25; nht4 decision 6).**
+- **What a row shows.** A row's pocket is the first pocket whose `tool` is its number.
+- **Picking a pocket.** Picking pocket `p` for T_a swaps numbers. It writes `pockets[p].tool = a`, and if T_a had a
+  pocket `q`, `q` takes `p`'s old number, so no number is doubled or lost. This is the UX recommendation of
+  `ux-notes.md` open point 18 (a).
+  - It is one `SetMachineConfig` with the config's `base`.
+  - The table file is unchanged.
+  - **What is offered** is the UX notes' (11.5: another row's pocket is listed unavailable). The rule also holds if the
+    product owner offers every pocket, which would let a full magazine be rearranged from the table.
+- The pure rules are `pockets.rs` `pocket_of(&MachineConfig, number)` and
+  `pick(&mut MachineConfig, number, pocket)`, with a table test.
+
+**MS24: `curvyoctl tools print | apply <file>` (criterion 37; nht4 decision 7).**
+- It is `curvyo-connector-ctl/src/tools.rs`, a `Command::Tools` in `args.rs` with `--connector`, as `points` has.
+- There is one test per verb, and no wall-time sleep.
+
+**MS25: Older peers (criterion 21; nht4 decision 4).**
+- An older connector answers `UnknownType`. The app then holds no link: it keeps the copy as stored (C21 and C24 below), and with
+  no copy it has no table.
+- An older app never asks and gets no push.
+
+**Where slice 4's criteria cannot be met as written (for the product owner).**
+- **C25.** "The owner clears it first from its own row" cannot be built: a v0.1.0 pocket always holds a T number, so
+  there is nothing to clear to.
+  - MS23 builds a number swap instead, as UX open point 18 (a) recommends. Criterion 25 needs that sentence.
+  - With "not offered" kept, a magazine whose every pocket holds a row's number cannot be rearranged from the table,
+    only in the changer's own group. Offering those pockets too (the swap moves the other row) is the
+    permit-over-refuse option, and it is the product owner's call.
+  - An empty pocket would need `Pocket.tool: Option<u32>` in a new config format in `machine-formats`, which no
+    criterion needs (`docs/technical-debt.md`).
+- **C21 and C24.** An older connector with a copy shows the copy read-only (C24), and the numbers come from it.
+  C21's "none" holds only when there is no copy. This keeps the "no silent change" side.
+- **C22.** Each `admin.log` line names the client and every change of one `Set` (`changes`). The tab sends one change
+  per `Set`, so its lines name one change each. `curvyoctl tools apply` may name several.
+- **C35.** "At least 1 rpm" is a rule of the table, because `machine_formats_core::units::Rpm` takes 0.
 
 ## Where a criterion cannot be met as written
 

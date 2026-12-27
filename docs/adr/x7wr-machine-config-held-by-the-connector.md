@@ -9,7 +9,8 @@ hcqq B); setup edits on the connector are not undoable (Frage 0wpc B); the contr
 scales a laser's `S` (Frage 7c26 A). Frage 9xh5 C (2026-12-24): only Move and Keep are built, no Use mine
 and no `curvyoctl` verbs. Frage r4q1 (2026-12-26): no fallback to dialect text for a moved machine,
 extensions instead (decisions 9 to 12). Format 2, the logical outputs, is ADR
-[57jb](57jb-logical-outputs-in-the-machine-config.md) (2026-12-27). Every other part is
+[57jb](57jb-logical-outputs-in-the-machine-config.md) (2026-12-27). The tool table is a second record in the same store
+and kept on Reset, ADR [nht4](nht4-machine-tool-table-held-by-the-connector.md) (2026-12-27). Every other part is
 **(Proposal)**.
 Spec [`bkdk`](../../specs/bkdk-canonical-machine-interface/specification.md) slice 1b ("Machine
 config", "Versions"), feature notes C7 and C15 to C17 in its `adrs.md`. This ADR touches:

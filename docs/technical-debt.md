@@ -9,6 +9,20 @@ Most entries are costs an accepted ADR chose to pay; some are shortcuts a featur
 (each names its slice). An entry is removed when its resolution lands, or stays with the note that
 it is accepted for good.
 
+## The tool table copies the library's step-down range and name limit (`specs/cac8-machine-follows-the-controller` slice 4, ADR nht4, 2026-12-27)
+
+`curvyo-connector-core::tool_table` checks a row's step-down (0.1 to 25 mm) and name (1 to 40 characters) with its own
+constants. The library's own `StepDown` and `MAX_TOOL_NAME_CHARS` are in `curvyo-cnc-core`, which depends on
+`connector-core` and not the reverse. A test in `curvyo-cnc-core/tests/` fails when they part. Resolution: the step-down
+unit moves into `machine-formats-core::units` beside `FeedMmMin` at a later release of that crate, and both crates use it.
+
+## A changer pocket cannot be empty, so the tool table swaps pockets (`specs/cac8-machine-follows-the-controller` slice 4, ADR nht4 decision 6, 2026-12-27)
+
+In `machine-formats-core` v0.1.0, `Pocket.tool` is a required T number. From the tool table, a row can take a pocket
+by swapping numbers with the pocket it picks; no row can give its pocket up to nobody. Resolution: if a customer needs an
+empty pocket, `Pocket.tool: Option<u32>` in a new machine config format (a `machine-formats` release, an x7wr version
+step).
+
 ## A grblHAL job has no released entry point after its first canned drill (`specs/x0k2-continue-job` slice 1, adrs X3, 2026-12-17)
 
 Continue job rebuilds the state before a pass start with the words of Curvyo's own change and probe lines (`G53`, `G38.2`,
