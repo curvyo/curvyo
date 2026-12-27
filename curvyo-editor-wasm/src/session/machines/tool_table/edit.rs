@@ -9,9 +9,9 @@ use super::{Outgoing, Write, WriteState};
 use crate::session::Session;
 
 /// An edit as the tab sends it.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
-enum Command {
+pub(super) enum Command {
     /// A field of the row with `number`, from the typed text; an empty text clears an optional field.
     Set {
         number: u32,
@@ -66,9 +66,79 @@ impl Session {
     ///
     /// # Errors
     /// The words when the edit is not made: no connection, a member, an older connector, a table
-    /// of a newer format, a write in flight, or the refusal of the new table led by its path.
+    /// of a newer format, or the refusal of the new table led by its path. An edit made while
+    /// the last write waits for its answer or push is not refused: it waits and goes out on the
+    /// new base once the push has arrived, in the order it was made (ux-notes 11.12).
     pub fn machine_tool_table_edit(&mut self, id: &str, command: &str) -> Result<(), String> {
         let command: Command = serde_json::from_str(command).map_err(|e| e.to_string())?;
+        if self.tool_table_in_flight(id) && self.tool_tables.links.contains_key(id) {
+            self.tool_table_check_editable(id)?;
+            // An add that the held table already refuses (a library tool twice, 99 rows) says so
+            // at once; what depends on an edit still waiting is judged when its turn comes.
+            if let Command::Add { tool_id } = &command {
+                let held = self.tool_tables.links.get(id).and_then(|l| l.raw.clone());
+                let held = held.unwrap_or_else(|| json!({ "format": 1, "tools": [] }));
+                self.add_row(&held, tool_id.as_deref())?;
+            }
+            self.tool_tables
+                .queued
+                .entry(id.to_owned())
+                .or_default()
+                .push(command);
+            return Ok(());
+        }
+        self.tool_table_apply(id, command)
+    }
+
+    /// Why machine `id`'s table is not editable now, if it is not.
+    fn tool_table_check_editable(&self, id: &str) -> Result<(), String> {
+        let link = self
+            .tool_tables
+            .links
+            .get(id)
+            .ok_or_else(|| "Not connected".to_owned())?;
+        if link.unsupported {
+            return Err("This machine needs a newer connector".to_owned());
+        }
+        if !link.owner {
+            return Err("Only an owner changes the tool table.".to_owned());
+        }
+        if link.raw.as_ref().is_some_and(super::numbers::is_newer) {
+            return Err("Needs a newer Curvyo to edit".to_owned());
+        }
+        Ok(())
+    }
+
+    /// Sends the edits that waited behind a write, now that its push has arrived: the first one
+    /// goes out on the new base, the rest after its push. An edit the new table refuses ends the
+    /// queue and shows as the write's refusal.
+    pub(super) fn tool_table_run_queue(&mut self, id: &str, now_ms: i64) {
+        if self.tool_table_in_flight(id) {
+            return;
+        }
+        let Some(queue) = self.tool_tables.queued.get_mut(id) else {
+            return;
+        };
+        if queue.is_empty() {
+            self.tool_tables.queued.remove(id);
+            return;
+        }
+        let command = queue.remove(0);
+        if let Err(why) = self.tool_table_apply(id, command) {
+            self.tool_tables.queued.remove(id);
+            self.tool_tables.writes.insert(
+                id.to_owned(),
+                Write {
+                    op: "set",
+                    key: String::new(),
+                    state: WriteState::Invalid(why),
+                    at_ms: now_ms,
+                },
+            );
+        }
+    }
+
+    fn tool_table_apply(&mut self, id: &str, command: Command) -> Result<(), String> {
         let link = self
             .tool_tables
             .links
@@ -83,9 +153,6 @@ impl Session {
         let held = link.raw.clone();
         if held.as_ref().is_some_and(super::numbers::is_newer) {
             return Err("Needs a newer Curvyo to edit".to_owned());
-        }
-        if self.tool_table_in_flight(id) {
-            return Err("Saving".to_owned());
         }
         let before = held.unwrap_or_else(|| json!({ "format": 1, "tools": [] }));
         let (after, op, key) = match command {
@@ -115,6 +182,7 @@ impl Session {
             table: after,
             base,
         });
+        self.config_pocket_failure_forget(id);
         self.tool_tables.writes.insert(
             id.to_owned(),
             Write {

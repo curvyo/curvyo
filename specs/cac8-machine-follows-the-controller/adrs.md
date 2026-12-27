@@ -477,7 +477,7 @@ quotes nht4, a criterion or Frage wzq1 A.
   - `state_dir.rs`: the Reset keep list (line 94) gains `tool-table.json`.
 - **Store.** `machine_config_store.rs` becomes `record_store.rs`, a behaviour-preserving rename. Its read, set-aside and
   `write` take the file name and the `.damaged` name. The store returns the bytes, and the hub calls
-  `machine_config::load` or `tool_table::load` and, on an error, the set-aside. No trait, no generic.
+  `machine_config::load` or `tool_table::load` and, on an error, the set-aside. No trait. As built, `record_store.rs` has a `Record` struct (names of one record's files), `Loaded<T>` and a load that takes the parse closure, used by two concrete types (`Held`, `HeldTable`), so §5 holds.
 - **Goldens.**
   - `tests/fixtures/messages/`: `get_tool_table.json`, `set_tool_table.json`, `set_tool_table_first.json`,
     `tool_table.json` and `tool_table_none.json`.
@@ -488,7 +488,7 @@ quotes nht4, a criterion or Frage wzq1 A.
 - `name` is trimmed, 1 to 40 characters.
 - `tool_id` is unique. It may be any id an operation names, the built-ins (`builtin-*`) included.
 - `length_mm` is 0 to 500.
-- Feed and plunge are `FeedMmMin` (1 to 50,000), and `spindle_rpm` is `Rpm`.
+- Feed and plunge are `FeedMmMin` (1 to 50,000), and `spindle_rpm` is the table's own `TableRpm` (1 to 100,000).
 - `step_down_mm` is 0.1 to 25.
 - There are at most 99 rows.
 - A number that no pocket holds is valid.
@@ -518,7 +518,7 @@ quotes nht4, a criterion or Frage wzq1 A.
     and `editor-wasm` reads it with `tool_table::read`.
   - It is written only when the content changed, never copied to a page, and the project `format_version` is
     untouched. The PR names format 21 (criterion 41).
-  - A copy that does not read counts as no table.
+  - A copy that does not read refuses that machine's CNC Export and Send with the refusal's words (`Source::Unreadable`, Frage r4q1: never numbered per job silently). It is possible only through a damaged copy.
   - A copy of a newer table format refuses that machine's CNC Export and Send (nht4 decision 4).
 - **Numbering.** `curvyo-cnc-core/src/tool_runs.rs` gains
   `renumber(runs: &mut [ToolRun], linked: &[(&str, u32)], taken: &[u32])`.
@@ -538,7 +538,9 @@ quotes nht4, a criterion or Frage wzq1 A.
 **MS23: The pocket of a row (criterion 25; nht4 decision 6).**
 - **What a row shows.** A row's pocket is the first pocket whose `tool` is its number.
 - **Picking a pocket.** Picking pocket `p` for T_a swaps numbers. It writes `pockets[p].tool = a`, and if T_a had a
-  pocket `q`, `q` takes `p`'s old number, so no number is doubled or lost. This is the UX recommendation of
+  pocket `q`, `q` takes `p`'s old number. When T_a had no pocket, `p`'s old number is replaced; the tab allows that only
+  when no row holds it, and refuses a pocket another row's number sits in by name ("Pocket 2 holds T2 Two"). So no
+  number a row holds is doubled or lost. This is the UX recommendation of
   `ux-notes.md` open point 18 (a).
   - It is one `SetMachineConfig` with the config's `base`.
   - The table file is unchanged.

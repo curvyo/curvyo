@@ -325,3 +325,5 @@ fn every_test_file_is_in_a_test_binary() {
 mod acceptance_bkdk_s2b_tester;
 #[path = "acceptance_bkdk_s4_c12_tester.rs"]
 mod acceptance_bkdk_s4_c12_tester;
+#[path = "acceptance_cac8_s4_tester.rs"]
+mod acceptance_cac8_s4_tester;

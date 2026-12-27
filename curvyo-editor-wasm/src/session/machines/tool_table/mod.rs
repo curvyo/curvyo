@@ -1,12 +1,14 @@
-//! Keeps in memory what the connectors hold of the connected machines' tool tables, and the
-//! copy the CNC record keeps of the last one seen (`specs/cac8` slice 4, criteria 21 to 24, MS21
-//! and MS22). A table write is no History step: the connector's table is not the project's.
+//! Keeps in memory the connected machines' tool tables as the connectors hold them, with the
+//! offline copy in the CNC record (`specs/cac8` slice 4, criteria 21 to 24, MS21, MS22).
+//! A table write is no History step: the connector's table is not the project's.
 
 mod edit;
 mod numbers;
 #[cfg(test)]
 mod tests;
 mod view;
+#[cfg(test)]
+mod view_tests;
 
 use std::collections::HashMap;
 
@@ -15,6 +17,7 @@ use serde_json::Value;
 
 use crate::session::Session;
 pub(in crate::session) use numbers::Numbering;
+pub(in crate::session::machines) use numbers::Source;
 
 /// The connector's answer of one machine, as the last `ToolTable` said it.
 #[derive(Debug, Clone)]
@@ -68,6 +71,10 @@ pub(in crate::session) struct TableLinks {
     pub(super) links: HashMap<String, Link>,
     outgoing: Option<Outgoing>,
     pub(super) writes: HashMap<String, Write>,
+    /// Edits made while a write waited, per machine, in the order made.
+    queued: HashMap<String, Vec<edit::Command>>,
+    /// The connector name a machine was last connected to, shown while it is offline (11.2).
+    names: HashMap<String, String>,
 }
 
 impl Session {
@@ -123,13 +130,18 @@ impl Session {
         link.owner = owner;
         connector.clone_into(&mut link.connector);
         // An older connector keeps the copy as stored (criterion 24).
-        !unsupported && self.tool_table_set_copy(id, raw, now_ms)
+        let changed = !unsupported && self.tool_table_set_copy(id, raw, now_ms);
+        self.tool_table_run_queue(id, now_ms);
+        changed
     }
 
     /// The connection of machine `id` ended or never was: the copy shows read-only, and a write
     /// that was on its way fails with the connection (criterion 24).
     pub fn connector_tool_table_lost(&mut self, id: &str, now_ms: i64) {
-        self.tool_tables.links.remove(id);
+        if let Some(link) = self.tool_tables.links.remove(id) {
+            self.tool_tables.names.insert(id.to_owned(), link.connector);
+        }
+        self.tool_tables.queued.remove(id);
         if let Some(write) = self.tool_tables.writes.get_mut(id)
             && write.state == WriteState::Writing
         {
@@ -179,6 +191,21 @@ impl Session {
                 .is_some_and(|l| l.awaiting.is_some())
     }
 
+    /// The Tools tab of machine `id` is closed: the failure it told (a table write that did not
+    /// end well, a pocket pick that did not) is forgotten, so it does not come back with the tab
+    /// (`ux-notes.md` 11.8). A write on its way stays.
+    pub fn machine_tool_failure_forget(&mut self, id: &str) {
+        if self
+            .tool_tables
+            .writes
+            .get(id)
+            .is_some_and(|w| w.state != WriteState::Writing)
+        {
+            self.tool_tables.writes.remove(id);
+        }
+        self.config_pocket_failure_forget(id);
+    }
+
     /// The write that waits to go to the connector, once, as JSON `{"profileId", "table",
     /// "base"}`; empty when none waits.
     pub fn machine_tool_table_outgoing_json(&mut self) -> String {
@@ -226,6 +253,7 @@ impl Session {
             _ => Some(WriteState::Lost),
         };
         if let Some(state) = state {
+            self.tool_tables.queued.remove(id);
             self.tool_tables.writes.insert(
                 id.to_owned(),
                 Write {

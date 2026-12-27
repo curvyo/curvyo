@@ -151,3 +151,5 @@ Decision 2: record format 8 writes `"focus_pulse"` (boolean), `"focus_pulse_powe
 50) and `"focus_pulse_length_ms"` (50 to 2,000) after the default pair of record format 7 (`0150`,
 #468), always. Formats 5 to 7 read the defaults (off, 10, 300) and are not rewritten on read; one
 of the keys in a format 5 to 7 record damages it; above 8 is newer. Details: `specs/0118-machine-control/adrs.md` P7.
+
+Note 2026-12-27: ADR [nht4](nht4-machine-tool-table-held-by-the-connector.md) takes the CNC record to format 21 with a record-only `tool_table` (the app's copy of the connector's table, opaque to `cnc-core`).

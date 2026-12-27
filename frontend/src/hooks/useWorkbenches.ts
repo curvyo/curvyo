@@ -381,6 +381,8 @@ export function useWorkbenches(editor: EditorSession) {
       toolsEdit: (id: string, command: object) => run((session) => session.machine_tool_table_edit(id, JSON.stringify(command))) ?? "",
       /** The pocket pick of tool `number` in `id`'s machine config: the empty string when made, else the words. */
       toolsPocket: (id: string, number: number, pocket: number) => run((session) => session.machine_tool_pocket_pick(id, number, pocket)) ?? "",
+      /** The Tools tab of `id` closed: the failure it told is forgotten. */
+      toolsForget: (id: string) => void run((session) => session.machine_tool_failure_forget(id)),
       configWrite: (id: string) => JSON.parse(getSession()?.machine_config_write_json(id) ?? "null") as ConfigWrite | null,
       /** Move the copy's setup to the connector: `null` on success, else the cause. */
       configMove: (id: string) => {

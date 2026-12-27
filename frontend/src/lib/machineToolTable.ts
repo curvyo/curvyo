@@ -85,6 +85,7 @@ export async function flushToolTableWrite(
 export interface AddTool {
   id: string;
   name: string;
+  /** The line under the name: the tool's, or "In the table as T7" for a tool already in the table. */
   line: string;
   kind: "flat" | "ball" | "v_bit" | "drill";
   /** The number the tool already has in the table, `null` when it is not in it. */
@@ -104,10 +105,18 @@ export interface PocketChoice {
 export interface ToolRow {
   number: number;
   name: string;
+  /** The row's second line, in the session's words (`ux-notes.md` 11.3). */
+  line2: string;
+  /** "Library tool: Flat 3 mm" or "Not in your library"; `null` for a blank row. */
+  linkLine: string | null;
+  /** "Length 38 mm" of a row that has a length, else `null`. */
+  lengthLine: string | null;
+  /** The row's second line as a screen reader says it. */
+  description: string;
+  /** The lines of a read-only row's cutting values: only what is set. */
+  plainValues: string[];
+  /** The tool the row links to: the identity a row keeps its component by when it is renumbered. */
   toolId: string | null;
-  link: "library" | "missing" | null;
-  libraryName: string | null;
-  pocket: number | null;
   /** "Pocket 3" or "No pocket"; `null` when the machine's config has no changer. */
   pocketLabel: string | null;
   pockets: PocketChoice[];
@@ -137,12 +146,18 @@ export interface ToolWrite {
 export interface ToolsView {
   state: "older" | "newer" | "member" | "owner" | "offline";
   line: string | null;
+  /** The tab's failure line (the newer of the table's last write and the pocket pick's), `null` when none stands. */
+  failure: string | null;
+  /** The pocket pick is on its way. */
+  pocketBusy: boolean;
   connector: string;
   editable: boolean;
   count: number;
+  /** The count at the bar's right: "workshop-pi · 3". */
+  countLine: string;
   hasChanger: boolean;
   rows: ToolRow[];
-  add: { greyed: string | null; library: AddTool[] } | null;
+  add: { greyed: string | null; library: AddTool[]; blank: { name: string; line: string } } | null;
   write: ToolWrite | null;
 }
 
@@ -168,15 +183,9 @@ export function asConfigWrite(write: ToolWrite): ConfigWrite {
 export function fieldWrite(view: ToolsView, number: number, field: string): ToolWrite | null {
   const write = view.write;
   if (write === null || write.op !== "set") return null;
-  if (write.key === `${number}.${field}`) return write;
+  // A refusal that names no row field shows in the failure line only (`ux-notes.md` 11.8).
+  if (write.key === `${number}.${field}`) return write.state === "invalid" && write.line !== null ? null : write;
   return write.target !== null && write.target.number === number && write.target.field === field ? write : null;
-}
-
-/** The tab's failure line, `null` when none stands (`ux-notes.md` 11.8). */
-export function failureLine(view: ToolsView): string | null {
-  const write = view.write;
-  if (write === null || write.state === "writing") return null;
-  return write.line;
 }
 
 /** Whether a press of "+ Tool" or a trash waits for its answer. */
@@ -191,25 +200,6 @@ export function focusAfterDelete(rows: readonly ToolRow[], number: number): numb
   const at = rows.findIndex((r) => r.number === number);
   if (at < 0) return null;
   return (rows[at + 1] ?? rows[at - 1])?.number ?? null;
-}
-
-/** The row of the add list's pick, for the words of its line 2. */
-export function addLine(tool: AddTool): string {
-  return tool.inTable === null ? tool.line : `In the table as T${tool.inTable}`;
-}
-
-/** The count at the bar's right: "workshop-pi · 3". */
-export function countLine(view: ToolsView): string {
-  return `${view.connector} · ${view.count}`;
-}
-
-/** The second line of a row (`ux-notes.md` 11.3): pocket (only with a changer), length, link. */
-export function rowLine(row: ToolRow): string {
-  const parts: string[] = [];
-  if (row.pocketLabel !== null) parts.push(row.pocketLabel);
-  parts.push(row.length === null ? "No length" : `Length ${row.length} mm`);
-  if (row.link === "missing") parts.push("Not in your library");
-  return parts.join(" · ");
 }
 
 /** The tabs the strip shows, in order (`ux-notes.md` 11.1): an owner Set up, Jog, Settings and
@@ -256,17 +246,17 @@ export function pocketRows(row: ToolRow): ListRow[] {
 
 /** The add list (`ux-notes.md` 11.6): "From library" in the library's order, a tool already in
  * the table unavailable with "In the table as T7", then "Blank" with its one row. */
-export function addRows(tools: readonly AddTool[]): ListRow[] {
+export function addRows(tools: readonly AddTool[], blank: { name: string; line: string }): ListRow[] {
   return [
     ...tools.map((t) => ({
       id: `lib:${t.id}`,
       name: t.name,
       detail: "",
-      status: addLine(t),
+      status: t.line,
       disabled: t.inTable !== null,
       group: "From library",
     })),
-    { id: BLANK, name: "Blank tool", detail: "", status: "No library link", group: "Blank" },
+    { id: BLANK, name: blank.name, detail: "", status: blank.line, group: "Blank" },
   ];
 }
 
@@ -278,29 +268,41 @@ export function addCommand(id: string): { op: "add"; toolId: string | null } {
   return { op: "add", toolId: id === BLANK ? null : id.slice("lib:".length) };
 }
 
-/** The tab's failure line for the config write of a pocket pick (`ux-notes.md` 11.5, 11.8):
- * `null` unless the last config write was the pocket's and did not end well. */
-export function pocketFailure(write: ConfigWrite | null): string | null {
-  if (write === null || write.key !== "pocket" || write.state === "writing") return null;
-  if (write.state === "changed") return "Changed by another owner. Nothing was stored.";
-  if (write.state === "lost") return "Not saved: Connection lost";
-  return `Not saved: ${write.text || "Refused"}`;
+/** The key each row keeps while it is on screen, with the tool each key was made for. */
+export interface RowKeys {
+  keys: Map<number, string>;
+  toolIds: Map<number, string | null>;
+  counter: number;
 }
 
-/** Whether the pocket pick of the machine is on its way. */
-export function pocketWriting(write: ConfigWrite | null): boolean {
-  return write !== null && write.key === "pocket" && write.state === "writing";
-}
-
-/** The lines of a read-only row's cutting values (`ux-notes.md` 11.4): only what is set. */
-export function plainValues(row: ToolRow): string[] {
-  const n = (v: number) => v.toLocaleString("en-US");
-  const lines: string[] = [];
-  if (row.feed !== null) lines.push(`Feed ${n(row.feed)} mm/min`);
-  if (row.plunge !== null) lines.push(`Plunge ${n(row.plunge)} mm/min`);
-  if (row.spindle !== null) lines.push(`Spindle ${n(row.spindle)} rpm`);
-  if (row.stepDown !== null) lines.push(`Step-down ${n(row.stepDown)} mm`);
-  return lines;
+/** The key each row keeps while it is on screen, by its number: a push that moves a row (another
+ * owner deleted one above it) keeps its component, so a field being typed in is not unmounted.
+ * A row the maker renumbered (`rename`) keeps the key of its old number; so does a library row
+ * another owner renumbered (a number that left, with the same tool); a new number gets a new one. */
+export function nextRowKeys(
+  prev: RowKeys,
+  rows: readonly Pick<ToolRow, "number" | "toolId">[],
+  rename: { from: number; to: number } | null,
+): RowKeys {
+  const numbers = rows.map((r) => r.number);
+  const keys = new Map<number, string>();
+  const toolIds = new Map<number, string | null>();
+  const used = new Set<string>();
+  let counter = prev.counter;
+  const left = [...prev.keys.keys()].filter((n) => !numbers.includes(n));
+  for (const { number: n, toolId } of rows) {
+    let key = prev.keys.get(n);
+    if (key === undefined && rename !== null && rename.to === n && !numbers.includes(rename.from)) key = prev.keys.get(rename.from);
+    if (key === undefined && toolId !== null) {
+      const from = left.find((o) => prev.toolIds.get(o) === toolId && !used.has(prev.keys.get(o) ?? ""));
+      if (from !== undefined) key = prev.keys.get(from);
+    }
+    if (key === undefined) key = `row-${counter++}`;
+    used.add(key);
+    keys.set(n, key);
+    toolIds.set(n, toolId);
+  }
+  return { keys, toolIds, counter };
 }
 
 /** The fields of an unfolded row (`ux-notes.md` 11.4): the session's key, the accessible name,

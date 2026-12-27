@@ -1,4 +1,4 @@
-//! Where a CNC page's job takes the machine's tool table from, and the numbers it asks for
+//! Gives a CNC page's job the machine's tool table as the source of its tool numbers
 //! (`specs/cac8` criteria 24, 27, 40, MS22).
 
 use curvyo_cnc_core::CncJob;
@@ -14,12 +14,15 @@ pub(in crate::session) type Numbering = (Vec<(String, u32)>, Vec<u32>);
 /// The table a machine's jobs read.
 #[derive(Debug, Clone, PartialEq)]
 pub(in crate::session::machines) enum Source {
-    /// The machine has none, or what it holds does not read: the numbers are per job.
+    /// The machine has none: the numbers are per job.
     Absent,
     /// The rows.
     Rows(Box<ToolTable>),
     /// A table of a newer format than this Curvyo reads: no job of the machine is written.
     Newer,
+    /// What the machine holds does not read (a damaged copy), with the refusal's words: no job of
+    /// the machine is written either, never silently numbered per job (Frage r4q1).
+    Unreadable(String),
 }
 
 /// The format a raw table names, when it names one this version does not read.
@@ -46,10 +49,8 @@ impl Session {
         match self.tool_table_raw(id) {
             None => Source::Absent,
             Some(raw) if is_newer(&raw) => Source::Newer,
-            // A table that does not read counts as none (criterion 24).
-            Some(raw) => {
-                tool_table::read(&raw).map_or(Source::Absent, |table| Source::Rows(Box::new(table)))
-            }
+            Some(raw) => tool_table::read(&raw)
+                .map_or_else(|e| Source::Unreadable(e.0), |t| Source::Rows(Box::new(t))),
         }
     }
 
@@ -74,9 +75,15 @@ impl Session {
     }
 
     /// Why Export and Send of machine `id` are refused for its table (nht4 decision 4, a
-    /// **Proposal**): it is of a newer format, so the numbers it asks for cannot be read.
-    pub(in crate::session) fn tool_table_cause(&self, id: &str) -> Option<&'static str> {
-        (self.tool_table_source(id) == Source::Newer).then_some(NEWER_TABLE)
+    /// **Proposal**): it is of a newer format or does not read, so the numbers it asks for cannot be read.
+    pub(in crate::session) fn tool_table_cause(&self, id: &str) -> Option<String> {
+        match self.tool_table_source(id) {
+            Source::Newer => Some(NEWER_TABLE.to_owned()),
+            Source::Unreadable(why) => {
+                Some(format!("The machine's tool table does not read: {why}"))
+            }
+            Source::Absent | Source::Rows(_) => None,
+        }
     }
 }
 

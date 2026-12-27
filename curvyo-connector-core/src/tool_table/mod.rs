@@ -1,9 +1,8 @@
-//! The machine's tool table the connector holds: raw JSON read into a checked table, then the
-//! stored file with its `base` (`specs/cac8` slice 4 criteria 28 and 35, ADR nht4, notes MS18 and MS20).
+//! The machine's tool table the connector holds, as a checked table read from raw JSON.
+//!
+//! Spec: `specs/cac8` slice 4, criteria 28, 35; ADR nht4; notes MS18, MS20.
 
 pub mod pockets;
-
-use std::fmt::Write as _;
 
 use machine_formats_core::units::FeedMmMin;
 use serde::{Deserialize, Serialize};
@@ -389,9 +388,7 @@ pub fn changes(old: Option<&ToolTable>, new: &ToolTable) -> Vec<String> {
         ];
         for (field, differs) in fields {
             if differs {
-                let mut line = String::new();
-                let _ = write!(line, "T{n} {field}");
-                out.push(line);
+                out.push(format!("T{n} {field}"));
             }
         }
     }

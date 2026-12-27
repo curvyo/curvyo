@@ -413,3 +413,41 @@ section 14 against the virtual GRBL is the lead's (one agent drives the browser)
 - Amendment lines in `0161` C72 and `bkdk` "Machine config" and both `docs/technical-debt.md` entries (copied limits, empty pocket) were already written in the spec and earlier steps; checked, not duplicated.
 - Spec `Status:` set to Done (slice 4: PR pending); the lead fills in the PR number.
 - Left: the browser check of UX section 14 against the virtual GRBL (lead). The guide's app steps were not driven. The PR description must name record format 21 and that `format_version` is unchanged.
+
+### Known for the PR (Slice 4: The machine's tool table in the connector)
+Implementer, closing round 2026-12-27 (tester, UX and architect rounds 1 to 3 closed; the lead writes the PR description from this).
+- **Sizes over CLAUDE.md §5 (justify in the PR; debt rows in `docs/technical-debt.md`).**
+  - Modules that were over 500 lines and grew: `curvyo-app/src/connector.rs` 1193 to 1201, `curvyo-connector-core/src/message/mod.rs`
+    890 to 915, `curvyo-connector-io/src/session.rs` 788 to 797, `hub.rs` 730 to 736, `admin_log.rs` 677 to 702,
+    `curvyo-connector-ctl/src/args.rs` 620 to 637, `frontend/src/lib/connectorLink.ts` 670 to 682, `frontend/src/hooks/useWorkbenches.ts`
+    554 to 568, `config_link/mod.rs` 521 to 522, `machines/mod.rs` 535 to 537, `curvyo-app/src/main.rs` 550 to 552,
+    `session/mod.rs` 2629 to 2634. Each is one more message arm, call or wiring line in a flat table; the debt rows carry the counts.
+  - Slice-owned modules kept under 500 by splits: `record_calls.rs` (out of `job_send.rs`), `tool_table/{edit,numbers,view,view_tests}.rs`,
+    `ToolsTab`, `ToolRowView`, `ToolFields`, `ToolAddBar`. `tool_table/tests.rs` is 499 lines, the tester files 495 and 427.
+  - Functions over about 60 lines: none left in the slice's code (`machine_tool_pocket_pick` 60, `tool_table_view` 56 after the
+    splits `refuse_taken_pocket`, `patch_pockets`, `add_json`, `tab_state`, `pocket_choices`). Two `#[allow(clippy::too_many_lines)]`
+    with reasons stand as flat message tables: `curvyo-connector-io/src/session.rs:625` (the request match) and
+    `curvyo-connector-core/src/access.rs:47` (the role row of every message type).
+- **Proposals (vetoable at the demo):** criterion 24 loses "(or the connector is an older one)" (confirmed by the lead 2026-12-27); criterion 25
+  refuses a pocket another row's number sits in, by name ("Pocket 2 holds T2 Two"), and replaces a free pocket's old number when the row
+  had no pocket; MS25 restated in ux-notes 11.2 and open point 20; "No pocket" for a row no pocket holds; a connector that holds no
+  table clears the record's copy; "Not saved: Owner required" for a member's pocket pick; the tab is called "Tools" (ux-notes 12 item 17 is
+  the PO's); `curvyoctl tools print` writes keys alphabetically. Frage fr9x and Frage d8pk stay open, default A built.
+- **Accepted behaviour changed:** a member now gets the machine pane's strip (Settings, Tools) and the strip's cells are 64 px wide for every
+  tab (was 76). The CNC record becomes **format 21 when a tool table copy exists, written on connect with no user action**; `format_version` of the project is
+  unchanged. An older Curvyo skips that machine as newer, and on a synced data folder the newer-wins merge can lose another
+  device's real edit of the same machine (ADR nht4 Consequences). Wire is additive (three message types, new access rows); an older
+  connector answers `UnknownType` and the tab says so.
+- **Words and failures are Rust's:** the row lines, the link line, the read-only values, the failure line and the pocket busy flag come in the
+  view JSON; a new session call `machine_tool_failure_forget` clears the tab's last failed write when the tab closes (UX 11.8).
+- **Not checked:** the Tools tab in a browser (the customer's UX 14 check; the focus rules 11.9, the stable row keys and the busy
+  triggers are tested at the source level, not in a DOM); the job export from the copy and the pocket pick against a real changer;
+  the older-connector path as a binary (no recording connector exists for it, so it is covered by the `watch.rs` unit test, the
+  editor-wasm "older" step and the real-service watcher test; also under "Not verified" in the spec); exactly one `GetToolTable` per
+  connect counted by a recording connector.
+- **Last review items (closing round 2):** the focus goes to the region after every render in which the control that last had it
+  left the page (a row deleted elsewhere, the connection lost, a member, "+ Tool" greyed); a blur to a click that takes no focus
+  forgets it. `pocketBusy` follows any config write in flight, so the pick's "Saving" never shows as an alert. The view JSON now
+  carries `lengthLine`, `description`, `countLine`, the add list's `line` ("In the table as T7") and `blank`, so the page builds no
+  words; the dead `link`, `libraryName` and `pocket` fields are gone. **(Proposal)** `toolId` stays: a library row another owner
+  renumbers keeps its component by it, so a field being typed in is not rebuilt (11.8).

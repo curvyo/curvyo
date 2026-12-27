@@ -170,6 +170,11 @@ impl WasmSession {
             .unwrap_or_default()
     }
 
+    /// The Tools tab of machine `id` closed: its last failure line is forgotten.
+    pub fn machine_tool_failure_forget(&mut self, id: &str) {
+        self.session.machine_tool_failure_forget(id);
+    }
+
     /// The tool table write that waits to go to the connector, once, as JSON; empty when none waits.
     pub fn machine_tool_table_outgoing_json(&mut self) -> String {
         self.session.machine_tool_table_outgoing_json()

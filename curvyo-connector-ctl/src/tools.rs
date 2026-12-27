@@ -1,5 +1,5 @@
-//! `curvyoctl tools print|apply`: reads the machine's tool table from a connector as JSON and
-//! stores a table from a file on it (`specs/cac8` slice 4, C37, ADR nht4 decision 7).
+//! `curvyoctl tools print|apply`: moves the machine's tool table between a connector and a JSON
+//! file (`specs/cac8` slice 4, C37, ADR nht4 decision 7).
 
 use std::path::{Path, PathBuf};
 
