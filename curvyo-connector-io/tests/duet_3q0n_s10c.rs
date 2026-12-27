@@ -320,27 +320,29 @@ fn s10c_c08_only_stop_is_sent_and_every_motion_is_refused_with_no_byte() {
     let rig = rig(Some(CONFIG_G));
     rig.hub.attach_linked(LINK, Instant::now());
     let now = Instant::now();
-    for message in [
-        Message::Home,
-        Message::JogKeep,
-        Message::Pause,
-        Message::ReadPoints,
-    ] {
+    for message in [Message::Home, Message::JogKeep, Message::ReadPoints] {
         let answer = rig.hub.stop_only_answer(&message, now).unwrap();
         assert!(
             matches!(&answer, Message::Error { code: ErrorCode::NotForController, message } if message == "Not for Duet yet"),
             "{answer:?}"
         );
     }
-    assert_eq!(rig.hub.exchange(&[], now).write, Vec::<u8>::new());
+    // The link's own poll opens a session (S3j-C10); no motion message adds a request to it.
+    let first = String::from_utf8(rig.hub.exchange(&[], now).write).unwrap();
+    assert!(first.starts_with("GET /rr_connect?password=reprap HTTP/1.1\r\nHost: duet.local\r\n"));
     assert!(matches!(
         rig.hub.stop_only_answer(&Message::Stop, now),
         Some(Message::Status { .. })
     ));
-    let sent = String::from_utf8(rig.hub.exchange(&[], now).write).unwrap();
-    assert_eq!(
-        sent,
-        "GET /rr_gcode?gcode=M112 HTTP/1.1\r\nHost: duet.local\r\nConnection: close\r\n\r\n"
+    // The Stop rides the session stream (S3j-C12, `3q0n` S10c-C8 as changed by `bkdk` slice 3):
+    // `M112` with the session key, and no `Connection: close`.
+    let answer = b"HTTP/1.1 200 OK\r\nContent-Length: 24\r\n\r\n{\"err\":0,\"sessionKey\":7}";
+    let sent = String::from_utf8(rig.hub.exchange(answer, now).write).unwrap();
+    assert!(
+        sent.contains(
+            "GET /rr_gcode?gcode=M112 HTTP/1.1\r\nHost: duet.local\r\nX-Session-Key: 7\r\n\r\n"
+        ) && !sent.contains("Connection: close"),
+        "{sent}"
     );
     // A lost link writes nothing and the settings still read.
     rig.hub.lose(LINK, "gone".into(), now);

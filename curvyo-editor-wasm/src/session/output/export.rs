@@ -182,15 +182,21 @@ impl Session {
             });
         }
         let HandOut { job, effects } = self.hand_out()?;
+        // What the dialect cannot write is refused by name, nothing is written (S4-C5, S4-C6).
+        if super::send::dialect_refusal(&job).is_some() {
+            return None;
+        }
         let format = job.input.machine.values.output_format;
+        // invariant: `dialect_refusal` found nothing, so the dialect lacks nothing the job needs and `write` cannot refuse
+        let bytes = write(format, &job.built.job).ok()?;
         let exports = &mut self.output.exports;
         let token = exports.next;
         exports.next = exports.next.wrapping_add(1);
         exports.pending.insert(token, effects);
         Some(ExportedJob {
-            bytes: write(format, &job.built.job),
+            bytes,
             name: job_file_name(project_file, &job.input.name, extension(format)),
-            file_type: file_type(format).to_owned(),
+            file_type: file_type_line(format),
             extension: extension(format),
             token,
         })
@@ -265,6 +271,17 @@ impl Session {
             .filter(|job| job.output && jobs.contains(&job.id))
             .count()
     }
+}
+
+/// The save dialog's type line: the format's file type and, for the three laser dialects of record 17 (no real test on
+/// record), ", untested on hardware" (`specs/bkdk` ux-notes 9.8). GRBL and grblHAL keep their line (S4-C15).
+pub(super) fn file_type_line(format: curvyo_laser_core::OutputFormat) -> String {
+    let mut line = file_type(format).to_owned();
+    if format.is_gcode_dialect() && !format.hardware_tested() {
+        line.push_str(", ");
+        line.push_str(&crate::session::machines::UNTESTED_ON_HARDWARE.to_lowercase());
+    }
+    line
 }
 
 #[cfg(test)]

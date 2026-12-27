@@ -150,7 +150,7 @@ fn c36a_a_thousand_cut_items_of_20_nodes_build_within_100_ms_cold() {
     // Writing is not in the budget, but must stay sane.
     let (bytes, w) =
         cpu_time::cpu_time_of(|| curvyo_laser_core::job::write(OutputFormat::Grbl, &built.job));
-    eprintln!("write 1,000 items: {w:?}, {} bytes", bytes.len());
+    eprintln!("write 1,000 items: {w:?}, {} bytes", bytes.unwrap().len());
 }
 
 fn engrave(crosshatch: bool) -> JobInput {

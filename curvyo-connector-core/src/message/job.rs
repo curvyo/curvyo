@@ -61,6 +61,9 @@ pub enum Wait {
     /// `M6` stands until the changer at the controller answers (`LinuxCNC`'s HAL pin
     /// `iocontrol.0.tool-change`).
     ToolChange,
+    /// A `pause_pending` Running job waits for the controller to hold, not for homing: Smoothieware
+    /// works off its queue, a Duet is pausing or still uploading (`specs/bkdk` UX 8.5).
+    Draining,
     /// A wait a newer connector names that this app does not know: shown as a plain pause.
     #[serde(other)]
     Other,

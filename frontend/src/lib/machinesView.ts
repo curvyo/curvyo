@@ -16,7 +16,17 @@ export interface MachineField {
   /** The corners an Origin field offers when not all four (a plotter's two); a strip's cells. */
   choices?: string[];
   /** A pick's rows: the value, its name and the muted detail (`0160` UX 24.1: "PES", "Brother"). */
-  rows?: { id: string; name: string; detail: string; status?: string; selected?: boolean }[];
+  rows?: {
+    id: string;
+    name: string;
+    detail: string;
+    status?: string;
+    /** The whole second line: every conflict of the dialect as its full sentence (`specs/bkdk` ux-notes 9.2). */
+    statusFull?: string;
+    /** What this dialect cannot write of the machine; the chosen row's sentences go under the pick. */
+    conflicts?: string[];
+    selected?: boolean;
+  }[];
   /** `read` for a value taken from the machine, `entered` after a hand edit over a taken value (LQ14 A). */
   state?: "read" | "entered";
   /** Why the field is read-only while the connector holds the row (`specs/bkdk` ux-notes 2.1). */
@@ -221,7 +231,7 @@ function asField(value: unknown): MachineField | null {
   if (Array.isArray(value.rows)) {
     field.rows = value.rows
       .filter(
-        (r): r is { id: string; name: string; detail: string; status?: unknown; selected?: unknown } =>
+        (r): r is { id: string; name: string; detail: string; status?: unknown; status_full?: unknown; conflicts?: unknown; selected?: unknown } =>
           isObject(r) && typeof r.id === "string" && typeof r.name === "string" && typeof r.detail === "string",
       )
       .map((r) => ({
@@ -229,6 +239,8 @@ function asField(value: unknown): MachineField | null {
         name: r.name,
         detail: r.detail,
         ...(typeof r.status === "string" ? { status: r.status } : {}),
+        ...(typeof r.status_full === "string" ? { statusFull: r.status_full } : {}),
+        ...(Array.isArray(r.conflicts) ? { conflicts: r.conflicts.filter((c): c is string => typeof c === "string") } : {}),
         ...(r.selected === true ? { selected: true } : {}),
       }));
   }

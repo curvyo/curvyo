@@ -13,19 +13,14 @@ use crate::machine_profile_addons::{
     Addon, AirPump, AnalogOutput, Drive, FlowPercent, HookAddonId, air_pump, air_pump_mut,
 };
 
-/// The dialect that writes `format`.
-const fn dialect_of(format: OutputFormat) -> Dialect {
-    match format {
-        OutputFormat::Grbl => Dialect::Grbl,
-        OutputFormat::GrblHal => Dialect::GrblHal,
-    }
-}
-
-/// The format a dialect is the writer of.
+/// The format a dialect is the writer of (the profile's pick holds all five since record 17).
 const fn format_of(dialect: Dialect) -> OutputFormat {
     match dialect {
         Dialect::Grbl => OutputFormat::Grbl,
         Dialect::GrblHal => OutputFormat::GrblHal,
+        Dialect::Smoothie => OutputFormat::Smoothie,
+        Dialect::FluidNc => OutputFormat::FluidNc,
+        Dialect::Marlin => OutputFormat::Marlin,
     }
 }
 
@@ -65,7 +60,7 @@ fn choice_of(pump: Option<&AirPump>) -> AirChoice {
 /// the air choice; `spindle` is absent, because a laser profile never fills the mill's section.
 #[must_use]
 pub fn config_from_profile(values: &ProfileValues) -> MachineConfig {
-    let mut section = LaserSection::new(dialect_of(values.output_format));
+    let mut section = LaserSection::new(crate::job_write::dialect(values.output_format));
     section.header.clone_from(&values.program.header);
     section.footer.clone_from(&values.program.footer);
     section.air = choice_of(air_pump(&values.addons));

@@ -738,6 +738,8 @@ mod transform_polish_undo;
 mod undo_redo_keys;
 #[path = "unified_object_editing.rs"]
 mod unified_object_editing;
+#[path = "unknown_output_format_golden.rs"]
+mod unknown_output_format_golden;
 #[path = "value_field_click.rs"]
 mod value_field_click;
 #[path = "variable_curve_output_0110.rs"]
@@ -786,3 +788,5 @@ mod acceptance_bkdk_s1b_5_tester;
 
 #[path = "acceptance_bkdk_s2_c9_tester.rs"]
 mod acceptance_bkdk_s2_c9_tester;
+#[path = "acceptance_bkdk_s4_c10_tester.rs"]
+mod acceptance_bkdk_s4_c10_tester;

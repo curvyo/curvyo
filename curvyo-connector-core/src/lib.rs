@@ -73,7 +73,9 @@ mod setup_form;
 pub mod smoothie_config;
 mod test_pattern;
 mod turn;
+pub mod virtual_duet;
 pub mod virtual_grbl;
+pub mod virtual_smoothie;
 
 pub use access::{Mode, admit, refusal};
 pub use admin::{ClientEntry, ConnectorMode, LogHeads, LogName, Role, Secret, Unpaired};

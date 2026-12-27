@@ -127,7 +127,7 @@ fn lines(header: &[&str], footer: &[&str]) -> ProgramLines {
 
 fn file_of(input: &JobInput, format: OutputFormat) -> String {
     let built = build_job(input, &[], &mut PlanCache::default());
-    String::from_utf8(write(format, &built.job)).unwrap()
+    String::from_utf8(write(format, &built.job).unwrap()).unwrap()
 }
 
 fn text(program: ProgramLines, start: Start, format: OutputFormat) -> String {
@@ -324,7 +324,7 @@ fn s3_c3_export_and_send_write_the_same_bytes() {
         let send =
             curvyo_laser_core::job::write_with_air(format, &built.job, built.job.air.as_ref());
         assert_eq!(export, send);
-        assert!(String::from_utf8(send).unwrap().contains("G54\n"));
+        assert!(String::from_utf8(send.unwrap()).unwrap().contains("G54\n"));
     }
 }
 
@@ -404,7 +404,7 @@ fn s3_c7_record_numbers_and_round_trip() {
     assert_eq!(
         read_record(
             &name(),
-            &t.replacen("\"format_version\": 13", "\"format_version\": 17", 1)
+            &t.replacen("\"format_version\": 13", "\"format_version\": 18", 1)
         ),
         Err(RecordError::Newer)
     );

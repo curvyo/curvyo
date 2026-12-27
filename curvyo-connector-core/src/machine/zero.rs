@@ -14,8 +14,13 @@ pub fn change_comment(text: &str, answered: u32) -> String {
     answered
         .checked_sub(1)
         .and_then(|before| text.lines().nth(before))
-        .and_then(|line| line.trim().strip_prefix('('))
-        .and_then(|line| line.strip_suffix(')'))
+        .map(str::trim)
+        // A `(comment)`, or a `;comment` as the Smoothieware and Duet dialects write it.
+        .and_then(|line| {
+            line.strip_prefix('(')
+                .and_then(|line| line.strip_suffix(')'))
+                .or_else(|| line.strip_prefix(';'))
+        })
         .map(|comment| comment.trim().trim_end_matches('.').to_owned())
         .unwrap_or_default()
 }
@@ -93,5 +98,12 @@ mod tests {
         assert_eq!(change_comment(job, 1), "");
         assert_eq!(change_comment(job, 0), "");
         assert_eq!(change_comment(job, 9), "");
+    }
+
+    #[test]
+    fn s3j_c5_a_semicolon_comment_before_a_pause_word_is_read_too() {
+        let text = "G21\n;Tool change: T3 Drill\nM600\nG0 X1\n";
+        assert_eq!(change_comment(text, 2), "Tool change: T3 Drill");
+        assert_eq!(change_comment(text, 3), "");
     }
 }

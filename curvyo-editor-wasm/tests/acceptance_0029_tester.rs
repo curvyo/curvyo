@@ -438,11 +438,30 @@ fn c4b_geometry_that_does_not_run_never_blocks() {
 
 #[test]
 fn c4c_c39_an_unknown_output_format_in_the_page_copy_blocks_and_writes_nothing() {
-    let bytes = std::fs::read(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../curvyo-document-core/tests/fixtures/laser_output_damaged_v48.curvyo"),
-    )
-    .unwrap();
+    // The v48 golden spells its unknown format `marlin`, a known one since bkdk slice 4 (S4-C8); a
+    // page copy with a spelling no build knows stands in for it.
+    let bytes = {
+        let d = curvyo_document_core::Document::new(1);
+        let copy: curvyo_document_core::FixtureParams = serde_json::from_value(serde_json::json!({
+            "id": "6f1c2b0a-5d4e-4f3a-9b2c-1d0e8f7a6b5c",
+            "name": "Diode 10 W",
+            "origin": "bottom_left",
+            "max_feed_mm_per_min": 6000,
+            "max_power": 1000,
+            "laser_mode": true,
+            "motorised_z": false,
+            "output_format": "reprap",
+        }))
+        .unwrap();
+        d.add_output_page(curvyo_document_core::NewOutputPage {
+            process: "curvyo.laser",
+            label: "Laser",
+            profile: Some(&copy),
+            work_area: curvyo_document_core::DocumentSize::from_mm(400.0, 300.0),
+        })
+        .unwrap();
+        curvyo_document_core::pack(&d, "0.1.0").unwrap()
+    };
     let d = unpack(3, &bytes).unwrap();
     let mut s = Session::open(3, &bytes).unwrap();
     s.load_machine_profiles_json("[]");

@@ -69,6 +69,8 @@ mod acceptance_3q0n_s1b_tester;
 mod acceptance_3q0n_s3_tester;
 #[path = "acceptance_bkdk_s2_tester.rs"]
 mod acceptance_bkdk_s2_tester;
+#[path = "acceptance_bkdk_s4_tester.rs"]
+mod acceptance_bkdk_s4_tester;
 #[path = "acceptance_cac8_tester.rs"]
 mod acceptance_cac8_tester;
 #[path = "acceptance_cb8k_tester.rs"]
@@ -103,6 +105,8 @@ mod focus_pulse_0118;
 mod formats_edge_bkdk;
 #[path = "frame_goldens_0118.rs"]
 mod frame_goldens_0118;
+#[path = "gcode_dialects_bkdk_s4.rs"]
+mod gcode_dialects_bkdk_s4;
 #[path = "image_adjust_goldens.rs"]
 mod image_adjust_goldens;
 #[path = "job_builder.rs"]

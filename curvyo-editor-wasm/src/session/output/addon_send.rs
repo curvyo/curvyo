@@ -88,10 +88,16 @@ fn warn(text: &str) -> CheckView {
 pub fn addon_check(values: &ProfileValues, addons: &ConnectorAddons) -> Option<&'static str> {
     let pump = air_pump(&values.addons)?;
     match pump.drive {
-        Drive::Controller => {
-            (!values.output_format.has_analog_output()).then_some(ANALOG_NEEDS_GRBLHAL)
-        }
+        // A dialect that refuses the pump by name says so instead (S4-C5): only a row that drops the word warns.
+        Drive::Controller => curvyo_laser_core::job::dialect(values.output_format)
+            .drops_analog_air()
+            .then_some(ANALOG_NEEDS_GRBLHAL),
         Drive::Hook => {
+            // The pump a dialect has no hook for is refused by name instead (S4-C5); `FluidNC`
+            // reaches the connector's hook as GRBL does.
+            if !curvyo_laser_core::job::takes_hook(values.output_format) {
+                return None;
+            }
             let missing = match (&pump.hook, addons) {
                 (None, _) | (_, ConnectorAddons::Predates) => true,
                 (_, ConnectorAddons::Unknown) => false,

@@ -25,7 +25,7 @@ import { afterClear, clearedBy, confirmCause, confirmGiven, pageMirrored, refere
 import { CONFIRM_GUARD_MS } from "@/lib/jobList";
 import { decodeJogView, unlockCause } from "@/lib/machineJogView";
 import { linkJson } from "@/lib/machineSettingsView";
-import { NOT_FOR_LINUXCNC, type MachineStep, cannotHome, drivesLinuxcnc, homeButton, machineStep, positionIsYourWord } from "@/lib/machineControls";
+import { type MachineStep, cannotHome, homeButton, machineStep, notForController, positionIsYourWord } from "@/lib/machineControls";
 import { isTauri } from "@/platform/host";
 
 const DIVIDER = (
@@ -255,7 +255,7 @@ function Bar({
             step={toolNow}
             measuring={flow.tool.measuring}
             failure={flow.tool.failure}
-            cause={drivesLinuxcnc(entry) ? NOT_FOR_LINUXCNC : toolPressCause(entry.lost === true, entry.status)}
+            cause={notForController(entry) ?? toolPressCause(entry.lost === true, entry.status)}
             onStart={() => {
               measure.start(row);
               focusIn(box.current, "[data-tool-row]");
@@ -273,7 +273,7 @@ function Bar({
             step={wp}
             confirmCause={entry.lost ? "Connection lost" : confirmCause(entry.status)}
             setUpCause={entry.lost ? "Connection lost" : setUpConfirm(entry.status) === null ? "No position from the machine" : null}
-            movedCause={drivesLinuxcnc(entry) ? NOT_FOR_LINUXCNC : null}
+            movedCause={notForController(entry)}
             onMoved={() => {
               continueFlow.setMoved();
               focusIn(box.current, "[data-workpiece-confirm]");

@@ -5,10 +5,11 @@ use super::outputs::{HookUse, Route, resolve};
 use super::parse::{Parsed, Warning};
 use super::program::JobMode;
 use super::refusal::{Reason, Refusal};
+use super::row_refusal;
 use super::setup::Setup;
 use super::spindle::spindle;
 use crate::gcode::{self as g, AirChoice, OutputEntry, OutputTarget};
-use crate::laser::{self, AirDrive, LaserContext, to_laser_program_with};
+use crate::laser::{self, AirDrive, AnalogAir, LaserContext, to_laser_program_with};
 
 /// What the controller reports and the machine has, as the translation needs it. A connector
 /// passes the controller's own `$30` as `s_max`; [`Facts::default`] is the 1000 of a test or a
@@ -39,11 +40,15 @@ pub enum Family {
     GrblHal,
     /// `LinuxCNC`.
     LinuxCnc,
+    /// Smoothieware.
+    Smoothie,
+    /// Duet / `RepRapFirmware` in CNC mode.
+    Duet,
 }
 
 /// The dialect key a connector without a machine config uses for `family` and `mode`: the GRBL
-/// family's `mill-` and `laser-` keys, `LinuxCNC`'s `mill-linuxcnc`, and none for a laser job on
-/// `LinuxCNC` (spindle jobs only for now).
+/// family's `mill-` and `laser-` keys, `mill-linuxcnc`, `mill-smoothie` and `mill-duet`, `laser-smoothie`, and
+/// none for a laser job on `LinuxCNC` or a Duet (spindle jobs only for now).
 #[must_use]
 pub const fn default_key(mode: JobMode, family: Family) -> Option<&'static str> {
     match (mode, family) {
@@ -52,7 +57,10 @@ pub const fn default_key(mode: JobMode, family: Family) -> Option<&'static str> 
         (JobMode::Spindle, Family::LinuxCnc) => Some(g::Dialect::LinuxCnc.key()),
         (JobMode::Laser, Family::Grbl) => Some(laser::Dialect::Grbl.key()),
         (JobMode::Laser, Family::GrblHal) => Some(laser::Dialect::GrblHal.key()),
-        (JobMode::Laser, Family::LinuxCnc) => None,
+        (JobMode::Spindle, Family::Smoothie) => Some(g::Dialect::Smoothie.key()),
+        (JobMode::Spindle, Family::Duet) => Some(g::Dialect::Duet.key()),
+        (JobMode::Laser, Family::Smoothie) => Some(laser::Dialect::Smoothie.key()),
+        (JobMode::Laser, Family::LinuxCnc | Family::Duet) => None,
     }
 }
 
@@ -147,11 +155,12 @@ fn air_of(
                 }),
             }
         }
-        AirChoice::Analog { output, .. } => {
-            (dialect == laser::Dialect::GrblHal).then(|| AirDrive::Analog {
+        AirChoice::Analog { output, .. } => match dialect.row().analog_air {
+            AnalogAir::Write | AnalogAir::Refuse => Some(AirDrive::Analog {
                 output: output.get(),
-            })
-        }
+            }),
+            AnalogAir::Drop => None,
+        },
         AirChoice::Marker { hook, .. } => Some(AirDrive::Marker {
             id: hook.as_str().to_owned(),
             flow_capable: true,
@@ -191,8 +200,16 @@ fn laser(
     let resolved = resolve(parsed, &route);
     let typed = resolved
         .first(to_laser_program_with(&parsed.program, &context, &resolved))
-        .map_err(|u| u.refusal(line_of(parsed, u.index)))?;
-    let written = laser::write(&typed, dialect, air.as_ref());
+        .map_err(|u| u.refusal(line_of(parsed, u.index)));
+    // the row's own refusal wins a tie and an earlier line: it names the dialect
+    let typed = match (row_refusal::first(parsed, dialect, air.as_ref()), typed) {
+        (Some(row), Err(other)) if other.line < row.line => return Err(other),
+        (Some(row), _) => return Err(row),
+        (None, typed) => typed?,
+    };
+    // the callers' refusals above come first; this one only guards a job the row lacks something for
+    let written = laser::write(&typed, dialect, air.as_ref())
+        .map_err(|e| Refusal::new(1, "", Reason::DialectCannot(e.to_string())))?;
     // invariant: the writer writes ASCII
     let text = String::from_utf8_lossy(&written.bytes).into_owned();
     let mut line_map = vec![0; text.matches('\n').count()];

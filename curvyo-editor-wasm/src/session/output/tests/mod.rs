@@ -9,6 +9,7 @@ mod burn_tests;
 mod canonical_send_tests;
 mod clip_tests;
 mod clone_raster_tests;
+mod dialects_bkdk_s4_tests;
 mod drag_picture_tests;
 mod export_tests;
 mod focus_tests;

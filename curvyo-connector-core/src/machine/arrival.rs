@@ -23,7 +23,10 @@ impl Machine {
             State::NoController => Some(RejectReason::NoController),
             // Before any byte is assembled (`specs/0159` criterion 95, adrs PL29).
             _ if !self.takes_dialect(shape.dialect) => Some(RejectReason::DialectMismatch),
-            _ if shape.dialect == Dialect::Gcode && shape.mode != self.speaks.1 => {
+            _ if shape.dialect == Dialect::Gcode
+                && !crate::canonical::row(self.family).takes_either_mode
+                && shape.mode != self.speaks.1 =>
+            {
                 Some(RejectReason::ModeMismatch)
             }
             State::Alarm

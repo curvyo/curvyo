@@ -5,7 +5,7 @@
  * clamp, the laser's Z) are the session's and the connector's.
  */
 import type { LinkEntry } from "./connectorLink.ts";
-import { NOT_FOR_LINUXCNC, drivesLinuxcnc } from "./machineControls.ts";
+import { notForController } from "./machineControls.ts";
 import type { JogRequest } from "./jog.ts";
 import { type Corner } from "./jog.ts";
 
@@ -91,8 +91,9 @@ export function stateLine(entry: LinkEntry, cause: string | null): string {
 
 /** Why Unlock is greyed, the first cause that applies (UX 6.3, 6.6); `null` when it is offered. */
 export function unlockCause(entry: LinkEntry, padCause: string | null): string | null {
-  // The connector refuses Unlock on LinuxCNC: its alarm is cleared at the controller (`specs/bkdk` UX 1.4).
-  if (drivesLinuxcnc(entry)) return NOT_FOR_LINUXCNC;
+  // The connector refuses Unlock on LinuxCNC, Smoothieware and Duet: its alarm is cleared at the controller (`specs/bkdk` UX 1.4).
+  const without = notForController(entry);
+  if (without !== null) return without;
   if (entry.lost) return "Connection lost";
   if (entry.status === null || entry.status === undefined) return padCause ?? "Testing";
   if (entry.status.state.name !== "Alarm") return "Not in Alarm";

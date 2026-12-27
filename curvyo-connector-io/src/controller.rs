@@ -17,6 +17,9 @@ pub struct Advance {
     pub notices: Vec<String>,
     /// The link is to be closed and opened again; the terminal line that says why.
     pub close: Option<String>,
+    /// The stream is to be closed and opened again while the controller stays (a Duet's web
+    /// connection that answered late or in no form Curvyo reads); the terminal line that says why.
+    pub reopen: Option<String>,
 }
 
 /// A controller: the fake one or GRBL over serial.
@@ -64,6 +67,18 @@ pub trait Controller: Send {
     /// (a `LinuxCNC` that is off or in E-stop, S1-C42); `at` is the time since the server's start.
     fn start_refusal(&self, _at: Duration) -> Option<(curvyo_connector_core::ErrorCode, String)> {
         None
+    }
+    /// The Stop of a held job that never started, for a program somebody else may have started
+    /// (S10a-C9): by default today's Stop; Smoothieware sends its console's `abort`, which keeps
+    /// the position and does not halt an idle board (S3j-C4).
+    fn abort_held(&mut self, at: Duration) {
+        self.command(&ControllerCommand::Stop, None, at);
+    }
+    /// The board ended the stream of the link. True when nothing is lost by it (the Duet's web
+    /// port closes after an answer, or after an idle time): the link opens again at once and
+    /// says nothing; false: the link is lost as any failed stream is.
+    fn board_closed(&mut self) -> bool {
+        false
     }
     /// A pin the controller's host reports outside its own link (`halcmd getp`) is wanted now.
     fn wants_pin(&self) -> bool {

@@ -111,12 +111,18 @@ pub(crate) enum Reader {
     Grbl,
     /// The words `mill-linuxcnc` writes, with canned cycles, tools and the length offset.
     LinuxCnc,
+    /// GRBL's words plus Smoothieware's own: `G4 S<s>` and `M600`.
+    Smoothie,
+    /// GRBL's words plus the Duet's own: `M453`, `G4 P<ms>` and `M226`.
+    Duet,
 }
 
 impl From<crate::canonical::Family> for Reader {
     fn from(family: crate::canonical::Family) -> Self {
         match family {
             crate::canonical::Family::LinuxCnc => Self::LinuxCnc,
+            crate::canonical::Family::Smoothie => Self::Smoothie,
+            crate::canonical::Family::Duet => Self::Duet,
             crate::canonical::Family::Grbl | crate::canonical::Family::GrblHal => Self::Grbl,
         }
     }
@@ -376,6 +382,8 @@ pub(crate) fn before_each_for(
                 _ if stripped.is_empty() => Ok(()),
                 Reader::Grbl => modal.line(&stripped, scope),
                 Reader::LinuxCnc => linuxcnc::line(&mut modal, &stripped),
+                Reader::Smoothie => plain::read(Reader::Smoothie, &mut modal, &stripped, scope),
+                Reader::Duet => plain::read(Reader::Duet, &mut modal, &stripped, scope),
             };
             if let Err(cause) = step {
                 refused = Some(cause);
@@ -482,5 +490,8 @@ pub(crate) fn first_burn(text: &str) -> Option<[f64; 2]> {
 pub(crate) mod linuxcnc;
 #[cfg(test)]
 mod linuxcnc_tests;
+mod plain;
+#[cfg(test)]
+mod plain_tests;
 #[cfg(test)]
 mod tests;

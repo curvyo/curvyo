@@ -6,8 +6,9 @@ use crate::session::Session;
 use crate::session::machines::Mode;
 
 /// The cause of a stored dialect key the controller does not list and this app does not know
-/// (S1b-C23); the connector's own refusal of it is the backstop.
-const NEEDS_NEWER_CONNECTOR: &str = "This machine needs a newer connector";
+/// (S1b-C23); the connector's own refusal of it is the backstop. It also names a Smoothieware or
+/// Duet connector that sends no dialect keys (S3j-C14).
+pub(super) const NEEDS_NEWER_CONNECTOR: &str = "This machine needs a newer connector";
 /// The cause of a laser job on a controller that reports no `S` maximum (S1b-C21).
 const NO_S_MAX: &str = "The controller reports no S maximum";
 /// The cause of a stored config whose air output has no entry in its outputs.
@@ -52,6 +53,14 @@ impl Session {
         }
     }
 
+    /// Whether the laser section of machine `id` names a dialect whose `S` scales to the controller's
+    /// maximum; a key this app does not know does.
+    fn config_scales_to_controller(&self, id: &str) -> bool {
+        self.config_section_key(id, Mode::Laser)
+            .and_then(|key| machine_formats_core::laser::Dialect::parse(&key))
+            .is_none_or(machine_formats_core::laser::Dialect::scales_to_controller)
+    }
+
     /// Why a laser page whose machine is moved cannot send: the controller reports no `S`
     /// maximum (S1b-C21), or its key is not taken (S1b-C23). `None` for a machine that is not
     /// moved, which is sent dialect text as before.
@@ -63,7 +72,9 @@ impl Session {
         if !self.config_sends_canonical(id, Mode::Laser) {
             return None;
         }
-        if self.output.send.no_s_max {
+        // Only a row that scales to the controller's `$30` needs the maximum (S4-C9: Smoothieware's
+        // fraction and Marlin's 0 to 255 are the table's own).
+        if self.output.send.no_s_max && self.config_scales_to_controller(id) {
             return Some(NO_S_MAX);
         }
         self.canonical_key_cause(id, Mode::Laser)

@@ -1,6 +1,6 @@
 # Canonical machine interface: one G-code language into the connector, dialects in one place
 
-Status: In progress (slice 2 Outputs, criteria S2-C4, C7, C11, C12, C15 restated 2026-12-27 to the built words: criteria S2-C1 to S2-C17 written 2026-12-27, UX notes section to follow, Fragen 0rf4 and 4bxh carry built defaults; slice 1: PR #763 merged; slice 1b: PR #767; Frage r4q1 answered 2026-12-26 (no fallback: what canonical cannot say gets an extension, E6 to E8, criteria S1b-C32 to S1b-C36) and Frage ndek answered A (as built)). History: concept 2026-12-15; `linuxcncrsh` probe 2026-12-23 (see "Probe result"); spike 2026-12-17; revised 2026-12-17 for Frage mhd0 B and Frage 3drq C; revised 2026-12-23 by the product owner: slices 1 and 1b have numbered acceptance criteria, restated after the architect's ADRs and three reviews. Revised again 2026-12-23 for the customer's answers given in chat that day: Fragen fssz C, hcqq B, 0wpc B, 7c26 A, js0z A, 2xpa B and vg4t B are answered; Frage 0faj is answered in his words and is moot, because the probe found the file run (nothing to confirm); Frage 9xh5 was answered C on 2026-12-24, so every Frage of the 2026-12-23 batch is answered. None blocks the start of slice 1, and nothing is built before it.
+Status: In progress (slice 4 Further G-code laser dialects: criteria S4-C1 to S4-C15 written 2026-12-27, built 2026-12-27 in steps L1 to L8, PR pending, no Frage open; slice 3 Smoothie and Duet jobs: criteria S3j-C1 to S3j-C16 written 2026-12-27, built 2026-12-27 in steps Q1 to Q8, PR pending; slice 2 Outputs, criteria S2-C4, C7, C11, C12, C15 restated 2026-12-27 to the built words: criteria S2-C1 to S2-C17 written 2026-12-27, UX notes section to follow, Fragen 0rf4 and 4bxh carry built defaults; slice 1: PR #763 merged; slice 1b: PR #767; Frage r4q1 answered 2026-12-26 (no fallback: what canonical cannot say gets an extension, E6 to E8, criteria S1b-C32 to S1b-C36) and Frage ndek answered A (as built)). History: concept 2026-12-15; `linuxcncrsh` probe 2026-12-23 (see "Probe result"); spike 2026-12-17; revised 2026-12-17 for Frage mhd0 B and Frage 3drq C; revised 2026-12-23 by the product owner: slices 1 and 1b have numbered acceptance criteria, restated after the architect's ADRs and three reviews. Revised again 2026-12-23 for the customer's answers given in chat that day: Fragen fssz C, hcqq B, 0wpc B, 7c26 A, js0z A, 2xpa B and vg4t B are answered; Frage 0faj is answered in his words and is moot, because the probe found the file run (nothing to confirm); Frage 9xh5 was answered C on 2026-12-24, so every Frage of the 2026-12-23 batch is answered. None blocks the start of slice 1, and nothing is built before it.
 Priority: Could (Should once a second live G-code controller kind is scheduled)
 Origin: Customer, 2026-12-15 ("only an idea for now: plan it in theory, refine it, play it through, carry it out later if it fits"). The measurements are the architect's; every design choice below is **(Proposal)**.
 
@@ -626,11 +626,11 @@ connector pins the formats crate wherever it lives. `cac8` slice 4 (the tool tab
 | **1** LinuxCNC job, format `rs274ngc` | The formats crate (all writers, canonical form E1 to E5), the connector takes canonical text, LinuxCNC takes jobs (spindle jobs, stop, continue per Decision 8g5t), no `curvyoctl send` (Frage fssz C) | A CNC job from Curvyo runs on the LinuxCNC simulator |
 | **1b** One machine config, held by the connector | Config type, store, three messages, Machine pane edits it at the connector, migration offer, Curvyo's jobs go canonical, Send job... takes a canonical file; changes accepted `3q0n` behaviour | Two clients see one config; one press moves a profile's setup; a hand-written `.ngc` runs on the virtual GRBL and on LinuxCNC through Send job...; SD-card export works offline |
 | **2** Outputs (criteria S2-C1 to S2-C17) | Logical outputs `M62` to `M65`, `M67`, `M68` with timing class and safe value; the air pump re-expressed through them (old markers still read); one relay or light on a hook, switchable by hand | The air pump and one hook-driven relay run from the job on the virtual GRBL |
-| 3 Smoothie and Duet jobs | Each a dialect and a link that takes jobs, in 8dpk's order (Smoothie, then Duet), with its modal reader | A CNC job runs on the Smoothie simulator, then the Duet one |
-| 4 Further G-code laser dialects | Smoothie, FluidNC, Marlin-like laser dialects as tables in the crate, when a laser of that kind is scheduled | A job for that laser exports and, where a link exists, runs |
+| 3 Smoothie and Duet jobs (criteria S3j-C1 to S3j-C16) | Each a dialect and a link that takes jobs, in 8dpk's order (Smoothie, then Duet), with its modal reader; a virtual controller of each as the simulator (none exists) | A CNC job runs on the Smoothie simulator, then the Duet one |
+| 4 Further G-code laser dialects (criteria S4-C1 to S4-C15) | Smoothie, FluidNC and Marlin laser dialects as tables the one laser writer reads (GRBL and grblHAL become rows, bytes unchanged), selectable for a laser, FluidNC on the GRBL link, Smoothie on the slice 3 link, Marlin export only; what a dialect cannot say is refused by name | A laser job exports in each; the FluidNC one runs on the virtual GRBL, the Smoothie one on `smoothie_virtual` |
 | 5 The other families' writers | One slice per family (plotters HPGL, GPGL, CutCutGo; then Ruida, Epilog, xTool as 1n95 H to J; embroidery only if moving gains something), each with its own job type, writers moved byte for byte | A job for that family's first machine exports and runs as before |
 
-Slice 2 has its criteria below (2026-12-27); slices 3 to 5 get theirs when each is scheduled, and none of them is Ready.
+Slices 2, 3 and 4 have their criteria below (2026-12-27); slice 5 gets its own when it is scheduled and is not Ready. Slices 3 and 4 are Ready for the architect's ADR and the UX notes (decisions marked Proposal; no Frage is open).
 
 ### Slice 1: LinuxCNC job (format `rs274ngc`)
 
@@ -1272,7 +1272,7 @@ pin, or a connector hook; the air pump is one such output; one relay or light on
   connector's; the app's copy follows by S1b-C19, as the rest).
 - The coolant word as a target; more than 2 add-ons; a hook that reports its own state (the connector knows only that a
   call succeeded, `connector-hooks.md`); an analog or digital pin switched by hand outside a job (motion rules of #685).
-- Outputs on LinuxCNC (hooks or pins), Smoothie, Duet (slice 3); pin words on dialects other than grblHAL's.
+- Outputs on LinuxCNC (hooks or pins), Smoothie, Duet (refused by name in slice 3, S3j-C6); pin words on dialects other than grblHAL's.
 - A new hook protocol number; any hook installation by message (qg91 criterion 47 stands).
 - Cameras (785t); lights as part of a frame or focus test.
 
@@ -1288,6 +1288,340 @@ the relay's switch and look at the fixture's file; then Send a laser job with an
 two-line file of the guide (`M64 P2`, a short rapid, `M65 P2`). The file shows each call at its place, the virtual GRBL
 shows only the dwells. The simulator of `machine-simulations` shows the same through its GRBL, where the guide's steps are
 taken from its README and not run, as the guide says of itself.
+
+### Slice 3: Smoothie and Duet jobs
+
+Added 2026-12-27 by the product owner; on the branch of slices 1b to 5, one PR at the end. Frage 8dpk (customer,
+2026-12-13): GRBL family, then LinuxCNC, then Smoothie, then Duet; each a controller kind of its own, one machine family at a
+time (CLAUDE.md §6). The criteria prefix is S3j (spec `3q0n` has an S3). Related: slice 1 (the LinuxCNC link is the pattern
+for what a job on a non-GRBL controller needs), slice 2 (the output rule), `3q0n` slices 10b and 10c (settings and Stop
+stay as built), ADR `xc9v`. Everything marked **(Proposal)** is vetoable at the demo; no Frage is open.
+
+**What exists today (read in the code on 2026-12-27).** The kinds `smoothie-serial`, `smoothie-tcp` and `duet-http` are
+built for settings and Stop only: `SmoothieController` (`curvyo-connector-io/src/smoothie/`, console `cat`, `config-set`,
+`config-get`) and `DuetController` (`duet/`, `config.g` as a file on the connector's host; `duet/http.rs` is a stub, the
+board's HTTP interface is not used) answer `stop_only` and the hub refuses every job, point and motion message
+(`hub/stop_only.rs`, S10a-C9). The crate has the two dialects as export writers (`mill-smoothie`: `;` comments, `G4 S`, pause
+`M600`, no `M6`, `M0`, `M2`, no coolant words, plain drills; `mill-duet`: `M453` first, `G4 P` ms, pause `M226`, no
+`M7` to `M9`, plain drills), each with goldens (`cnc_smoothie_*.gcode`, `cnc_duet_*.g`: two parts, tool change, drill
+peck, program lines), and `can_send` is false for both. `Family` (`canonical/translate.rs`) knows Grbl, GrblHal and LinuxCnc
+only; the modal reader (`curvyo-connector-core/src/modal.rs`) has GRBL's and LinuxCNC's. **No Smoothie or Duet simulator
+exists** (`curvyo/machine-simulations` has grblHAL and LinuxCNC; ADR `xc9v`: issues 58, 64, 65), and the connector's
+guide names none. The machine config (slice 1b) already stores per-machine dialect and setup; no new config field is needed.
+
+**One line.** A CNC job (canonical or dialect text) from Curvyo or Send job... runs on a Smoothieware board, then on a Duet,
+through the connector, with Start, Pause, Resume, Stop and Continue job; the rest of the motion messages stay refused.
+
+**Decisions of the product owner (Proposal each).**
+- **Order and size.** Smoothie first (S3j-C1 to C9), then Duet (S3j-C10 to C13), each with its own virtual controller; one
+  family at a time inside the one PR (two commit series). Spindle jobs only: a laser job on either answers `ModeMismatch`
+  ("Smoothieware takes spindle jobs only for now", "Duet takes spindle jobs only for now"); Smoothie as a laser is slice 4.
+- **How the job reaches the controller (the architect confirms in the ADR against the firmware documentation).** *Smoothie:*
+  the connector streams the dialect text line by line on the existing link (serial or telnet) and waits for `ok` of each,
+  as for GRBL; Stop is Smoothie's own abort. *Duet:* the connector uploads the text as a file to the Duet's `gcodes`
+  folder and runs it with `M32`, over the Duet's HTTP interface of RepRapFirmware 3 in standalone mode (`rr_connect`,
+  `rr_upload`, `rr_gcode`, `rr_model`), because `duet-http` already means that link and a Duet takes jobs from files; Pause
+  `M25`, Resume `M24`, Stop `M0`. SBC mode and USB-serial streaming are out of scope. Every firmware word here is
+  **unverified against real firmware**: the ADR cites the Smoothieware documentation (`smoothieware.org`: supported G-codes,
+  console commands `play`, `abort`, `suspend`, `resume`, `progress`, `M119`) and the RepRapFirmware G-code dictionary and
+  object-model documentation (`docs.duet3d.com`) and lists each line it takes from them.
+- **Outputs refuse by name, never drop.** Neither controller takes an output in this slice: every block of `M62` to `M68`
+  and the add-on marker is refused with its line ("Line n: Smoothieware takes no outputs yet", "Line n: Duet takes no
+  outputs yet"), at send and at export of a moved machine, as S2-C7 does for LinuxCNC. Reasons: a Duet runs a file and the
+  connector cannot stop it between two blocks for a hook; on Smoothie `ok` means the line was queued, not that the motion
+  finished, so a hook's "between moves" is unverified (S2-C3); the dialects' `pin_outputs` stays false (S2-C4 would refuse a
+  pin word anyway).
+- **Tool change = the dialect's own pause, no guide.** A job with a second tool carries the dialect's pause word (`M600`
+  on Smoothie, `M226` on Duet) where today's export writes it. The job shows Paused at that line and **Resume** continues
+  (Smoothie: the connector does not send `M600` and holds the stream there, as for GRBL's `M0`; Duet: the controller pauses
+  itself and Resume sends `M24`). The change guide's rows (`ConfirmChangeRow`, `RetryChange`, `SubmitChangePlan`), probing
+  and points stay `NotForController` ("Not for Smoothieware yet", "Not for Duet yet"); the guide row reads "Controller does
+  this" as for LinuxCNC (`ux-notes.md` to say).
+- **Continue job** is built for both (it is what the modal reader is for; S1-C34 and `specs/x0k2` criterion 7 are the
+  pattern). Smoothie reports no homed flag, so it takes the retract the way a GRBL that cannot home does (the highest work Z
+  a `G0` reached, `modal.rs`); the Duet reports `move.axes[].homed`, so an unhomed Duet answers `WrongState` "Duet is not
+  homed" (as LinuxCNC's "LinuxCNC is not homed"). Home, Jog, JogBy, JogKeep, JogStop, MovePath, GoToPoint, SetZero,
+  ReadPoints, SetPoint, FireTest, Probe, Unlock and `RestartFromLine` stay `NotForController`.
+- **The virtual controllers are test doubles in the virtual GRBL's style:** `virtual_smoothie` and `virtual_duet`, each a
+  pure state machine in `curvyo-connector-core` (no I/O, builds for wasm32) with an example program in
+  `curvyo-connector-io/examples` that serves it (`smoothie_virtual` on a pseudo-terminal and on a TCP port, `duet_virtual` on
+  a TCP port speaking the HTTP calls above). They speak the documented protocol, run the job's moves with times and answer
+  `M119`, the config console and the object model enough for settings, status and jobs; they are not firmware, and each
+  criterion that rests on one says so in the PR.
+
+**The Smoothie link.**
+- **S3j-C1** *Double.* Given a Smoothie controller (kind `smoothie-serial` or `smoothie-tcp`), then `SubmitJob`, `JobChunk`,
+  `SubmitJobMap`, `Start`, `Pause`, `Resume`, `Stop` and `ContinueJob` are accepted under today's roles (S1-C27's wording:
+  owner-only `ContinueJob`, Start and Resume of a member wait for an owner); every message of the list at the end of
+  "One line" answers `NotForController` ("Not for Smoothieware yet") with no byte sent; Settings read and write behave as before
+  (`3q0n` S10b); a job is refused while a settings write runs and the reverse (`Busy`).
+- **S3j-C2** *Double.* Given a canonical spindle job, then the connector translates it with the kind's default key
+  `mill-smoothie` (`default_key` and `Family` know Smoothie; `ControllerInfo.dialect_keys` lists `mill-smoothie` and nothing
+  else), and the lines streamed equal the golden bytes of the same program (`cnc_smoothie_two_parts.gcode`,
+  `_tool_change`, `_drill_peck`, `_program_lines`) for every fixture, line by line, except the lines S1-C1's list names. A
+  dialect-text job (`SubmitJob` with dialect `gcode`) is streamed unchanged. A laser job answers `ModeMismatch` with the
+  words above.
+- **S3j-C3** *Double.* Given a job and Start, then the connector sends one line at a time and the next only after `ok` of the previous one (ADR C29 decision 10: no receive-buffer size is documented, so none is assumed; the planner holds up to 32 moves). An `error:` reply stops the stream and ends the job *interrupted* (Continue possible) with the controller's text and the line number. `!!` (halt) ends it *interrupted* with `ControllerReset` and Continue is refused with the position words (ADR C29 decision 1: a halt loses the position). A job is never Done on a reply alone; it ends Done only when the last `ok` came and the controller then reports Idle on `?`, never on the last `ok` alone.
+- **S3j-C4** *Double.* Given a running job, then Pause holds the stream (Smoothieware V1 has no feed hold, ADR C29 decision 1) and the job shows Paused once the board reports `Idle` after its queue; Resume continues from the paused line (the line count never goes back). Stop of a Paused job sends `M5` and no halt, so the position is kept; Stop while the board moves sends Ctrl-X and then `M999`, which lose the position, so `ControllerReset` follows and Continue is refused with the position words. A Stop of a held job that never started discards it: on Smoothie it sends `abort` (decision 3, `Controller::abort_held`), on the Duet nothing (S3j-C12), as S1-C32 for LinuxCNC (`3q0n` S10a-C9 stays).
+- **S3j-C5** *Double.* Given a job with a second tool, then the stream holds at the line of `M600` without sending it, the
+  status says "Paused at line n: Tool change" (`ux-notes.md` words), Resume continues after it, and no guide row is
+  offered. A job whose machine config asks for the guide's probing or plate (S7 scenarios that need `ConfirmChangeRow`) is
+  refused at its first tool change with the scenario's label as the Set up tab shows it, never a letter ("Line n: the Touch plate change is not for Smoothieware yet"; "the Tool length sensor change", "the Plate on the workpiece change"; "... for Duet yet"; fix round 2, `ux-notes.md` 8.5 and 8.9), never run without it.
+- **S3j-C6** *Double.* Given a block `M62` to `M68` or an add-on marker in a job, then the job is refused with its line
+  ("Line n: Smoothieware takes no outputs yet"), no byte sent; a job without such a block is not affected; a hand-written
+  canonical file with one is refused the same at Send job... and at export (S2-C9's check names it).
+- **S3j-C7** *Double.* Given each fixture `cnc_smoothie_two_parts.gcode`, `_tool_change.gcode`, `_drill_peck.gcode` and
+  `_program_lines.gcode`, then the Smoothie modal reader's state before a stated line equals a hand-written expectation table
+  next to the test (units, distance mode, plane, work system, spindle and direction, feed, the position as far as the
+  text gives it, the dwell word `G4 S`), including a line inside a drill series (plain drills: each hole is moves, so the
+  state is the moves') and the line after the pause; the reader's own unit test lives in `curvyo-connector-core/src/modal/`
+  (S1-C33's way). A word the reader does not know makes the state unrebuildable and the restart refuses with its word ("Cannot
+  rebuild the state before line n: G92").
+- **S3j-C8** *Double.* Given a Smoothie job stopped at a line and an owner, when Continue job is confirmed, then the
+  connector streams the entry sequence of `specs/x0k2` criterion 7 in the Smoothie dialect (retract to the highest work Z
+  reached, travel above the entry, spindle on with its `G4 S` dwell, descend at feed, the job from the entry), checked line
+  by line on the recording double, and refuses by word where the state cannot be rebuilt (S3j-C7); a restart point after
+  an output word cannot occur (S3j-C6).
+- **S3j-C9** *Virtual Smoothie.* Given the example `smoothie_virtual` (serial pseudo-terminal and TCP) and a connector pointed
+  at it with `kind = "smoothie-serial"` or `"smoothie-tcp"`, then the two-part fixture job runs to Done, Pause, Resume and
+  Stop work, the tool-change fixture holds at its pause and continues on Resume, an `error` the double raises at a chosen line
+  (`--error-at-line n`) ends the job interrupted with that line, and a settings Read and Write (`3q0n` S10b) still pass
+  against the same double. The test of the double itself checks that the moves it ran equal the job's moves in order.
+
+**The Duet link.**
+- **S3j-C10** *Double.* Given a Duet controller (kind `duet-http`), then the messages of S3j-C1 are accepted and the others
+  answer `NotForController` ("Not for Duet yet"); a connector with no `config.g` path configured still takes jobs (a job
+  needs the HTTP link, not the settings file; the Settings group says as today that no file is set).
+- **S3j-C11** *Double.* Given a canonical or dialect-text spindle job, then the connector translates with `mill-duet`
+  (`dialect_keys` lists it alone), uploads the text once as one of two fixed files, `0:/gcodes/curvyo-job.g` for a job and `0:/gcodes/curvyo-continue.g` for a Continue job (ADR C29 decision 4: an operator's file is never overwritten; the name of the job is not used), reads the file back (`rr_download`) and compares it with what was sent, and only then runs it
+  with `M32`; a mismatch or a refused upload is "Not started: <cause>" with nothing run. The bytes of the file equal the
+  goldens `cnc_duet_*.g` (S3j-C2's rule). A laser job answers `ModeMismatch`.
+- **S3j-C12** *Double.* Given a running Duet job, then the status follows `state.status` of the object model: Running while
+  `processing`, Paused while `paused` or `pausing`, Done only when the status returned to `idle` after `processing`, `job.lastFileName` is the uploaded file,
+  neither `lastFileAborted` nor `lastFileCancelled` is set and no `Error:` reply came since `M32` (ADR fmbs decision 5; `job.filePosition` is the reader's byte, not an executed line);
+  a lost link, a timeout, an unknown status or a `cancelling` ends the job *interrupted*, never Done (S1-C32's rule for LinuxCNC). Pause sends `M25`, Resume `M24`,
+  Stop sends `M25` and then `M0` once the board is `paused` (decision 6); an `Error:` reply while processing runs that Stop and ends the job *interrupted*. A Stop of a held job that never started discards it without any byte to the board. A tool change (`M226` in the file) shows
+  Paused at that line and Resume continues (S3j-C5's words); the guide rows and probing are refused as in S3j-C5 ("Line n: the Touch plate change is not for Duet yet").
+- **S3j-C13** *Double.* Given an output block or marker, then the job is refused as in S3j-C6 with "Duet takes no outputs
+  yet", before the upload; given the Duet's modal reader and the four `cnc_duet_*.g` fixtures, then its state before a stated
+  line equals the hand table (S3j-C7's list with `G4 P` in milliseconds and the `M453` start-up line), and Continue job
+  writes its entry sequence as an entry file uploaded and run by the same steps as the job, progress mapped back by the
+  entry's offset (S1-C34's way); it needs the axes homed (`move.axes[].homed` read through `rr_model`) and answers
+  `WrongState` "Duet is not homed" otherwise; the retract is 2 mm below the top of the Z travel the board reports (`move.axes[].max` of
+  `rr_model`, ADR fmbs decision 7; `config.g`'s `M208` is not read), else the change plan's safe Z, else the row says "Retract height unknown" and writes no entry (as S1-C34).
+
+**The app and the proof.**
+- **S3j-C14** Given a CNC page whose machine has the controller kind Smoothie or Duet and is connected, then Send to machine is
+  enabled and the job sent is the dialect text of `mill-smoothie` or `mill-duet` equal to Export job file for the same page
+  (S1-C29's rule); `can_send` is true for these two dialects and false for the other export-only ones (`3q0n` S10b and S10c,
+  changed by this slice); Send is greyed with the causes of S1-C29 and vd22 ("This connector's controller does not take this
+  dialect", a laser job "Smoothieware takes spindle jobs only for now"), with Jog, Home, Frame, Unlock, New tool and the
+  guide greyed "Not for Smoothieware yet" or "Not for Duet yet" (the words of LinuxCNC's, `ux-notes.md`).
+- **S3j-C15** *End to end without hardware.* Given `docs/guides/connector-without-a-machine.md`, whose new section "Smoothie and
+  Duet without hardware" is written with the build and names the commands, then: start `smoothie_virtual`, start the
+  connector against it, pair the app, open a CNC page whose machine is `mill-smoothie`, press Send and Start: the job runs to
+  Done on the double and its log of moves shows the page's moves; add a second tool and see Paused at the change and Resume;
+  press Stop in the middle and Continue job. Then the same with `duet_virtual` and `mill-duet`. The guide says that both
+  doubles are written from the firmware documentation, not from firmware, and that the simulators of
+  `curvyo/machine-simulations` have neither (a spike there is the next step, not this slice).
+- **S3j-C16** *Nothing else moves.* Given every golden and acceptance test of slices 1, 1b and 2, then each passes with its assertions unchanged (the GRBL and LinuxCNC links, the export writers and every `.gcode` and `.g` fixture keep their bytes). Two test rigs changed, no assertion: `curvyo-cnc-core/tests/acceptance_bkdk_s1_step6_tester.rs` (the INI the rig writes) and `curvyo-cnc-core/tests/support/round_trip.rs` (its filter for the S3j-C5 refusal, whose words are the Set up label since fix round 2). `format_version`
+  of the project is not touched and no project field is added; the connector's `connector.toml` format stays 11 (`CONFIG_FORMAT`; the two controller kinds need 9, which they already did; no new key);
+  the wire gains no message and no field (an older app sees `NotForController`; `mill-smoothie` and `mill-duet` are new values in the existing `dialect_keys` list, and `Status.wait` gains the value `"draining"`, `Wait::Draining`, golden `status_running_draining.json`: an older app decodes it as an unknown wait and shows "Pause after homing" while a Smoothie or Duet job's pending Pause drains); no dependency is added (a minimal HTTP/1.1 client over `std`, as ADR `xc9v` set, stays under ~500 lines or is
+  justified in the PR).
+
+**Out of scope for slice 3.**
+- Outputs on either controller (refused by name above; a later slice, with a simulator that shows the motion's end); the
+  `M6` guide, probing, plate measuring, points, Home, Jog, Frame and Fire test on both; a laser job on Smoothie or Duet
+  (slice 4 for Smoothie's laser dialect); Duet in SBC mode and Duet over USB serial; a real board or a vendor simulator;
+  settings changes (`3q0n` S10b and S10c stand); firmware update; a machine key in the messages.
+- Pin words (`M64 P`, `M67 E`) on these dialects (`Words.pin_outputs` stays false).
+
+**Accepted behaviour this slice changes** (also in the table "Accepted behaviour this story changes"): `3q0n` S10a-C9
+and `S10b-C7`, `S10c-C8` ("no motion is sent", "Stop is the only motion message it takes") now allow the job messages of
+S3j-C1 and S3j-C10 for spindle jobs on Smoothie and Duet; `3q0n` S10a-C1's `can_send` false for `mill-smoothie` and
+`mill-duet` becomes true (S3j-C14), and with it their body line "Tool change scenarios · Manual only, no live link" reads "Tool change · Manual" **(Proposal)**; slice 2's "Outputs on ... Smoothie, Duet (slice 3)" is answered: refused by name. No access rule
+changes.
+
+**How the customer tries it (no hardware).** Follow the new section of `docs/guides/connector-without-a-machine.md`: start
+`smoothie_virtual` (it prints its pseudo-terminal path and a TCP port), start the connector with `--serial <path>` or a
+`connector.toml` with `kind = "smoothie-serial"`, pair the app, pick a CNC page with the Smoothie output format, press Send,
+Start, Pause, Resume, Stop and Continue job, and read the double's log of moves next to the page. Then start `duet_virtual`,
+set `kind = "duet-http"` with its host and port, and repeat with a Duet page. Both doubles are written from the firmware's
+documentation and are not the firmware: whether a real board agrees is what the customer's own board shows later.
+
+### Slice 4: Further G-code laser dialects
+
+Added 2026-12-27 by the product owner; on the branch of slices 1b to 5, one PR at the end. The concept's "when a laser of that
+kind is scheduled" is met by the customer's order of 2026-12-27 (all slices now). Related: slice 1b (the config's `laser`
+section and S1b-C21 `$30`), slice 2 (outputs, the air drive), slice 3 (the Smoothie link and its double; its S3j-C2 answers a
+laser job `ModeMismatch` until this slice), `cac8` (controller keys, S1b-C24), `1n95` (RayForge's "template per command" idea
+for new G-code lasers; the templates are our own text), ADR g7d3 (a dialect is a table). The criteria prefix is S4. Everything
+marked **(Proposal)** is vetoable at the demo; no Frage is open (the built defaults are below).
+
+**What exists today (read in the code on 2026-12-27).** `machine_formats_core::laser::Dialect` has two values, `Grbl` and
+`GrblHal` (keys `laser-grbl`, `laser-grblhal`), and **no table**: `laser::write` is one GRBL-spelled writer
+(`laser/grbl.rs`, 468 lines) with GRBL's words written into the code (`$H`, `G21`, `G90/G91`, `G17`, `M5`, `M3 S0` or `M4 S0`,
+`M8`/`M9`, `S` as an integer of `$30`, `G0`/`G1` with `F` and `S`); the two dialects differ only in `pin_outputs` and the air
+drive (`air_of` in `canonical/translate.rs`). The CNC side has the table the slice copies in spirit (`gcode/dialects/*.rs`, 12
+files, `Rules`). `Family` knows no laser on LinuxCNC, Smoothie or Duet (`default_key` is `None`; `family::row(..).laser` is
+false; `dialect_keys` lists no `laser-*` key for them). The laser profile's `OutputFormat` is a closed pair (`Grbl`, `GrblHal`)
+stored as a record value and, for grblHAL, the project feature `laser.grblhal` (readonly). The machine database knows no
+laser with controller `fluidnc`, `marlin` or `smoothieware`; `cac8` lists those keys as "not supported yet" and tests that they
+are "never silently GRBL". The virtual Smoothieware double (slice 3) runs moves only; it models no spindle or laser words. The
+connector's guide has no laser section for them.
+
+**One line.** A laser job exports in three more G-code dialects, `laser-smoothie`, `laser-fluidnc` and `laser-marlin`, each a
+table in the formats crate that the one laser writer reads; a laser machine can be set to any of them; a FluidNC laser runs
+over the existing GRBL link and a Smoothie laser over the slice 3 link; a Marlin laser exports only.
+
+**Decisions of the product owner (Proposal each).**
+- **Tables, not three writers.** `laser::write` becomes a reader of a table per dialect (RayForge's template per command, as our
+  own table: one column per word or rule, the CNC `Rules` pattern). `laser-grbl` and `laser-grblhal` become rows of the same
+  table and **keep their bytes**: every existing laser golden passes unchanged (S4-C1). A new column is added only when one of
+  the five dialects needs it (CLAUDE.md §5: no speculative options). The columns the ADR must settle from the documentation:
+  the home line (`$H`, `G28`, none), the way laser power is switched on and off (`M3`/`M4`/`M5` as in GRBL, or Marlin's inline
+  `M3 I` ... `M5 I`), which of constant and dynamic power the firmware has, the scale of `S` (an integer up to the controller's
+  maximum, a fraction of 1, or a fixed integer), the air assist words (`M8`/`M9` or none), the comment style, and the lines of
+  start and end. Which firmware does what is **the architect's to cite** in the ADR from the vendors' documentation
+  (`smoothieware.org` laser module and supported G-codes; the FluidNC wiki's G-code, laser and `$` pages; the Marlin laser/spindle
+  documentation, `M3`, `M4`, `M5`, `M3 I`); every word is marked **unverified against real firmware**, and each is listed in
+  `docs/technical-debt.md` as slice 3 did.
+- **Nothing a dialect cannot say is dropped; it is refused by name.** A job needs a word the dialect's table lacks, then the job
+  is refused with the line of the first block and the dialect's name, at export and at send, as S2-C7 and S3j-C6 do: an output
+  or add-on marker ("Line n: Smoothieware takes no outputs yet", the same words for FluidNC and Marlin), air assist where the
+  table has no air words ("Line n: Marlin has no air assist word yet"), and a power mode the firmware lacks ("Line n: ... has no
+  constant power mode"). The three dialects' `pin_outputs` is false (no `M62` to `M68`, no `M67`), so S2-C4 refuses a pin word
+  there; FluidNC does document `M62` to `M68`, and writing them is a later slice **(Proposal)**. The air pump's analog drive
+  and marker are refused on all three; a laser with such an air choice picks no one of them without the refusal showing in the
+  pick (ux-notes to say).
+- **`S` scale and the controller maximum, no guess.** FluidNC scales like GRBL: `$30`-style maximum reported by the controller
+  at send, the profile's Max power at export, and "The controller reports no S maximum" when it reports none (S1b-C21 stands;
+  whether FluidNC answers `$30` is unverified and listed). Smoothieware's `S` is a fraction of the laser's full power and Marlin's a
+  fixed integer of its power unit; both ignore `$30` and the profile's Max power (the pick greys that field with "Set by the
+  dialect", ux-notes to say) and the table states the assumed maximum (Smoothie `laser_module_maximum_s_value` 1.0, Marlin
+  `SPEED_POWER_MAX` 255); a board configured otherwise burns at another power, which is a debt entry, never a silent rescale.
+- **Links.** *FluidNC speaks the GRBL protocol*: no new controller kind; it is a GRBL-family kind (`grbl-serial`, `grbl-tcp`)
+  whose machine config names `laser-fluidnc`, and `dialect_keys` of the GRBL family lists it. *Smoothieware* takes laser jobs
+  on the slice 3 link: `family::row(Smoothie).laser` becomes true for the laser key only, `dialect_keys` lists `laser-smoothie`
+  next to `mill-smoothie`, and S3j-C2's `ModeMismatch` for a laser job is answered by this slice (an unknown laser key still
+  refuses). The rest of slice 3's link rules apply to a laser job unchanged (one line at a time, Pause, Stop, Done only on
+  Idle, no outputs, tool change n/a). *Marlin* has no controller kind and none is added: its dialect is export only, `can_send`
+  false, Send greyed with "This connector's controller does not take this dialect".
+- **Selectable.** The laser profile's Output format pick lists the three beside GRBL and grblHAL (record value and project
+  feature: the architect decides the record version step and the feature's name and level, `docs/guides/format-features.md`;
+  the level is Readonly or stricter, so an older build never writes another dialect's file as GRBL, no `format_version` bump,
+  ADR dqvc); the machine database gets `default_key(Kind::Laser, "fluidnc" | "smoothieware" | "marlin")` = the three keys
+  (S1b-C24 extended; `cac8`'s "not supported yet" for those three keys on a laser ends), every other key stays unmapped, and an
+  unknown key is still refused, never GRBL. The tables for the CNC mill dialects are not touched.
+- **Smoothie double.** `virtual_smoothie` learns the laser words of the table (`M3`, `M5`, `S` as a fraction on `G1`) and logs
+  `burn to X Y at S`; this is a test double written from the documentation, not firmware (as S3j-C9). **FluidNC runs on the
+  virtual GRBL** (it has no FluidNC double: the virtual GRBL speaks the protocol FluidNC speaks and reports `$30`; it is not
+  FluidNC, and the guide says so). Marlin has no double.
+
+**The tables.**
+- **S4-C1** *Double.* Given every existing laser golden (`laser-grbl`, `laser-grblhal`, with and without air, header and footer
+  lines, raster, reference marks, a homing job, constant power) and the canonical laser tests of slices 1 to 3, then each passes
+  with its assertions unchanged and the bytes equal; the laser writer holds no dialect word outside the table (a guard test in
+  the crate lists the words found outside it, as `extension_points_guard` does for the CNC dialects).
+- **S4-C2** *Double.* Given one laser program (two operations: a cut with air and a raster; the program of the existing
+  `laser-grbl` golden), when it is translated with `laser-smoothie`, `laser-fluidnc` and `laser-marlin`, then each gives a golden
+  file of its own (`tests/fixtures/laser_<dialect>_*.gcode`) that the architect's table reproduces exactly, and each golden's
+  comment header names the dialect; the golden of an operation with air on a dialect without air words is a refusal fixture
+  instead (S4-C5), never the same bytes without the air.
+- **S4-C3** *Double.* Given `laser-fluidnc`, then its golden differs from `laser-grbl`'s only where the architect's ADR cites a
+  documented difference (the ADR lists each row and its source; a row with no citation is `GRBL's` and equal), and the
+  comparison test says which lines differ. Given `laser-smoothie`, then `S` is a fraction (`S0.500` for 50 percent) with the
+  table's decimals and no `M4`; given `laser-marlin`, then `S` is an integer 0 to 255 and the power is switched by the table's
+  inline words. (The exact spellings are the ADR's, each marked unverified; the criterion is that the golden and the table agree and that these three facts hold.)
+- **S4-C4** *Double.* Given a laser job that homes first (E8) on each dialect, then the first line is the table's home word
+  (or, for a table with none, the job is refused "Line n: ... cannot home from a job yet", never silently without homing), and a
+  header or footer line typed by the owner is written as typed after the dialect's start-up lines, `{s_max}` filled with the
+  scale the dialect's table states (S1b-C9's rule, per dialect). Order (restated 2026-12-27 to the built, pinned by a round-1 test):
+  the owner's header comment first, then the home word.
+- **S4-C5** *Double.* Given a laser job with an output block, an add-on marker, an analog air pump or air assist on a dialect
+  whose table has no such word, then the translation (export from the app's copy and translate at the connector) is refused
+  with the line, the word and the dialect's name in the words above, no byte is written and none is sent; the same job on
+  `laser-grblhal` is unchanged; a job without the block is unaffected. A dialect-text job (`SubmitJob` dialect `gcode`) is
+  streamed as given on all three (no translation), so its words are the sender's.
+- **S4-C6** *Double.* Given a table that lacks a power mode the job asks for, then the job is refused by name (S4-C5's way), and
+  the pick's cause line says which mode ("Smoothieware has no constant power mode", words from the ADR); no mode is substituted.
+- **S4-C7** *Double.* Given a key `laser-xyz` the crate does not know, `laser-` with a CNC job, or `mill-smoothie` with a laser
+  job, then the answers of S1-C10 stand (`UnknownDialect`, `DialectMode`), never another dialect's text; `Dialect::ALL` and the
+  stored spellings have one place each and the existing `laser.grblhal` project feature and record keep reading as before.
+
+**Pick, config, database.**
+- **S4-C8** *Double.* Given a laser profile, then the Output format pick lists GRBL, grblHAL, Smoothieware, FluidNC and Marlin;
+  a profile set to one of the three round-trips through the library record and through a project file; an older reading (the
+  new feature removed) opens the file view-only or refuses by the feature's level and never exports it as GRBL (the feature's
+  golden `tests/fixtures/<area>_<thing>_v1.curvyo` and its older-reading test, `format-features.md` steps 2 to 4);
+  `format_version` of the project is unchanged.
+- **S4-C9** *Double.* Given a machine config (slice 1b) whose laser section names one of the three keys, then Set accepts it
+  at a connector whose controller family lists the key (FluidNC on a GRBL kind, Smoothie on a Smoothie kind) and refuses it
+  with "laser.dialect: laser-marlin is not for a GRBL controller" (the words of the controller's kind, at `Set` and at every job; restated 2026-12-27 to the built) at any other (Marlin on every controller: none lists it), at `Set` and at
+  every job (S1b-C4's re-check); the machine database's `default_key` gives the three keys for laser entries of controller
+  `fluidnc`, `smoothieware` and `marlin` and `None` for any other, and the `cac8` test that "fluidnc", "marlin", "smoothieware" are
+  never silently GRBL keeps its meaning: they are never GRBL, and are now their own keys.
+- **S4-C10** *Double.* Given the machine pane of a laser whose dialect is one of the three, then Send is enabled exactly for
+  `laser-fluidnc` on a GRBL connector and `laser-smoothie` on a Smoothie connector, the pick for `laser-marlin` shows no caption
+  but the row's "Untested on hardware" and offers no Send and no Connection group, which is how the CNC export-only dialects read
+  (restated 2026-12-27 to the built, ux-notes 9.2), Frame, Jog and Home follow the controller's row (greyed "Not for Smoothieware yet"
+  there, as slice 3), and no new hint or success text is added.
+
+**Links and the simulators.**
+- **S4-C11** *Double.* Given a Smoothie connector and a canonical laser job, then it is translated with `laser-smoothie`, the
+  lines streamed equal the golden of S4-C2 line by line, and the stream follows S3j-C3 and S3j-C4 (one line, the next after `ok`;
+  Pause holds; Done only on Idle); a laser job on `mill-smoothie` or a spindle job on `laser-smoothie` refuses by the mode rule
+  (S4-C7); the S3j-C2 sentence "A laser job answers `ModeMismatch`" now reads "... for a controller whose kind takes no laser
+  key", which is LinuxCNC and the Duet only.
+- **S4-C12** *Virtual Smoothie.* Given the example `smoothie_virtual` (serial pseudo-terminal and TCP) and a laser job, then the
+  job runs to Done, the double's log shows the burn moves with their power as a fraction, an `error` at a chosen line ends the job
+  interrupted with that line (as S3j-C9), Stop of a burning job writes `M5` (or the table's off word) before anything else, and
+  the double's own test checks that the burns it ran equal the job's burns in order. Continue job on a laser job on this link is
+  `NotForController` ("Not for laser jobs yet") **(Proposal)**: a laser restart entry is a separate matter (`x0k2`), and the
+  existing S3j-C8 entry writes a spindle's lines.
+- **S4-C13** *Virtual GRBL.* Given a FluidNC laser machine, a GRBL connector pointed at the built-in virtual GRBL and a
+  canonical laser job, then the lines it receives equal the `laser-fluidnc` golden with the virtual GRBL's `$30` as the scale, the
+  job runs to Done with the virtual GRBL's laser model, and the same job with a controller that reports no `$30` is refused
+  "The controller reports no S maximum" (S1b-C21); the guide says the virtual GRBL is not FluidNC. (Test coverage, 2026-12-27: the virtual GRBL always holds `$30`, so the
+  "reports no `$30`" half is covered at the connector core only, `s4_c13_a_fluidnc_machine_whose_controller_reports_no_s_maximum_is_refused`.)
+- **S4-C14** *End to end without hardware.* Given `docs/guides/connector-without-a-machine.md` with a new section "Laser
+  dialects without hardware (bkdk slice 4)", whose commands are written with the build, then: Export job file for a laser page
+  of each of the three dialects gives its file (the three golden files are the expected bytes); a FluidNC laser page sent to the
+  built-in virtual GRBL runs to Done; a Smoothieware laser page sent to `smoothie_virtual` runs to Done with its log of burns; a
+  Marlin laser page offers Export only. The guide says all three tables are written from documentation, not firmware, and
+  that neither double is the firmware.
+- **S4-C15** *Nothing else moves.* Given every golden and acceptance test of slices 1, 1b, 2 and 3, then each passes with its
+  assertions unchanged, except the tests that name the sentence S3j-C2 and the `cac8` "not supported yet" list for the three laser
+  keys (their words are changed, listed in the PR); no CNC dialect byte changes; the wire gains no message and no field
+  (`laser-smoothie`, `laser-fluidnc`, `laser-marlin` are new values in the existing `dialect_keys` list; an older connector
+  refuses them by S1b-C23's words; an older app greys Export "This machine needs a newer Curvyo"); `connector.toml` format stays
+  11 and the machine config's `format` stays 2 (a laser section names its key, the field exists); no dependency is added;
+  `format_version` of the project is not touched. The save dialog's file type line of GRBL and grblHAL does not change either: only the three dialects of record 17 read ", untested on
+  hardware" (fix round 2, 2026-12-27). Coverage note (tester, 2026-12-27): the wire and config half of this criterion is covered by `curvyo-connector-core` `bkdk_s4_fix2_wire_additive`; the guide's literal commands (S4-C14) are not run by a test.
+
+**Out of scope for slice 4.**
+- `M62` to `M68` and `M67` on FluidNC, any output, air pump drive or add-on on the three dialects (refused by name above);
+  a Marlin, OctoPrint or ESP3D link (no controller kind; Marlin exports only); a FluidNC double or a vendor simulator; a
+  FluidNC or Smoothie laser restart entry (Continue job); Smoothie's or FluidNC's own web or settings protocol for lasers; a
+  universal laser abstraction beyond the one table; plotters and the other families (slice 5); reading a Smoothie or Marlin power
+  maximum from the board; Ruida, Epilog, xTool and other non-G-code lasers (`1n95` H to J); camera and framing words per
+  dialect beyond what the GRBL writer's frame lines already are (the table carries them only if the ADR finds them needed).
+
+**Accepted behaviour this slice changes** (also in the table "Accepted behaviour this story changes"): `cac8`'s list of
+laser controller keys "not supported yet" (`fluidnc`, `marlin`) and the table of `Controller keys` that has `smoothieware` for CNC
+only now give a laser machine its own key (S4-C9); slice 3's S3j-C2 "A laser job answers `ModeMismatch` ('Smoothieware takes
+spindle jobs only for now')" no longer holds for Smoothie with the `laser-smoothie` key (S4-C11), and `family::row(Smoothie).laser`
+(a column that was false) is now per key; the laser profile's Output format pick has three more values (S4-C8); S3j-C14's Send
+rule "a laser job 'Smoothieware takes spindle jobs only for now'" now holds for the Duet and LinuxCNC only. No access rule
+changes and no existing byte changes.
+
+**How the customer tries it (no hardware).** Follow the new section of `docs/guides/connector-without-a-machine.md`: with a laser
+page and the Output format set to each of Smoothieware, FluidNC and Marlin, press Export job file and read the three files
+(or the refusal by name when the page holds air assist and the dialect has none); start the built-in virtual GRBL, connect a
+GRBL connector, set the machine's laser dialect to FluidNC and send the page; start `smoothie_virtual` (as in slice 3's
+section), connect a Smoothie connector, set the laser dialect to Smoothieware, send the page, Start, Pause, Resume and Stop,
+and read the double's log of burns next to the page. Whether a real FluidNC, Smoothieware or Marlin board agrees is what the
+customer's own board shows later; every word is listed as unverified.
 
 ## Accepted behaviour this story changes
 
@@ -1381,6 +1715,27 @@ S12-C11; `cac8` slices 1 to 3.
 - The laser air choice may be written as an output (format 2, S2-C8, S2-C15); the profile's Drive pick and every existing job byte are unchanged.
 - `connector.toml` accepts the add-on kind `switch` (S2-C13); an older connector refuses it naming the key.
 
+**Slice 3** (2026-12-27; criteria S3j-C1, C10, C14)
+- `3q0n` S10a-C9, S10b-C7, S10c-C8 (Smoothie and Duet take Stop and settings only): old, every job, point and motion message is
+  refused; new, the job messages of S1-C27 are accepted for spindle jobs (S3j-C1, S3j-C10); Home, Jog, probe, points, guide
+  confirms, Unlock and `RestartFromLine` stay refused.
+- `3q0n` S10a-C1 (`can_send`): `mill-smoothie` and `mill-duet` are sendable (S3j-C14); the other export-only dialects are unchanged.
+- **(Proposal)** `3q0n` 11.13 body line of a machine on a dialect that was export-only: old, "Tool change scenarios · Manual only, no live
+  link" for `mill-smoothie` and `mill-duet`; new, "Tool change · Manual" (UX 8.2, `manual_change_field`, as LinuxCNC's row says
+  for its own line), because both are sendable now. Vetoable at the demo.
+- `3q0n` S10c-C8 (Duet Stop with no job), added with Q6 (ADR fmbs item 14): old, the request is `GET /rr_gcode?gcode=M112` with
+  `Connection: close` and no session; new, it is the same line on the session stream with `X-Session-Key` and no
+  `Connection: close` (the session's `rr_connect` goes first when none is open). The link also asks `rr_connect` and
+  `rr_model?key=move.axes` while it is up, so "nothing is sent to the Duet" now means no request but those two. Tests changed:
+  `src/duet/tests.rs` (`s10c_c08_stop_is_one_request_and_names_the_host` is now `..._with_no_job_is_one_m112_on_the_session_stream_...`),
+  `tests/duet_3q0n_s10c.rs::s10c_c08_only_stop_is_sent...` (Pause is a job message now), and in the tester's
+  `tests/acceptance_3q0n_s10bc_tester.rs`: `s10c_c08_the_duet_controller_sends_the_stop_request_only...`,
+  `s10c_c08_stop_from_owner_and_member_is_one_request_each...`, `motion_refused` (job messages skipped for the Duet as for
+  Smoothieware; the compared bytes are the commands, not the polls), the three `bytes().is_empty()` checks of `s10c_c05` (now
+  "no request but the session's and the axes' polls"), and the Duet test double there answers as the virtual Duet. The
+  copy of those tests in `curvyo-connector-ctl/tests/acceptance_3q0n_s10bc_tester.rs` changes in one place only: `Dev::lines()`
+  leaves out the polls.
+
 **Slice 1, added 2026-12-25 (what the built branch changes beyond the rows above; for the PR)**
 - **`3q0n` S10a-C9, wider than the row above:** LinuxCNC now also takes Pause, Resume, Start and Continue job; Home,
   Jog, JogKeep, JogStop, Unlock, ReadPoints, FireTest, Probe, MovePath, `RestartFromLine` and `SubmitChangePlan` for a dialect
@@ -1400,6 +1755,25 @@ S12-C11; `cac8` slices 1 to 3.
 - **`mill-linuxcnc` Export and Send** write bytes equal to today's (S1-C29); the first move of a program that starts at
   0 on an axis now writes that axis (S1-C43) in every dialect: this changes today's bytes for the goldens that start
   so, the one change of accepted output beyond the reworded sentence; it needs the customer's veto (default: fix).
+
+**Slice 4** (details in "Slice 4: Further G-code laser dialects")
+- **`cac8` laser controller keys.** Old: `fluidnc` and `marlin` (and `smoothieware` on a laser) are "not supported yet", never
+  a key. New: each maps to its own key `laser-fluidnc`, `laser-marlin`, `laser-smoothie` (S4-C9); every other key stays unmapped
+  and nothing is silently GRBL.
+- **S3j-C2 and S3j-C14** (a laser job on Smoothieware answers `ModeMismatch`, "spindle jobs only for now"). New: accepted with
+  the key `laser-smoothie` (S4-C11); LinuxCNC and the Duet keep the refusal.
+- **Laser Output format pick.** Old: GRBL and grblHAL. New: three more values, a record value and a project feature with its own
+  level; `format_version` unchanged (S4-C8).
+
+**Slice 4, changed tests as built (for the PR; each changes only a sentence or a spelling, never a golden byte)**
+- `curvyo-laser-core`: the "newer record" probes moved from format 17 to 18 (record 17 is known now; fixture `newer_format.json`);
+  `job_builder` (`OutputFormat::ALL`, `parse("marlin")`); `laser_output_goldens::c32` (the v48 golden's `marlin` spelling is a
+  known format now, one damaged value instead of two; unknown-spelling damage stays covered by `machine_profile_copy` and a new
+  test with "reprap").
+- `cac8`: `machine_db_cac8` and `acceptance_cac8_slice3_tester` say the three keys are their own formats and never GRBL.
+- `curvyo-editor-wasm`: `acceptance_0029_tester::c4c_c39` builds its page copy with the unknown spelling "reprap";
+  `acceptance_0026_tester` and `device_group_library_tests` probe format 18; `formats_edge_bkdk::s1_c3` file list gains `job_write_lacks.rs`.
+- Slice 3: the tests that name the S3j-C2 sentence for a laser job on Smoothieware now expect acceptance with `laser-smoothie`.
 
 ## Review decisions of 2026-12-25 (product owner, after steps 1 to 6)
 Proposal each, vetoable at the demo.
@@ -1422,7 +1796,7 @@ Proposal each, vetoable at the demo.
 
 - The shift and the turn of canonical text itself (they act on translated text; PR 752).
 - LinuxCNC jog, home, probe, points, fire test, laser jobs (Decision z3bf), `MovePath`; outputs on a hook on LinuxCNC (slice 2).
-- Smoothie and Duet jobs (slice 3); further laser dialects (slice 4); every other family's writers (slice 5).
+- Smoothie and Duet jobs (slice 3, now specified above); further laser dialects (slice 4); every other family's writers (slice 5).
 - `curvyoctl machine-config get` and `set`, and Use mine (Frage 9xh5 C, 2026-12-24); `curvyoctl send` (Frage fssz C: there is no such command), `curvyoctl translate`, a library for foreign programs, any sender but the app's Send job...; a machine key in the messages (0177).
 - The cut of the crate to `curvyo/machine-formats` (its own `chore/` PR after slice 1, Frage js0z A; the lead shows the
   customer what will be published before the first push); a separate Curvyo program on the LinuxCNC host and a slice 1
@@ -1767,6 +2141,19 @@ changed. Verified unless marked.
 
 ## Not verified
 
+- **Slice 4 (all of it, Proposal):** every Smoothieware, FluidNC and Marlin laser word the three tables use (`M3`/`M4`/`M5`,
+  `M3 I` inline power, the `S` scale and its assumed maximum, `$H` or `G28` homing, `M8`/`M9`, whether FluidNC answers `$30`, whether
+  Smoothie has a constant power mode) is taken from the vendors' documentation and run only against the virtual GRBL and
+  `smoothie_virtual`; no board was used and no Marlin double exists. The code read for this section: `laser/mod.rs`,
+  `laser/grbl.rs`, `gcode/config/laser.rs`, `canonical/translate.rs`, `machine_db/default_key.rs`, `canonical/family.rs`,
+  `canonical/intake.rs`, `machine_profile.rs` (OutputFormat), `virtual_smoothie/run.rs`. Not read: how the editor's Output format
+  pick and the laser profile record are versioned (the architect decides the step), and how the connector decides GRBL against grblHAL
+  from the banner (whether a FluidNC banner is read as the GRBL family).
+- **Slice 3 (all of it, Proposal):** every Smoothieware and RepRapFirmware word the slice relies on (`ok` and buffer behaviour of
+  Smoothie's stream, `abort`, `suspend`, `M600` and `M601`, `G4 S`; Duet's `rr_upload`, `rr_download`, `rr_model`, `M32`, `M24`,
+  `M25`, `M0`, `M226`, `state.status`, `move.axes[].homed`, `M453`) is taken from the vendors' documentation and run only against
+  the two virtual controllers written for it; no board and no vendor simulator was used. Whether Smoothie's `ok` follows the
+  motion (the outputs refusal), whether the Duet's `M0` stops a running file cleanly, and whether `stop.g` runs are open.
 - LinuxCNC `canon.hh` (404 at the given path, not read). NIST v3 lists and section numbers are from the PDF outline only.
 - Inferred, not read: NIST expands canned cycles into feeds (chapter 4 has no cycle function); v3 has no `M62` to `M68`
   (section 3.6 lists none; Table 7's body not seen).

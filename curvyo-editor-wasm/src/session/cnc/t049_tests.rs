@@ -44,8 +44,8 @@ fn c11_c19_c23_each_controller_shows_only_the_fields_and_groups_it_uses() {
         ("grblstm", true, true, true, true),
         ("uccnc", false, false, false, false),
         ("masso", false, false, false, false),
-        ("smoothie", true, true, false, false),
-        ("duet", true, false, false, false),
+        ("smoothie", true, true, true, true),
+        ("duet", true, false, true, true),
         ("generic", true, false, false, false),
     ];
     for (n, (key, height, probe, connection, send)) in want.into_iter().enumerate() {

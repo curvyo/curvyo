@@ -170,7 +170,13 @@ fn s1_c38_the_formats_are_the_connectors_own_and_the_keys_are_per_kind_of_contro
     // GRBL 1.1 refuses `G81`, `G98` and `T<n> M6` mid-job (error 20): no `mill-grblhal`.
     assert_eq!(
         dialect_keys(Family::Grbl),
-        ["mill-grbl", "mill-grblm3", "mill-grblstm", "laser-grbl"]
+        [
+            "mill-grbl",
+            "mill-grblm3",
+            "mill-grblstm",
+            "laser-grbl",
+            "laser-fluidnc"
+        ]
     );
     assert_eq!(
         dialect_keys(Family::GrblHal),

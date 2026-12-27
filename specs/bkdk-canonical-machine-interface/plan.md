@@ -1078,3 +1078,554 @@ in place with their refusal words. **Debt rows added or extended:** bare percent
 **Not checked:** no browser check of the Outputs group (one agent drives the browser, none was asked); no component test for `OutputsGroup.tsx`; C9 and C11's pin
 refusal have no tester test; Windows and macOS runs are nightly; wasm size not measured; the virtual GRBL ends a stopped job in Alarm (`end failed`), not a
 slice 2 defect. `format_version` unchanged; the wire change is additive (`edit_greyed` is a new optional field of the pane's view, not of the wire).
+
+## Slice 3: Smoothie and Duet jobs (S3j-C1 to S3j-C16; ADR fmbs; adrs.md C29; `ux-notes.md` section 8)
+
+Written 2026-12-27, not built. Criteria are read with C29 items 1 to 14 until the product owner restates them: Pause and Stop on
+Smoothie (item 1, demo Pause, Stop, Continue job), fixed Duet file names (item 4, S3j-C11), Done on Duet (item 5), the Duet Stop
+(item 6), the Duet retract from `move.axes[].max` (item 7), `connector.toml` stays 11 and not 9 (item 8, S3j-C16), the export
+check is the intake alone (item 9), the one-line window (item 10), S10c-C8's changed request bytes (item 14, to go into "Accepted
+behaviour this slice changes"). Every firmware word is unverified (ADR fmbs); the doubles show only that Curvyo speaks the words it
+chose, and each criterion resting on one says so in the PR. No new crate, trait or dependency; wire, `format_version`, config
+format 2, canonical `[1, 2]` and `connector.toml` 11 stay. Each step is one commit (`git commit -s`, scope = crate) that leaves the
+crates it touches green (fmt, clippy, nextest of those crates, `wasm32` build for `*-core`); the full gate runs once in step 8.
+Core logic: the failing test or golden first. The oracle for "nothing else moves" (S3j-C16) is every GRBL and LinuxCNC golden and
+the slice 1 to 2 acceptance tests, run unchanged after every step.
+
+Affected: `machine-formats-core`, `curvyo-connector-core`, `curvyo-connector-io`, `curvyo-cnc-core`, `curvyo-editor-wasm`,
+`frontend` (thin), `docs/guides`, `docs/technical-debt.md`.
+
+- [x] **Q1** Family, dialect facts, family table and intake (S3j-C2 keys, S3j-C5 refusal, S3j-C6, S3j-C10 laser words, S3j-C11 and
+  C13 refusals, S3j-C16). `machine-formats-core`: `Family::{Smoothie, Duet}`, `default_key` (`mill-smoothie`, `mill-duet`, `None`
+  for a laser job), `Dialect::dwell_line(seconds)` (`G4 S<whole seconds, rounded up>` Smoothie, `G4 P<ms>` Duet, each other
+  dialect's own) and `Dialect::mode_line()` (`M453` Duet). `curvyo-connector-core`: `canonical/family.rs` with `FamilyRow` and
+  `row(Family)` replacing the nine `== Family::LinuxCnc` checks and `intake::family_name`; `dialect_keys` one key each;
+  `check_linuxcnc_outputs` becomes `check_no_outputs` ("Line n: Smoothieware takes no outputs yet", "... Duet ..."); the laser
+  `ModeMismatch` words; the guide-scenario refusal "Line n: tool change scenario D needs the change guide, which Smoothieware does
+  not have yet". Tests first: `dwell_line` and `mode_line` per dialect, `default_key` per family and mode, one refusal golden per
+  row, each fixture `cnc_smoothie_*.gcode` and `cnc_duet_*.g` translates from its canonical twin to its bytes with the new
+  key. Behaviour-preserving for the existing families: the row's columns for Grbl, GrblHal and LinuxCnc reproduce every old check
+  (the existing LinuxCNC tests are the oracle).
+  **Built (Q1, 2026-12-26).** `Dialect::dwell_line` and `mode_line` (the writer's dwell now calls `Rules::dwell_line`, one source);
+  `Family::{Smoothie, Duet}` and `default_key`; `canonical/family.rs` (`FamilyRow`, `row`, `Entry`) replaced eight
+  `== Family::LinuxCnc` checks (restart x3, restart_run x2, canonical, intake x2) and `family_name`; the three LinuxCNC words
+  ("is not homed", "did not report the tool", "takes spindle jobs only for now") are now built from `row().name`;
+  `check_no_outputs`, `check_guide`; `dialect_keys` one key each. The cnc-core round trip (`support/round_trip.rs`,
+  `family_of`) now offers every golden to a Smoothie and a Duet connector, which is the "canonical twin translates to the
+  golden bytes" oracle. Tests: `curvyo-connector-core/tests/family_bkdk_s3j.rs`, `dialects/tests.rs`, `translate_bkdk.rs`.
+  **Decisions (Proposal).** (1) `FamilyRow.entry` is built now with `Plain` mapped to `mill_entry` and `modal::Reader` maps
+  Smoothie and Duet to GRBL's reader until Q2 gives them their own; nothing reaches either before Q4. (2) The guide refusal
+  uses the adrs.md C29 words ("tool change scenario B needs the change guide, which Smoothieware does not have yet"), which
+  differ from `ux-notes.md` 8.5 (scenario labels, "the Touch plate change is not for Smoothieware yet"): the architect's later
+  table wins; the sentence is one `format!` in `intake.rs::check_guide` if the lead wants the label. (3) The refusal is a
+  new column `refuses_measuring_change`, true for Smoothie and Duet only, because LinuxCNC (and S7-C21 of `3q0n`) ignores a
+  described change today and S3j-C16 says nothing else moves; the round trip treats the refusal as the expected answer for a
+  described plate or sensor on those two. The refusal needs a stored config and a tool change in the job.
+  **Left for later steps:** the `Reader` and `plain_entry` (Q2), everything of the links.
+- [x] **Q2** Readers and the entry (S3j-C7, S3j-C8's lines, S3j-C13's reader). `modal/plain.rs`: `Reader::{Smoothie, Duet}` take
+  their own lines first (Smoothie `G4 S<s>` and `M600`; Duet `M453`, `G4 P<ms>` divided by 1000, `M226`), then GRBL's
+  `Modal::line`; a Smoothie `G4 P` is refused by its word ("Cannot rebuild the state before line n: G4 P"). `restart/plain.rs`:
+  `plain_entry(modal, retract, dialect)` writes `mill_entry`'s order with `dialect.dwell_line`, no `M7` to `M9`, and
+  `dialect.mode_line()` first. Tests first: `modal/plain_tests.rs` with the four Smoothie and the four Duet fixtures and a
+  hand-written expectation table next to each (units, distance, plane, work system, spindle and direction, feed, position as far
+  as the text gives it, the dwell, a line inside a drill series, the line after the pause); `plain_entry` line by line for both
+  dialects; the GRBL and LinuxCNC entry bytes unchanged. Reader choice by `match` on the family, no trait.
+  **Built (Q2, 2026-12-26).** `modal/plain.rs` (`Reader::{Smoothie, Duet}`: own words first, then GRBL's `Modal::line`;
+  `G4 S` on Smoothie, `G4 P`/1000 on Duet feed `spin_up` only right after a spindle start and never touch `S`; `M600`,
+  `M453`, `M226` are no-ops of the owning reader and unknown words of the other; Smoothie `G4 P` and Duet `G4 S` are
+  refused by "G4 P" / "G4 S"). `restart/plain.rs::plain_entry` over a shared `spindle_entry` (`mill_entry` is now one call of
+  it, bytes unchanged); `Entry::Plain(Dialect)` carries the dialect, `restart_run` calls it. Fixtures copied to
+  `tests/fixtures/{smoothie,duet}_jobs/`. Tests: `modal/plain_tests.rs` (hand table for both readers, units, refusals),
+  `restart/plain.rs` tests (line-by-line entries, GRBL entry unchanged). **Decisions (Proposal).** (1) The entry writes no
+  coolant lines and no `M9`; (2) a `G4` line with other words is refused by its dwell word; (3) the program-lines fixture
+  is `HeadPosition` (a G91 start), as GRBL's is. **Left:** `entry_plan.rs` keeps its `LinuxCnc`-only branch (no guide on
+  these rows); the entry is not reached by a link before Q4/Q6.
+- [x] **Q3** The virtual Smoothie (S3j-C9's double, the double's own test). `curvyo-connector-core/src/virtual_smoothie/`: pure,
+  no I/O, wasm32; line in, `ok` once queued (32 blocks), `?` status, Ctrl-X and halt with `!!`, `M999`, `M600` (waits), `config`,
+  `config-get`, `config-set`, `abort`, an error at a chosen line, a log of the moves it ran with times; motion through the virtual
+  GRBL's public parse, arc and planner functions (their visibility is the only change outside the new module). Tests first: the
+  moves it ran equal the job's moves in order for the two-part fixture, `!!` answers, `M999` clears, `abort` keeps the position,
+  Ctrl-X loses it, the error line.
+  **Built.** `virtual_smoothie/{mod,run,console,tests}.rs`, no visibility change in `virtual_grbl` (parse, arc and planner
+  functions were already `pub`). Tests (11, `s3j_c9_*`): moves run equal the two-part job's moves in order (oracle: GRBL's
+  `parse_line` and `arc_segments` read independently), 32-block window, `?`, Ctrl-X and `M112` then `!!` and `M999` (position
+  stays lost), `abort` keeps the position, `M600` waits and holds until a line `M601`, `G4 S` and `G4 P`, the error line,
+  `cat`/`config-get`/`config-set sd`, refusal by name. **Decisions (Proposal).** "config" is the constructor's config text plus
+  the three console words; the error line counts received lines from 1; a spindle word or `G4` waits for the queue to run empty
+  (as the virtual GRBL's); `G4 P` is milliseconds; assumptions are listed in `run.rs` (all unverified). **Left:** the
+  `smoothie_virtual` example (pty and TCP, `--real-time`, `--error-at-line`) is Q4's, with the link.
+- [x] **Q4** The Smoothie link and the held-job Stop (S3j-C1, C3, C4, C5, C6, C8, C9; C29 items 1, 2, 3, 10, 11, 12). `curvyo-connector-io`:
+  `smoothie/stream.rs` and `job.rs` (pure: one line in flight, the lines streamed are the golden less blank and comment-only lines
+  and the held `M600`, `?` only when no job line is in flight, Done only on `Idle` after the last `ok`, `error` ends interrupted after
+  `Idle`, `!!` or `ALARM` ends at once with `ControllerReset`, Pause drains and shows Paused at `Idle`, Stop of a Paused job sends `M5`,
+  Stop while moving sends Ctrl-X then `M999` and `ControllerReset`, tool change holds at `M600` with the Paused line and the comment);
+  `SmoothieController` takes jobs, reports `Planner { blocks: 32 }`, `ControllerFacts { family: Smoothie }`, `HomingEnabled(Some(false))`,
+  `Travel(None)`, `dialect_keys`; Busy between a settings step and a run; the "Not started: Smoothieware is halted (!!)" word;
+  `Controller::abort_held` (default: today's Stop), `hub/stop_only.rs::abort_for_held_job` calls it, Smoothie sends `abort`; the hub's
+  `.speaking(Gcode, Some(Spindle)).of_family(Smoothie)` and `set_require_home` false; example `examples/smoothie_virtual.rs` (pty and
+  TCP, `--real-time`, `--error-at-line`). Tests first: pure stream and job tests (window, `ok` handling, every ending), then
+  `tests/smoothie_jobs_bkdk_s3j.rs` over the double: every fixture's streamed lines equal the golden minus the named lines, Pause,
+  Resume, Stop (both kinds), Continue from a Paused-then-Stopped job and from an `error`, refusal of the `NotForController` list
+  with no byte sent, outputs refused with no byte sent, settings Read and Write still pass against the same double (S10b). Split
+  `smoothie/mod.rs` if it passes about 500 lines.
+  **Built (Q4, 2026-12-26).** `curvyo-connector-io/src/smoothie/`: `stream.rs` (the golden less blank and comment-only lines and
+  the held `M600`, lines as written, each line checked: a line that is no G-code word, holds `!`, `~`, `?` or a control character is
+  refused before any byte with "Failed at line n: ..."), `job.rs` (`Run`: `?` gate before the first line, one line in flight, `?`
+  only while none is, Done and Paused and the tool change on `Idle`, `error` ends interrupted after `Idle`, `!!`/`ALARM` ends at once
+  with `Alarm: Halted` and `ControllerReset`, Stop of a Paused job `M5`, Stop while moving Ctrl-X then `M999` with `ControllerReset`,
+  120 s answer limit), `jobs.rs` (the controller's side: Busy both ways, `?` position to `MachinePosition`/`Position`, the halted
+  board asked once a second until `AlarmCleared`, quiet 500 ms after a halting Stop), `console::Lines`. `SmoothieController` takes
+  jobs (`takes_jobs`), tells `ControllerFacts{Smoothie}`, `Planner{32}`, `HomingEnabled(Some(false))`, `Travel(None)` on link-up and
+  `dialect_keys`. `Controller::abort_held` (default: today's Stop), `hub/stop_only.rs` calls it, Smoothie sends `abort`; hub
+  `machine_for` speaks Gcode/Spindle as `Family::Smoothie`; the machine's require-home rule skips Smoothie
+  (`machine/mod.rs::refuses_unhomed`); `machine/zero.rs::change_comment` reads a `;` comment too, so the pause line says
+  "Tool change: T2 Flat 3.175 mm" for the Smoothie dialect. Example `examples/smoothie_virtual.rs` (pty, or `--tcp <port>`,
+  `--real-time`, `--error-at-line`). Tests: `smoothie/stream.rs` and `job_tests.rs` (pure), `tests/smoothie_jobs_bkdk_s3j.rs`
+  (hub over the double: streamed lines equal the golden, Done on Idle only, error, halt, halted start, Pause, both Stops, held
+  Stop `abort`, tool change, outputs refused, canonical job, Pause-Stop-Continue with the entry line by line, the controller with
+  the settings dialogue: Read and Write against the double, Busy both ways, the abort line; Continue after an `error` too). Two older tests changed for accepted behaviour (job messages are no longer refused on Smoothie):
+  `acceptance_3q0n_s10bc_tester.rs::motion_refused` and `smoothie_3q0n_s10b.rs::s10b_c07_only_stop...` drop the job messages. (The "Accepted behaviour this slice changes" list should name this S10b change; the product owner to add.) The `FamilyRow` has no column for "never reports homed": the one check in `machine/mod.rs` is a Proposal for the architect.
+  **Decisions (Proposal).** (1) The `?` gate before a start: a halted board is "Not started: Smoothieware is halted (!!)", a
+  board that runs something "Controller state: <word>"; nothing is cleared for the operator (Unlock stays refused). (2) After a
+  halting Stop the board's answers are ignored 500 ms and a start in that time is "Smoothieware is still stopping". (3) Entry of a
+  Continue: the head must be `Idle` after the entry before the job goes on (`EntryReached`). (4) Settings are refused while a
+  job runs ("Smoothieware is busy with a job"). **Unverified (the double speaks it, not a board):** `ok` on queue, `?` form (also
+  the comma form of V1 is read), `!!` and `ALARM` words, Ctrl-X then `M999`, `abort`. **Left:** the `smoothie_virtual` example is
+  run by hand only (no automated pty/TCP test); the virtual board cannot run the hand-typed `G91` plus absolute arc of
+  `cnc_smoothie_program_lines.gcode` (it answers `error`), so that fixture is checked as a streamed prefix, and `tool_change`
+  runs to Done; S3j-C14's app side (`can_send`, frontend table) is Q7's; the `3q0n` S10c Duet stop test is Q6's.
+- [x] **Q5** The virtual Duet (S3j-C10 to C13's double). `curvyo-connector-core/src/virtual_duet/`: pure, no I/O, wasm32; an
+  HTTP/1.1 server on bytes (keep-alive and close-after-each-response modes, `Content-Length` bodies): `rr_connect` with a session
+  key and the `err` answers, `rr_upload`, `rr_download`, `rr_gcode` (`M32`, `M24`, `M25`, `M0`, `M112`), `rr_reply`, `rr_model` for
+  `state.status`, `job` and `move.axes`, `M226` pausing, an unhomed switch, a read-back that differs, an error at a chosen line,
+  a log of moves with times. Tests first: each request and answer by bytes, the status sequence of a job, `M0` only after `paused`,
+  the logged moves equal the job's moves in order.
+  **Built (Q5, 2026-12-27).** `curvyo-connector-core/src/virtual_duet/{mod,http,job,tests}.rs`: `VirtualDuet::new(keep_alive)`,
+  `receive(bytes)` (HTTP/1.1 on bytes, `Content-Length` bodies, two requests in one write, a split body waits, chunked is
+  `400`), `advance(seconds)`, `take_output`, `closed`/`accept` (close mode ends the connection after each response, the session
+  stays), `requests` and `gcodes` logs (the status each `rr_gcode` line met), `executed()`. Routes: `rr_connect` (key, `err 1`
+  password, `err 2` full, `without_session_key`, `expire_session` for the `401`), `rr_upload`, `rr_download` (`404`,
+  `corrupt_readback`), `rr_gcode` (`M32`, `M24`, `M25`, `M0`, `M112`, `M999`), `rr_reply` (dropped after 1 s), `rr_model` for
+  `state.status`, `job` (`filePosition`, `lastFileName`, `lastFileAborted`, `lastFileCancelled`) and `move.axes` (`set_unhomed`,
+  `set_axes`). Motion is the virtual Smoothie's engine (two `pub(crate)` accessors added there); the reader feeds it a line at a
+  time while it has room, `M453` and `M226` go in as blank lines so a scripted error line is the file's line number. `M226` pauses
+  after the moves before it. Tests (20, `s3j_c10_*` to `s3j_c12_*`): each request by bytes, status sequence, `M0` met at `paused`,
+  moves equal the job's in order, `M226`, error reply, reply drop, halt, both transport modes. **Decisions (Proposal).**
+  (1) An engine `error:` line becomes an `Error:` reply and the file goes on (the link's Stop is the client's job, as the ADR
+  says); (2) `M24` resumes at once, no `resuming`; (3) `lastFileName` is the full `0:/gcodes/...` path. **Unverified:** every
+  Duet word (the wiki pages and the remembered `M`-codes, ADR fmbs). **Left:** an unhomed double only reports `homed:false`, it
+  does not refuse moves; the `duet_virtual` example (TCP, `--real-time`, `--error-at-line`, `--unhomed`) is Q6's, with the link.
+- [x] **Q6** The Duet link (S3j-C10 to C13; C29 items 4 to 7, 13, 14). `curvyo-connector-io`: `duet/http.rs` (one keep-alive stream,
+  `Content-Length` only, session and `X-Session-Key`, one reconnect on `401`), `duet/response.rs` (the answers, with the words
+  "The Duet answered in a form Curvyo does not read", password and session causes), `duet/run.rs` (idle check, upload to
+  `0:/gcodes/curvyo-job.g`, read-back and compare, `M32`, wait up to 5 s for `processing`; poll `state.status`, `job`, `rr_reply`,
+  `move.axes`; progress by the line-start table and the entry offset; Done only with `lastFileName`, neither `lastFileAborted` nor
+  `lastFileCancelled`, and no `Error:` reply; Pause `M25`, Resume `M24`, Stop `M25` then `M0`, an `Error:` reply runs that Stop;
+  interrupted after 10 s without an `rr_model` answer), `DuetController` takes jobs and reports `Planner { blocks: 20 }`,
+  `ControllerFacts`, `Travel` from `move.axes`, `Homed` or `NotHomed`; `controller_link` reads 0 bytes as the end of the stream for the
+  Duet endpoint only (a close with no request in flight reopens silently, `link(false)` keeps the run); Continue job through
+  `curvyo-continue.g` (`WrongState` "Duet is not homed", the retract from `max`, else "Retract height unknown"); `abort_held` sends
+  nothing; Stop with no job is `rr_gcode?gcode=M112` on the session stream (S10c-C8's request bytes and the test
+  `s10c_c08_stop_is_one_request_and_names_the_host` change, recorded in the spec's accepted-behaviour table in this commit); the hub
+  choice with `.of_family(Duet)`; example `examples/duet_virtual.rs` (TCP, `--real-time`, `--error-at-line`, `--unhomed`). Tests first:
+  pure tests of `http.rs`, `response.rs`, `run.rs`, then `tests/duet_jobs_bkdk_s3j.rs` over the double in both transport modes
+  (keep-alive and close), each fixture's uploaded bytes equal the golden `cnc_duet_*.g`, the refusal list, Stop and Pause paths, the
+  `M226` pause line, a mismatch, a non-idle board, the unhomed Continue. Keep `duet/` under about 500 lines per file, or justify.
+  **Built (Q6, 2026-12-27).** `curvyo-connector-io/src/duet/`: `http.rs` (the six requests with percent-encoded queries and
+  `X-Session-Key`; a parser that reads responses split over any reads, `Content-Length` only, chunked or lengthless is
+  "The Duet answered in a form Curvyo does not read"), `response.rs` (`rr_connect` `err` 1 "asks for a password" and 2 "no free
+  session", `state.status`, `job`, `move.axes` with homed, the box, machine and user position, the `Error:` line, the `Fail` words),
+  `client.rs` (the session: connect on the first request, one reconnect on `401`, one request in flight, 8 s answer limit (30 s
+  upload), a request held while the board closes, `board_closed`), `run.rs` (gate: `state.status` idle and a baseline `job`;
+  upload to `0:/gcodes/curvyo-job.g` (`curvyo-continue.g` for a Continue, `entry_file::entry_text` shared with LinuxCNC), read
+  back and compare, `M32`, 5 s for `processing`; polls `state.status`, `rr_reply` (twice a cycle, the board drops it), `job`,
+  `move.axes`; Done only on idle after processing, `lastFileName` the file, neither aborted nor cancelled, no `Error:`; Pause
+  `M25`, Resume `M24`, Stop `M25` then `M0` once paused (`M0` at once when held), an `Error:` reply runs that Stop; `M226` at
+  the line the reader stands after is `ChangeHeld` with Progress `line - 1` (the comment before it is the machine's);
+  interrupted after 10 s without an `rr_model` answer), `jobs.rs` (priority Stop, run, axes poll every 2 s; Homed or NotHomed as a
+  level, `Travel` and `MachinePosition` from `move.axes`), `mod.rs` (`DuetController` takes jobs, `Planner{20}`,
+  `ControllerFacts{Duet}` once per real link-up, `dialect_keys`, `abort_held` sends nothing, a settings write is refused while a
+  run is in flight). Seam: `Controller::board_closed` (default false) and `Hub::board_closed`; `controller_link` reopens at once
+  and silently when the Duet endpoint reads 0 bytes and the controller says nothing is lost (a close that was announced by
+  `Connection: close`, or none in flight), else the old path (`hub.lose`, which keeps the run); `Advance::reopen` for a timeout
+  or an unreadable answer (the stream is closed and opened again, the controller stays). Hub `machine_for` has the Duet arm
+  (`.speaking(Gcode, Spindle).of_family(Duet)`). `curvyo-connector-core` `virtual_duet`: `move.axes` gains `machinePosition` and
+  `userPosition` (the double has no work offsets). Example `examples/duet_virtual.rs` (`--tcp`, `--real-time`,
+  `--error-at-line`, `--unhomed`, plus `--close` for the other transport mode; smoke-tested by hand with two requests only).
+  Tests: pure `http.rs`, `response.rs`, `client.rs`, `run_tests.rs`, `tests.rs`; `tests/duet_jobs_bkdk_s3j.rs` (hub over the
+  double, both transport modes, the reopen as `controller_link` does it: fixtures uploaded as their golden, mismatch, refused
+  upload, password, full sessions, halted board, Pause/Resume, Stop `M25` then `M0`, held-job Stop sends nothing, Stop with no
+  job `M112`, `Error:` reply, `M226`, Pause-Stop-Continue entry file, unhomed Continue, lost and reopened link, 10 s silence, a
+  fast board). Changed older tests are listed in the spec's accepted-behaviour table (S10c-C8), among them tester-owned
+  `acceptance_3q0n_s10bc_tester.rs`. **Decisions (Proposal).** (1) `rr_connect` uses the default password `reprap`; a board with
+  another is "The Duet asks for a password" (no password setting exists). (2) A Stop that finds the idle poll still connecting
+  takes its place, so `M112` rides the first connect; a Stop behind a request in flight waits for its answer (at most 8 s).
+  (3) `M32` lost with the connection is not asked again: the polls decide (5 s). (4) A job shorter than a poll can look like
+  "did not start" unless the board names a last file that differs from the gate's. (5) The run polls `move.axes` for the head's
+  place; without it Continue says "No position from the machine". **Unverified:** every Duet word, the 60-block planner,
+  `rr_connect?password=reprap`, keep-alive across a reopen. **Left:** a Duet that stays unreachable during a run is not ended
+  by the 10 s rule (no turn of the controller while the link is down); `config.g` over `rr_download` is not built; the 8 s Stop
+  wait behind a hung poll; no automated test drives `duet_virtual` over a real socket; `duet/run.rs` is 643 lines (one state machine, no tests inside; its
+  Stop/Ending/pause methods could move to `run/stop.rs` in a refactor, left for the lead's call).
+- [x] **Q7** The app (S3j-C14; `ux-notes.md` 8.1 to 8.10). `curvyo-cnc-core` `gcode/dialects/{smoothie,duet}.rs`: `can_send` true
+  (`3q0n` S10a-C1's tests change with it); `curvyo-editor-wasm` `session/output/send.rs`: the key cause matrix of 8.3 as one table key
+  to controller name replacing the `mill-linuxcnc` checks, the spindle-only words, "This machine needs a newer connector" from
+  `ControllerInfo.name` with `dialect_keys` absent, the output cause; the body line "Tool change · Manual"; the Machine pane Settings
+  only by family; the job block's "Paused at line n: Tool change: T2 ..." and "Not started:" and "Failed at line n:" words;
+  `frontend/src/lib/machineControls.ts`: Home, Jog, Frame and Unlock greyed "Not for Smoothieware yet" or "Not for Duet yet", Resume
+  enabled at a change, the Smoothie Continue goes to the Workpiece step and the Duet's "Not homed" step, the Require Home row is not
+  offered for a Smoothie connector (no code greys it; it is set in `connector.toml`); the design-system rows of 8.10 in `docs/design-system.md`. Tests first: the pure `send.rs` cause table per page and
+  connector pair, the lib vitest for `machineControls.ts`, one wasm test per word; no browser check unless the lead asks for one.
+  **Built (Q7).** `curvyo-cnc-core`: `can_send` true for `smoothie` and `duet` (the four dialect tests that listed it changed with
+  it). `curvyo-editor-wasm`: `send.rs` holds one table `CONTROLLERS` (key to name) and the key cause is the matrix of 8.3 (`drives_cause`,
+  replacing the `mill-linuxcnc` branch); the spindle-only words per controller (`spindle_only_cause`); `NEEDS_NEWER_CONNECTOR` (kept in
+  `send/canonical.rs`, now shared) for a Smoothieware or Duet connector with no dialect keys, from the new `set_send_controller_name`
+  (`ControllerInfo.name`, wasm setter and `useSendJob`); `fields.rs` `manual_change_field`: "Tool change · Manual" when the dialect
+  sends; the pane's `Link.linuxcnc` became `settings_only` (all three controllers). Frontend: `machineControls.ts` `withoutMotion` and
+  `notForController` replace `NOT_FOR_LINUXCNC` at every site (Home, Jog, Frame, Unlock, Continue's New tool and Workpiece moved, the
+  Settings-only flag); `cannotHome` is true for Smoothieware (UX 8.6); `drivesLinuxcnc` stays for LinuxCNC's own causes. Resume at a
+  change needs no code: the hold form carries `tool_change`, never `wait`. Tests: `tests/smoothie_duet_bkdk_s3j.test.ts`, two tests
+  in `cnc/slice8_tests.rs` (matrix, spindle-only, older connector), the tool-change line in `change_setup_tests.rs`. Design-system
+  rows of 8.10 (Controllers without Curvyo motion, Send button causes, Output format pick, Job list).
+  **Left from Q7 (not built):** the output cause of 8.3 and 8.7 ("Output 1: Smoothieware takes no outputs yet" on Send and Export,
+  the Outputs group's state row, Add output greyed) is not drawn, as LinuxCNC's is not (technical-debt, slice 2); the connector refuses
+  at the press by name, so nothing drops silently. The job block's "Failed at line n", "Not started:" and "Paused at line n" words
+  are the connector's own and drawn by the built code; no new word was added there. "Controller state: Processing" on a busy Duet
+  depends on the connector putting that word in the status detail (not checked here). No browser check.
+- [x] **Q8** The guide and the gate (S3j-C15, S3j-C16). `docs/guides/connector-without-a-machine.md` section "Smoothie and Duet
+  without hardware" (commands, the demo path Send, Start, Pause, Stop, Continue job for each double, and the statement that both
+  doubles are written from the firmware documentation and not from firmware); one end-to-end test per double (Send, Start, Done, the
+  log equals the page's moves; the tool change fixture holds and continues; Pause then Stop then Continue); `docs/technical-debt.md`
+  rows kept; spec `Status:` and the S3j-C16 correction (`connector.toml` 11); then the full gate of CLAUDE.md section 7 once, and
+  `wasm32` builds of the `*-core` crates.
+  **Built (Q8).** Guide section "Smoothie and Duet without hardware" in `docs/guides/connector-without-a-machine.md` (commands,
+  `connector.toml`, the demo path per double, the not-firmware statement, the `machine-simulations` note). One new end-to-end
+  test per double, `s3j_c15_a_sent_page_runs_to_done_and_the_boards_moves_are_the_pages_moves` in `smoothie_jobs_bkdk_s3j.rs` and
+  `duet_jobs_bkdk_s3j.rs`: both fixtures sent, started, Done, and the board's executed moves contain the page's `G0`/`G1` end points
+  in order (an arc's end is the board's own rounding, so after an arc X and Y match anything). The tool-change and
+  Pause-Stop-Continue legs were already tests of Q4 and Q6 (`s3j_c5`, `s3j_c8` Smoothie; `s3j_c12`, `s3j_c13` Duet). Spec: S3j-C16
+  corrected to `connector.toml` 11; `Status:` says built, PR pending (the lead sets `Done (PR #n)`). `docs/technical-debt.md` rows
+  of slice 3 kept. **Left:** the guide's commands were not run end to end with the app; the output cause of Q7 stays undrawn.
+
+### Slice 3, fix round 1 (implementer, 2026-12-27)
+
+Tester F2: Duet `Planner` 60 to 20 (a stop at line 60 proposed line 1, "Starts at the head position"); test
+`s3j_c13_a_stop_at_line_60_proposes_a_line_after_the_first_move`. F1: the guide applies the config with `curvyoctl` (no `--pair` on a
+configured folder); the examples print the moves they run (F4). Architect 1 to 4, 6, 7: `FamilyRow.reports_homed` in place of the Smoothie
+check, `guide` column removed, plain reader refuses `M7`/`M8`, `Dialect::dwell_line(Dwell)`, ADR fmbs and C29 corrected, debt rows.
+Architect 5: `duet/run/end.rs` and `canonical/intake/checks.rs` split out; the rest justified in the debt file. UX 1 (older-connector cause
+asked last), 2 and 3 (Duet words follow C29; ux-notes 8.4, 8.5, 8.9 follow), 6 (design system). **Left, for the lead:** F3 (the spec's
+file-name wording vs ADR decision 4; the spec was not restated), UX 4 (scenario letter vs label: C29 and the tester's test
+`s3j_c5` say the letter), UX 5 and architect 8 (debt rows), F5 (debt row), F6 (no tester test for scenario D, the modal hand tables,
+the add-on marker refusal).
+
+### Validation (slice 3)
+
+Goldens: the eight dialect goldens of today are the oracle for the streamed lines and the uploaded bytes; hand-written expectation
+tables next to the two readers; recording doubles for the entry lines and the held-job Stop. All firmware behaviour is
+**unverified against real firmware** (ADR fmbs); nothing here proves a board agrees. No timing test is added; the `--real-time`
+switch of the examples is for the customer's demo only. Not verifiable without hardware: the meaning of Smoothie's `ok`, the
+buffer size, whether `?` is followed by `ok`, Duet keep-alive and the `M0`-after-`M25` Stop.
+
+### Open for the product owner (blocks the tester, not the build)
+
+Restate S3j-C4 and C8 and the demo (Pause, Stop, Continue job), C11 (fixed names), C12 (Done, Stop), C13 (retract source), C16
+(`connector.toml` 11), C3 (one line in flight) and C2's "lines streamed" to C29 items 1 to 14; add S10c-C8 to "Accepted behaviour
+this slice changes".
+
+### Fix round 2 (slice 3)
+
+Done: the spec's S3j-C3, C4, C5, C11, C12, C13 and C16 restated to C29's words (architect 1; F3, the retract deviation); the C29 Hub
+row and the Require Home notes (architect 2, UX 4: the row is not offered for Smoothie, no code greys it); ux-notes 8.5's file names
+(architect 3). Code: `restart/mill.rs` split (architect 4, `intake.rs` dropped from the size row), `Dialect::dwell_line` doc
+(5), `head(modal, coolant_words)` and `modal::plain::read(Reader, ..)` (6); UX 1: a pending Pause reads "Pause after homing" only
+unless the status says `wait: draining` (new additive `Wait` value, `Event::PauseDraining` from the Smoothie and Duet links; `pauseWaitsForHoming`), a vitest per controller and a core test; the 0133 tests stay unchanged; UX 2 (Proposal): the block reads Running from
+the press (ux-notes 8.5 restated) and a Stop before `M32` ends Stopped with no interrupted row (`Event::StoppedBeforeStart`);
+UX 3: the guide refusal names the Set up label ("Line n: the Touch plate change is not for Smoothieware yet"); the s3j_c5 tests
+(`family_bkdk_s3j.rs`, the tester's `acceptance_bkdk_s3j_tester.rs`) and `round_trip.rs` follow the new words, the tester's
+file only in its expected string and test name.
+Not done, for the lead: architect 7 (the `ConnectionAborted` reopen in `Link::turn` needs a socket; only the `duet_virtual`
+example over TCP proves it, say so in the PR); tester gaps C14, C15 (browser, curvyoctl pairing need a browser or credential
+store the VM lacks) and C9 (pty: the `smoothie_virtual` example on a pty is a manual check); C7's arbitrary-line states are
+covered by the developer's `modal/plain_tests.rs` (the reader is `pub(crate)`). F5 (Duet error line) stays accepted.
+
+### Fix round 3 (slice 3, implementer, 2026-12-26)
+
+Closed from the verify findings (architect 1 to 5, UX 1 to 6, tester gaps):
+- Architect 1: the additive wire value `Status.wait: "draining"` (`Wait::Draining`) and its older-peers line are in ADR fmbs (e7py amend line,
+  decisions 5 and 6, Older peers, Wire), the ADR index row, adrs.md C29 "Not touched" and S3j-C16.
+- Architect 2 (lead decision): `require_home` on Smoothieware prints one Warn line at link-up (`Machine::require_home_is_inert`, printed in
+  `Hub::rebuild`); test `curvyo-connector-io/tests/require_home_notice_bkdk_s3j.rs` (named on Smoothieware, silent when off and on the Duet).
+- Architect 3: the size bullet of `docs/technical-debt.md` is corrected (see the list below). Architect 4: `position_of` and the Duet's
+  `Axes.position` carry `[Millimetres; 3]` (the debt row's sentence about it is gone). Architect 5: one debt row (LinuxCNC ignores a plate
+  or sensor description).
+- UX 1: line 0 of a stopped job reads "Stopped" or "Stopped by <client>" (`connectorText.ts`; vitest in `job_end_words_s6.test.ts`). UX 2:
+  `machineStep` and `continueCause` take "<name> is not homed" of the controller as "Not homed" (vitest in `smoothie_duet_bkdk_s3j.test.ts`).
+  UX 3: the "Accepted behaviour this slice changes" rows of the spec carry the Tool change body line **(Proposal)**. UX 4: design-system rows.
+  UX 5: ux-notes 8.5 and 8.9 follow the built words. UX 6: two comments say "a controller Curvyo does not move".
+- Tester gaps: C9 serial half, `curvyo-connector-io/tests/smoothie_pty_bkdk_s3j.rs` (the connector as a service, `smoothie-serial` on a real
+  pseudo-terminal, the virtual Smoothie behind it: a settings read and a sent job to Done). Architect 7 (`ConnectionAborted` reopen):
+  `controller_link.rs` unit test over a loop-back stream of the virtual Duet, no socket needed. No seam was added anywhere. C7's modal
+  tables stay the developer's `modal/plain_tests.rs` (the reader is `pub(crate)`; a seam would be API for a test only; the hub-level Continue
+  tests of C8 and C13 reach it). C14 and C15 need a browser and a credential store: not testable here.
+
+### Known for the PR (Slice 3: Smoothie and Duet jobs)
+
+- **Over-size files, kept (reasons):** `curvyo-connector-io/src/duet/run.rs` 512 (one state machine, its end and Stop phases already in
+  `run/end.rs`); `curvyo-editor-wasm/src/session/output/send.rs` 528 (the key-to-controller table and its cause functions, three copies in debt);
+  `curvyo-connector-core/src/machine/event.rs` 501 (one enum of events, +2 events this slice); `curvyo-connector-core/src/restart/mod.rs` 503
+  (519 before the slice, now smaller); `curvyo-connector-io/src/hub.rs` 724, `curvyo-connector-core/src/machine/mod.rs` 582 and
+  `curvyo-editor-wasm/src/session/machines/fields.rs` 696 (over 500 before, wiring or one table, grown by a field or a match arm each; the hub's
+  logic sits in `hub/*`); `curvyo-connector-core/src/virtual_duet/tests.rs` 510 (a test file); frontend `connectorText.ts` 757,
+  `machineControls.ts` 518 and `MachineControls.tsx` 505 (tables of words and causes, over before). **Over-size functions:**
+  `virtual_duet/http.rs` `receive` 63 and `respond` ~61 (one `match` on the request line), `smoothie/mod.rs` `command` 65 (one `match` on the
+  command). All in the debt row "Sizes over the CLAUDE.md section 5 guides"; each is a table or one state machine.
+- **Proposals (vetoable at the demo):** family table `FamilyRow` with `reports_homed`, `refuses_measuring_change`, `homed_at_controller`; the
+  plain entry writes no coolant lines and no `M9`; the `?` gate and "Smoothieware is halted (!!)", "is still stopping" (500 ms), "Controller state:
+  <word>"; Smoothie settings refused while a run is active; Duet default password `reprap`, a Stop behind a request waits at most 8 s;
+  the two fixed Duet files `curvyo-job.g` and `curvyo-continue.g`; `Planner { blocks: 20 }`; the connector's words ("Failed at line n: ...",
+  "Not started: ...", "The Duet did not answer", "Duet is halted", "The Duet ended the job early", "The Duet did not stop", "Smoothieware did not
+  answer"); `Wait::Draining` and the Running-from-the-press block; a Stop before `M32` ends Stopped with no interrupted row (line 0 worded
+  "Stopped"); the scenario's Set up label in the guide refusal; the body line "Tool change · Manual" (UX 3); the require_home Warn line; the
+  `[Millimetres; 3]` positions; the debt rows.
+- **Accepted behaviour changed:** `3q0n` S10a-C9, S10b-C7, S10c-C8 (job messages accepted on Smoothie and Duet), S10a-C1 `can_send` true for both,
+  S10c-C8's changed Duet Stop request bytes (item 14, tests changed as listed in the spec), the Tool change body line (Proposal), Send and Export
+  agree on the Smoothie and Duet text. Wire: additive only, `Status.wait: "draining"` and the two `dialect_keys`; an older app shows "Pause after
+  homing" while a board drains.
+- **Not checked / unverified:** every firmware word (the doubles are written from documentation, not from firmware; no simulator in
+  `curvyo/machine-simulations` yet); S3j-C14 in a browser (Send to machine enablement and its greyed words) and S3j-C15 with a paired app (no
+  credential store in the VM); the full gate was run by the implementer once at the end (see the commit), the tester's runs are rounds 1 to 3;
+  the `smoothie_virtual` and `duet_virtual` examples on a pty are covered for Smoothie only by `smoothie_pty_bkdk_s3j.rs`, the Duet's
+  over TCP by the tester's rig; a Duet Continue job on the real-time double takes over 40 s (a driver timeout, not a defect); the
+  `ConnectionAborted` reopen is tested over a loop-back stream, not a Windows socket.
+
+## Slice 4: Further G-code laser dialects (S4-C1 to S4-C15; ADR zy8h; adrs.md C30; `ux-notes.md` section 9)
+
+Written 2026-12-27, not built. Read with adrs.md C30 (its eleven decisions restate S4-C2 to S4-C6, C9, C12 and the "Marlin has no
+air words" example; where the spec text and C30 differ, C30 wins until the product owner restates). Every firmware word is
+unverified (ADR zy8h); doubles show only that Curvyo speaks the words it chose, and each criterion resting on one says so in the
+PR. No new crate, trait or dependency; wire, `format_version` (110), config format 2, canonical `[1, 2]` and `connector.toml` 11
+stay. Each step is one commit (`git commit -s`, scope = crate) that leaves the crates it touches green (fmt, clippy, nextest of
+those crates with `-E 'package(<crate>)'`, `wasm32` build for `*-core`); the full gate runs once in step 8. Core logic: the
+failing test or golden first; every writer gets a golden (bytes, or a `.txt` refusal fixture). The oracle for "nothing else moves"
+(S4-C1, S4-C15) is every existing laser golden and the slice 1 to 3 acceptance tests, run unchanged after every step.
+
+Affected: `machine-formats-core`, `curvyo-connector-core`, `curvyo-connector-io`, `curvyo-laser-core`, `curvyo-document-core`,
+`curvyo-editor-wasm`, `frontend` (thin), `docs/guides`, `docs/technical-debt.md`, `docs/design-system.md`.
+
+- [x] **L1** The table, behaviour-preserving (S4-C1, S4-C7). `machine-formats-core`: `laser/dialects/{mod,grbl,grblhal}.rs` with
+  `LaserRules` (columns of ADR zy8h decision 1 that GRBL and grblHAL need: `name`, `home`, `units`, `plane`, `power`, `modes`,
+  `scale`, `air`, `pin_outputs`, `analog_air`, `hooks`), `PowerWords`, `Scale`, `Modes`, `AnalogAir`; `Dialect` and `ALL` move
+  there; `Dialect::row()` one `match`; `laser/grbl.rs` renamed `laser/writer.rs` and reads the row (`write_grbl`,
+  `write_grbl_marked` become the private `write_marked`; `laser::write`, `s_value`, `coordinate` keep names and bytes);
+  `translate.rs::air_of` asks `analog_air` instead of `dialect == GrblHal`. Tests first: new `tests/laser_dialect_guard.rs` (no
+  `M`, `$` or `G` word literal in `laser/writer.rs` and `translate.rs::laser` except `G0 G1 G90 G91` and the letters; it fails
+  first because the words are still in the writer), a row test per GRBL and grblHAL column. Oracle: every `laser-grbl` and
+  `laser-grblhal` golden and `canonical_laser.rs` byte-equal, unchanged.
+  Built (L1): `laser/dialects/{mod,grbl,grblhal}.rs`, `laser/grbl.rs` renamed `writer.rs` (private `write_marked`, `write_grbl*` removed,
+  no caller), `air_of` asks `analog_air`, `tests/laser_dialect_guard.rs` (failed first on 13 words). Only the columns the two rows
+  read now exist (`home`, `units`, `plane`, `power`, `scale`, `air`, `pin_outputs`, `analog_air`); `name`, `modes`, `hooks`
+  come with their first reader (L3), `Fraction`/`Fixed`/`Inline`/`Motion` and `Option` columns with L2 (no dead code under
+  `-D warnings`). Gate part: fmt, clippy workspace, nextest of machine-formats-core, laser-core, connector-core (3433 pass,
+  goldens unchanged).
+- [x] **L2** The three new rows and the writer's power words (S4-C2, S4-C3, S4-C4 bytes, S4-C7). `laser/dialects/{smoothie,
+  fluidnc,marlin}.rs`; `Dialect::{Smoothie, FluidNc, Marlin}` with keys, `parse`, `ALL` in the pick's order. `writer.rs`:
+  `PowerWords::Inline` (`M3 I S0` / `M4 I S0`, no `M5`/`M3` around travels, end `M5 I`), `PowerWords::Motion` (no start,
+  toggle or end word, `G1 ... S0` for an unburned stretch), `Scale::Fraction` (`S0.500`), `Scale::Fixed(255)`, `units` and
+  `plane` off for Marlin, `{s_max}` fills per scale. Tests first: writer-level goldens in `tests/fixtures/` (`laser_fluidnc_*`,
+  `laser_smoothie_*`, `laser_marlin_*`, from the program of the existing `laser-grbl` golden minus air for Smoothie), a comparison
+  test that `laser-fluidnc` equals `laser-grbl` byte for byte and says which lines differ if not (S4-C3), the three facts of
+  S4-C3 (Smoothie `S` fraction and no `M4`, Marlin integer 0 to 255 with inline words), `parse` of unknown `laser-xyz` and
+  `mill-smoothie` for a laser job stay `UnknownDialect`/`DialectMode` (S4-C7). No refusal here (that is L3).
+  Built (S4-C2 bytes, S4-C3, S4-C4 bytes, S4-C7): `laser/dialects/{smoothie,fluidnc,marlin}.rs`; `Dialect::{Smoothie, FluidNc,
+  Marlin}` with keys and `ALL` in the pick's order. `PowerWords::{Inline, Motion}` with `start/mode/travel_off/end` helpers,
+  `Scale::{Fixed, Fraction}` with `s_max`, `home`, `units`, `plane` and `air` are `Option` columns (Smoothie: no home, no air;
+  Marlin: `G28`, no units or plane). `writer.rs` keeps the controller's `S` as `Option` (unknown until a start word sets it: Smoothie
+  writes the first `S` itself). FluidNC's row is `grbl::ROW` itself. Tests first in `tests/laser_dialects.rs`: nine goldens
+  `tests/fixtures/laser_<dialect>_{dynamic,constant}.gcode` (Smoothie has no constant one), the byte-for-byte FluidNC comparison
+  naming differing lines, the Smoothie and Marlin facts, home words, `{s_max}` per scale, `UnknownDialect`/`DialectMode`.
+  Obsolete code removed: the writer's `off` field and `Spindle`-only destructuring. `curvyo-laser-core` `format_of` returns
+  `Option` (no profile holds the three yet, so a config naming one leaves the profile's pick unchanged until L6: not a silent
+  product path, nothing writes such a config before the pick exists).
+  **Left (by design, for L3):** `AnalogAir::Refuse` and `hooks` columns do not exist yet, so the three rows carry `analog_air: Drop`
+  and the translation does not yet refuse air, constant power or homing on a row without the word (the writer skips the word,
+  with an `invariant:` comment). Until L3 lands, do not route a job to these keys.
+- [x] **L3** Refusals by name and the canonical goldens (S4-C2 canonical, S4-C4, S4-C5, S4-C6). `machine-formats-core`
+  `gcode/canonical/translate.rs::laser`, `canonical/outputs.rs` (`Route.hooks`), `refusal.rs`: air on a row without `air`,
+  analog air on `Refuse`, any output or marker on a row without `pin_outputs` and `hooks` ("<D> takes no outputs yet"; FluidNC
+  keeps GRBL's marker, pin words get S2-C4's words), constant power on a row without it, a homing job on a row without `home`,
+  each `NotCanonical` with the line and `row().name`, before any byte. Tests first, goldens in `tests/fixtures/canonical/` named
+  in C30 (`air_pump.laser-{fluidnc,marlin}.gcode`, `air_pump.laser-smoothie.txt`, `air_no_pump.laser-smoothie.gcode`,
+  `raster_grey_m3.laser-{fluidnc,marlin}.s255.gcode`, `raster_grey_m3.laser-smoothie.txt`, `raster_grey_m4.laser-{fluidnc,
+  smoothie,marlin}.s255.gcode`, `laser_home.laser-{fluidnc,marlin}.gcode`, `laser_home.laser-smoothie.txt`), header and footer
+  lines with `{s_max}` per dialect (S4-C4), a `SubmitJob` dialect-text job unchanged (S4-C5), `laser-grblhal` unchanged. The
+  `.txt` refusals and the words of C18's rows are the table the tests quote.
+  Built (S4-C2 canonical, S4-C4, S4-C5, S4-C6): `gcode/canonical/row_refusal.rs::first` runs in `translate.rs::laser` before the
+  writer and wins ties and earlier lines over the writer's own refusal. New `Reason::DialectCannot` (text "<name> <what>", `Line n:`
+  prefix as for all), `Parsed.home_line`, columns `name` and `hooks` and `AnalogAir::Refuse` (FluidNC, Smoothie, Marlin; `air_of`
+  keeps the drive, the refusal reads it, so `Facts.air` is covered too). Refused by name: air assist (`M8`/`M9` or the pump marker)
+  on a row without `air`; analog drive on `Refuse`; any marker or output word on a row with neither `hooks` nor `pin_outputs`, and
+  the pump marker with a hook drive on such a row; `M3` on a row without a constant mode; `(curvyo home)` on a row without `home`.
+  FluidNC keeps GRBL's marker and refuses a pin word with S2-C4's words. Tests first in `tests/laser_dialect_refusals.rs`, goldens
+  in `tests/fixtures/canonical/`. **Deviations from C30's file list (Proposal):** `air_no_pump.ngc` has `M8`, so Smoothie cannot
+  have `air_no_pump.laser-smoothie.gcode`; it is `air_no_pump.laser-smoothie.txt` (refusal) and the bytes golden is the new
+  `no_air.laser-smoothie.gcode` (job `no_air.ngc`). Marlin reaches no hook, so `air_pump.laser-marlin.gcode` is
+  `air_pump.laser-marlin.txt` ("Line 5: Marlin takes no outputs yet"); Marlin's M8/M9 bytes are `air_no_pump.laser-marlin.gcode`.
+  `laser_home.laser-smoothie.txt` says Line 3 (the `(curvyo home)` line).
+  **Left:** S4-C5's `SubmitJob` dialect-text job (passes through unchanged) belongs to L4/L7 (connector, not this crate); route
+  jobs to the three keys is now safe from this crate's side. The wasm target clippy was not run (no change to editor-wasm).
+- [x] **L4** Family, intake, database keys (S4-C9 connector half, S4-C11 first half, S4-C15). `curvyo-connector-core`:
+  `intake.rs::s_max_of(mode, dialect, reported)` asks `$30` only for `Scale::Controller` (GRBL, grblHAL, FluidNC);
+  `family.rs`: Smoothie `laser` true, new column `laser_continue` (Grbl, GrblHal true), `dialect_keys(Grbl)` + `laser-fluidnc`,
+  `dialect_keys(Smoothie)` + `laser-smoothie`, `default_key(Laser, Smoothie)` = `laser-smoothie`; the S3j-C2 laser
+  `ModeMismatch` stays for LinuxCNC and Duet only; Set refuses `laser-marlin` anywhere and `laser-fluidnc` on grblHAL with "This
+  controller does not take laser-marlin"; `machine_db/default_key.rs` maps `fluidnc`, `smoothieware`, `marlin` (every other key
+  `None`, the `cac8` "never GRBL" test keeps its meaning). Tests first: `family_bkdk_s4.rs` (per family and key), `s_max_of` per
+  row, the list of changed old tests named in the PR (S3j-C2 sentence, `cac8` "not supported yet" list). Oracle: slices 1 to 3.
+  **Built (L4):** formats `laser::Dialect::scales_to_controller()` and `default_key(Laser, Smoothie)` = `laser-smoothie`;
+  connector `family.rs` columns `laser` (Smoothie true) and `laser_continue`; `dialect_keys` Grbl + `laser-fluidnc`, Smoothie +
+  `laser-smoothie`; `intake.rs::s_max_of(mode, key, reported)` asks `$30` only for GRBL, grblHAL and FluidNC rows; `default_key`
+  maps laser `fluidnc`, `smoothieware`, `marlin`. Tests `tests/family_bkdk_s4.rs`: columns, keys, Set and job refusal of
+  `laser-marlin` anywhere and of a key at the wrong family, the Smoothie and FluidNC goldens byte for byte, `$30` rule. Changed old
+  tests (list for the PR): `acceptance_bkdk_s3j_tester` (Smoothie keys list; the laser `ModeMismatch` loop is the Duet only),
+  `family_bkdk_s3j` (same), `canonical_bkdk::s1_c38` (GRBL lists `laser-fluidnc`), `translate_bkdk` (Smoothie laser default key).
+  The `cac8` CNC "not supported yet" list is unchanged (it maps mills; the laser side of it is L6). **Proposal:** the key refusal
+  keeps S1b-C23's existing words ("laser.dialect: laser-marlin is not for a GRBL controller"), not the shorter sentence of S4-C9.
+  **Left:** a Smoothie laser job sent as dialect text (not canonical) is not yet checked (L5/L7); the wasm Send cause
+  "Smoothieware takes spindle jobs only for now" in `curvyo-editor-wasm/.../send.rs` and `curvyo-app/src/connector_send.rs` is L7.
+- [x] **L5** Smoothie laser link and the two doubles (S4-C11, S4-C12, S4-C13). `curvyo-connector-core/src/virtual_smoothie/`
+  learns the laser words (`G1` with `S` as a fraction, dark `G0`) and logs `burn to X Y at S`; `curvyo-connector-io/src/smoothie/job.rs`
+  streams a laser job as slice 3 does (one line, next after `ok`, Pause, Stop as S3j-C4, Done only on Idle; Stop of a burning job
+  follows S3j-C4, C30 decision 7); the hub's Continue gate answers `NotForController` "Not for laser jobs yet" via `laser_continue`.
+  Tests first: stream equals the S4-C2 golden line by line; the double's burns equal the job's burns in order; an `error` at a
+  chosen line ends the job interrupted with that line; a laser job on `mill-smoothie` and a spindle job on `laser-smoothie`
+  refuse by the mode rule; the virtual GRBL receives the `laser-fluidnc` golden with its `$30` and runs to Done, and a
+  controller with no `$30` is refused "The controller reports no S maximum" (S4-C13, the virtual GRBL needs no code unless
+  its laser model lacks a word the golden uses). Doubles are written from documentation, not firmware (PR says so).
+  **Built (L5):** `virtual_smoothie` takes laser power words: a bare `S` while the spindle is off does not wait for the queue, a
+  feed move with `S` above zero and the spindle off burns at that fraction (`Executed.power`, `Burn`, `burns()`, `burn_log()`:
+  "burn to X1.000 Y0.000 at S0.500"; the `smoothie_virtual` example prints the same). Stop of a burning job is slice 3's, unchanged
+  (C30 decision 7). Hub: new family column `takes_either_mode` (Smoothieware): the machine does not report burn or cut, so a
+  canonical job is taken by its E1 line and the config keys decide (S4-C7), and a dialect-text laser job is taken too (no longer
+  `ModeMismatch`; LinuxCNC and the Duet keep it). `canonize` reads `controller = None` as "either". Continue job on a laser job where
+  `laser_continue` is false answers `NotForController` "Not for laser jobs yet" (**Proposal**: checked before the other causes).
+  Tests first: `virtual_smoothie/tests.rs` (burns equal the job's in order, error line, power word does not sync),
+  `smoothie_jobs_bkdk_s3j.rs` (golden line by line, error at line, Stop, Continue gate), `smoothie_pty_bkdk_s3j.rs` (burn log over a
+  pty), new `fluidnc_virtual_bkdk_s4.rs` (virtual GRBL gets the `laser-fluidnc` golden with `$30` 255 and runs to Done; `$30` 0 is
+  refused "The controller reports no S maximum"; the virtual GRBL needed no code). Changed old test (list for the PR):
+  `smoothie_jobs_bkdk_s3j::s3j_c1_a_laser_job_is_a_mode_mismatch` is now `..._is_taken_since_slice_4_...` (S4-C11 sentence).
+  **Left:** the Smoothie TCP link of S4-C12 is the same controller as the pty one and is not run in a separate test; no unit test of
+  the example's print. The wasm Send causes ("takes spindle jobs only for now" for Smoothie) are L7.
+
+- [x] **L6** The app side: format, feature, config (S4-C8, S4-C9 app half). `curvyo-laser-core`: `OutputFormat::{Smoothie, FluidNc,
+  Marlin}` (stored `smoothie`, `fluidnc`, `marlin`), record 17 `RECORD_FORMAT_DIALECTS` (older record with one of them is
+  damaged), `job_write.rs` (`dialect`, `write_frame` GRBL's for FluidNC and none for the other two, `name`, `extension`,
+  `file_type`, `hardware_tested` false, `has_analog_output` false), `machine_config.rs` (`dialect_of`, `format_of`),
+  `machine_db_profile.rs::output_format_of`, `machine_profile_file.rs`. `curvyo-document-core`: feature `laser.gcode_dialects`
+  v1, Readonly, `used` = a laser copy's `output_format` is one of the three, golden
+  `tests/fixtures/laser_gcode_dialects_v1.curvyo` and its older-reading test (`docs/guides/format-features.md` steps 2 to 4);
+  `laser.grblhal` unchanged. Tests first: round trip through the library record and a project file, older reading never
+  exports as GRBL, `format_version` unchanged, golden of the feature, `Dialect::ALL` order equals the pick order.
+  **Built (L6):** `OutputFormat::{Smoothie, FluidNc, Marlin}` (stored `smoothie`, `fluidnc`, `marlin`; `is_gcode_dialect`), `ALL` in the
+  pick's order; record 17 (written only when the format is one of the three; the same keys in an older record are damaged, 18 is
+  newer); `job_write.rs` (`dialect`, `name` "Smoothieware"/"FluidNC"/"Marlin", `file_type`, `write_frame` GRBL's for FluidNC and
+  `None` for the other two), `machine_config.rs` (`format_of` is now total), `machine_db_profile.rs` (`smoothieware`, `fluidnc`,
+  `marlin` map to their own format, never GRBL). `curvyo-document-core`: feature `laser.gcode_dialects` v1 Readonly, golden
+  `tests/fixtures/laser_gcode_dialects_v1.curvyo` with its older-reading test; `laser.grblhal` unchanged; the manifest's
+  `format_version` is compared equal to a GRBL project's. New tests: `curvyo-laser-core/tests/gcode_dialects_bkdk_s4.rs` (order equals
+  `Dialect::ALL`, record and copy round trip, older record damaged, golden `format17_gcode_dialect.json`, frame only for FluidNC),
+  `curvyo-document-core/tests/laser_gcode_dialects_format.rs`; the S1-C6 round trip helper takes the three formats (connector
+  family per format; Marlin has no connector family). `curvyo-ui-core::connector_speaks` is true for Smoothie and FluidNC, false
+  for Marlin (the per-controller causes are L7).
+  Changed old tests (list for the PR): the "newer record" probes of `curvyo-laser-core` moved from format 17 to 18 (record 17 is
+  known now; fixture `newer_format.json`); the cac8 "fluidnc/marlin/smoothieware are never a laser format" assertions now say they
+  are their own formats and never GRBL (`machine_db_cac8`, `acceptance_cac8_slice3_tester`); `job_builder` (`OutputFormat::ALL`,
+  `parse("marlin")`); `laser_output_goldens::c32` (the v48 golden's `marlin` spelling is a known format now, so one damaged
+  value, not two; unknown-spelling damage stays covered by `machine_profile_copy` and the new test with "reprap"); in `curvyo-editor-wasm`
+  `acceptance_0029_tester::c4c_c39` builds its page copy with the unknown spelling "reprap" instead of reading the v48 golden, and the
+  newer-record probes (`acceptance_0026_tester`, `device_group_library_tests`) moved to format 18.
+  **Left:** the wasm Send/Export wiring, key causes and UI (L7); the pick's `PickRowView` rows are L7.
+- [x] **L7** Send, Export and the UI (S4-C5 app words, S4-C6, S4-C9, S4-C10; `ux-notes.md` 9.1 to 9.8).
+  `curvyo-editor-wasm/src/session/output/send.rs` and `send/canonical.rs`: the GRBL-family key list (replaces the `grbl_family`
+  prefix test; `laser-fluidnc` is GRBL family), `laser-smoothie` in `CONTROLLERS`, the key-cause matrix of 9.4 ("This connector
+  drives a Smoothieware machine", "This machine needs a newer connector"), `NO_S_MAX` only for `Scale::Controller`, the
+  refusal words of 9.5 shared with Export (one function, so Export and Send agree), the two `qg91` check lines off for the three
+  dialects, Marlin `can_send` false. `frontend` (thin): `machineControls.ts` (`WITHOUT_MOTION` + `laser-smoothie`), the Output
+  pick rows with `PickRowView.status_full` and per-machine `status`, Max power "Set by the dialect" showing "1 S" or "255 S",
+  the machine pick entries for `fluidnc`, `smoothieware`, `marlin`, footer per 9.6. Tests first: Rust tests of the cause
+  matrix and Export/Send agreement per dialect; vitest for the words and the greys (no new control, token, hint or success text).
+  **Built (L7):** `machine-formats-core::laser::{Need, PumpDrive, Lack, lacks}` (one function over the rows; `Dialect::{name,
+  stated_max}`; no table lacks dynamic power, so the sentence is not built (YAGNI) and Smoothieware's constant-power lack is the one
+  S4-C6 case); `curvyo-laser-core::job::{format_lacks, job_refusals, lack_sentence, stated_max}` and `OutputFormat::can_send`
+  (ui-core `connector_speaks` asks it). Editor-wasm: `send.rs` (`laser-smoothie` in `CONTROLLERS`, `GRBL_FAMILY` list replaces the
+  prefix test, `send_laser_cause` = the 9.4 matrix, `send_key_cause` adds "needs a newer connector" for `laser-fluidnc` without
+  `laser-grblhal` and for `laser-smoothie` on a Smoothie connector; `dialect_refusal` is the one cause Export, Output check, Send view
+  and `send_job` share; Marlin has no Send view), `canonical.rs` (`NO_S_MAX` only for a key that scales to `$30`), `addon_send.rs` (the
+  analog line is off for the three dialects, the hook line off for Smoothieware and Marlin; `FluidNC` keeps the hook line as GRBL),
+  `machines/fields.rs` (pick rows with `status`, `status_full`, `conflicts`; Max power "Set by the dialect" showing 1 or 255), `machines/mod.rs`
+  (no Connection group for Marlin, so no Machine pane toggle), `config_has_outputs`. Frontend: `machinesView.ts`, `machineControls.ts`
+  (`laser-smoothie`), `MachineBody.tsx` (`OutputPick` with the conflict lines under it). Tests: `output/tests/dialects_bkdk_s4_tests.rs`
+  (12 cases: Send enabled per dialect, the key matrix, Export and Send agree, air pump, pick rows, Max power, Marlin's group),
+  `frontend/tests/laser_dialects_bkdk_s4.test.ts`, unit tests in the two crates. Changed old tests: `formats_edge_bkdk::s1_c3` (the file list
+  gains `job_write_lacks.rs`). **(Proposal)** pick order is `Dialect::ALL` (GRBL, grblHAL, Smoothie, FluidNC, Marlin), not ux-notes' FluidNC first;
+  "outputs" shows in a pick row only while the connector holds outputs for the machine (a job from the app has none); the pump line of a
+  `FluidNC` hook stays as GRBL's. **Left:** the machine pick entries `fluidnc`, `smoothieware`, `marlin` were already pickable from L6 (no new test beyond
+  L6's); the "Not for FluidNC yet" Continue cause (ux 9.6) is not built (FluidNC runs as GRBL, unchanged); the save dialog line and a
+  browser check of the pick, the lines and the missing footer for Marlin are not run (tester checklist 9.10, L8); the Smoothie laser
+  footer's Focus and Set origin absence follows the Settings-only pane and was not looked at.
+- [x] **L8** Guide, debt, design system, spec, full gate (S4-C14, S4-C15). `docs/guides/connector-without-a-machine.md` new section
+  "Laser dialects without hardware (bkdk slice 4)" (commands run once by hand against the built-in virtual GRBL and
+  `smoothie_virtual`; says all three tables are documentation, neither double is the firmware); `docs/technical-debt.md`
+  section "What bkdk slice 4 leaves" kept current; `docs/design-system.md` rows of ux-notes 9.9; spec "Accepted behaviour this
+  slice changes" and the changed-test list; steps ticked and "Known for the PR" written. Run the full CLAUDE.md section 7 gate once
+  into a file; every GRBL, LinuxCNC, Smoothie and Duet golden and slice 1 to 3 acceptance test passes unchanged.
+  **Built (L8):** guide section "Laser dialects without hardware (bkdk slice 4)" (export per dialect, FluidNC on the virtual GRBL, Smoothie on
+  `smoothie_virtual`, Marlin export only; says all three tables are documentation and neither double is firmware; names the tests
+  `s4_c13`, `s4_c12`); debt section "What bkdk slice 4 leaves" gains the L7 leftovers; six design-system rows (Output format pick, Machine
+  block, Send button, Controllers without motion, Machine add-ons, Machine pick) carry the slice 4 words; spec status, and the
+  changed-test list under "Accepted behaviour this story changes". Full gate run once (fmt, clippy `--all-targets -D warnings`, nextest
+  workspace 28238 of 28238, `cargo doc -D warnings`, `npm run build:wasm`, `tsc -b --noEmit`, `npm test`, oxlint warnings only) green; the
+  editor-wasm `wasm32` clippy clean. All slice 1 to 3 goldens and acceptance tests pass with their assertions unchanged except the
+  sentences listed in the spec. **Not done:** the tester's browser checklist (ux-notes 9.10), the guide steps were not driven through the
+  app by hand (the two named tests cover the chains); the guide's section is not checked by a doc test.
+
+Validation: the criteria map to steps as L1 S4-C1/C7, L2 S4-C2/C3/C4/C7, L3 S4-C2/C4/C5/C6, L4 S4-C9/C11/C15, L5
+S4-C11/C12/C13, L6 S4-C8/C9, L7 S4-C5/C6/C9/C10, L8 S4-C14/C15. Browser and credential-store parts of S4-C10 and S4-C14 are
+checked once in step 8 by the tester's checklist (ux-notes 9.10) if a browser is available, else reported as not checked.
+**Open points for the lead (Proposal):** L1 and L2 could be one commit if the guard test and the rows are easier to review
+together; ux-notes 9.x disagrees with C30 on FluidNC markers (C30 decision 6 wins, markers written as on `laser-grbl`).
+
+### Known for the PR (Slice 4: Further G-code laser dialects)
+
+**Over-size files** (CLAUDE.md section 5; all in `docs/technical-debt.md`, "What bkdk slice 4 leaves"; each grew by small additive steps, none split in
+this slice): `curvyo-editor-wasm/src/session/machines/fields.rs` 756 (the one table of the machine's fields; dialect pick rows, Max power grey),
+`curvyo-editor-wasm/src/session/output/send.rs` 612 (laser key matrix and dialect refusal), `curvyo-editor-wasm/src/session/output/view_json.rs` 504,
+`curvyo-laser-core/src/lib.rs` 502 (re-export list), `curvyo-laser-core/src/machine_profile.rs` 963 (from 934: the three dialects of record 17), `curvyo-editor-wasm/src/session/machines/mod.rs` 533 (from 525: the pick's hidden sections), `curvyo-connector-core/src/machine/restart.rs` 503 (from 484: `laser_not_continuable`), and the
+tester files (one rig per criterion group). **Over-size function:** `machine-formats-core/src/laser/writer.rs` `write_marked` 73 lines (one linear
+write). Split in a `refactorer` chore when each is next touched.
+
+**Final fix round (architect, ux, tester findings):** (1) The real Smoothie connector reports mode `spindle`; `send_shape_cause` now skips the mode
+comparison when the connector takes `laser-smoothie` by key, and `send_job` no longer repeats the raw `shape_cause` (test
+`s4_c10_a_smoothie_connector_reporting_spindle_still_takes_the_laser_page`; a GRBL connector reporting spindle is still refused). (2) One predicate
+set: `addon_send::addon_check` and `job_write_lacks` ask the dialect table (`Dialect::drops_analog_air`, `takes_hook`, `lacks`), no
+`is_gcode_dialect` guard. (3) `machine_formats_core::laser::write` and `curvyo_laser_core::job::{write, write_with_air, write_with_marks}` now
+return a `Result` (`CannotWrite`: the dialect's name and the `Lack`s); constant power is never turned dynamic, a home or air word never dropped.
+**Done as a typed refusal, not a debug_assert**, because the callers took a `Result` cheaply (translate, Send, Export; the rest are tests, fixed with
+`.unwrap()`). Tests: `s4_c6_write_refuses_what_the_row_cannot_say_instead_of_dropping_it`, `write_refuses_a_job_the_dialect_cannot_write_instead_of_changing_it`.
+(4) A pump marker on a dialect with no hook and no pump configured names the dialect ("Line 5: Marlin takes no outputs yet", was the generic "add-on air is
+not mapped on this machine"). (5) Golden `curvyo-document-core/tests/fixtures/laser_output_unknown_format_v110.curvyo` (an unknown `output_format`),
+read in `curvyo-document-core` and in `curvyo-editor-wasm/tests/unknown_output_format_golden.rs`. (6) Docs: design-system "Output format pick" lists the
+Maintenance section as absent on Marlin; ux-notes 9.1 and 9.9 the same, both "open for the lead" remarks dropped, 9.10 step 1 asks to check the pick's
+truncated line 2; two stale doc comments in `fields.rs`; debt rows updated. No new seam was needed.
+
+**Proposals (vetoable at the demo):** pick order is `Dialect::ALL` (GRBL, grblHAL, Smoothieware, FluidNC, Marlin); a pick row stays pickable and names its
+conflict (permit over refuse); "outputs" shows in a row only while the connector holds outputs; FluidNC writes GRBL's marker line; Marlin has no
+"Export only" caption (the missing Send says it); Max power greyed "Set by the dialect" on Smoothieware and Marlin; Marlin's Maintenance section is absent
+with the rest of the connection groups.
+**Changed accepted behaviour for the PR text:** the pump marker refusal without a configured pump on Marlin (sentence above); the public writers
+return `Result` (API change in two core crates, callers in tests got `.unwrap()`); ux-notes and the spec read S4-C9 "does not take laser-marlin" and
+S4-C10 "Export only" as built; "Not for FluidNC yet" Continue cause dropped (FluidNC runs on a GRBL connector).
+**Not checked:** no browser check (tester checklist 9.10, incl. the truncated pick line 2, Marlin's missing footer, the save dialog's type line);
+the guide's literal commands are not run by a test (the connector binary against the virtual GRBL and `smoothie_virtual` were run by the tester,
+`sim_S4_run.log`); the no-`$30` refusal on the virtual GRBL (covered at connector core); every firmware word of the three tables is from documentation,
+neither double is firmware; Windows and macOS runs are nightly; wasm size not measured. `format_version` (110) unchanged; the wire change is additive.

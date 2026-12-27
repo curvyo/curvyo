@@ -131,4 +131,20 @@ impl Rules {
             ChangeStyle::M6(_) => "M0",
         }
     }
+
+    /// `G4` for `seconds` in the dialect's unit.
+    pub fn dwell_line(&self, seconds: f64) -> String {
+        use super::text::number;
+        use super::writer::whole;
+        match self.dwell {
+            DwellUnit::Seconds => format!("G4 P{}", number(seconds)),
+            DwellUnit::SecondsWithPoint => {
+                let p = number(seconds);
+                let point = if p.contains('.') { "" } else { ".0" };
+                format!("G4 P{p}{point}")
+            }
+            DwellUnit::Milliseconds => format!("G4 P{}", whole(seconds * 1000.0)),
+            DwellUnit::SecondsWord => format!("G4 S{}", whole(seconds.ceil())),
+        }
+    }
 }

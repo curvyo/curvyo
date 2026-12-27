@@ -25,7 +25,10 @@ use values::{
     power_test_values, read_marks, travel_values,
 };
 
-/// The record format this build reads up to: 16 adds `travel_taken_mm`, the travel `[x, y]` the
+/// The record format this build reads up to: 17 adds the output formats `smoothie`, `fluidnc` and
+/// `marlin` (`specs/bkdk-canonical-machine-interface` S4-C8), a record is written as 17 only when it
+/// holds one of them (otherwise as 16 or below as before) and one of them in an older record is
+/// damaged, so an older build never reads it as GRBL. 16 adds `travel_taken_mm`, the travel `[x, y]` the
 /// last Take from machine put into the profile (`specs/cac8` MS3), written only when set (otherwise
 /// the record is written as 15 or below as before) and damaged below 16. 14 adds `points`, the named points of the machine
 /// in machine millimetres (`specs/3q0n` slice 4c, ADR sznq), written only when there are points
@@ -55,7 +58,9 @@ use values::{
 /// home of a set: every set, fixture and job carries its record `id`, sets and fixtures carry
 /// `locked`, and a set has no `active`. Formats 5 to 7 are still read (the missing values at their
 /// defaults) and not rewritten on read; formats 1 to 4 are older and skipped (ADR 0060 §3).
-pub const RECORD_FORMAT_VERSION: u64 = 16;
+pub const RECORD_FORMAT_VERSION: u64 = 17;
+/// The record format of the three further laser dialects.
+const RECORD_FORMAT_DIALECTS: u64 = 17;
 /// The record format of the travel last taken from the machine.
 const RECORD_FORMAT_TRAVEL: u64 = 16;
 /// The record format of the power test results, the last one before the travel taken.
@@ -336,7 +341,9 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
 #[must_use]
 pub fn write_record(profile: &MachineProfile) -> String {
     let record = RecordJson {
-        format_version: if profile.travel_taken.is_some() {
+        format_version: if profile.values.output_format.is_gcode_dialect() {
+            RECORD_FORMAT_DIALECTS
+        } else if profile.travel_taken.is_some() {
             RECORD_FORMAT_TRAVEL
         } else if !profile.power_test.is_empty() {
             RECORD_FORMAT_POWER_TEST

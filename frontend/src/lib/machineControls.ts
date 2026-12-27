@@ -12,6 +12,7 @@ import {
   countUnit,
   errorLine,
   PAUSE_PENDING_TEXT,
+  pauseWaitsForHoming,
   TOOL_WAIT_RESUME_CAUSE,
   hasProgress,
   jobButtons,
@@ -50,16 +51,35 @@ export function toolChangeLine(status: StatusMessage | null | undefined): string
   return status.tool_change ? `${line}: ${status.tool_change}` : line;
 }
 
-/** The cause of a control LinuxCNC does not take yet (`specs/bkdk` UX 1.4; the connector refuses them). */
-export const NOT_FOR_LINUXCNC = "Not for LinuxCNC yet";
+/** The controllers whose motion Curvyo does not drive yet, by the dialect key their connector takes
+ * and by the name it reports (`specs/bkdk` UX 1.4 and 8.3, one table). */
+const WITHOUT_MOTION: ReadonlyArray<{ key: string; name: string }> = [
+  { key: "mill-linuxcnc", name: "LinuxCNC" },
+  { key: "mill-smoothie", name: "Smoothieware" },
+  { key: "laser-smoothie", name: "Smoothieware" },
+  { key: "mill-duet", name: "Duet" },
+];
 
-/** Whether the connector drives LinuxCNC. */
-export function drivesLinuxcnc(entry: LinkEntry): boolean {
+/** The name of the controller the connector drives when Curvyo does not move it yet (LinuxCNC,
+ * Smoothieware, Duet); `null` for every other. */
+export function withoutMotion(entry: LinkEntry): string | null {
   const keys = entry.controller?.dialect_keys;
   // The connector says it in `dialect_keys`; the name only for one that sends no keys. A connector
   // without the adapter sends an empty list: the name still says whose controller it is.
-  if (Array.isArray(keys) && keys.length > 0) return keys.includes("mill-linuxcnc");
-  return entry.controller?.name === "LinuxCNC";
+  if (Array.isArray(keys) && keys.length > 0) return WITHOUT_MOTION.find((c) => keys.includes(c.key))?.name ?? null;
+  return WITHOUT_MOTION.find((c) => c.name === entry.controller?.name)?.name ?? null;
+}
+
+/** The cause of a control that controller does not take yet: "Not for Smoothieware yet" (the
+ * connector refuses them with the same words); `null` for a controller Curvyo drives. */
+export function notForController(entry: LinkEntry): string | null {
+  const name = withoutMotion(entry);
+  return name === null ? null : `Not for ${name} yet`;
+}
+
+/** Whether the connector drives LinuxCNC. */
+export function drivesLinuxcnc(entry: LinkEntry): boolean {
+  return withoutMotion(entry) === "LinuxCNC";
 }
 
 /** Why Start / Resume is greyed beyond the state's own rule (`specs/bkdk` S1-C31, S1-C42); `null` when it is not. */
@@ -75,7 +95,8 @@ export function startResumeCause(entry: LinkEntry): string | null {
 export function homeButton(entry: LinkEntry): HomeButton {
   const off = (cause: string | null): HomeButton => ({ enabled: false, busy: false, cause });
   const status = entry.status;
-  if (drivesLinuxcnc(entry)) return off(NOT_FOR_LINUXCNC);
+  const without = notForController(entry);
+  if (without !== null) return off(without);
   if (entry.busy === "home" || status?.state.name === "Homing") {
     return { enabled: false, busy: true, cause: "Homing" };
   }
@@ -124,7 +145,8 @@ export function homeButton(entry: LinkEntry): HomeButton {
  * cause, another app's is ("Jogging"). Laser mode and "Not homed" are no causes. */
 export function jogCause(entry: LinkEntry, own: boolean): string | null {
   const status = entry.status;
-  if (drivesLinuxcnc(entry)) return NOT_FOR_LINUXCNC;
+  const without = notForController(entry);
+  if (without !== null) return without;
   if (entry.lost) return "Connection lost";
   if (status === null || status === undefined) {
     if (entry.reading || entry.readError === null) return "Testing";
@@ -183,10 +205,11 @@ export const POSITION_UNKNOWN = "Position unknown";
  * step proves it. The connector keeps refusing with the causes. */
 export type MachineStep = "Not homed" | "Alarm" | "Homing" | "Position unknown";
 
-/** Whether the controller said it has no homing (`$22=0`, criterion 20); unknown is not this, so a
+/** Whether the controller said it has no homing (`$22=0`, criterion 20), or is Smoothieware; unknown is not this, so a
  * machine whose setting was not read keeps the flow of a machine that homes (criterion 22). */
 export function cannotHome(entry: LinkEntry): boolean {
-  return entry.controller?.settings?.homing === false;
+  // Smoothieware reports no homed flag (`specs/bkdk` UX 8.6): it is a machine that cannot home.
+  return entry.controller?.settings?.homing === false || withoutMotion(entry) === "Smoothieware";
 }
 
 /** `null` when the machine needs nothing. `proved` is the owner's Workpiece confirm on a machine
@@ -201,7 +224,15 @@ export function machineStep(entry: LinkEntry, row: ListEntry, mill: boolean, pro
   if (!stepApplies(entry, mill)) return null;
   if (status.state.name === "Homing") return "Homing";
   if (status.state.name === "Alarm") return "Alarm";
-  return row.restart_cause === "Not homed" ? "Not homed" : null;
+  return notHomedCause(entry, row.restart_cause) ? "Not homed" : null;
+}
+
+/** Whether `cause` says the machine is not homed: "Not homed", or "<name> is not homed" of a controller that
+ * keeps its own homed state and has the same-place proof (`specs/bkdk` UX 8.6; Duet, LinuxCNC). */
+function notHomedCause(entry: LinkEntry, cause: string | null | undefined): boolean {
+  if (cause === "Not homed") return true;
+  const name = withoutMotion(entry);
+  return name !== null && cause === `${name} is not homed`;
 }
 
 /** Whether a machine without homing runs on the owner's word: the position is unknown and he confirmed
@@ -233,13 +264,13 @@ export function continueCause(entry: LinkEntry, row: ListEntry, mill: boolean): 
   // The words of a tool need are the Tool step's state, never the cause of Continue job (ux-notes 11).
   const toolWord = row.tool_need != null && (row.restart_cause === "Stopped at a tool change" || row.restart_cause === "Tool not measured");
   const cause = toolWord ? null : (row.restart_cause ?? null);
-  const fromText = cause !== null && (cause.startsWith("Cannot rebuild") || cause === "Starts at the head position" || cause === "Retract height unknown" || cause === "Tool change needs a homed machine");
+  const fromText = cause !== null && (cause.startsWith("Cannot rebuild") || cause === "Starts at the head position" || cause === "Retract height unknown" || cause === "Tool change needs a homed machine" || cause === "Not for laser jobs yet");
   if (!fromText && status.state.name === "AwaitingLocalStart") return waitingText(status, entry.session);
   // A machine without homing: the lost position is the Workpiece step, never a cause (criterion 20).
   if (cannotHome(entry) && cause === POSITION_UNKNOWN) return null;
   const step = machineStep(entry, row, mill);
   // The step takes the causes it clears; every other cause (a changed offset, a tool change) stays.
-  const cleared = cause === null || cause === "Alarm" || cause === "Not homed";
+  const cleared = cause === null || cause === "Alarm" || notHomedCause(entry, cause);
   return (step === "Alarm" || step === "Not homed") && cleared ? null : cause;
 }
 
@@ -287,7 +318,8 @@ export function workOffsetNotice(status: StatusMessage | null): string | null {
 /** What Pause shows: the same three things as Home. */
 export type PauseButton = HomeButton;
 
-/** Whether the connector keeps a Pause pending while the job homes (`specs/0133`). */
+/** Whether the connector keeps a Pause pending: while the job homes (`specs/0133`), while a Smoothieware
+ * queue drains or while a Duet pauses (`specs/bkdk` UX 8.5). */
 export function pausePending(status: StatusMessage | null): boolean {
   return status?.state.name === "Running" && status.pause_pending === true;
 }
@@ -295,7 +327,9 @@ export function pausePending(status: StatusMessage | null): boolean {
 /** Pause in the toolbar: while pending it stays busy, driven by the status and without a time
  * limit, with "Pause after homing" as its second line (`specs/0133` UX notes H3, H5). */
 export function pauseButton(entry: LinkEntry): PauseButton {
-  if (pausePending(entry.status)) return { enabled: false, busy: true, cause: PAUSE_PENDING_TEXT };
+  if (pausePending(entry.status)) {
+    return { enabled: false, busy: true, cause: pauseWaitsForHoming(entry.status) ? PAUSE_PENDING_TEXT : null };
+  }
   const pause = jobButtons(entry.status?.state ?? null).pause;
   return { enabled: pause && entry.busy === null, busy: entry.busy === "pause", cause: null };
 }

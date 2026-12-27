@@ -153,6 +153,17 @@ pub(crate) fn laser_grblhal(document: &Document) -> bool {
         .any(|copy| copy.get("output_format").and_then(Value::as_str) == Some("grblhal"))
 }
 
+/// `laser.gcode_dialects`: a laser page's copy names the output format `smoothie`, `fluidnc` or
+/// `marlin` (`specs/bkdk-canonical-machine-interface` S4-C8).
+pub(crate) fn laser_gcode_dialects(document: &Document) -> bool {
+    copies(document, LASER).iter().any(|copy| {
+        matches!(
+            copy.get("output_format").and_then(Value::as_str),
+            Some("smoothie" | "fluidnc" | "marlin")
+        )
+    })
+}
+
 /// `laser.reference_marks`: a laser page holds the Reference marks register (`specs/x0k2-continue-job`
 /// criterion 37, adrs X14): an older build ignores it and writes the job without the marks.
 pub(crate) fn laser_reference_marks(document: &Document) -> bool {
@@ -284,6 +295,7 @@ mod tests {
         let mut every = elsewhere.clone();
         every["program_footer"] = json!(["M9"]);
         let laser_all = page(&d, LASER, &every);
+        page(&d, LASER, &json!({ "output_format": "fluidnc" }));
         page(&d, "curvyo.cnc", &json!({ "program_header": ["G54"] }));
         page(
             &d,

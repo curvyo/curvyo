@@ -43,6 +43,7 @@ use std::time::{Duration, Instant};
 
 use common::{WAIT, service as svc_mod};
 use curvyo_connector_core::ini::FileHash;
+use curvyo_connector_core::virtual_duet::VirtualDuet;
 use curvyo_connector_core::{
     ClientKind, ConnectorConfig, ControllerCommand, ControllerConfig, ErrorCode, Event, Message,
     Role, SettingKey, SettingWrite, SettingsSource, WriteOutcome, WriteValue,
@@ -1373,10 +1374,13 @@ fn s10c_c08_the_duet_controller_sends_the_stop_request_only_and_reads_its_file_w
             ..
         }
     ));
+    // The link's own poll opens the session (S3j-C10); a read adds nothing to it.
+    let first = String::from_utf8(c.advance(&[], Duration::ZERO).write).unwrap();
     assert!(
-        c.advance(&[], Duration::ZERO).write.is_empty(),
-        "a read puts bytes on the link"
+        first.starts_with("GET /rr_connect?password=reprap HTTP/1.1\r\nHost: 192.168.1.50\r\n"),
+        "a read puts a request on the link: {first}"
     );
+    assert_eq!(first.matches("GET ").count(), 1);
     let hash = hash_of(DU_CONFIG.as_bytes());
     let ev = c.command(
         &ControllerCommand::WriteSettings {
@@ -1395,16 +1399,28 @@ fn s10c_c08_the_duet_controller_sends_the_stop_request_only_and_reads_its_file_w
         c.advance(&[], Duration::ZERO).write.is_empty(),
         "a write puts bytes on the link"
     );
-    // whatever the Duet says is not answered
+    // whatever the Duet says that is no answer is not answered
     assert!(
         c.advance(b"HTTP/1.1 200 OK\r\n\r\n{}", Duration::ZERO)
             .write
             .is_empty()
     );
     c.command(&ControllerCommand::Stop, None, Duration::ZERO);
-    let out = String::from_utf8(c.advance(&[], Duration::ZERO).write).unwrap();
+    // The Stop rides the session stream (S3j-C12): the session first, then `M112` with its key.
+    let session = String::from_utf8(c.advance(&[], Duration::ZERO).write).unwrap();
+    assert!(session.starts_with("GET /rr_connect?"), "{session}");
+    let out = String::from_utf8(
+        c.advance(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 24\r\n\r\n{\"err\":0,\"sessionKey\":7}",
+            Duration::ZERO,
+        )
+        .write,
+    )
+    .unwrap();
     assert!(
-        out.starts_with("GET /rr_gcode?gcode=M112 HTTP/1.1\r\nHost: 192.168.1.50\r\n"),
+        out.starts_with(
+            "GET /rr_gcode?gcode=M112 HTTP/1.1\r\nHost: 192.168.1.50\r\nX-Session-Key: 7\r\n\r\n"
+        ),
         "{out}"
     );
     assert_eq!(out.matches("GET ").count(), 1);
@@ -1446,7 +1462,8 @@ struct Dev {
 
 impl Dev {
     /// A TCP double: with a `board` state it answers like a Smoothieware console, without it
-    /// (a Duet) it only records.
+    /// (a Duet) it answers as the virtual Duet does (`specs/bkdk` slice 3: the connector asks it
+    /// for a session and the axes, and a Stop needs the session).
     fn start(config: Option<&str>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
@@ -1474,6 +1491,7 @@ impl Dev {
                     .set_read_timeout(Some(Duration::from_millis(5)))
                     .unwrap();
                 let mut buf = [0_u8; 1024];
+                let mut duet = (!answers).then(|| VirtualDuet::new(true));
                 while !s.load(Ordering::Relaxed) {
                     let n = match stream.read(&mut buf) {
                         Ok(0) => break,
@@ -1488,6 +1506,13 @@ impl Dev {
                     rec.lock().unwrap().extend_from_slice(&buf[..n]);
                     if answers {
                         let reply = brd.lock().unwrap().take(&buf[..n]);
+                        if !reply.is_empty() && stream.write_all(&reply).is_err() {
+                            break;
+                        }
+                    }
+                    if let Some(board) = duet.as_mut() {
+                        board.receive(&buf[..n]);
+                        let reply = board.advance(0.0);
                         if !reply.is_empty() && stream.write_all(&reply).is_err() {
                             break;
                         }
@@ -1870,12 +1895,38 @@ fn motion_messages() -> Vec<(&'static str, Message)> {
         .collect()
 }
 
+/// The requests on the Duet link that are not the connector's own session and axes polls
+/// (`rr_connect`, `rr_model`): what a read, a write or a refused message must not add.
+fn commands(who: &str, bytes: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(bytes).into_owned();
+    if who != "Duet" {
+        return vec![text];
+    }
+    text.split("\r\n\r\n")
+        .filter(|r| !r.trim().is_empty())
+        .filter(|r| !r.starts_with("GET /rr_connect") && !r.starts_with("GET /rr_model"))
+        .map(str::to_owned)
+        .collect()
+}
+
 fn motion_refused(mut r: Rig, who: &str) {
     // let the link settle: reads first
     read_file(&mut r.owner);
-    let before = r.dev.bytes();
+    let before = commands(who, &r.dev.bytes());
+    // Smoothieware takes jobs from `specs/bkdk` slice 3 (S3j-C1): its job messages are no motion
+    // message any more (`smoothie_jobs_bkdk_s3j.rs`), the frame and the change guide stay refused.
+    let takes_jobs = |name: &str| {
+        (who == "Smoothieware" || who == "Duet")
+            && matches!(
+                name,
+                "SubmitJob" | "JobChunk" | "Start" | "Pause" | "Resume"
+            )
+    };
     for _ in 0..3 {
         for (name, m) in motion_messages() {
+            if takes_jobs(name) {
+                continue;
+            }
             let a = ask(&mut r.owner, &m);
             assert_eq!(
                 code(&a),
@@ -1902,7 +1953,7 @@ fn motion_refused(mut r: Rig, who: &str) {
     let _ = ask(&mut r.owner, &Message::ArmJog);
     std::thread::sleep(Duration::from_millis(600));
     assert_eq!(
-        r.dev.bytes(),
+        commands(who, &r.dev.bytes()),
         before,
         "a motion message put a byte on the link"
     );
@@ -1966,11 +2017,15 @@ fn s10b_c07_stop_from_owner_and_member_is_m112_and_no_reset() {
 fn s10c_c08_stop_from_owner_and_member_is_one_request_each_and_nothing_else() {
     let r = rig(Kind::Duet, &[]);
     let dev_bytes = { stop_from_keep(r) };
-    let text = String::from_utf8_lossy(&dev_bytes).into_owned();
-    // every request on the link is the documented Stop request
-    for req in text.split("\r\n\r\n").filter(|s| !s.trim().is_empty()) {
+    // every request on the link but the connector's own session and axes polls is the documented
+    // Stop request, on the session stream (S3j-C12: the key, no `Connection: close`)
+    let stops = commands("Duet", &dev_bytes);
+    assert_eq!(stops.len(), 2, "{stops:?}");
+    for req in stops {
         assert!(
-            req.starts_with("GET /rr_gcode?gcode=M112 HTTP/1.1\r\n"),
+            req.starts_with("GET /rr_gcode?gcode=M112 HTTP/1.1\r\n")
+                && req.contains("X-Session-Key: ")
+                && !req.contains("Connection: close"),
             "{req:?}"
         );
     }
@@ -2015,15 +2070,15 @@ fn s10c_c05_the_owner_reads_a_member_reads_too_a_member_write_changes_nothing() 
         assert_eq!(table.get(&dk("M92", 'X')).map(|t| t.as_str()), Some("80"));
     }
     assert!(
-        r.dev.bytes().is_empty(),
-        "reading config.g sent a byte to the Duet"
+        commands("Duet", &r.dev.bytes()).is_empty(),
+        "reading config.g sent a request to the Duet"
     );
     let h = hash_now(&mut r.owner);
     let a = write(&mut r.member, vec![row(dk("M92", 'X'), "81")], Some(h));
     assert_eq!(code(&a), Some(ErrorCode::OwnerRequired), "{a:?}");
     assert_eq!(r.duet_disk(), DU_CONFIG);
     assert!(!r.backups().exists() || listing(&r.backups()).is_empty());
-    assert!(r.dev.bytes().is_empty());
+    assert!(commands("Duet", &r.dev.bytes()).is_empty());
 }
 
 #[test]
@@ -2084,7 +2139,7 @@ fn s10c_c05_an_owner_write_changes_one_parameter_logs_one_line_per_key_and_skips
         DU_CONFIG.as_bytes()
     );
     // nothing was sent to the Duet, no temp left beside config.g
-    assert!(r.dev.bytes().is_empty());
+    assert!(commands("Duet", &r.dev.bytes()).is_empty());
     assert!(
         !listing(r.files.path())
             .iter()

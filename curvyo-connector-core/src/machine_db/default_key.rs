@@ -24,6 +24,9 @@ pub fn default_key(kind: Kind, controller: &str) -> Option<&'static str> {
         (Kind::Cnc, "smoothieware") => Some(Mill::Smoothie.key()),
         (Kind::Laser, "grbl") => Some(Laser::Grbl.key()),
         (Kind::Laser, "grblhal") => Some(Laser::GrblHal.key()),
+        (Kind::Laser, "fluidnc") => Some(Laser::FluidNc.key()),
+        (Kind::Laser, "smoothieware") => Some(Laser::Smoothie.key()),
+        (Kind::Laser, "marlin") => Some(Laser::Marlin.key()),
         _ => None,
     }
 }
@@ -47,5 +50,8 @@ mod tests {
             assert_eq!(default_key(Kind::Cnc, controller), None, "{controller}");
         }
         assert_eq!(default_key(Kind::Laser, "linuxcnc"), None);
+        for controller in ["fluidnc", "marlin"] {
+            assert_eq!(default_key(Kind::Cnc, controller), None, "{controller}");
+        }
     }
 }

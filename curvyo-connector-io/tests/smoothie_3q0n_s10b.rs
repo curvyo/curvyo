@@ -498,10 +498,10 @@ fn s10b_c07_only_stop_is_sent_and_every_motion_is_refused_with_no_byte() {
     for message in [
         Message::Home,
         Message::JogStop,
-        Message::Pause,
         Message::ReadPoints,
         Message::MovePath { legs: vec![] },
     ] {
+        // (Pause is a job control from `specs/bkdk` slice 3, S3j-C1: it is not in this list.)
         let answer = rig.hub.stop_only_answer(&message, now).unwrap();
         assert!(
             matches!(&answer, Message::Error { code: ErrorCode::NotForController, message } if message == "Not for Smoothieware yet"),

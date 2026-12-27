@@ -132,3 +132,20 @@ test("H8: No job to pause ends with the next state change, not only at a line co
   assert.equal(refusalEnds(home, status({ name: "Idle" }, { job: null }), null), false);
   assert.equal(refusalEnds(status({ name: "Ready" }), status({ name: "Running" }), null), true);
 });
+
+// `specs/bkdk` UX 8.5 (S3j-C9, S3j-C12): a Pause pending on Smoothieware (the queue drains) or on the
+// Duet (pausing, or an upload) is no homing: the state line stays "Running" with its bar, and Pause
+// stays busy with no cause text.
+for (const [name, key] of [
+  ["Smoothieware", "mill-smoothie"],
+  ["Duet", "mill-duet"],
+] as const) {
+  test(`UX 8.5: a pending Pause on ${name} has no homing words`, () => {
+    const queued = status({ name: "Running" }, { pause_pending: true, wait: "draining" });
+    const line = jobStateLine(queued, null);
+    assert.deepEqual(line, { text: "Running", failure: false });
+    const controller = { name, dialect_keys: [key] } as unknown as LinkEntry["controller"];
+    assert.deepEqual(pauseButton(entry(queued, { controller })), { enabled: false, busy: true, cause: null });
+    assert.deepEqual(controlsLine(entry(queued, { controller }))?.bar, { line: 3, lines: 12, failure: false });
+  });
+}

@@ -20,6 +20,7 @@ pub mod controller;
 pub mod controller_link;
 pub mod controllers;
 pub mod duet;
+mod entry_file;
 pub mod fake_controller;
 mod fake_jog;
 pub mod file_settings;

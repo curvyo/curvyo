@@ -18,6 +18,9 @@ pub fn output_format_of(controller: &str) -> Option<OutputFormat> {
     match controller {
         "grbl" => Some(OutputFormat::Grbl),
         "grblhal" => Some(OutputFormat::GrblHal),
+        "smoothieware" => Some(OutputFormat::Smoothie),
+        "fluidnc" => Some(OutputFormat::FluidNc),
+        "marlin" => Some(OutputFormat::Marlin),
         _ => None,
     }
 }

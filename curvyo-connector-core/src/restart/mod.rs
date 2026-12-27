@@ -6,8 +6,12 @@ use crate::jog::JogStep;
 use crate::millimetres::Millimetres;
 use crate::modal::{Modal, Spindle};
 
+mod mill;
+mod plain;
 mod position;
 
+pub(crate) use mill::mill_entry;
+pub(crate) use plain::plain_entry;
 pub(crate) use position::{NOT_HOMED, Now, SAME, offset_change, position};
 
 /// GRBL's planner blocks until `$I` names them (`[OPT:V,15,128]` names 15).
@@ -68,14 +72,19 @@ fn short(value: f64) -> String {
     }
 }
 
-/// `M5`, `M9` and the fixed modes (`G21 G90 G17 G94`, and a work system other than `G54`).
-fn head(modal: &Modal) -> Vec<String> {
+/// `M5`, `M9` (only with `coolant_words`) and the fixed modes (`G21 G90 G17 G94`, and a work system other than `G54`).
+fn head(modal: &Modal, coolant_words: bool) -> Vec<String> {
     let modes = if modal.work == 54 {
         "G21 G90 G17 G94".to_owned()
     } else {
         format!("G21 G90 G17 G94 G{}", modal.work)
     };
-    vec!["M5".to_owned(), "M9".to_owned(), modes]
+    let mut lines = vec!["M5".to_owned()];
+    if coolant_words {
+        lines.push("M9".to_owned());
+    }
+    lines.push(modes);
+    lines
 }
 
 /// The travel to X and Y of line n at the 10 mm jog feed, `S0`.
@@ -141,7 +150,7 @@ fn spindle(modal: &Modal) -> String {
 /// `G54`); the travel `G1 … S0` at the 10 mm jog feed (Z first when it goes up from `z_now`, the
 /// work Z now); the rebuilt state (an arc mode as `G1`, line n names its own); `S` with `M3`/`M4` when the laser was on.
 pub(crate) fn entry(modal: &Modal, z_now: Option<f64>) -> Vec<String> {
-    let mut lines = head(modal);
+    let mut lines = head(modal, true);
     let travel = travel(modal);
     let lift = modal.position[2]
         .map(|z| format!("G1 Z{} F{} S0", coordinate(z), short(JogStep::Ten.feed().0)));
@@ -191,34 +200,6 @@ impl Retract {
     }
 }
 
-/// The lines of a spindle restart: the tool leaves the material straight up first. `M5`, `M9`,
-/// the fixed modes; the retract alone in its block (`G53 G0 Z<z>` in machine coordinates, `G0 Z<z>` in work
-/// coordinates for a machine that cannot home); the travel in X
-/// and Y at that height; the coolant; `S` with `M3`/`M4`; `G4 P<spin-up>`; the descent to the
-/// line's Z at the job's feed (`G1`, never rapid); then the rebuilt state. The spindle is
-/// switched on above the material and the cut starts only after the dwell (`specs/0118` 38,
-/// Frage zgx8 A). Not yet tried on a machine.
-pub(crate) fn mill_entry(modal: &Modal, retract: Retract) -> Vec<String> {
-    let mut lines = head(modal);
-    lines.push(retract.line());
-    lines.push(travel(modal));
-    lines.extend(coolant(modal));
-    lines.push(spindle(modal));
-    if modal.spindle != Spindle::Off {
-        let seconds = modal.spin_up.unwrap_or(SPIN_UP_SECONDS);
-        lines.push(format!("G4 P{}", short(seconds)));
-    }
-    if let Some(z) = modal.position[2] {
-        lines.push(format!(
-            "G1 Z{} F{}",
-            coordinate(z),
-            short(descent_feed(modal))
-        ));
-    }
-    lines.extend(state(modal));
-    lines
-}
-
 /// [`mill_entry`] for `LinuxCNC` (`specs/bkdk` S1-C34): the words are the same RS274 ones, and what
 /// an abort resets in the interpreter stands again right after the fixed modes: the tool length
 /// offset the job had on (`G43`, the tool in the spindle), its path blending (`G64 P`) and the
@@ -236,7 +217,7 @@ pub(crate) fn linuxcnc_entry(modal: &Modal, retract: Retract) -> Vec<String> {
     if modal.return_to_r {
         restored.push("G99".to_owned());
     }
-    let at = head(modal).len();
+    let at = head(modal, true).len();
     lines.splice(at..at, restored);
     lines
 }
@@ -247,7 +228,10 @@ pub(crate) fn linuxcnc_entry(modal: &Modal, retract: Retract) -> Vec<String> {
 pub(crate) fn sensor_entry(modal: &Modal, retract: Retract, length: Millimetres) -> Vec<String> {
     let mut lines = mill_entry(modal, retract);
     // Right after the fixed modes, whatever the entry's later lines are.
-    lines.insert(head(modal).len(), format!("G43.1 Z{}", short(length.0)));
+    lines.insert(
+        head(modal, true).len(),
+        format!("G43.1 Z{}", short(length.0)),
+    );
     lines
 }
 

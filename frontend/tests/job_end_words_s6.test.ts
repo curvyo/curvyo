@@ -41,3 +41,15 @@ test("S6 end word: the program's end, a failure and an alarm keep their words", 
   assert.equal(jobStateLine(status({ name: "Done", result: "Failed" }, 4, 9), null)?.text, "Failed at line 4");
   assert.equal(jobStateLine(status({ name: "Alarm" }, 4, 9, { alarm: "Hard limit" }), null)?.text, "Alarm: Hard limit");
 });
+
+test("S3j-C12 end word: a Stop before the first line ran says Stopped, with no line 0", () => {
+  const done: JobState = { name: "Done", result: "Stopped" };
+  calls.length = 0;
+  assert.equal(jobStateLine(status(done, 0, 40), null, null, "lines", stoppedText)?.text, "Stopped");
+  assert.equal(jobStateLine(status(done, 0, 40), null)?.text, "Stopped");
+  assert.equal(
+    jobStateLine(status(done, 0, 40, { stopped_by: "Laptop" }), null, null, "lines", stoppedText)?.text,
+    "Stopped by Laptop",
+  );
+  assert.deepEqual(calls, []);
+});

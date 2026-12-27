@@ -244,3 +244,48 @@ fn the_fake_controllers_machine_pauses_at_once() {
     assert_eq!(m.state(), State::Paused);
     assert!(!flag(&m));
 }
+
+/// `specs/bkdk` UX 8.5: a Stop of a job the controller never ran (a Duet in its upload) ends it
+/// Stopped and leaves no interrupted row to continue; a Stop of a job that ran leaves one.
+#[test]
+fn a_stop_before_the_controller_ran_the_job_leaves_no_interrupted_row() {
+    let interrupted = |out: &Output| {
+        out.messages.iter().any(|message| match message {
+            Message::JobList { waiting, .. } => waiting.iter().any(|e| e.interrupted_at.is_some()),
+            _ => false,
+        })
+    };
+    let mut m = running();
+    app(&mut m, Message::Stop);
+    let out = m.handle(Event::StoppedBeforeStart);
+    assert_eq!(
+        m.state(),
+        State::Done {
+            result: JobResult::Stopped
+        }
+    );
+    assert!(!interrupted(&out));
+    let mut m = running();
+    app(&mut m, Message::Stop);
+    let out = m.handle(Event::Stopped);
+    assert!(
+        interrupted(&out),
+        "a job that ran is continued from its line"
+    );
+}
+
+/// `specs/bkdk` UX 8.5: a pause that waits for a Smoothieware queue or a Duet is pending without
+/// the homing words: the status says `wait: draining`, a homing one says nothing.
+#[test]
+fn a_draining_pause_is_pending_with_its_own_cause() {
+    let wait = |m: &Machine| match m.status() {
+        Message::Status { wait, .. } => wait,
+        _ => unreachable!(),
+    };
+    let mut m = running();
+    app(&mut m, Message::Pause);
+    let out = m.handle(Event::PauseDraining);
+    assert!(is_pending(&out.messages[0]));
+    assert_eq!(wait(&m), Some(curvyo_connector_core::Wait::Draining));
+    assert_eq!(wait(&pending()), None, "a pause for homing names no wait");
+}

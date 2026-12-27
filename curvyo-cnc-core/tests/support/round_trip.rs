@@ -105,14 +105,16 @@ pub fn check(
     );
 }
 
-/// The connector a format's key belongs to: GRBL for its twins, grblHAL, `LinuxCNC`; none for a
-/// dialect no connector of ours takes.
+/// The connector a format's key belongs to: GRBL for its twins, grblHAL, `LinuxCNC`, Smoothieware
+/// and the Duet (`specs/bkdk` S3j-C2); none for a dialect no connector of ours takes.
 fn family_of(format: OutputFormat) -> Option<curvyo_connector_core::canonical::Family> {
     use curvyo_connector_core::canonical::Family;
     match format {
         OutputFormat::Grbl | OutputFormat::GrblM3 | OutputFormat::GrblStm => Some(Family::Grbl),
         OutputFormat::GrblHal => Some(Family::GrblHal),
         OutputFormat::LinuxCnc => Some(Family::LinuxCnc),
+        OutputFormat::Smoothie => Some(Family::Smoothie),
+        OutputFormat::Duet => Some(Family::Duet),
         _ => None,
     }
 }
@@ -243,6 +245,21 @@ fn connector_takes(
         },
         peer,
     ));
+    // S3j-C5: Smoothieware and the Duet refuse a described plate or sensor change, where the
+    // app's Export writes the dialect's own pause; the refusal is the expected answer
+    if matches!(format, OutputFormat::Smoothie | OutputFormat::Duet)
+        && out.messages.iter().any(|x| {
+            matches!(x, Message::JobRejected { detail: Some(d), .. }
+                if d.text.contains("change is not for"))
+        })
+    {
+        assert!(
+            described.setup.is_some(),
+            "a refusal needs a described change"
+        );
+        note(false);
+        return;
+    }
     assert!(
         out.messages
             .iter()

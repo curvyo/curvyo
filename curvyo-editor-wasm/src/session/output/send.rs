@@ -1,7 +1,9 @@
 //! Send to machine (`specs/0125-send-to-machine`; architect addendum B2, B3): the job bytes for the
 //! connector, the one pending send, and the commit after the connector accepted the job.
 
-use curvyo_laser_core::job::{ExportEffects, name as format_name};
+use curvyo_laser_core::OutputFormat;
+use curvyo_laser_core::job::{ExportEffects, dialect, job_refusals, name as format_name};
+
 use curvyo_library_core::Family;
 use curvyo_ui_core::{SendCause, SendLink, SendMachine, send_button};
 use serde::Serialize;
@@ -11,11 +13,58 @@ use super::export::{HandOut, OUTPUT_NOTICE_MS};
 use super::send_shape::{SendMode, SendShape, shape_cause};
 use crate::session::machines::Mode;
 use curvyo_connector_core::Dialect;
+use machine_formats_core::laser::Dialect as LaserDialect;
 
 mod canonical;
 
-/// The cause of a page whose dialect a `LinuxCNC` connector does not take (UX 1.3).
-const LINUXCNC_CAUSE: &str = "This connector drives a LinuxCNC machine";
+use canonical::NEEDS_NEWER_CONNECTOR;
+
+/// The controllers that take jobs and whose motion Curvyo does not drive yet, by the dialect key
+/// their connector names and by the name their connector reports (`specs/bkdk` UX 8.3: one table,
+/// key to name).
+const CONTROLLERS: [(&str, &str); 4] = [
+    ("mill-linuxcnc", "LinuxCNC"),
+    ("mill-smoothie", "Smoothieware"),
+    (SMOOTHIE_LASER, "Smoothieware"),
+    ("mill-duet", "Duet"),
+];
+
+/// Whether `key` is a dialect key of the GRBL family: the controllers whose motion Curvyo drives (one of the
+/// GRBL and grblHAL connectors' keys, ADR bkdk, so no third copy of the list).
+fn in_grbl_family(key: &str) -> bool {
+    use curvyo_connector_core::canonical::{Family, dialect_keys};
+    [Family::Grbl, Family::GrblHal]
+        .into_iter()
+        .any(|family| dialect_keys(family).iter().any(|k| k == key))
+}
+
+/// The key a Smoothieware connector lists once it takes laser jobs (bkdk slice 4).
+const SMOOTHIE_LASER: &str = LaserDialect::Smoothie.key();
+
+/// The keys of the `FluidNC` and grblHAL laser writers.
+const FLUIDNC_LASER: &str = LaserDialect::FluidNc.key();
+const GRBLHAL_LASER: &str = LaserDialect::GrblHal.key();
+
+/// The cause of a page whose dialect a connector of another controller does not take, per
+/// controller name (UX 1.3 and 8.3): "This connector drives a {name} machine".
+fn drives_cause(name: &str) -> &'static str {
+    match name {
+        "LinuxCNC" => "This connector drives a LinuxCNC machine",
+        "Smoothieware" => "This connector drives a Smoothieware machine",
+        "Duet" => "This connector drives a Duet machine",
+        _ => "This connector drives a GRBL machine",
+    }
+}
+
+/// The cause of a laser job on a controller that takes spindle jobs only (UX 1.3 and 8.3).
+fn spindle_only_cause(name: &str) -> &'static str {
+    match name {
+        "LinuxCNC" => "LinuxCNC takes spindle jobs only for now",
+        "Smoothieware" => "Smoothieware takes spindle jobs only for now",
+        _ => "Duet takes spindle jobs only for now",
+    }
+}
+
 /// The cause of a connector whose controller takes no job (a `LinuxCNC` host without the adapter:
 /// `ControllerInfo.dialect_keys` is present and empty), in the connector's own words (UX 1.3).
 const JOBS_NEED_ADAPTER: &str = "Jobs need the Curvyo adapter on the LinuxCNC host";
@@ -25,6 +74,12 @@ const KEY_NOT_TAKEN: &str = "This connector's controller does not take this dial
 /// How the frontend spells "present and empty" in [`Session::set_send_dialect_keys`] and "reported
 /// none" in [`Session::set_send_s_max`].
 const NO_JOBS: &str = "none";
+
+/// The first thing the page's dialect cannot write of its job, in Export's words: the one cause
+/// Export and Send share (S4-C5, S4-C6).
+pub(super) fn dialect_refusal(job: &super::job_cache::PageJob) -> Option<String> {
+    job_refusals(&job.built.job).into_iter().next()
+}
 
 /// The Send button of the output group, present only for a profile that names a connector (S1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -95,6 +150,9 @@ pub(super) struct SendState {
     keys: Vec<String>,
     /// The controller takes no job at all: its `dialect_keys` are present and empty.
     no_jobs: bool,
+    /// The controller's own name (`ControllerInfo.name`), `""` while unknown: it names the
+    /// controller of a connector that sends no dialect keys.
+    controller_name: String,
     /// The controller reported settings and no `S` maximum among them (`$30`).
     no_s_max: bool,
     /// The canonical versions the connector reads (`Welcome.formats.canonical`); empty while
@@ -165,6 +223,30 @@ impl Session {
             .collect();
     }
 
+    /// The name the page's connector reports for its controller (`ControllerInfo.name`), set by the
+    /// frontend from its link store, `""` while unknown.
+    pub fn set_send_controller_name(&mut self, name: &str) {
+        name.trim()
+            .clone_into(&mut self.output.send.controller_name);
+    }
+
+    /// The name of the controller Curvyo does not move yet that the page's connector drives, from
+    /// the dialect keys it takes (the name only for a connector that sends none); `None` for every
+    /// other (UX 8.3).
+    fn controller_without_motion(&self) -> Option<&'static str> {
+        let state = &self.output.send;
+        let found = if state.keys.is_empty() {
+            CONTROLLERS
+                .iter()
+                .find(|(_, name)| *name == state.controller_name)
+        } else {
+            CONTROLLERS
+                .iter()
+                .find(|(key, _)| state.keys.iter().any(|k| k == key))
+        };
+        found.map(|(_, name)| *name)
+    }
+
     /// Whether the page's connector announced the dialect keys of canonical jobs, which only a
     /// connector with the machine config does.
     pub(in crate::session) fn send_keys_announced(&self) -> bool {
@@ -195,15 +277,48 @@ impl Session {
         if keys.is_empty() || keys.iter().any(|k| k == key) {
             return None;
         }
-        let grbl_family = |k: &str| k.starts_with("mill-grbl") || k.starts_with("laser-grbl");
-        Some(if keys.iter().any(|k| k == "mill-linuxcnc") {
-            LINUXCNC_CAUSE
-        } else if grbl_family(key) && keys.iter().any(|k| grbl_family(k)) {
-            // A GRBL-family page and controller that differ in what the controller takes.
-            KEY_NOT_TAKEN
-        } else {
-            "This connector drives a GRBL machine"
-        })
+        let name = self.controller_without_motion();
+        if name.is_none() && in_grbl_family(key) && keys.iter().any(|k| in_grbl_family(k)) {
+            // A GRBL-family page and controller that differ in what the controller takes; a
+            // connector that lists neither `laser-fluidnc` nor `laser-grblhal` is older than the key.
+            return Some(
+                if key == FLUIDNC_LASER && !keys.iter().any(|k| k == GRBLHAL_LASER) {
+                    NEEDS_NEWER_CONNECTOR
+                } else {
+                    KEY_NOT_TAKEN
+                },
+            );
+        }
+        if key == SMOOTHIE_LASER && name == Some("Smoothieware") {
+            return Some(NEEDS_NEWER_CONNECTOR);
+        }
+        Some(drives_cause(name.unwrap_or("GRBL")))
+    }
+
+    /// Why a laser page writing `format` cannot send to the page's connector by the key matrix of
+    /// `specs/bkdk` ux-notes 9.4; `None` while the keys are unknown or the connector takes the page.
+    pub(in crate::session) fn send_laser_cause(
+        &self,
+        format: OutputFormat,
+    ) -> Option<&'static str> {
+        let keys = &self.output.send.keys;
+        if keys.is_empty() || !format.can_send() {
+            return None;
+        }
+        let name = self.controller_without_motion();
+        let smoothie = keys.iter().any(|k| k == SMOOTHIE_LASER);
+        let key = dialect(format).key();
+        // GRBL and grblHAL pages: only a Smoothieware connector that takes laser jobs names them.
+        if key != SMOOTHIE_LASER && key != FLUIDNC_LASER {
+            return (name == Some("Smoothieware") && smoothie)
+                .then(|| drives_cause("Smoothieware"));
+        }
+        match name {
+            Some(n) if n != "Smoothieware" || (key == FLUIDNC_LASER && !smoothie) => {
+                Some(spindle_only_cause(n))
+            }
+            _ => self.send_key_cause(key),
+        }
     }
 
     /// Why a family page's Send is greyed by the pairing (`0125` S3, as on a laser page): the
@@ -225,14 +340,36 @@ impl Session {
         if self.output.send.no_jobs {
             return Some(JOBS_NEED_ADAPTER);
         }
-        // A laser job never goes to `LinuxCNC` (`specs/bkdk` Decision z3bf, UX 1.3).
-        let linuxcnc_only = !self.output.send.keys.is_empty()
-            && self.output.send.keys.iter().all(|k| k == "mill-linuxcnc");
-        if linuxcnc_only && job.dialect == Dialect::Gcode && job.mode == Some(SendMode::Laser) {
-            return Some("LinuxCNC takes spindle jobs only for now");
+        // A laser job never goes to LinuxCNC, Smoothieware or Duet (`specs/bkdk` Decision z3bf,
+        // UX 1.3 and 8.3).
+        let mut takes_laser = false;
+        if let Some(name) = self.controller_without_motion() {
+            let keys = &self.output.send.keys;
+            let only = keys
+                .iter()
+                .all(|k| CONTROLLERS.iter().any(|(key, n)| k == key && *n == name));
+            takes_laser = name == "Smoothieware" && keys.iter().any(|k| k == SMOOTHIE_LASER);
+            if only
+                && !takes_laser
+                && job.dialect == Dialect::Gcode
+                && job.mode == Some(SendMode::Laser)
+            {
+                return Some(spindle_only_cause(name));
+            }
+            if only && job.dialect != Dialect::Gcode {
+                return Some(drives_cause(name));
+            }
+            // A Smoothieware or Duet connector that sends no dialect keys is older than the
+            // jobs it would take: its press would end in "Not for ... yet" (S3j-C14). Asked
+            // last: a laser or plotter job is refused by every connector of that family.
+            if keys.is_empty() && name != "LinuxCNC" {
+                return Some(NEEDS_NEWER_CONNECTOR);
+            }
         }
-        if linuxcnc_only && job.dialect != Dialect::Gcode {
-            return Some(LINUXCNC_CAUSE);
+        // The Smoothieware connector reports mode spindle but takes a laser job by its dialect key
+        // (S4-C10, ADR zy8h decision 6): the key decided above, so the mode is not compared.
+        if takes_laser && job.dialect == Dialect::Gcode && job.mode == Some(SendMode::Laser) {
+            return None;
         }
         shape_cause(job, self.output.send.controller)
     }
@@ -274,14 +411,23 @@ impl Session {
         hand: &super::job_cache::PageJob,
         blocked: Option<String>,
     ) -> Option<SendView> {
-        let (profile_id, address) = self.connector_of_page()?;
         let format = hand.input.machine.values.output_format;
+        // Marlin's file is exported, never sent (S4-C10): no Send button at all.
+        if !format.can_send() {
+            return None;
+        }
+        let (profile_id, address) = self.connector_of_page()?;
         let sending = self.output.send.pending.is_some();
         let state = &self.output.send;
         let mut button = send_button(&hand.gate, format, state.link, sending, state.machine);
-        let spoken = self
-            .send_shape_cause(SendShape::LASER)
-            .or_else(|| self.laser_canonical_cause(&profile_id));
+        // The key causes first (ux-notes 9.4), then what the dialect cannot write (9.5, the words
+        // Export shows), then the moved machine's own causes.
+        let spoken: Option<String> = self
+            .send_laser_cause(format)
+            .or_else(|| self.send_shape_cause(SendShape::LASER))
+            .map(str::to_owned)
+            .or_else(|| dialect_refusal(hand))
+            .or_else(|| self.laser_canonical_cause(&profile_id).map(str::to_owned));
         if button.enabled && spoken.is_some() {
             button.enabled = false;
             button.starts = false;
@@ -293,10 +439,9 @@ impl Session {
             Some(SendCause::Browser) => (Some("browser"), None),
             Some(SendCause::FormatNotSpoken(format)) => (
                 Some("format_not_spoken"),
-                Some(spoken.map_or_else(
-                    || format!("The connector does not speak {}", format_name(format)),
-                    str::to_owned,
-                )),
+                Some(spoken.unwrap_or_else(|| {
+                    format!("The connector does not speak {}", format_name(format))
+                })),
             ),
             Some(SendCause::NotPaired) => (Some("not_paired"), None),
             Some(SendCause::NoLongerPaired) => (Some("no_longer_paired"), None),
@@ -333,20 +478,19 @@ impl Session {
         let (profile_id, address) = self.connector_of_page()?;
         let HandOut { job, effects } = self.hand_out()?;
         let format = job.input.machine.values.output_format;
-        if self.laser_canonical_cause(&profile_id).is_some() {
+        if !format.can_send()
+            || self.laser_canonical_cause(&profile_id).is_some()
+            || self.send_laser_cause(format).is_some()
+            || self.send_shape_cause(SendShape::LASER).is_some()
+            || dialect_refusal(&job).is_some()
+        {
             return None;
         }
         let state = &mut self.output.send;
         let sending = state.pending.is_some();
-        if !send_button(&job.gate, format, state.link, sending, state.machine).enabled
-            || shape_cause(SendShape::LASER, state.controller).is_some()
-        {
+        if !send_button(&job.gate, format, state.link, sending, state.machine).enabled {
             return None;
         }
-        let token = state.next;
-        state.timed_out = None;
-        state.next = state.next.wrapping_add(1);
-        state.pending = Some((token, effects));
         let air = super::addon_send::send_air(&job.input.machine.values, &self.output.send.addons);
         // S1b-C20: a machine whose connector holds the laser section is sent canonical text, which
         // the connector translates with its config; a job that homes first carries E8 and a job
@@ -366,14 +510,22 @@ impl Session {
                 canonical.marks.map(|m| (m.centres, m.lines)),
             )
         } else {
+            // invariant: `dialect_refusal` ran before any byte, so the dialect lacks nothing the job needs
             let written =
-                curvyo_laser_core::job::write_with_marks(format, &job.built.job, air.as_ref());
+                curvyo_laser_core::job::write_with_marks(format, &job.built.job, air.as_ref())
+                    .ok()?;
             (
                 written.bytes,
                 SendShape::LASER,
                 written.marks.map(|m| (m.centres, m.lines)),
             )
         };
+        // Only now is the send pending: a write that fails leaves no token taken.
+        let state = &mut self.output.send;
+        let token = state.next;
+        state.timed_out = None;
+        state.next = state.next.wrapping_add(1);
+        state.pending = Some((token, effects));
         // The marks' lines and centres in the bytes sent: the connector takes them as the job's
         // reference points after the first Start (`specs/x0k2-continue-job` criterion 38).
         let map = marks.map(|(centres, lines)| curvyo_connector_core::JobMap {

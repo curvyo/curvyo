@@ -85,6 +85,7 @@ mod job_write;
 mod job_write_addon;
 mod job_write_canonical;
 mod job_write_frame;
+mod job_write_lacks;
 mod job_write_program;
 mod job_write_ramp;
 mod job_write_ticks;
@@ -263,7 +264,8 @@ pub mod job {
         Head, Timeline, duration_text, estimate_text, length_text, lengths_text, readout_text,
     };
     pub use crate::job_write::{
-        dialect, extension, file_type, name, write, write_frame, write_with_air, write_with_marks,
+        dialect, extension, file_type, name, takes_hook, write, write_frame, write_with_air,
+        write_with_marks,
     };
     pub use crate::job_write_addon::{AirOut, block_flow, marker_line};
     pub use crate::job_write_canonical::{
@@ -271,6 +273,9 @@ pub mod job {
         canonical_program_with, canonical_version, write_canonical,
     };
     pub use crate::job_write_frame::FRAME_FEED;
+    pub use crate::job_write_lacks::{
+        format_lacks, job_refusals, lack_sentence, lack_short, stated_max,
+    };
     pub use crate::output_settings::{
         DEFAULT_MATERIAL_FIELD, FIXTURE_MATERIAL_FIELD, OutputSettings, REFERENCE_MARKS_FIELD,
         ReferenceMarks, START_FIELD, Start, USER_ORIGIN_FIELD, USER_ORIGIN_LIMIT_UM,

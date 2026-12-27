@@ -189,7 +189,7 @@ fn input(blocks: Vec<BlockInput>) -> JobInput {
 
 fn file(i: &JobInput) -> Vec<u8> {
     let built = build_job(i, &[], &mut PlanCache::default());
-    write(OutputFormat::Grbl, &built.job)
+    write(OutputFormat::Grbl, &built.job).unwrap()
 }
 
 /// A small deterministic generator (xorshift), so the random pages are the same every run.
@@ -248,8 +248,8 @@ fn c9_view_lengths_equal_file_lengths_on_random_pages() {
         let i = random_page(seed, 60);
         let built = build_job(&i, &[], &mut PlanCache::default());
         let t = Timeline::of(&built.job);
-        let p =
-            read(&write(OutputFormat::Grbl, &built.job)).unwrap_or_else(|e| panic!("{seed}: {e}"));
+        let p = read(&write(OutputFormat::Grbl, &built.job).unwrap())
+            .unwrap_or_else(|e| panic!("{seed}: {e}"));
         assert!(
             (t.burn_mm() - p.burn_mm()).abs() < 0.01,
             "seed {seed}: burn {} vs {}",
@@ -276,7 +276,7 @@ fn c37_head_at_half_time_lengths_equal_the_file_up_to_that_move() {
     let i = random_page(42, 30);
     let built = build_job(&i, &[], &mut PlanCache::default());
     let t = Timeline::of(&built.job);
-    let p = read(&write(OutputFormat::Grbl, &built.job)).unwrap();
+    let p = read(&write(OutputFormat::Grbl, &built.job).unwrap()).unwrap();
     let head = t.head_at(&built.job, 0.5);
     assert!(
         (head.elapsed_s - t.total_s() / 2.0).abs() < 0.5,
@@ -316,8 +316,8 @@ fn c24_same_input_same_bytes_with_cold_and_warm_cache() {
     let i = random_page(5, 80);
     let a = file(&i);
     let mut cache = PlanCache::default();
-    let b = write(OutputFormat::Grbl, &build_job(&i, &[], &mut cache).job);
-    let c = write(OutputFormat::Grbl, &build_job(&i, &[], &mut cache).job);
+    let b = write(OutputFormat::Grbl, &build_job(&i, &[], &mut cache).job).unwrap();
+    let c = write(OutputFormat::Grbl, &build_job(&i, &[], &mut cache).job).unwrap();
     assert_eq!(a, b);
     assert_eq!(b, c, "a warm cache writes the same bytes");
     read(&a).unwrap();
@@ -424,7 +424,7 @@ fn c10_estimate_is_burn_over_feed_times_passes_plus_travel_over_max_feed() {
     )]);
     let built = build_job(&i, &[], &mut PlanCache::default());
     let t = Timeline::of(&built.job);
-    let p = read(&write(OutputFormat::Grbl, &built.job)).unwrap();
+    let p = read(&write(OutputFormat::Grbl, &built.job).unwrap()).unwrap();
     assert!(
         (p.burn_mm() - 200.0).abs() < 0.01,
         "two passes of 100 mm: {}",
@@ -708,7 +708,7 @@ fn c36_a_thousand_items_read_back_and_lengths_agree() {
     let i = random_page(2024, 1000);
     let built = build_job(&i, &[], &mut PlanCache::default());
     let t = Timeline::of(&built.job);
-    let p = read(&write(OutputFormat::Grbl, &built.job)).unwrap();
+    let p = read(&write(OutputFormat::Grbl, &built.job).unwrap()).unwrap();
     assert!((t.burn_mm() - p.burn_mm()).abs() < 0.01);
     assert_eq!(p.runs().len() >= 1000, true);
 }
@@ -806,7 +806,7 @@ fn a_174_10_travel_runs_at_the_rapid_and_is_written_as_g0() {
     i.machine.values.rapid_y = curvyo_laser_core::FeedRate::new(3000);
     let built = build_job(&i, &[], &mut PlanCache::default());
     let after = Timeline::of(&built.job);
-    let text = String::from_utf8(write(OutputFormat::Grbl, &built.job)).unwrap();
+    let text = String::from_utf8(write(OutputFormat::Grbl, &built.job).unwrap()).unwrap();
     let p = read(text.as_bytes()).unwrap();
     let travel_s = p.travel_mm() / 3000.0 * 60.0;
     let burn_s = 100.0 / 600.0 * 60.0;

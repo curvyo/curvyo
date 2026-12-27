@@ -366,8 +366,27 @@ fn the_kinds_default_key_is_the_dialect_of_its_family_and_a_laser_has_none_on_li
         Some("laser-grblhal")
     );
     assert_eq!(default_key(JobMode::Laser, Family::LinuxCnc), None);
+    assert_eq!(
+        default_key(JobMode::Spindle, Family::Smoothie),
+        Some("mill-smoothie")
+    );
+    assert_eq!(
+        default_key(JobMode::Spindle, Family::Duet),
+        Some("mill-duet")
+    );
+    assert_eq!(
+        default_key(JobMode::Laser, Family::Smoothie),
+        Some("laser-smoothie")
+    );
+    assert_eq!(default_key(JobMode::Laser, Family::Duet), None);
     for mode in [JobMode::Spindle, JobMode::Laser] {
-        for family in [Family::Grbl, Family::GrblHal, Family::LinuxCnc] {
+        for family in [
+            Family::Grbl,
+            Family::GrblHal,
+            Family::LinuxCnc,
+            Family::Smoothie,
+            Family::Duet,
+        ] {
             if let Some(key) = default_key(mode, family) {
                 assert!(
                     Dialect::parse(key).is_some() || laser::Dialect::parse(key).is_some(),

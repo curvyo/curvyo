@@ -169,4 +169,18 @@ fn s7_c21_the_machines_tab_names_the_scenario_or_says_manual_only() {
         "{view}"
     );
     assert!(!view.contains("Manual only, no live link"), "{view}");
+    // Smoothie and Duet take jobs from slice 3 of `specs/bkdk`: the job pauses, he changes the tool
+    // (S3j-C14, UX 8.2).
+    for (n, key) in ["smoothie", "duet"].into_iter().enumerate() {
+        assert!(
+            s.set_machine_value(&id, "output", key, 5 + i64::try_from(n).unwrap())
+                .is_ok()
+        );
+        let view = s.machines_view_json();
+        assert!(
+            view.contains(r#""key":"tool_change","label":"Tool change","value":"Manual""#),
+            "{key}: {view}"
+        );
+        assert!(!view.contains("Manual only, no live link"), "{key}: {view}");
+    }
 }

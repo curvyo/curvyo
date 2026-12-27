@@ -159,6 +159,28 @@ impl Dialect {
         matches!(self, Self::GrblHal)
     }
 
+    /// The line that holds the controller still for `dwell`, in this dialect's own words:
+    /// `G4 S<whole seconds, rounded up>` on Smoothie, `G4 P<ms>` on Duet and Masso and UCCNC,
+    /// `G4 P<seconds>` on the rest (`specs/bkdk` S3j-C2). A connector's restart entry writes its dwell
+    /// with it; the writer calls the same rule.
+    #[must_use]
+    pub fn dwell_line(self, dwell: super::canonical::Dwell) -> String {
+        // invariant: a dwell is at most 10^12 thousandths, which an f64 holds exactly
+        #[allow(clippy::cast_precision_loss)]
+        let seconds = dwell.0 as f64 / 1000.0;
+        self.rules().dwell_line(seconds)
+    }
+
+    /// The line a job starts with to put the controller in the mode the job is written for:
+    /// `M453` on a Duet (CNC mode), none elsewhere (`specs/bkdk` S3j-C13).
+    #[must_use]
+    pub const fn mode_line(self) -> Option<&'static str> {
+        match self {
+            Self::Duet => Some("M453"),
+            _ => None,
+        }
+    }
+
     /// Whether the manual change offers the probe: the controller reads GRBL's probe words
     /// (criterion 19).
     #[must_use]

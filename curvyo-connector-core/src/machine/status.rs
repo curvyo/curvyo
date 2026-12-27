@@ -94,8 +94,12 @@ impl Machine {
                         result: crate::message::JobResult::Stopped,
                     }
             }),
-            wait: (self.tool_wait && self.state == State::Paused)
-                .then_some(crate::message::Wait::ToolChange),
+            wait: if self.tool_wait && self.state == State::Paused {
+                Some(crate::message::Wait::ToolChange)
+            } else {
+                (self.pause_pending && self.pause_drains && self.state == State::Running)
+                    .then_some(crate::message::Wait::Draining)
+            },
         }
     }
 }

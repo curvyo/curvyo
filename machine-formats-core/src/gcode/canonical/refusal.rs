@@ -88,6 +88,8 @@ pub enum Reason {
     UnknownDialect(String),
     /// A dialect key of the other job mode: `(key, the job's mode)`.
     DialectMode(String, crate::gcode::canonical::JobMode),
+    /// What a laser dialect's row cannot say, by its controller's name (`Smoothieware has no air assist word yet`).
+    DialectCannot(String),
     /// What the machine config cannot write for this job, in its own words (`T3 is in no pocket
     /// of the magazine`).
     Config(String),
@@ -169,7 +171,7 @@ impl Refusal {
             Reason::DialectMode(key, mode) => {
                 format!("{key} is not a dialect for a {} job", mode.word())
             }
-            Reason::Config(text) => text.clone(),
+            Reason::DialectCannot(text) | Reason::Config(text) => text.clone(),
         };
         match self.reason {
             // the caller's mistake, not a line of the file

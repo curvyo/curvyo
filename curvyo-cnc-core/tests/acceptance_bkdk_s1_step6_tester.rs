@@ -16,6 +16,8 @@ fn s1c29_can_send_for_mill_linuxcnc_and_the_export_only_dialects_stay_false() {
                 | OutputFormat::GrblHal
                 | OutputFormat::GrblStm
                 | OutputFormat::LinuxCnc
+                | OutputFormat::Smoothie
+                | OutputFormat::Duet
         );
         assert_eq!(format.can_send(), expected, "{}", format.key());
     }

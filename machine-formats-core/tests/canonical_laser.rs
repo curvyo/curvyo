@@ -24,7 +24,7 @@ fn translated(input: &str, max: u16, pump: bool, drive: Option<&AirDrive>) -> St
         air_pump: pump,
     };
     let typed = to_laser_program(&parsed.program, &context).unwrap();
-    String::from_utf8(write(&typed, Dialect::Grbl, drive).bytes).unwrap()
+    String::from_utf8(write(&typed, Dialect::Grbl, drive).unwrap().bytes).unwrap()
 }
 
 fn golden(name: &str, text: &str) {

@@ -108,6 +108,15 @@ pub const REGISTRY: &[Feature] = &[
         since: FIRST_RELEASE,
         used: features_used::laser_grblhal,
     },
+    // The copy's `output_format` `smoothie`, `fluidnc` or `marlin` (bkdk slice 4): an older build
+    // reads the machine as damaged, so it never exports the job as GRBL, and shows it view only.
+    Feature {
+        name: "laser.gcode_dialects",
+        v: 1,
+        level: Level::Readonly,
+        since: FIRST_RELEASE,
+        used: features_used::laser_gcode_dialects,
+    },
     // The copy's `program_header` and `program_footer` (ADR hg07): an older build writes the job
     // file without the lines and drops them on an edit of the copy.
     Feature {

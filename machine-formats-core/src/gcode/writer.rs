@@ -1,7 +1,7 @@
 //! The writer of the move lines: what is written so far and what the controller holds.
 
 use super::canonical::Coolant;
-use super::{DwellUnit, Extra, Rules, WorkPoint, number, text};
+use super::{Extra, Rules, WorkPoint, text};
 use crate::units::Rpm;
 
 /// `value` as a whole number: half away from zero, never negative.
@@ -167,16 +167,7 @@ impl Writer {
 
     /// `G4` for `seconds` in the dialect's unit.
     pub(super) fn dwell(&mut self, seconds: f64) {
-        let line = match self.rules.dwell {
-            DwellUnit::Seconds => format!("G4 P{}", number(seconds)),
-            DwellUnit::SecondsWithPoint => {
-                let p = number(seconds);
-                let point = if p.contains('.') { "" } else { ".0" };
-                format!("G4 P{p}{point}")
-            }
-            DwellUnit::Milliseconds => format!("G4 P{}", whole(seconds * 1000.0)),
-            DwellUnit::SecondsWord => format!("G4 S{}", whole(seconds.ceil())),
-        };
+        let line = self.rules.dwell_line(seconds);
         self.line(&line);
     }
 }

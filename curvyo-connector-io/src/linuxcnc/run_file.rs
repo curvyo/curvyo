@@ -112,17 +112,7 @@ pub(super) fn m6_lines(text: &str) -> Vec<u32> {
 
 /// The entry lines, then the job's lines from `from` on (1-based), each line ended.
 fn entry_text(job: &str, from: u32, entry: &[String]) -> (String, LineMap) {
-    let mut text = String::new();
-    for line in entry {
-        text.push_str(line);
-        text.push('\n');
-    }
-    let skip = usize::try_from(from.saturating_sub(1)).unwrap_or(usize::MAX);
-    for line in job.lines().skip(skip) {
-        text.push_str(line);
-        text.push('\n');
-    }
-    let entry_lines = u32::try_from(entry.len()).unwrap_or(u32::MAX);
+    let (text, entry_lines) = crate::entry_file::entry_text(job, from, entry);
     (
         text,
         LineMap {

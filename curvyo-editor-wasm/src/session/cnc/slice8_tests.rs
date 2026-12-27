@@ -275,3 +275,80 @@ fn bkdk_s1b_the_slice_1_causes_come_before_the_setup_causes_on_a_cnc_page() {
     s.connector_config_take(&id, "unsupported", true, "workshop-pi", 5);
     assert_eq!(group(&s)["send"]["enabled"], true);
 }
+
+/// `specs/bkdk` S3j-C14, UX 8.3: the key cause names what is at the other end, per controller.
+#[test]
+fn bkdk_s3j_c14_the_key_cause_names_the_controller_at_the_other_end() {
+    let (mut s, _) = own_page();
+    let drives = |n: &str| format!("This connector drives a {n} machine");
+    // (page's key, connector's keys, cause)
+    let table = [
+        ("mill-grbl", "mill-smoothie", Some(drives("Smoothieware"))),
+        ("mill-grbl", "mill-duet", Some(drives("Duet"))),
+        (
+            "mill-linuxcnc",
+            "mill-smoothie",
+            Some(drives("Smoothieware")),
+        ),
+        ("mill-linuxcnc", "mill-duet", Some(drives("Duet"))),
+        ("mill-smoothie", "mill-smoothie", None),
+        ("mill-smoothie", "mill-duet", Some(drives("Duet"))),
+        ("mill-smoothie", "mill-linuxcnc", Some(drives("LinuxCNC"))),
+        (
+            "mill-smoothie",
+            "mill-grbl,mill-grblm3,laser-grbl",
+            Some(drives("GRBL")),
+        ),
+        ("mill-duet", "mill-duet", None),
+        ("mill-duet", "mill-smoothie", Some(drives("Smoothieware"))),
+        ("mill-duet", "mill-linuxcnc", Some(drives("LinuxCNC"))),
+        (
+            "mill-duet",
+            "mill-grbl,mill-grblm3,laser-grbl",
+            Some(drives("GRBL")),
+        ),
+    ];
+    for (page, keys, cause) in table {
+        s.set_send_dialect_keys(keys);
+        assert_eq!(
+            s.send_key_cause(page).map(str::to_owned),
+            cause,
+            "{page} on {keys}"
+        );
+    }
+}
+
+/// S3j-C14, UX 8.3: a laser job on these controllers, and a connector that names the controller
+/// and sends no keys (older than slice 3).
+#[test]
+fn bkdk_s3j_c14_spindle_only_words_and_the_older_connector_cause() {
+    let (mut s, _) = own_page();
+    for (key, name) in [("mill-smoothie", "Smoothieware"), ("mill-duet", "Duet")] {
+        s.set_send_dialect_keys(key);
+        assert_eq!(
+            s.send_shape_cause(crate::session::output::SendShape::LASER),
+            Some(format!("{name} takes spindle jobs only for now").as_str()),
+        );
+        assert_eq!(
+            s.send_shape_cause(crate::session::output::SendShape::SPINDLE),
+            None
+        );
+        // No keys, the name only: "This machine needs a newer connector".
+        s.set_send_dialect_keys("");
+        s.set_send_controller_name(name);
+        assert_eq!(
+            s.send_shape_cause(crate::session::output::SendShape::SPINDLE),
+            Some("This machine needs a newer connector")
+        );
+        // a laser job is refused by a newer connector too: the cause is the spindle-only one
+        assert_eq!(
+            s.send_shape_cause(crate::session::output::SendShape::LASER),
+            Some(format!("{name} takes spindle jobs only for now").as_str()),
+        );
+    }
+    s.set_send_controller_name("GRBL");
+    assert_eq!(
+        s.send_shape_cause(crate::session::output::SendShape::SPINDLE),
+        None
+    );
+}

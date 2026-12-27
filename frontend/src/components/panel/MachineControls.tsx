@@ -23,10 +23,9 @@ import { TOOL_WAIT_TEXT, countUnit, formatCount, formatElapsed } from "@/lib/con
 import {
   type ControlsLine,
   afterHoming,
-  NOT_FOR_LINUXCNC,
   controlsLine,
   countsName,
-  drivesLinuxcnc,
+  notForController,
   footerNotice,
   ownFailureBelow,
   workOffsetNotice,
@@ -411,9 +410,9 @@ function JobBlock({
         {line.alarm ? (
           <SymbolButton
             name="Unlock"
-            enabled={entry.busy === null && !drivesLinuxcnc(entry)}
+            enabled={entry.busy === null && notForController(entry) === null}
             busy={entry.busy === "unlock"}
-            cause={drivesLinuxcnc(entry) ? NOT_FOR_LINUXCNC : null}
+            cause={notForController(entry)}
             side="top"
             onFocus={onUnlockFocus}
             onPress={() => model.command("unlock")}

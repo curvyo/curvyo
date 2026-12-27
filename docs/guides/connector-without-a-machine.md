@@ -209,3 +209,101 @@ What to expect, and what the virtual GRBL receives:
 | A laser job with an air flow | `air start`, `relay start`, `air set <flow>` before each operation, then `air end done`, `relay end done` | a `G4 P0` for each call; no marker, no `M67`, no `M64` |
 | **Send job...** with `(curvyo canonical 1 laser)`, `M4 S0`, `G0 X0 Y0`, `M64 P2`, `G1 X5 Y0 S500 F6000`, `M65 P2`, `M5`, `M2` | `relay set 100` and `relay set 0` at those places | `G4 P0` where the hook runs, the moves as written |
 | Stop a job while the relay is on | `relay end stopped`, and with a safe value above 0 `relay start`, `relay set <safe>` | nothing for the relay |
+
+## Smoothie and Duet without hardware (bkdk slice 3)
+
+Both doubles are written from the vendors' firmware documentation, **not from firmware**. Every word they speak that the
+documentation did not settle is listed in `docs/technical-debt.md` ("What bkdk slice 3 leaves"); a job that runs here proves
+that Curvyo speaks the words it chose, not that a board agrees. The simulators of `curvyo/machine-simulations` have neither
+controller yet (a spike there is the next step).
+
+### Smoothieware
+
+```bash
+cargo run -p curvyo-connector-io --example smoothie_virtual -- --tcp 5009 --real-time
+```
+
+It prints `Virtual Smoothieware on 127.0.0.1:5009`. Without `--real-time` it runs as fast as the host allows;
+`--error-at-line <n>` answers the n-th line with an `error`. Start the connector with an empty state folder (`--pair` is refused once a `connector.toml` is there), apply this
+`connector.toml` with `curvyoctl`, and pair as its owner:
+
+```toml
+format = 9
+name = "smoothie-sim"
+owner = "Me"
+[controller]
+kind = "smoothie-tcp"
+host = "127.0.0.1"
+port = 5009
+```
+
+```bash
+cargo run -p curvyo-connector-server --bin curvyo-connector-server -- --state-dir /tmp/curvyo-connector-smoothie &
+cargo run -p curvyo-connector-ctl --bin curvyoctl -- apply-config --insecure 127.0.0.1:7447 -f connector.toml
+cargo run -p curvyo-connector-ctl --bin curvyoctl -- pair --name Laptop --owner
+```
+
+`curvyoctl pair` prints the pairing code. Start the double first (it waits for one connection). `curvyoctl` keeps its pairing in
+the computer's credential store; without one it stops with "no credential store on this computer" (a bare VM): use the desktop
+computer. The double prints each move it runs (`move to X.. Y.. Z.. at .. s`), so its log of moves can be read next to the app.
+
+Pair the app with that code as in section 3 and try it:
+
+1. Open a CNC page whose machine has the output format **Smoothieware** (key `mill-smoothie`), press **Send** and **Start**.
+   The job runs to Done and the double's moves are the page's moves (the test that checks this without the app: `cargo nextest run --workspace -E 'package(curvyo-connector-io) & test(s3j_c15)'`).
+2. With a second tool the job is **Paused at the change** (`M600` is held, never sent); **Resume** goes on.
+3. Press **Pause**, then **Stop** in the middle, then **Continue job**: the connector sends the entry lines in the Smoothie
+   dialect and the rest of the job. A Pause waits for the queued moves (up to 32); a Stop while the board moves loses its
+   position, and Continue after that is refused by name.
+
+The steps above were checked by the tests of `curvyo-connector-io` (`smoothie_jobs_bkdk_s3j`, `duet_jobs_bkdk_s3j`), which drive
+the connector's hub over the doubles; the example programs were smoke-tested by hand, and the app was not driven through them.
+
+### Duet
+
+```bash
+cargo run -p curvyo-connector-io --example duet_virtual -- --tcp 8080 --real-time
+```
+
+`--close` makes it close the connection after every answer (the other transport mode), `--unhomed` reports the axes as not
+homed, `--error-at-line <n>` answers the n-th line of the next file with an `Error:` reply. `connector.toml`, `kind =
+"duet-http"`, `host = "127.0.0.1"`, `port = 8080`, `format = 9`, applied and paired as above; then the same demo with a CNC page of key `mill-duet`:
+the job is uploaded to `0:/gcodes/curvyo-job.g`, read back, and started with `M32`; **Pause** is `M25`, **Resume** `M24`,
+**Stop** is `M25` then `M0`; a Continue job uploads `curvyo-continue.g` and needs the axes homed ("Not homed" otherwise).
+
+### What these two do not do
+
+Home, Jog, Frame and Unlock stay greyed ("Not for Smoothieware yet", "Not for Duet yet"), neither takes an output (Send and
+Export refuse "Output n: ... takes no outputs yet" by name), and a Duet standalone board's `config.g` is not read over HTTP.
+
+The connector's `connector.toml` format stays 11 (`CONFIG_FORMAT`); the two kinds need format 9, which they already did.
+
+## Laser dialects without hardware (bkdk slice 4)
+
+The three laser tables (Smoothieware, FluidNC, Marlin) are written from the firmware documentation ADR zy8h cites, **not from
+firmware**, and neither double is the firmware: the virtual GRBL is not FluidNC and `smoothie_virtual` is not Smoothieware.
+A job that runs here proves that Curvyo speaks the words the table chose, not that a board agrees. Every word is listed as
+unverified in `docs/technical-debt.md` ("What bkdk slice 4 leaves").
+
+1. **Export, each dialect.** In the Machines tab, own laser machine, set the Output format to **Smoothie**, **FluidNC** or
+   **Marlin** (the three rows read "Untested on hardware"), then **Export job file** on a laser page. The files equal the goldens
+   `machine-formats-core/tests/fixtures/laser_smoothie_dynamic.gcode`, `laser_fluidnc_dynamic.gcode` and
+   `laser_marlin_dynamic.gcode` (with the Laser mode switch off: `..._constant.gcode`). What a dialect cannot write is refused by
+   name and Export is greyed with the words: an air pump or air assist on Smoothieware ("Smoothieware has no air assist word
+   yet"), outputs and constant power the same way. Marlin's Max power and Smoothie's read "Set by the dialect".
+2. **FluidNC on the virtual GRBL.** Start `cargo run -p curvyo-connector-io --example grbl_pty`, connect a GRBL connector to it
+   (sections 2 and 3), set the laser's Output to **FluidNC**, **Send**, **Start**. The job runs to Done and the virtual GRBL
+   receives the `laser-fluidnc` lines with its own `$30` as the scale. Without a `$30` Send is greyed "The controller reports no
+   S maximum". The test that checks this without the app:
+   `cargo nextest run --workspace -E 'package(curvyo-connector-io) & test(s4_c13)'`.
+3. **Smoothieware on `smoothie_virtual`.** Start the double and the connector as in "Smoothie and Duet without hardware"
+   above, set the laser's Output to **Smoothie**, **Send**, **Start**, then Pause, Resume and Stop. The job runs to Done and
+   the double prints each burn with its power as a fraction. Home, Jog and Frame stay greyed "Not for Smoothieware yet", and
+   Continue job on a laser job reads "Not for laser jobs yet". Without the app:
+   `cargo nextest run --workspace -E 'package(curvyo-connector-io) & test(s4_c12)'`.
+4. **Marlin.** The page offers Export only: no Send button, no Connection group, no Machine pane toggle.
+
+The app and the three exports were checked by the tests named above; the browser was not driven through these steps (the
+tester's checklist is `specs/bkdk-canonical-machine-interface/ux-notes.md` 9.10). `connector.toml` stays at format 11 and the
+machine config at format 2; the three keys `laser-smoothie`, `laser-fluidnc` and `laser-marlin` are new values in the existing
+dialect key list.

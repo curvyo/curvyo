@@ -125,7 +125,7 @@ impl Hub {
             && let Some(controller) = inner.controller.as_mut()
             && controller.takes_jobs()
         {
-            controller.command(&ControllerCommand::Stop, None, at);
+            controller.abort_held(at);
         }
     }
 }

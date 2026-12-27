@@ -56,7 +56,7 @@ export function WorkpieceGroup({
   confirmCause: string | null;
   /** Why "Workpiece is set up" waits ("Connection lost", "No position from the machine"), `null` when it reads the offset. */
   setUpCause: string | null;
-  /** Why "Workpiece moved" waits ("Not for LinuxCNC yet": it uses the Jog tab's reference points), `null` when it presses. */
+  /** Why "Workpiece moved" waits ("Not for <name> yet" on a controller Curvyo does not move: it uses the Jog tab's reference points), `null` when it presses. */
   movedCause: string | null;
   onMoved: () => void;
   onSetUp: () => void;

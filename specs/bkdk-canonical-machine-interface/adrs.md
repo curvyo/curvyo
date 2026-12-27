@@ -916,3 +916,178 @@ decisions; it amends x7wr decisions 1 and 7, gy9m (Accepted, not edited) and e7p
 | any output on LinuxCNC | `NotCanonical` | "Line n: LinuxCNC takes no outputs yet" | the same words |
 | hook add-on missing or unsafe | `NotCanonical` | "Line n: output 2: add-on relay is not available (missing)" | the same words |
 | `switch` with `flow = true` | `connector.toml` | "addons[1].flow: a switch is on or off (flow = false)" | `curvyoctl` |
+
+## C29 (2026-12-27): slice 3, Smoothie and Duet jobs (ADR fmbs)
+
+Read on the branch at 0058282ed. ADR [fmbs](../../docs/adr/fmbs-smoothie-and-duet-take-jobs.md) holds the decisions and the
+firmware sources (every firmware word unverified). It amends xc9v decision 6, 3vpj decision 8 and g155's public API (two
+`Family` arms, two `Dialect` functions). The order is the customer's (Frage 8dpk); each item is **(Proposal)**.
+
+**Placement.**
+
+| Part | Where | What |
+|---|---|---|
+| Family | `machine-formats-core/src/gcode/canonical/translate.rs` | `Family::{Smoothie, Duet}`; `default_key` spindle only |
+| Dialect facts | `machine-formats-core/src/gcode/dialects/mod.rs` | `Dialect::dwell_line(Dwell)`, `Dialect::mode_line()` |
+| Family table | `curvyo-connector-core/src/canonical/family.rs` (new) | `row(Family) -> FamilyRow`; replaces the nine `== Family::LinuxCnc` checks and `intake.rs::family_name` |
+| Keys, outputs | `curvyo-connector-core/src/canonical/intake.rs` | `dialect_keys` one key each; `check_no_outputs` by `FamilyRow.outputs` |
+| Readers | `curvyo-connector-core/src/modal/plain.rs` (new), `modal.rs` | `Reader::{Smoothie, Duet}`: own words first, then GRBL's `Modal::line` |
+| Entry | `curvyo-connector-core/src/restart/plain.rs` (new) | `plain_entry(modal, retract, dialect)` |
+| Doubles | `curvyo-connector-core/src/virtual_smoothie/`, `virtual_duet/` (new) | pure, wasm32; the virtual GRBL's parse, arc and planner functions for motion |
+| Smoothie link | `curvyo-connector-io/src/smoothie/stream.rs`, `job.rs` (new); `mod.rs` split if over ~500 lines | ping-pong, `?` poll, hold, Ctrl-X and `M999` |
+| Duet link | `curvyo-connector-io/src/duet/http.rs`, `response.rs`, `run.rs` | keep-alive HTTP/1.1, session, upload and read-back, `M32`, poll |
+| Held-job Stop | `curvyo-connector-io/src/controller.rs`, `hub/stop_only.rs` | `Controller::abort_held` (default: today's Stop) |
+| Hub | `curvyo-connector-io/src/hub.rs` (~241), `controller_link.rs` | `.speaking(..).of_family(..)` for both; `FamilyRow.reports_homed` makes require-home inert for Smoothie; a 0-byte read with nothing in flight reopens silently (`Controller::board_closed`) |
+| Examples | `curvyo-connector-io/examples/smoothie_virtual.rs`, `duet_virtual.rs` (new) | pty and TCP; TCP HTTP |
+| App | `curvyo-cnc-core/src/gcode/dialects/{smoothie,duet}.rs`; `curvyo-editor-wasm/src/session/output/send.rs`; `frontend/src/lib/machineControls.ts` | `can_send` true; the `mill-linuxcnc` checks become one table key -> controller name |
+
+**`FamilyRow`** (one `match`, g7d3's pattern):
+
+| Column | Grbl | GrblHal | LinuxCnc | Smoothie | Duet |
+|---|---|---|---|---|---|
+| `name` | GRBL | grblHAL | LinuxCNC | Smoothieware | Duet |
+| `outputs` (takes `M62` to `M68`, markers) | yes | yes | no | no | no |
+| `laser` (takes laser jobs) | yes | yes | no | no | no |
+| `homed_at_controller` ("<name> is not homed", `WrongState`) | no | no | yes | no | yes |
+| `names_travel` (no travel and no plan: "Retract height unknown") | no | no | yes | no | yes |
+| `tool_from_controller` (`tool_mismatch`) | no | no | yes | no | no |
+| `reports_homed` (`require_home` can be met) | yes | yes | yes | no | yes |
+| `refuses_measuring_change` (a plate or sensor change is refused, not ignored) | no | no | no | yes | yes |
+| `entry` | mill or sensor | mill or sensor | `linuxcnc_entry` | `plain_entry` | `plain_entry` |
+
+**Decisions the code forced (each changes a criterion's text; for the product owner).**
+1. **S3j-C4, Pause and Stop on Smoothie.** Smoothieware V1 has no feed hold (`!` and `~` are V2 only), and `suspend` and
+   `abort` belong to `play`, not to a streamed job. Pause holds the stream, and the job is Paused once the board reports
+   `Idle` (after its queue of up to 32 moves). Stop of a Paused job sends `M5` and no halt, so the position is kept. Stop
+   while the board moves sends Ctrl-X and then `M999`, which lose the position (vendor pages), so `ControllerReset`
+   follows and Continue is refused with today's position words.
+2. **S3j-C8 and S3j-C15's demo.** Continue after a Stop works when the job was Paused first, or when the job was
+   interrupted by an `error` line. The demo reads: Pause, Stop, Continue job.
+3. **S3j-C4, the held-job Stop.** On Smoothie it sends `abort` (it stops a `play`, keeps the position and does not halt an
+   idle board), not `M112`. On Duet it sends nothing (S3j-C12 as written). LinuxCNC is unchanged. The seam is
+   `Controller::abort_held`.
+4. **S3j-C11, file names.** Curvyo uses two fixed files, `0:/gcodes/curvyo-job.g` and `0:/gcodes/curvyo-continue.g`,
+   rather than a name taken from the job. An operator's file is never overwritten, and the card holds two of Curvyo's
+   files at most. The name rule of 1 to 32 characters goes away.
+5. **S3j-C12, Done on Duet.** Done is `idle` after `processing`, with `job.lastFileName` equal to the uploaded file, neither
+   `lastFileAborted` nor `lastFileCancelled`, and no `Error:` reply since `M32`. This replaces "the job's last line is
+   reported printed", because `job.filePosition` is the reader's byte and not an executed line.
+6. **S3j-C12, Stop on Duet.** Stop is `M25`, then `M0` once the board is `paused`, the path the web control takes. An
+   `Error:` reply while processing runs that Stop and ends the job *interrupted*.
+7. **S3j-C13, the Duet retract.** The Z top comes from the object model (`move.axes[].max`), which is live and needs no
+   `config.g` path (S3j-C10). `config.g`'s `M208` is not read for it.
+8. **S3j-C16, the `connector.toml` format** is 11 (slice 2), not 9. It stays 11.
+9. **S3j-C6, "at export".** A CNC page writes no output, and the app cannot export a hand-written canonical file, so the
+   refusal is the connector's intake alone, as for LinuxCNC (C28's row).
+10. **S3j-C3, the window.** One line in flight. No receive-buffer size is documented, so none is assumed.
+    `Planner { blocks: 32 }` comes from `planner_queue_size`.
+11. **S3j-C1, require home.** It is inert for Smoothie (`FamilyRow.reports_homed` is false), which never reports homed, so the hub prints one Warn line each time it builds the machine (config load and each applied config) naming the key (`Machine::require_home_is_inert`; test `require_home_notice_bkdk_s3j.rs`). The app does not offer the Require Home row for a
+    Smoothie connector (`connectorLaunch.ts` has no Smoothie kind; it is set in `connector.toml`).
+12. **S3j-C2, lines streamed.** The stored translation equals the golden. The lines streamed are the golden less its
+    blank and comment-only lines and the held `M600` (no page says whether Smoothie answers `ok` to a comment line).
+13. **S3j-C12, a lost Duet link.** The run survives a reopen (the board runs the file); it ends *interrupted* only after
+    10 s without an `rr_model` answer. A close with no request in flight reopens at once and silently.
+14. **`3q0n` S10c-C8, Duet Stop with no job.** Still `M112`, but as `rr_gcode?gcode=M112` on the session stream with
+    `X-Session-Key` and without `Connection: close`; the request bytes and the test
+    `s10c_c08_stop_is_one_request_and_names_the_host` change. Add it to "Accepted behaviour this slice changes".
+
+**For UX (`ux-notes.md`):**
+- the Pause state while a Smoothie drains its queue (the job shows Paused only when the board is `Idle`);
+- the grey of Send on a newer app with an older connector ("This machine needs a newer connector", from
+  `ControllerInfo.name` with `dialect_keys` absent);
+- the Require Home row on Smoothie: not offered (a `connector.toml` key; no code greys it).
+
+**Not touched.** The sync server; the project `format_version`; the machine config format 2; canonical versions `[1, 2]`;
+`connector.toml` format 11; the wire (no message and no field; only new `dialect_keys` values and the additive `Status.wait: "draining"` value, `Wait::Draining`, which an older app reads as an unknown wait and shows "Pause after homing" while a board drains); the dependencies; the GRBL and LinuxCNC entries,
+readers and goldens; Stop with no job on Smoothie (`M112`, S10b).
+
+**C18, more rows (C29):**
+
+| Case | Code or reason | Connector text | Shown |
+|---|---|---|---|
+| a laser job on Smoothie or Duet | `ModeMismatch` | "Smoothieware takes spindle jobs only for now", "Duet takes spindle jobs only for now" | the same words |
+| any output on Smoothie or Duet | `NotCanonical` | "Line n: Smoothieware takes no outputs yet", "Line n: Duet takes no outputs yet" | the same words |
+| a change scenario that needs the guide | `NotCanonical` | "Line n: the Touch plate change is not for Smoothieware yet" (the scenario's label as the Set up tab shows it; Duet the same) | the same words |
+| job and settings at once on Smoothie | `Busy` | "Smoothieware is busy with its settings", "A job is running" | the same words |
+| Smoothie halted before a job | job ends | "Not started: Smoothieware is halted (!!)" | the same words |
+| Smoothie `error`, `!!`, `ALARM` in a job | interrupted | the board's line, with its line number | the same words |
+| Duet not idle at Start | `WrongState` | "The Duet is busy: processing" | the same words |
+| Duet password or sessions | job ends | "Not started: The Duet asks for a password, which Curvyo does not send yet", "Not started: The Duet has no free session" | the same words |
+| Duet upload refused, read-back differs, not started | job ends | "Not started: The upload was refused", "Not started: The file read back differs from the job", "Not started: The Duet did not start the file" | the same words |
+| Duet answer unreadable | interrupted | "The Duet answered in a form Curvyo does not read" | the same words |
+| Duet silent for 10 s in a run | interrupted | "Lost the link to the Duet" | the same words |
+| Continue on an unhomed Duet | `WrongState` | "Duet is not homed" | the same words |
+| restart over a Smoothie `G4 P` | refused | "Cannot rebuild the state before line n: G4 P" | the same words |
+
+## C30 (2026-12-27): slice 4, further G-code laser dialects (ADR zy8h)
+
+Read on the branch at 8fb095fe9. ADR [zy8h](../../docs/adr/zy8h-laser-dialects-are-table-rows.md) holds the decisions, the
+row table and the firmware sources (every word unverified; the FluidNC wiki refused the connection on 2026-12-27). It amends
+0064, 0065 §3, g155, g7d3, fmbs decision 1, 5wxg/`cac8`'s `default_key` and e7py (values only). Each item is **(Proposal)**.
+
+**Placement.**
+
+| Part | Where | What |
+|---|---|---|
+| Rows | `machine-formats-core/src/laser/dialects/{mod,grbl,grblhal,smoothie,fluidnc,marlin}.rs` (new) | `LaserRules`, `PowerWords::{Spindle, Inline, Motion}`, `Scale::{Controller, Fraction, Fixed(u16)}`, `Modes`; `Dialect::row()` one `match`; `Dialect` and `ALL` move here from `laser/mod.rs` |
+| Writer | `laser/grbl.rs` renamed `laser/writer.rs` | reads the row; `write_grbl` and `write_grbl_marked` (no caller outside the crate) become the private `write_marked`; `laser::write` stays the public entry; `s_value`, `coordinate` unchanged |
+| Refusals | `gcode/canonical/translate.rs::laser`, `canonical/row_refusal.rs`, `refusal.rs` (`Reason` arms); the app's words `laser/lacks.rs` (facts) and `curvyo-laser-core/src/job_write_lacks.rs` (words), one predicate set on `LaserRules` | air, analog air, hooks, power mode, home (zy8h decision 3) |
+| Guard | `machine-formats-core/tests/laser_dialect_guard.rs` (new) | no dialect word outside `laser/dialects/` (S4-C1) |
+| Goldens | `machine-formats-core/tests/fixtures/canonical/`: `air_pump.laser-{fluidnc,marlin}.gcode`, `air_pump.laser-smoothie.txt` (refusal), `air_no_pump.laser-smoothie.gcode`; `raster_grey_m3.laser-{fluidnc,marlin}.s255.gcode`, `raster_grey_m3.laser-smoothie.txt` (constant power refused); `raster_grey_m4.laser-{fluidnc,smoothie,marlin}.s255.gcode`; `laser_home.laser-{fluidnc,marlin}.gcode`, `laser_home.laser-smoothie.txt` | bytes per row, refusals as `.txt` (the `all_words.mill-smoothie.txt` pattern); the rasters are where `Fraction` and `Inline` differ from GRBL, `laser_home` is S4-C4 |
+| `S` maximum | `curvyo-connector-core/src/canonical/intake.rs::s_max_of`; `curvyo-editor-wasm/src/session/output/send/canonical.rs` | `$30` only for `Scale::Controller` |
+| Family | `curvyo-connector-core/src/canonical/{family,intake}.rs`; `translate.rs::default_key` | Smoothie `laser` true; new columns `laser_continue` and `takes_either_mode`; `dialect_keys(Grbl)` + `laser-fluidnc`, `(Smoothie)` + `laser-smoothie` |
+| Database | `curvyo-connector-core/src/machine_db/default_key.rs`; `curvyo-laser-core/src/machine_db_profile.rs` | three laser keys |
+| Smoothie link | hub Continue gate (`smoothie/job.rs` unchanged: the laser job streams as slice 3's) | Continue "Not for laser jobs yet"; new `FamilyRow` column `takes_either_mode` (Smoothie: no `ModeMismatch` for dialect text of either mode) |
+| Double | `curvyo-connector-core/src/virtual_smoothie/` | `S` fraction on `G1`, dark `G0`, log `burn to X Y at S` |
+| App | `curvyo-laser-core/src/{machine_profile,job_write,machine_config,machine_profile_file}.rs`; `curvyo-document-core/src/{features,features_used}.rs`; `curvyo-editor-wasm/src/session/output/send.rs`; `frontend/src/lib/machineControls.ts` | three `OutputFormat` values, record 17, feature `laser.gcode_dialects` (Readonly), frame, GRBL-family key list |
+| Guide | `docs/guides/connector-without-a-machine.md` | "Laser dialects without hardware (bkdk slice 4)" (S4-C14) |
+
+**Decisions the sources or the code forced (each changes a criterion's text; for the product owner).**
+1. **The dialect without air words and without constant power is Smoothieware, not Marlin.** Marlin documents `M8`/`M9`
+   under `AIR_ASSIST` and both inline modes (`M3 I`, `M4 I`); Smoothie has no fixed air word (switch modules take configured
+   commands) and its laser is proportional (dynamic) by default. S4-C5's example "Marlin has no air assist word yet" becomes
+   "Smoothieware has no air assist word yet"; S4-C6's example stands.
+2. **Marlin's maximum is `CUTTER_POWER_UNIT` PWM, 0 to 255**, not `SPEED_POWER_MAX` (no fetched page names it). The spec's
+   Slice 4 bullet "`S` scale" is restated.
+3. **S4-C2 and S4-C3: `laser-fluidnc` equals `laser-grbl` byte for byte.** No documented difference was found, and the bytes
+   carry no dialect line (a line would change GRBL's bytes, S4-C1). "Each golden's comment header names the dialect" becomes
+   "each golden's file name names the dialect".
+4. **S4-C2 for Smoothie.** The program of the existing golden has air, so Smoothie's golden of it is a refusal fixture
+   (`air_pump.laser-smoothie.txt`) and its bytes golden is `air_no_pump.laser-smoothie.gcode`.
+5. **S4-C4 for Smoothie.** A homing job is refused "Line n: Smoothieware cannot home from a job yet": `G28` homes or parks by
+   the board's `grbl_mode` (smoothieware.org *Endstops*). Marlin homes with `G28`, FluidNC with `$H`.
+6. **S4-C5, markers on FluidNC.** The spec refuses markers and the air pump's marker on all three. FluidNC runs on the GRBL
+   link, which takes markers (slice 2), so a marker on `laser-fluidnc` is written as on `laser-grbl` (the customer's "permit
+   sensible results"); Smoothie and Marlin refuse it (no hook reachable: Smoothie's link takes no outputs, Marlin has none).
+   Pin words and the analog air are refused on all three; on Smoothie and Marlin every output reads "<name> takes no outputs
+   yet", so Export and the Smoothie intake (S3j-C6) give the same words.
+7. **S4-C12, Stop of a burning Smoothie job.** The row has no off word (`G0` is dark, the beam fires only on `G1`); slice 3's
+   Stop stands (Paused: `M5`; moving: Ctrl-X and `M999`). "writes `M5` (or the table's off word) before anything else" becomes
+   "follows S3j-C4's Stop".
+8. **S4-C9, `laser-fluidnc` on grblHAL.** Listed on the GRBL family only (`Grbl ` banner); a grblHAL connector refuses it at
+   `Set` with "This controller does not take laser-fluidnc".
+9. **The `$30` rule (S1b-C21) is per row.** `intake.rs::s_max_of` refused every laser job without `$30`, which would block every
+   Smoothie laser job. It now asks `$30` only for GRBL, grblHAL and FluidNC.
+10. **Marlin writes no `G17` and no `G21`** (`CNC_WORKSPACE_PLANES`, `INCH_MODE_SUPPORT`; millimetres are its default, unverified);
+    the laser writer writes no arc, so nothing depends on `G17`.
+11. **`laser-grbl`'s analog air is a column, not a special case:** `analog_air` `Drop` (GRBL, accepted 2026-12-25),
+    `Write` (grblHAL), `Refuse` (the three new rows).
+
+**For UX (`ux-notes.md`):** the Max power field on a Smoothieware or Marlin profile ("Set by the dialect"), the refusal
+words of zy8h decision 3 on Export, and the Continue grey "Not for laser jobs yet" on a Smoothie laser.
+
+**Not touched.** The sync server; the project `format_version`; the machine config format 2; `connector.toml` format 11;
+canonical versions `[1, 2]`; the wire (no message and no field; only new `dialect_keys` values); the dependencies; every CNC
+row and golden; the `laser-grbl` and `laser-grblhal` bytes; the feature `laser.grblhal`.
+
+**C18, more rows (C30):**
+
+| Case | Code or reason | Connector text | Shown |
+|---|---|---|---|
+| air assist on Smoothieware | `NotCanonical` | "Line n: Smoothieware has no air assist word yet" | the same words |
+| analog air pump on a new row | `NotCanonical` | "Line n: FluidNC has no analog air output yet" (Smoothieware, Marlin the same) | the same words |
+| any output, marker or hook output on Smoothieware or Marlin | `NotCanonical` | "Line n: Marlin takes no outputs yet" | the same words |
+| constant power on Smoothieware | `NotCanonical` | "Line n: Smoothieware has no constant power mode" | the same words |
+| homing job on Smoothieware | `NotCanonical` | "Line n: Smoothieware cannot home from a job yet" | the same words |
+| `laser-marlin` or `laser-fluidnc` at a controller not listing it | `InvalidConfig` | "This controller does not take laser-marlin" | under the Output pick |
+| Continue of a Smoothie laser job | `NotForController` | "Not for laser jobs yet" | the same words |

@@ -116,6 +116,9 @@ pub enum Event {
     Resumed,
     /// The controller confirms that a stop ended: the job is `Done { Stopped }`.
     Stopped,
+    /// A Stop ended a job the controller never ran (a Duet's gate, upload or read-back): the job is
+    /// `Done { Stopped }` with no interrupted row, nothing ran to continue (`specs/bkdk` UX 8.5).
+    StoppedBeforeStart,
     /// The controller could not confirm a stop: the job is dropped, `NoController`.
     StopUnconfirmed,
     /// Why there is no controller ("Port /dev/ttyUSB0 not found"); only in `NoController`.
@@ -195,6 +198,10 @@ pub enum Event {
     /// The controller cannot hold now (a job's `$H` runs) and holds at its first safe moment;
     /// `Running` keeps the pause pending until `Held` (`specs/0133` P3).
     PauseDeferred,
+    /// As [`Event::PauseDeferred`], but the controller holds once it has worked off what it
+    /// already took (Smoothieware's queue, a Duet pausing or uploading): the status says so with
+    /// `wait` and the app shows no "Pause after homing" (`specs/bkdk` UX 8.5).
+    PauseDraining,
     /// The box the controller's travel allows in machine coordinates, `None` while unknown
     /// (`$130`, `$131` not reported): a go to point is clamped into it before it moves
     /// (`specs/0118` adrs P4).

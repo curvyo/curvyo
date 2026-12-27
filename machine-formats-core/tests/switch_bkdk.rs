@@ -186,7 +186,7 @@ fn laser_program(constant_power: bool, blocks: Vec<LaserBlock>, end: Vec<Switch>
 }
 
 fn laser_text(program: &LaserProgram, dialect: LaserDialect, air: Option<&AirDrive>) -> String {
-    String::from_utf8(write_laser(program, dialect, air).bytes).unwrap()
+    String::from_utf8(write_laser(program, dialect, air).unwrap().bytes).unwrap()
 }
 
 #[test]
@@ -202,7 +202,8 @@ fn c3_c4_the_laser_block_switches_come_before_the_first_move_with_the_laser_off(
         ],
         vec![pin(OutputWord::OffNow, 3, None)],
     );
-    for dialect in LaserDialect::ALL {
+    // outputs belong to the GRBL family's rows; Smoothieware and Marlin refuse them (S4-C5, L3)
+    for dialect in [LaserDialect::Grbl, LaserDialect::GrblHal] {
         golden(
             &format!("laser_m3.{}.gcode", dialect.key()),
             &laser_text(&program, dialect, None),
