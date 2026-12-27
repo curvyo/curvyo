@@ -1,7 +1,11 @@
 # Third-party assets
 
 Artwork and other non-code assets taken from other projects, with source and licence. Code
-dependencies are covered by `Cargo.lock`, `frontend/package-lock.json` and `deny.toml`.
+dependencies are covered by `Cargo.lock`, `frontend/package-lock.json` and `deny.toml`. The two
+Curvyo libraries in their own repositories, `vectrace` (ADR 0048) and `machine-formats-core`
+(https://github.com/curvyo/machine-formats, ADR g155; MIT OR Apache-2.0), are git dependencies at a release tag in the
+workspace `Cargo.toml` and are listed there. The Licences view shows the pyembroidery notice of the second, which the crate
+compiles in (`machine_formats_core::embroidery::NOTICE`).
 
 ## FreeCAD Sketcher constraint icons
 

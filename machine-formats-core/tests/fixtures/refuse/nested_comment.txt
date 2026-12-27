@@ -1,1 +1,0 @@
-Line 3: a comment inside a comment is not taken

@@ -983,9 +983,9 @@ fn s3j_c15_a_sent_page_runs_to_done_and_the_boards_moves_are_the_pages_moves() {
 // ---- slice 4 (S4-C11, S4-C12): a laser job on the Smoothie link ----
 
 const LASER_JOB: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/raster_grey_m4.ngc");
+    include_str!("../../curvyo-connector-core/tests/fixtures/canonical/raster_grey_m4.ngc");
 const LASER_GOLDEN: &str = include_str!(
-    "../../machine-formats-core/tests/fixtures/canonical/raster_grey_m4.laser-smoothie.s255.gcode"
+    "../../curvyo-connector-core/tests/fixtures/canonical/raster_grey_m4.laser-smoothie.s255.gcode"
 );
 
 #[test]

@@ -18,9 +18,9 @@ use curvyo_connector_io::job_send::{ConfigWrite, SendError};
 use serde_json::Value;
 
 const RAISED: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/change_raised.ngc");
+    include_str!("../../curvyo-connector-core/tests/fixtures/canonical/change_raised.ngc");
 const RAISED_CONFIG: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/change_raised.config.json");
+    include_str!("../../curvyo-connector-core/tests/fixtures/canonical/change_raised.config.json");
 const HOMES: [(u16, &str); 1] = [(22, "1")];
 
 #[test]

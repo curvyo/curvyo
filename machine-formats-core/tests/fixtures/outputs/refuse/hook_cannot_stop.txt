@@ -1,1 +1,0 @@
-Line 7: output 2 is on a hook and the machine cannot stop here

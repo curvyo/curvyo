@@ -113,6 +113,8 @@ engine, sync, when the lead builds it itself)
   family at a time, no universal machine abstraction before the second family.
 - `vectrace` (trace library, ADR 0048) is an external crate: https://github.com/curvyo/vectrace, a git
   dependency with a release `tag` in the workspace `Cargo.toml`, bumped by Renovate. Fixes go to that repo.
+- `machine-formats-core` (machine writers and file formats, ADR g155) is an external crate: https://github.com/curvyo/machine-formats,
+  pinned the same way. Dialect and format fixes go to that repo, then a tag, then a bump here.
 - Project file: `format_version` is frozen; new content is a feature with a level, `docs/guides/format-features.md`
   (ADR dqvc). A story never bumps the number.
 - Crate suffixes `-core`, `-app`, `-io`, plus `-wasm` (ADR 0001), `-server` (ADR 0004) and `-ctl` (ADR 0071).

@@ -1,4 +1,0 @@
-(curvyo canonical 2 spindle)
-(curvyo home)
-G21 G90 G17 G94
-M2

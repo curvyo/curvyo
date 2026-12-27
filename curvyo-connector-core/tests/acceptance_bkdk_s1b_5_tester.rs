@@ -10,13 +10,9 @@ use curvyo_connector_core::{
     Formats, JobMode, NO_CANONICAL, RejectReason, canonical_lead, canonical_refusal,
 };
 
-const HELLO: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/hello_mill.ngc");
-const HELLO_GRBL: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/hello_mill.mill-grbl.gcode");
-const HELLO_LINUXCNC: &str = include_str!(
-    "../../machine-formats-core/tests/fixtures/canonical/hello_mill.mill-linuxcnc.gcode"
-);
+const HELLO: &str = include_str!("fixtures/canonical/hello_mill.ngc");
+const HELLO_GRBL: &str = include_str!("fixtures/canonical/hello_mill.mill-grbl.gcode");
+const HELLO_LINUXCNC: &str = include_str!("fixtures/canonical/hello_mill.mill-linuxcnc.gcode");
 
 fn formats(canonical: &[u32]) -> Formats {
     Formats {

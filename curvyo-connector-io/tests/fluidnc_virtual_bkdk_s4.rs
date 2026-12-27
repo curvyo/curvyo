@@ -19,9 +19,9 @@ use curvyo_connector_io::job_send::{ConfigWrite, SendError};
 use serde_json::json;
 
 const JOB: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/raster_grey_m4.ngc");
+    include_str!("../../curvyo-connector-core/tests/fixtures/canonical/raster_grey_m4.ngc");
 const GOLDEN: &str = include_str!(
-    "../../machine-formats-core/tests/fixtures/canonical/raster_grey_m4.laser-fluidnc.s255.gcode"
+    "../../curvyo-connector-core/tests/fixtures/canonical/raster_grey_m4.laser-fluidnc.s255.gcode"
 );
 
 /// `$30` of the golden's scale (its `S255` is the controller's maximum), laser mode on.

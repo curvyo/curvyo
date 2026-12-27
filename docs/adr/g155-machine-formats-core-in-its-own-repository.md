@@ -188,3 +188,28 @@ Options:
   JEF, EXP, PES, VP3, XXX, U01, readers included). Ruida, Epilog and xTool are `1n95` slices H to J, not built. Decision 4
   gains two edges: `curvyo-cutter-core` and `curvyo-embroidery-core` to `machine-formats-core`. Decision 6's
   `filter-repo` paths gain the moved files that myjw decision 7 lists.
+- **2026-12-27, the cut is done.** On the customer's order (2026-12-27) it was made inside the bkdk branch and its one PR,
+  not as the `chore/` PR "shown first" that decision 6 asks for: invisible work is commits on the story branch, never its
+  own PR (CLAUDE.md section 4), and the order says so. The first push and the tag `v0.1.0` were made by the lead on his word.
+  - **Published:** https://github.com/curvyo/machine-formats, branch `main`, tag `v0.1.0` = commit `94bd52fb`, MIT OR
+    Apache-2.0, its own CI green. The tree differs from the workspace member only in the manifest, the licence files, the
+    SPDX lines of 20 embroidery files, README, NOTICE and the crate doc, a debt list, and two tests (below).
+  - **Authorship check (72h7 decision 3):** one human author over every moved and moved-from path. 13 older commits of the
+    public history carry no `Signed-off-by`; the README says so.
+  - **Step 5 here, in the same commit:** the member and the directory are gone (`git rm`); the workspace `Cargo.toml` pins
+    `machine-formats-core = { version = "0.1.0", git = ..., tag = "v0.1.0" }` next to vectrace and the six crates (cnc, laser, cutter, embroidery, connector-core, editor-wasm)
+    take it as `.workspace = true`; `deny.toml` `allow-git` has the URL and the AGPL exception row is
+    deleted (the crate needs none); `discover-core-crates` appends the crate by name; CI's `dependency-edges` entry and the
+    wasm embroidery golden step of the crate are deleted (its own CI runs both); a CI step asserts one copy in `Cargo.lock`
+    (decision 7); Renovate has the group `machine-formats-core`.
+  - **Tests that changed home:** S4-C14 (the guide has its section) is `curvyo-laser-core/tests/formats_edge_bkdk.rs` and
+    names the crate repository's goldens; the cross-crate half of S5-C4 (no Curvyo crate defines `micrometres` or
+    `mm_of_um`) is in `curvyo-cutter-core/tests/acceptance_bkdk_s5_tester.rs`; the tests that read the crate's own files
+    (S1-C3/C4 in `curvyo-cnc-core`) are replaced by one test that the crate is a git dependency at a tag and no member.
+  - **Fixtures:** every golden a Curvyo test read from the crate's directory is copied into
+    `curvyo-connector-core/tests/fixtures/{canonical,machine_config}/` (not only the three of step 5); the other crates'
+    tests read them there. A bump that changes a byte fails here against these copies.
+  - **Licences view:** unchanged in behaviour. The pyembroidery notice is `machine_formats_core::embroidery::NOTICE`, which
+    the crate compiles in from its `NOTICE.md`; no file of the dependency is read from disk, so one pyembroidery entry
+    lists every ported file (ux-notes.md 10.2).
+  - Step 6 (CLAUDE.md section 6) is the lead's; step 7 is the notes in ADRs 0006 and 0011.

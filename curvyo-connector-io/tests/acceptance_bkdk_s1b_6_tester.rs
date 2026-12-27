@@ -25,23 +25,24 @@ use curvyo_connector_io::job_send::{ConfigWrite, SendError};
 use serde_json::{Value, json};
 
 const RAISED: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/change_raised.ngc");
+    include_str!("../../curvyo-connector-core/tests/fixtures/canonical/change_raised.ngc");
 const RAISED_GRBL: &str = include_str!(
-    "../../machine-formats-core/tests/fixtures/canonical/change_raised.mill-grbl.gcode"
+    "../../curvyo-connector-core/tests/fixtures/canonical/change_raised.mill-grbl.gcode"
 );
 const RAISED_CONFIG: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/change_raised.config.json");
+    include_str!("../../curvyo-connector-core/tests/fixtures/canonical/change_raised.config.json");
 const STOCK: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/stock_centre.ngc");
+    include_str!("../../curvyo-connector-core/tests/fixtures/canonical/stock_centre.ngc");
 const STOCK_GRBL: &str = include_str!(
-    "../../machine-formats-core/tests/fixtures/canonical/stock_centre.mill-grbl.gcode"
+    "../../curvyo-connector-core/tests/fixtures/canonical/stock_centre.mill-grbl.gcode"
 );
 const STOCK_CONFIG: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/stock_centre.config.json");
+    include_str!("../../curvyo-connector-core/tests/fixtures/canonical/stock_centre.config.json");
 const HOME: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/laser_home.ngc");
-const HOME_GRBL: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/canonical/laser_home.laser-grbl.gcode");
+    include_str!("../../curvyo-connector-core/tests/fixtures/canonical/laser_home.ngc");
+const HOME_GRBL: &str = include_str!(
+    "../../curvyo-connector-core/tests/fixtures/canonical/laser_home.laser-grbl.gcode"
+);
 
 /// `$22=1` homes the machine; a job with a tool change needs it homed (S7-C23).
 const HOMES: [(u16, &str); 1] = [(22, "1")];

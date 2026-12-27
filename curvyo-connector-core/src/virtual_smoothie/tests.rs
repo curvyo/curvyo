@@ -231,9 +231,8 @@ fn s3j_c9_an_unknown_word_is_refused_by_name() {
 
 // ---- slice 4 (S4-C12): the laser words ----
 
-const LASER_GOLDEN: &str = include_str!(
-    "../../../machine-formats-core/tests/fixtures/canonical/raster_grey_m4.laser-smoothie.s255.gcode"
-);
+const LASER_GOLDEN: &str =
+    include_str!("../../tests/fixtures/canonical/raster_grey_m4.laser-smoothie.s255.gcode");
 
 /// What the golden asks the beam to do, read from its text alone: each `G1` with an `S` above
 /// zero is a burn to its X and Y at that fraction; `G0` and an `S0` stretch are dark.

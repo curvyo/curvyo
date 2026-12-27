@@ -20,12 +20,10 @@ fn fixture(name: &str) -> String {
     common::fixture(&format!("canonical/{name}"))
 }
 
-const SMOOTHIE_GOLDEN: &str = include_str!(
-    "../../machine-formats-core/tests/fixtures/canonical/raster_grey_m4.laser-smoothie.s255.gcode"
-);
-const FLUIDNC_GOLDEN: &str = include_str!(
-    "../../machine-formats-core/tests/fixtures/canonical/raster_grey_m4.laser-fluidnc.s255.gcode"
-);
+const SMOOTHIE_GOLDEN: &str =
+    include_str!("fixtures/canonical/raster_grey_m4.laser-smoothie.s255.gcode");
+const FLUIDNC_GOLDEN: &str =
+    include_str!("fixtures/canonical/raster_grey_m4.laser-fluidnc.s255.gcode");
 
 fn machine(family: Family, s_max: Option<u32>, key: Option<LaserDialect>) -> Machine {
     let mut m = Machine::new(Options::default())

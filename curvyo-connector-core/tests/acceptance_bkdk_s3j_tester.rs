@@ -31,7 +31,7 @@ fn machine(family: Family) -> Machine {
 
 fn canonical(name: &str) -> String {
     let path = format!(
-        "{}/../machine-formats-core/tests/fixtures/canonical/{name}",
+        "{}/tests/fixtures/canonical/{name}",
         env!("CARGO_MANIFEST_DIR")
     );
     std::fs::read_to_string(path).unwrap()

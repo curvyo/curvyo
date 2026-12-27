@@ -16,7 +16,7 @@ path = "tests/all.rs"
 workspace = true
 
 [dependencies]
-machine-formats-core = { path = "../machine-formats-core", version = "0.1.0" }
+machine-formats-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_path_to_error.workspace = true

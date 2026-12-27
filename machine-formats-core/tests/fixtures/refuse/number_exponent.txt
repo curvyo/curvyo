@@ -1,1 +1,0 @@
-Line 3: 1e3 is not a number

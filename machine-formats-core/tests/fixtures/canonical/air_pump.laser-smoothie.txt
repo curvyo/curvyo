@@ -1,1 +1,0 @@
-Line 5: Smoothieware has no air assist word yet

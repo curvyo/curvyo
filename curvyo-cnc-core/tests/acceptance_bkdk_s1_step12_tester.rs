@@ -222,96 +222,33 @@ fn s1_c3_cnc_core_holds_no_writer_files_and_no_dialect_table() {
     }
 }
 
-#[test]
-fn s1_c3_the_writer_files_live_in_the_formats_crate() {
-    let formats = workspace_dir().join("machine-formats-core/src/gcode");
-    for file in ["writer.rs", "text.rs", "changer_write.rs", "chords.rs"] {
-        assert!(
-            formats.join(file).exists(),
-            "gcode/{file} missing in machine-formats-core"
-        );
-    }
-    assert!(formats.join("dialects/grbl.rs").exists());
-    assert!(formats.join("dialects/linuxcnc.rs").exists());
-}
+// ---- S1-C4: the formats crate is a git dependency at a release tag ----
 
-// ---- S1-C4: the formats crate is a plain member with no curvyo dependency ----
-
+/// After the cut (ADR g155 decision 6) the crate is no workspace member and no path dependency:
+/// its own repository's CI asserts that it has no `curvyo-*` dependency and builds for wasm32, and its
+/// tests keep product names out of the plotter and embroidery bytes only (S5-C2, S5-C8). The scan of
+/// the gcode and laser sources for product names outside the `(curvyo ...)` markers is deleted and
+/// runs nowhere until it is ported there; this workspace pins the crate by tag and CI asserts one
+/// copy in the lock.
 #[test]
-fn s1_c4_machine_formats_core_depends_on_no_curvyo_crate() {
-    let manifest = fs::read_to_string(workspace_dir().join("machine-formats-core/Cargo.toml"))
-        .expect("machine-formats-core/Cargo.toml exists");
-    for line in manifest.lines() {
-        let l = line.trim();
-        assert!(
-            !l.starts_with("curvyo") && !l.contains("curvyo-"),
-            "machine-formats-core names a curvyo crate: {l}"
-        );
-    }
-    assert!(manifest.contains("version = \"0.1.0\""));
-}
-
-#[test]
-fn s1_c4_machine_formats_core_forbids_unsafe_and_is_a_workspace_member() {
-    let lib = fs::read_to_string(workspace_dir().join("machine-formats-core/src/lib.rs")).unwrap();
-    assert!(lib.contains("#![forbid(unsafe_code)]"));
+fn s1_c4_machine_formats_core_is_a_git_dependency_at_a_tag_not_a_member() {
     let root = fs::read_to_string(workspace_dir().join("Cargo.toml")).unwrap();
-    assert!(root.contains("\"machine-formats-core\""));
-}
-
-#[test]
-fn s1_c4_ci_checks_the_formats_crate_has_no_curvyo_dependency() {
-    let ci = fs::read_to_string(workspace_dir().join(".github/workflows/ci.yml")).unwrap();
-    let asserted = ci
+    let members = root.split("[workspace.package]").next().unwrap();
+    assert!(
+        !members.contains("machine-formats-core"),
+        "machine-formats-core is no workspace member"
+    );
+    let line = root
         .lines()
-        .any(|l| l.contains("machine-formats-core=") && l.contains("dependency"));
+        .find(|l| l.starts_with("machine-formats-core = "))
+        .expect("workspace dependency machine-formats-core");
     assert!(
-        asserted || ci.contains("machine-formats-core"),
-        "CI does not name the formats crate"
+        line.contains("git = \"https://github.com/curvyo/machine-formats\""),
+        "{line}"
     );
-}
-
-#[test]
-fn s1_c4_formats_crate_writes_no_product_name_outside_the_declared_markers() {
-    let src = workspace_dir().join("machine-formats-core/src");
-    let allowed = [
-        "(curvyo canonical",
-        "(curvyo raster",
-        "(curvyo addon",
-        // E6 to E8 of canonical 2 (ADR bw87, note of 2026-12-26)
-        "(curvyo change_safe_z",
-        "(curvyo stock_centre",
-        "(curvyo home",
-    ];
-    let mut offenders = Vec::new();
-    for path in files_below(&src) {
-        if path.extension().is_none_or(|e| e != "rs") {
-            continue;
-        }
-        let text = fs::read_to_string(&path).unwrap();
-        for (no, line) in text.lines().enumerate() {
-            let t = line.trim_start();
-            if t.starts_with("//") || !line.to_lowercase().contains("curvyo") {
-                continue;
-            }
-            if allowed.iter().any(|m| line.contains(m)) {
-                continue;
-            }
-            offenders.push(format!("{}:{}: {}", path.display(), no + 1, t));
-        }
-    }
-    assert!(
-        offenders.is_empty(),
-        "product name in formats crate:\n{}",
-        offenders.join("\n")
-    );
-}
-
-#[test]
-fn s1_c4_the_neutral_pause_sentence_is_the_formats_crate_constant() {
-    let text =
-        fs::read_to_string(workspace_dir().join("machine-formats-core/src/gcode/changer_write.rs"))
-            .unwrap();
-    assert!(text.contains("\"Set Z again: no tool length offset\""));
-    assert!(!text.to_lowercase().contains("connector"));
+    assert!(line.contains("tag = \"v"), "{line}");
+    assert!(!line.contains("path ="), "{line}");
+    let ci = fs::read_to_string(workspace_dir().join(".github/workflows/ci.yml")).unwrap();
+    assert!(ci.contains("One machine-formats-core in the lock file"));
+    assert!(!workspace_dir().join("machine-formats-core").exists());
 }

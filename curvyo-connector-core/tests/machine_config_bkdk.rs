@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 /// The full config of the formats crate's golden (`config_v1.json`), as JSON.
 fn full() -> Value {
-    let text = include_str!("../../machine-formats-core/tests/fixtures/config/config_v1.json");
+    let text = include_str!("fixtures/machine_config/config_v1.json");
     serde_json::from_str(text).unwrap()
 }
 
@@ -224,7 +224,7 @@ fn s1b_c04_a_dialect_key_the_controller_does_not_take_is_refused() {
 fn s1b_c02_the_file_is_the_pretty_json_and_a_newline_and_the_base_is_its_sha256() {
     let config = read(&full()).unwrap();
     let (text, held) = file_text(&config).unwrap();
-    let golden = include_str!("../../machine-formats-core/tests/fixtures/config/config_v1.json");
+    let golden = include_str!("fixtures/machine_config/config_v1.json");
     assert_eq!(text, golden);
     assert!(text.ends_with("}\n"));
     assert_eq!(held.base, sha256_hex(&text));
@@ -336,7 +336,7 @@ fn s1b_c06_while_the_stored_config_is_newer_a_canonical_job_is_refused_and_diale
 /// and nothing else in front of it.
 #[test]
 fn s2_c02_a_format_2_config_reads_and_a_broken_list_rule_names_its_path() {
-    let text = include_str!("../../machine-formats-core/tests/fixtures/config/config_v2.json");
+    let text = include_str!("fixtures/machine_config/config_v2.json");
     let mut value: Value = serde_json::from_str(text).unwrap();
     assert_eq!(read(&value).unwrap().outputs.len(), 4);
     value["outputs"][2]["output"] = json!(1);

@@ -18,13 +18,15 @@ mod common;
 
 use common::service::{CTL, Service, deadline, service, service_in};
 
-const FULL: &str = include_str!("../../machine-formats-core/tests/fixtures/config/config_v1.json");
+const FULL: &str =
+    include_str!("../../curvyo-connector-core/tests/fixtures/machine_config/config_v1.json");
 const STOCK: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/config/config_v1_stock.json");
-const MARKER: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/config/config_v1_laser_marker.json");
+    include_str!("../../curvyo-connector-core/tests/fixtures/machine_config/config_v1_stock.json");
+const MARKER: &str = include_str!(
+    "../../curvyo-connector-core/tests/fixtures/machine_config/config_v1_laser_marker.json"
+);
 const EMPTY: &str =
-    include_str!("../../machine-formats-core/tests/fixtures/config/config_v1_empty.json");
+    include_str!("../../curvyo-connector-core/tests/fixtures/machine_config/config_v1_empty.json");
 
 fn golden(text: &str) -> Value {
     serde_json::from_str(text).unwrap()

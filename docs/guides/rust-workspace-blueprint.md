@@ -118,6 +118,11 @@ single-threaded async runtime.
 Curvyo's own example of a `-core` crate that several machine families share is `machine-formats-core`: the families
 `gcode`, `laser`, `plotter` and `embroidery` each hold a job type and the writers of their file formats (ADR g155, ADR myjw).
 Ruida, Epilog and xTool are not built; they are slices H to J of `specs/1n95-open-machine-connector`.
+Since the cut (2026-12-27) it is no member of this workspace: it lives in https://github.com/curvyo/machine-formats
+(MIT OR Apache-2.0) and the workspace takes it as a git dependency at a release tag, like `vectrace`
+(`machine-formats-core = { version, git, tag }` in `[workspace.dependencies]`, `allow-git` in `deny.toml`, a Renovate group,
+one copy in `Cargo.lock` checked by CI). A `*-core` crate that moves out leaves `discover-core-crates` by suffix and is
+appended by name.
 
 One shared `Cargo.lock` for everything, even when different crates need
 different toolchains (see §4) — CI just `cd`s into each crate's directory

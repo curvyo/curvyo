@@ -32,7 +32,7 @@
 #                        go stale, and `--workspace` is not more expensive
 #                        here than the split would have been.
 #   core-wasm32       — one job per workspace member whose name ends in
-#                        `-core`, plus `curvyo-editor-wasm` and the external `vectrace` (see its own
+#                        `-core`, plus `curvyo-editor-wasm` and the external `vectrace` and `machine-formats-core` (see its own
 #                        comment) — discovered via `cargo metadata`, not
 #                        hardcoded, so a new `*-core` crate is picked up with
 #                        no workflow edit at all. Builds for
@@ -401,8 +401,9 @@ jobs:
 
   # Discovers the crates core-wasm32 below runs against, instead of a
   # hand-maintained list that silently misses a new crate: every workspace
-  # member whose name ends in `-core`, plus `curvyo-editor-wasm`, and the external `vectrace` appended by name (see that
-  # job's comment for why it's included by name rather than by suffix).
+  # member whose name ends in `-core`, plus `curvyo-editor-wasm`, and the external `vectrace` and `machine-formats-core` (git dependencies since
+  # the cut, ADR g155 decision 6) appended by name (see that job's comment for why they are included by name
+  # rather than by suffix).
   discover-core-crates:
     name: discover core crates
     runs-on: ubuntu-latest
@@ -416,7 +417,7 @@ jobs:
         run: |
           set -euo pipefail
           crates=$(cargo metadata --no-deps --format-version=1 \
-            | jq -c '[.packages[].name | select(endswith("-core") or . == "curvyo-editor-wasm")] + ["vectrace"]')
+            | jq -c '[.packages[].name | select(endswith("-core") or . == "curvyo-editor-wasm")] + ["vectrace", "machine-formats-core"]')
           echo "Discovered: $crates"
           echo "crates=$crates" >> "$GITHUB_OUTPUT"
 
@@ -446,13 +447,12 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install the pinned Rust toolchain
         run: rustup show
-      - name: "Assert the curvyo dependencies of crypto-core, account-core, sync-core, sync-server, connector-io and machine-formats-core (ADR g155 decision 4: none)"
+      - name: "Assert the curvyo dependencies of crypto-core, account-core, sync-core, sync-server and connector-io"
         run: |
           set -euo pipefail
           meta=$(cargo metadata --no-deps --format-version=1)
           status=0
           for spec in "curvyo-crypto-core=" "curvyo-account-core=" "curvyo-sync-core=curvyo-crypto-core" \
-                      "machine-formats-core=" \
                       "curvyo-sync-server=curvyo-account-core,curvyo-crypto-core,curvyo-dnssd-io,curvyo-sync-core" \
                       "curvyo-connector-io=curvyo-connector-core,curvyo-crypto-core,curvyo-dnssd-io,curvyo-sync-core"; do
             crate=${spec%%=*}
@@ -520,6 +520,15 @@ jobs:
           versions=$(grep -A1 '^name = "rten"$' Cargo.lock | grep -c '^version')
           if [ "$versions" != 1 ]; then
             echo "::error::Cargo.lock has $versions versions of rten; bump curvyo-imageai-core and the vectrace tag together"
+            exit 1
+          fi
+      - name: One machine-formats-core in the lock file
+        # ADR g155 decision 7: `MachineConfig` and `Program` cross from the family crates into
+        # `curvyo-connector-core`; two versions would be two types.
+        run: |
+          versions=$(grep -A1 '^name = "machine-formats-core"$' Cargo.lock | grep -c '^version')
+          if [ "$versions" != 1 ]; then
+            echo "::error::Cargo.lock has $versions versions of machine-formats-core; bump the tag in the workspace Cargo.toml only"
             exit 1
           fi
 
@@ -770,8 +779,8 @@ jobs:
           cargo test --target wasm32-unknown-unknown -p curvyo-laser-core --test adjust_goldens
           # specs/0160-embroidery adrs.md EM9: the DST goldens (the port's tatami rows among them).
           cargo test --target wasm32-unknown-unknown -p curvyo-embroidery-core --test dst_goldens --test format_goldens
-          # bkdk slice 5: the formats crate's own embroidery goldens, the ones the published repo compares.
-          cargo test --target wasm32-unknown-unknown -p machine-formats-core --test embroidery_goldens
+          # The formats crate's own embroidery goldens run in its repository's CI (curvyo/machine-formats,
+          # ADR g155 decision 6); the two test targets above are Curvyo's, written through the crate.
 
   # Dependency-graph/license check, not compiled code — one run sees every
   # target deny.toml's [graph] lists (including wasm32-unknown-unknown),

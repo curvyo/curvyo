@@ -9,6 +9,12 @@ re-measured after refactors R1, R2 and R4 (same branch, 2026-12-07). Section 2 i
 shape. Section 3 has the recipes; axes A, C and E1 follow them now, the others still follow the
 "today" column of section 1 until their refactor lands.
 
+**Since the cut (2026-12-27, ADR g155 decision 6) `machine-formats-core` is no workspace member.** A path that starts
+with `machine-formats-core/` below is a path in https://github.com/curvyo/machine-formats (a git dependency at a release
+tag in the workspace `Cargo.toml`). A change there is a PR in that repository, a tag, and a bump of the tag here (Renovate
+opens it); a golden of the crate is compared in its CI, and Curvyo's end-to-end goldens in the family crates fail here on
+a changed byte. No file of the crate can be edited in this checkout.
+
 ## 1. Today's touch points
 
 **Method.** `git log --stat` cannot isolate one member. All four CNC dialects came in one commit
@@ -150,7 +156,7 @@ the feature spec.
    of `t049`) is one file with `rules: super::grbl::FACTS.rules`, plus the four registry lines,
    its three goldens (data) and the test arms above: two production files for two twins, and the
    table test asserts the rules are equal. A controller with words the rule table lacks (Smoothie,
-   Duet, Masso, UCCNC, Generic in `t049`) adds the field or variant to `rules.rs`, which the one
+   Duet, Masso, UCCNC, Generic in `t049`) adds the field or variant to `src/gcode/rules.rs` of the formats crate's repository (a PR there, a tag, a bump here), which the one
    writer reads; the writer never compares a dialect.
    Since `bn46-cnc-flat-and-round-operations` the `arcs` field has three values (`Helical`, `FlatArcs`, `Chords`); a dialect without a quoted helical arc stays on `FlatArcs`.
 4. Stays manual: the project `format_version` bump for the new stored key (Frage 559 was answered A on 2026-12-07: the bump stays, see section 6), and the docs.
@@ -169,19 +175,19 @@ There is no table yet (§5: one member). The PR that adds the second format:
 
 ### C. An embroidery file format (Husqvarna HUS, say)
 
-1. Create the folder `machine-formats-core/src/embroidery/formats/hus/` (bkdk slice 5, ADR myjw: the writers and readers
+1. In the formats crate's repository, create the folder `src/embroidery/formats/hus/` (bkdk slice 5, ADR myjw: the writers and readers
    live in the formats crate, `StitchJob` is their input) with `write.rs` and `read.rs`. A format that shares a block with
    another (PES with PEC) keeps the block as a further file of its folder. Add the variant to `embroidery::Format` and its arms of
    `Format::{write, read}` in `embroidery/mod.rs`.
 2. Add the variant and its arms to the stored table `curvyo-embroidery-core/src/formats/mod.rs` (`OutputFormat`: key,
    label, maker and `first_record_version` stay Curvyo's; its `format` column points to the crate's `Format`). The writer
    dispatch, the import filter (`of_file_name` returns every format, as each one reads) and the pick come from the table.
-3. Add the goldens: the crate's own `machine-formats-core/tests/fixtures/embroidery/literal.hus` (written and read back), and
+3. Add the goldens: the crate's own `tests/fixtures/embroidery/literal.hus` in its repository (written and read back), and
    the end-to-end `embroidery_mvp_two_colours.hus` for a writer, `embroidery_long_jump.hus` and
    `embroidery_import/<source>.hus` for a reader in `curvyo-embroidery-core/tests/fixtures`. The golden tests discover them
    from `ALL`.
 4. Stays manual:
-   - a bullet in `machine-formats-core/NOTICE.md` when the code is ported (licence; the guard checks that
+   - a bullet in the crate repository's `NOTICE.md` when the code is ported (licence; the guard checks that
      `src/embroidery/formats/<key>/write.rs` and `read.rs` are named; the Licences view reads this notice and the
      embroidery-core one as one pyembroidery entry);
    - the format magic only in the crate: `curvyo-embroidery-core/tests/format_guard.rs` fails when a magic or header word
@@ -199,13 +205,13 @@ plus a new Send path on the embroidery page), not an extension. Later ones follo
 
 ### D. A cutter language (Roland CAMM-GL, say)
 
-1. Create the writer `machine-formats-core/src/plotter/camm_gl.rs`, a
+1. In the formats crate's repository, create the writer `src/plotter/camm_gl.rs`, a
    `fn(&PlotterJob) -> String` on the crate's job type (the caller words `title`; the crate names no
    product). Map the cutter's values to the job in `curvyo-cutter-core/src/plotter_job.rs`. Create
    `curvyo-cutter-core/src/formats/camm_gl.rs` with `pub(crate) const FACTS: CutterFormat`. All the
    capability facts are set explicitly: no defaults, so each one is a decision.
 2. Add four lines in `formats/mod.rs`.
-3. Add the goldens `cutter_camm_gl_<case>.<ext>` in `curvyo-cutter-core/tests/fixtures` and one from a hand-written `PlotterJob` in `machine-formats-core/tests/fixtures/plotter`.
+3. Add the goldens `cutter_camm_gl_<case>.<ext>` in `curvyo-cutter-core/tests/fixtures` and, in the crate's repository, one from a hand-written `PlotterJob` in `tests/fixtures/plotter`.
 4. Optional, a built-in machine: one const and one `BUILTINS` row (F1).
 5. A language that needs its own machine settings (like CutcutGo's Z heights) is not an extension.
    It adds stored fields to `CutterValues`, the record and copy readers, the fields view and the

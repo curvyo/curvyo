@@ -1,8 +1,0 @@
-(curvyo canonical 1 spindle)
-G21 G90 G17 G94
-M3 S12000
-G0 Z5
-M68 E4 Q130
-G0 Z5
-M5
-M2

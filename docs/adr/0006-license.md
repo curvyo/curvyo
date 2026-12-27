@@ -166,3 +166,12 @@ customer's decision of 2026-12-14 (spec `1n95`, Frage 438y A, Frage hp73 B):
 [ADR 72h7](72h7-connector-in-its-own-repository.md). Its precondition is the consent of every
 copyright holder of the moved code. Curvyo itself stays AGPL-3.0-or-later. The decision above is
 unchanged.
+
+## Reader's note, 2026-12-27
+
+`machine-formats-core` (the machine writers and readers, [ADR g155](g155-machine-formats-core-in-its-own-repository.md)) left
+the workspace for https://github.com/curvyo/machine-formats and is MIT OR Apache-2.0, relicensed from AGPL-3.0-or-later by
+its only human author (Frage js0z A, 2026-12-23); twenty of its embroidery files carry
+`(MIT OR Apache-2.0) AND MIT` for the pyembroidery code they port. Curvyo takes it as a git dependency at the tag `v0.1.0`
+like `vectrace`; the permissive licences are in the `deny.toml` allow-list, so it needs no exception row. The decision above
+is unchanged.

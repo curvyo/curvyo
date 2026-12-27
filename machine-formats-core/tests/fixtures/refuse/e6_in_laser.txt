@@ -1,1 +1,0 @@
-Line 4: (curvyo change_safe_z) is not taken in a laser job

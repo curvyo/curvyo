@@ -1,1 +1,0 @@
-Line 3: a byte outside printable ASCII is not taken

@@ -1,5 +1,0 @@
-(curvyo canonical 2 laser)
-(curvyo home)
-(curvyo home)
-G21 G90 G17 G94
-M2
