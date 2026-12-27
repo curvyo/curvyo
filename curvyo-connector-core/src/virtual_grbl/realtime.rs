@@ -90,6 +90,7 @@ impl VirtualGrbl {
         self.pos = status::position_of(self);
         self.rx.clear();
         self.queue.clear();
+        self.pin_queue.clear();
         self.running = None;
         self.planned = self.pos;
         self.speed_sq = 0.0;
@@ -119,6 +120,7 @@ impl VirtualGrbl {
     pub(super) fn alarm(&mut self, code: u16) {
         self.pos = status::position_of(self);
         self.queue.clear();
+        self.pin_queue.clear();
         self.running = None;
         self.planned = self.pos;
         self.spindle = (Spindle::Off, 0.0);

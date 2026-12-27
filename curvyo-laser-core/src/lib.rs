@@ -86,6 +86,7 @@ mod job_write_addon;
 mod job_write_canonical;
 mod job_write_frame;
 mod job_write_lacks;
+mod job_write_outputs;
 mod job_write_program;
 mod job_write_ramp;
 mod job_write_ticks;
@@ -269,13 +270,14 @@ pub mod job {
     };
     pub use crate::job_write_addon::{AirOut, block_flow, marker_line};
     pub use crate::job_write_canonical::{
-        CanonicalJob, CanonicalMarks, canonical_job, canonical_job_with, canonical_program,
+        CanonicalJob, CanonicalMarks, canonical_job, canonical_job_outputs, canonical_program,
         canonical_program_with, canonical_version, write_canonical,
     };
     pub use crate::job_write_frame::FRAME_FEED;
     pub use crate::job_write_lacks::{
         format_lacks, job_refusals, lack_sentence, lack_short, stated_max,
     };
+    pub use crate::job_write_outputs::Pair as OutputPair;
     pub use crate::output_settings::{
         DEFAULT_MATERIAL_FIELD, FIXTURE_MATERIAL_FIELD, OutputSettings, REFERENCE_MARKS_FIELD,
         ReferenceMarks, START_FIELD, Start, USER_ORIGIN_FIELD, USER_ORIGIN_LIMIT_UM,

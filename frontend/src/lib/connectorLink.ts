@@ -127,6 +127,9 @@ export interface LinkEntry {
   /** The page's job whose start the connector took, while the status still reads it `Ready`: its
    * Ready line is not said in between (`0134` UX P8). */
   startedJob: string | null;
+  /** A hand switch of an output was sent while this job is held (cleared when the hold ends): a
+   * failure after the next Resume is the restore's (`specs/bkdk` S2b-C12). */
+  handSwitched: boolean;
   /** The press that waits for its answer, in either place. */
   busy: Busy | null;
   /** A status read runs. */
@@ -209,6 +212,7 @@ const EMPTY: LinkEntry = {
   startStep: false,
   notStarted: null,
   startedJob: null,
+  handSwitched: false,
   busy: null,
   reading: false,
   readError: null,
@@ -316,6 +320,7 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
       stoppedHere: changed ? now.busy === "stop" : now.stoppedHere,
       notStarted: ours ? now.notStarted : null,
       startedJob: started ? now.startedJob : null,
+      handSwitched: status.state.name === "Paused" && now.handSwitched,
       status,
       held,
       lost: false,

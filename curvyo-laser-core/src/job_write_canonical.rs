@@ -11,6 +11,7 @@ use machine_formats_core::laser::{
 use crate::job_moves::Job;
 use crate::job_write::dialect;
 use crate::job_write_addon::AirOut;
+use crate::job_write_outputs::{Pair, place_outputs};
 use crate::job_write_program::program_of;
 use crate::machine_profile::OutputFormat;
 
@@ -25,7 +26,19 @@ pub fn canonical_program(job: &Job, air: Option<&AirOut>) -> Program {
 /// marker, or `M68 E<n> Q<flow>` for a hook output and `M67 E<n> Q<flow>` for a pin output.
 #[must_use]
 pub fn canonical_program_with(job: &Job, air: AirWord) -> Program {
-    from_laser_program(&program_of(job), air).0
+    built(&program_of(job), air, &[]).0
+}
+
+/// The program of `program` with its blocks' output words and where its marks stand in the body.
+fn built(
+    program: &machine_formats_core::laser::LaserProgram,
+    air: AirWord,
+    pairs: &[Option<Pair>],
+) -> (Program, Option<[usize; 2]>) {
+    let (mut out, marks) = from_laser_program(program, air);
+    let (body, marks) = place_outputs(program, std::mem::take(&mut out.body), marks, pairs);
+    out.body = body;
+    (out, marks)
 }
 
 /// The canonical version `job`'s text needs (the program's own rule: 2 for a job that homes
@@ -58,14 +71,16 @@ pub struct CanonicalMarks {
 /// The canonical text of `job` and its marks (`specs/bkdk` S1b-C20, S1b-C36).
 #[must_use]
 pub fn canonical_job(job: &Job, air: Option<&AirOut>) -> CanonicalJob {
-    canonical_job_with(job, AirWord::marker_if(air.is_some()))
+    canonical_job_outputs(job, AirWord::marker_if(air.is_some()), &[])
 }
 
-/// [`canonical_job`] with the air pump's flow carried as `air` says (S2-C8).
+/// [`canonical_job`] with the air pump's flow carried as `air` says (S2-C8: the marker, or `M68`/`M67`
+/// for an air output) and each block's output words (S2b-C3, see `built`);
+/// the marks' lines count them.
 #[must_use]
-pub fn canonical_job_with(job: &Job, air: AirWord) -> CanonicalJob {
+pub fn canonical_job_outputs(job: &Job, air: AirWord, pairs: &[Option<Pair>]) -> CanonicalJob {
     let program = program_of(job);
-    let (built, marks) = from_laser_program(&program, air);
+    let (built, marks) = built(&program, air, pairs);
     let written = machine_formats_core::gcode::canonical::write(&built);
     // invariant: `from_laser_program` names instructions of `built`, and `write` gives every
     // instruction a line, so a mark's index is in `written.lines`

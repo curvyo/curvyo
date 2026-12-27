@@ -106,6 +106,7 @@ impl GrblController {
         self.restore_absolute();
         stream.fill(self.owed_bytes(), &mut self.out);
         self.relative |= stream.take_sent_relative();
+        self.pins_written(&mut stream);
         if stream.drained() {
             stream.finished_at_report = Some(self.reports);
         }

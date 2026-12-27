@@ -1,6 +1,7 @@
 //! Reading an operation's typed feeds, spindle speed, safe range, tabs from its stored settings
 //! (`specs/0161-cnc-output` criteria 37, 38, 49).
 
+use curvyo_library_core::{OPERATION_OUTPUT_KEY, OperationOutput};
 use serde_json::{Map, Value};
 
 use crate::operation_options::{DEFAULT_TAB_HEIGHT_MM, OperationSettings, height_at_most};
@@ -84,6 +85,11 @@ impl OperationSettings {
             v.as_u64()
                 .and_then(SafeRange::new)
                 .map(|p| self.safe_range = Some(p))
+                .is_some()
+        });
+        take(OPERATION_OUTPUT_KEY, &mut |v| {
+            OperationOutput::read(v)
+                .map(|o| self.output = Some(o))
                 .is_some()
         });
         damaged

@@ -1335,3 +1335,65 @@ The debt rows that close here are removed in the same commit as the code that cl
 For the product owner: S5-C9's wording still names the crate's README and the "Debts before the cut" list; the README now lives in the
 crate's repository and nothing here reads it. The wording needs a decision (name the ADR and blueprint only, or keep the README as a
 reviewed item at each tag).
+
+## C34 (2026-12-27): slice 2b, outputs from operations and the wider hand switch (ADR 0hq1)
+
+Read on the branch at 66b2fdcd4, with the crate checkout `machine-formats` 94bd52f (v0.1.0). The decisions are in ADR
+[0hq1](../../docs/adr/0hq1-outputs-from-operations-and-the-held-hand-switch.md), which amends 57jb, e7py, dqvc and hg07.
+Each item is **(Proposal)**; the concept is the customer's (Fragen 0rf4 B, 4bxh B + C).
+
+**Crate check: `machine-formats-core` v0.1.0 is enough; nothing is OPEN for the lead.**
+- The resolver already turns `Instruction::Output` into the bytes S2b-C3 and S2b-C15 expect: `G4 P0` and the marker for
+  a hook, `M62 P3` and `M63 P3` for a pin on `*-grblhal`.
+- It already refuses a pin on other keys with S2b-C4's words ("Line n: output 2 is a pin and mill-grbl writes no
+  M62"), and refuses a spindle hook inside a cut.
+- `from_laser_program` and `from_spindle_job_mapped` write no operation output, so Curvyo inserts the words into the
+  public `Program.body` itself (0hq1 decision 3).
+- A `from_laser_program_mapped` with per-move starts would make the laser walk unnecessary. It is a debt row worded for
+  `curvyo/machine-formats` and is not needed for this slice.
+
+**Placement.**
+
+| Part | Where | What |
+|---|---|---|
+| Stored type | `curvyo-library-core/src/operation_output.rs` (new) | `OperationOutput { output: OutputNo, pct: Option<LevelPct> }` (the newtypes of CLAUDE.md section 5; the JSON bytes are `{"n":2}` or `{"n":4,"pct":60}`), read and write of `output`, `words(&[OutputEntry]) -> Result<[Instruction; 2], Missing>`; new edge to `machine-formats-core` |
+| Laser field | `curvyo-laser-core/src/operation_settings.rs` | `Stored.output` beside `air_flow_pct` |
+| CNC field | `curvyo-cnc-core/src/operation_options.rs`, `operation_options_read.rs` and `operation_options_write.rs` | `OperationSettings.output`, key in `op_settings` |
+| Feature | `curvyo-document-core/src/features.rs`, `features_used.rs` | `machine.operation_output` v1 Readonly; a helper over `any_operation` for laser and CNC pages |
+| Laser body | `curvyo-laser-core/src/job_write_outputs.rs` (new), `job_write_canonical.rs` | `move_starts`, the inserts, the merge, the marks remap; one optional pair per block |
+| CNC body | `curvyo-cnc-core/src/gcode/canonical_outputs.rs` (new), `gcode/canonical.rs` | the inserts on `starts`, stepped back over `ToolChange` and `SpindleOn`; the `starts` remap |
+| Row, step | `curvyo-editor-wasm/src/session/operations/output.rs` (new) | the Output row from the held config, the step "Edit output" |
+| Send, Export | `curvyo-editor-wasm/src/session/output/operation_outputs.rs` (new); `send.rs`, `export.rs` | the pairs, the S2b-C5 and S2b-C6 checks, the `write_dialect` translation, "Operation <name>:" mapping |
+| Hand switch rules | `curvyo-connector-core/src/addon/hand.rs` | `HandSwitch::{Hook, Pin { output, line }}`, the held states, the pin key rule |
+| Pin parse, readout | `curvyo-connector-core/src/gcode_words.rs`, `addon/wire.rs` | `pin_word`; `Addons.pins: Vec<PinValue>` |
+| Command, event | `curvyo-connector-core/src/machine/event.rs` | `ControllerCommand::SetPin { line }`, `Event::PinAnswered { pin, error, busy }` (`busy` is internal, not on the wire) |
+| GRBL pins | `curvyo-connector-io/src/grbl/pins.rs` (new) | `Owed::Pin`, nothing in flight or `Busy`, the values, the off words at the end |
+| Hub | `curvyo-connector-io/src/hub/addons/outputs.rs` (or `held.rs` past 500 lines) | a hook `set` while held, the notes of the job's value, the Resume restore through `resume_by` |
+| Proof double | `curvyo-connector-core/src/virtual_grbl/` (`parse.rs`, `mod.rs`), `curvyo-connector-io/examples/grbl_virtual.rs` | grblHAL identity: the `GrblHAL` banner and the aux words, behind `--grblhal` |
+
+**OPEN for the product owner: criteria the code makes me restate.** No Frage is opened: each has a safe default, which
+is what ADR 0hq1 builds.
+1. **S2b-C1, S2b-C2 and S2b-C5 say "the page's copy".** *(Answered: the spec's S2b-C5 is restated to the held config.)*
+   - The copy holds no output list (C28 decision 8; a CNC copy has none).
+   - Read instead: "the config the session holds from the page machine's connector".
+   - Not connected: a stored field shows by its number, and Export of such a job is refused by name until the machine
+     is connected. The texts are the ux-engineer's.
+2. **S2b-C11 for pins.** *(Answered: S2b-C11 and S2b-C15 (d), "tool-change hold or M0", are restated.)*
+   - A pin word by hand is written only while the controller has taken every sent job line. That is always so at a
+     tool-change hold, and in a feed hold only once the planner has room.
+   - Otherwise the answer is `Busy`, "The controller is still taking the job's lines".
+   - Reason: `on_answer` gives an `ok` to `owed` before the stream, and a word behind unanswered lines would act only
+     after Resume.
+   - S2b-C15 (d) then proves the pin at a CNC tool-change hold (a page with two tools), and the hook in a feed hold.
+3. **S2b-C15 (b) and (c) need the virtual GRBL's grblHAL identity** (`--grblhal`).
+   - Plain GRBL 1.1 answers `M62` with `error:20`.
+   - A `*-grblhal` key is refused unless the banner says `GrblHAL`.
+4. **S2b-C8: the air's analog pin also gets its off word after a Stop.** Every pin's safe value is off. A job that ends
+   normally already writes `M67 E<n> Q0`, so only Stop and a failure change.
+5. **S2b-C10, no controller:** a pin by hand answers `WrongState` (no new code). *(Answered: built so; S2b-C8 is restated to "since the last job's end or since the link opened".)*
+6. **S2b-C12, "the acked line":** this holds as written, because a pin by hand needs nothing in flight (item 2). The
+   job's value is the last value set at the place the controller took.
+
+**Not touched.** The sync server; the project `format_version`; canonical version 1; machine config format 2;
+`CONFIG_FORMAT` 11; hook protocol 1; the error codes; the `SetOutput` shape; the limit of 2 add-ons; Continue job's
+rules (S2-C11).

@@ -31,7 +31,9 @@ use serde::Serialize;
 
 use super::Session;
 
-pub(in crate::session) use config_link::{ConfigLinks, Mode, config_check};
+pub(in crate::session) use config_link::{
+    ConfigLinks, Mode, cause_text, config_check, takes_no_outputs,
+};
 pub(in crate::session) use edit::FollowOffer;
 
 /// A machine family as the Machines tab sorts it.

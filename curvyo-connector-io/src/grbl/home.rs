@@ -43,6 +43,16 @@ pub enum Owed {
     Offsets,
     /// A line of a points operation (`$#`, `$G` or the point line), with its bytes.
     Points(usize),
+    /// A pin word written outside the job's stream: a hand switch (`hand`) or an off word of
+    /// a job's end (`specs/bkdk` S2b-C8, S2b-C10).
+    Pin {
+        /// The bytes of the line.
+        bytes: usize,
+        /// The word's pin and value.
+        set: crate::grbl::pins::PinSet,
+        /// A hand switch, not an off word.
+        hand: bool,
+    },
 }
 
 impl Owed {
@@ -55,7 +65,8 @@ impl Owed {
             | Self::Pulse { bytes, .. }
             | Self::Probe { bytes, .. }
             | Self::SettingLine(bytes)
-            | Self::Points(bytes) => bytes,
+            | Self::Points(bytes)
+            | Self::Pin { bytes, .. } => bytes,
             Self::Home => HOME_LINE.len(),
             Self::Absolute => crate::grbl::distance::G90.len(),
             Self::Offsets | Self::Unlock => 3,

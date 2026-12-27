@@ -385,6 +385,8 @@ mod linked_clone;
 mod loro_1_20_bytes;
 #[path = "loro_revival_canary.rs"]
 mod loro_revival_canary;
+#[path = "machine_operation_output_format.rs"]
+mod machine_operation_output_format;
 #[path = "machine_profile.rs"]
 mod machine_profile;
 #[path = "manufacturing.rs"]
@@ -566,5 +568,7 @@ fn every_test_file_is_in_a_test_binary() {
 
 #[path = "acceptance_0022_r_tester.rs"]
 mod acceptance_0022_r_tester;
+#[path = "acceptance_bkdk_s2b_tester.rs"]
+mod acceptance_bkdk_s2b_tester;
 #[path = "acceptance_x0k2_slice7_tester.rs"]
 mod acceptance_x0k2_slice7_tester;

@@ -2,6 +2,7 @@
 //! `adrs.md` CN2, CN17): per kind its depth, tool, tabs and choices in `op_options`, the typed
 //! feeds in `op_settings`, their ranges and how damage reads.
 
+use curvyo_library_core::OperationOutput;
 use serde_json::{Map, Value};
 
 use crate::flat_options::FlatOptions;
@@ -55,6 +56,9 @@ pub struct OperationSettings {
     pub rpm: Option<Rpm>,
     /// This operation's own safe-range position (criterion 12); `None` follows the page's.
     pub safe_range: Option<SafeRange>,
+    /// The machine output the operation switches for its moves (`specs/bkdk` S2b-C2); `None`
+    /// switches none.
+    pub output: Option<OperationOutput>,
     /// A Profile's automatic tabs per path (criterion 49).
     pub tab_count: TabCount,
     /// A Profile's tab width along the outline.
@@ -162,6 +166,7 @@ impl OperationSettings {
             plunge: None,
             rpm: None,
             safe_range: None,
+            output: None,
             tab_count: TabCount::default(),
             // invariant: the default lies within the range
             tab_width: TabWidth::new(DEFAULT_TAB_WIDTH_MM).unwrap_or_else(|| unreachable!()),

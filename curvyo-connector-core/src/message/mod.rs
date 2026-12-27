@@ -385,8 +385,9 @@ pub enum Message {
     GetAddons,
     /// Switches one hook-driven output by hand (owner only, `specs/bkdk` S2-C12): the connector
     /// runs the add-on's `set` and pushes `Addons` with its `value`. `value` is 0 to 100; a
-    /// switch takes 0 or 100. Refused `Busy` while a job runs, is held or is paused, and
-    /// `NotForController` for a pin; an older connector answers `UnknownType`.
+    /// switch takes 0 or 100. A pin is written by the controller (S2b-C10) and the switch works
+    /// while a job is held (S2b-C11). Refused `Busy` while a job runs, and `NotForController` for
+    /// a pin whose dialect writes no pin word; an older connector answers `UnknownType`.
     SetOutput {
         /// The logical output's number in the machine config.
         output: u16,
@@ -402,6 +403,10 @@ pub enum Message {
         /// left out when none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         end_failed: Option<crate::addon::AddonFailure>,
+        /// The last value the connector set each pin output to, by a job line or by hand
+        /// (`specs/bkdk` S2b-C13); left out when none, ignored by an older reader.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pins: Vec<crate::addon::PinValue>,
     },
     /// Asks for the maintenance tasks; the answer is `ServiceTasks`, and the connection gets one
     /// on every change from then on (`specs/zxzg-machine-maintenance`). `units` on any service

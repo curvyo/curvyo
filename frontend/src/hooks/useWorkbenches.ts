@@ -349,8 +349,8 @@ export function useWorkbenches(editor: EditorSession) {
       /** The config link of `id` (Setup row, block), `null` while the connector is out of reach. */
       configView: (id: string) => JSON.parse(getSession()?.machine_config_view_json(id) ?? "null") as ConfigView | null,
       /** The Outputs group of `id` (`specs/bkdk` slice 2), `null` while it is not shown. */
-      outputsView: (id: string, addons: string, jobState: string) =>
-        JSON.parse(getSession()?.machine_outputs_json(id, addons, jobState) ?? "null") as OutputsView | null,
+      outputsView: (id: string, addons: string, jobState: string, pins: string) =>
+        JSON.parse(getSession()?.machine_outputs_json(id, addons, jobState, pins) ?? "null") as OutputsView | null,
       /** One edit of `id`'s outputs: the empty string when made, else the words. */
       outputsEdit: (id: string, command: object) => run((session) => session.machine_outputs_edit(id, JSON.stringify(command))) ?? "",
       /** The hand switch of output `output` of `id`'s connector: "" when sent, else the refusal. */
@@ -361,7 +361,11 @@ export function useWorkbenches(editor: EditorSession) {
         } catch {
           return "Connection lost";
         }
-        if (answer.kind === "sent") return "";
+        if (answer.kind === "sent") {
+          // a hand switch in a hold: the next failure after Resume is the restore's (S2b-C12)
+          if (linkStore.get(id).status?.state.name === "Paused") linkStore.patch(id, { handSwitched: true });
+          return "";
+        }
         return answer.message ?? answer.error?.message ?? "Connection lost";
       },
       /** The last write of `id`'s config, which outlives the link: its failure stays told. */

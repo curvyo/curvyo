@@ -1,8 +1,8 @@
 //! Executes one line on the virtual GRBL: the planner queue, the probe cycle, the soft limits.
 
 use super::{
-    Action, MAX_LINE, Modal, VirtualGrbl, arc_segments, block, codes, parse_line, probe, status,
-    system,
+    Action, MAX_LINE, Modal, VirtualGrbl, arc_segments, block, codes, parse_line_for, probe,
+    status, system,
 };
 
 impl VirtualGrbl {
@@ -31,7 +31,7 @@ impl VirtualGrbl {
             return true;
         }
         let mut modal = self.modal;
-        match parse_line(line, &mut modal, self.planned) {
+        match parse_line_for(line, &mut modal, self.planned, self.hal) {
             Err(code) => {
                 self.print(&format!("error:{code}"));
                 true
@@ -120,6 +120,14 @@ impl VirtualGrbl {
                     }
                     self.probing = Some((kind, end));
                     answer = false;
+                }
+                Action::Output { pin, value, now } => {
+                    if now || (self.queue.is_empty() && self.running.is_none()) {
+                        self.set_pin(pin, value);
+                    } else {
+                        let ahead = self.started + self.queue.len() as u64;
+                        self.pin_queue.push_back((ahead, pin, value));
+                    }
                 }
                 Action::Pause => {
                     // Every queued move finished: GRBL holds with nothing to decelerate.

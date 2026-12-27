@@ -288,6 +288,10 @@ fn body(family: &FamilyPage, row: &Value, view: &Value) -> Option<FamilyBodyView
             let mut fields = fields;
             if let Some(map) = fields.as_object_mut() {
                 map.insert("passes".to_owned(), row["passes"].clone());
+                // The Output row after Step-down (`specs/bkdk` S2b-C1), absent where it is not shown.
+                if let Some(output) = row.get("machine_output") {
+                    map.insert("machineOutput".to_owned(), output.clone());
+                }
                 // A V-carve's own limit (its bit's cutting length) is already in its numbers.
                 map.entry("maxDepth".to_owned())
                     .or_insert_with(|| Value::from(page.depth_limit_mm()));

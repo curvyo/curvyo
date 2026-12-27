@@ -61,6 +61,7 @@ impl Controller for GrblController {
             | ControllerCommand::JogHold { .. }
             | ControllerCommand::JogCancel => self.jog_command(command, at),
             ControllerCommand::SetZero { axes } => self.zero_command(*axes),
+            ControllerCommand::SetPin { line } => self.set_pin(line),
             ControllerCommand::ReadPoints => self.read_points_command(),
             ControllerCommand::SetPoint { key, how } => self.set_point_command(*key, *how),
             ControllerCommand::MovePath { legs, homed } => self.move_path_command(legs, *homed, at),
@@ -149,11 +150,16 @@ impl Controller for GrblController {
                 stream.finished_at_report = Some(self.reports);
             }
         }
+        self.note_pins();
         if !self.closed {
             self.note_homing(at);
             self.note_arrival();
         }
         self.take()
+    }
+
+    fn pins(&self) -> Vec<(u32, u8)> {
+        self.pin_track.values()
     }
 
     fn set_locked_points(&mut self, keys: Vec<curvyo_connector_core::PointKey>) {
@@ -180,5 +186,6 @@ impl Controller for GrblController {
             stream.fill(owed, &mut self.out);
             self.relative |= stream.take_sent_relative();
         }
+        self.note_pins();
     }
 }

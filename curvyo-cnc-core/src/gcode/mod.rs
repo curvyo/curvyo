@@ -5,6 +5,7 @@
 //! (a described change, the changer) and the frame writer.
 
 mod canonical;
+mod canonical_outputs;
 mod dialects;
 mod frame;
 mod plan;
@@ -30,8 +31,9 @@ use crate::units::Rpm;
 
 pub use canonical::{
     CanonicalJob, ChangeSource, JobData, canonical_data, canonical_job_mapped,
-    canonical_pass_starts, write_canonical,
+    canonical_job_mapped_outputs, canonical_pass_starts, write_canonical,
 };
+pub use canonical_outputs::OutputPair;
 pub use dialects::OutputFormat;
 pub use plan::{changer as change_plan_changer, described as change_plan_described};
 

@@ -147,7 +147,8 @@ export function levelRefusal(typed: string): string | null {
   return typed.trim() === "" || !Number.isInteger(n) || n < 0 || n > 100 ? "0 to 100" : null;
 }
 
-/** "Not switched: exit 1" for a hook's failure cause. */
+/** "Not switched: exit 1" for a hook's failure cause; the connector's own words after it ("error 20",
+ * "the machine is busy"). */
 export function notSwitched(cause: string): string {
   return `Not switched: ${cause}`;
 }

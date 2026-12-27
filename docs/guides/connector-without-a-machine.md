@@ -210,6 +210,43 @@ What to expect, and what the virtual GRBL receives:
 | **Send job...** with `(curvyo canonical 1 laser)`, `M4 S0`, `G0 X0 Y0`, `M64 P2`, `G1 X5 Y0 S500 F6000`, `M65 P2`, `M5`, `M2` | `relay set 100` and `relay set 0` at those places | `G4 P0` where the hook runs, the moves as written |
 | Stop a job while the relay is on | `relay end stopped`, and with a safe value above 0 `relay start`, `relay set <safe>` | nothing for the relay |
 
+## Outputs from operations (bkdk slice 2b)
+
+An operation can name one output of the machine; the job switches it on for that operation and back to its safe value after
+it, and the hand switch also works while a job is held and for pin outputs. All of it runs with no machine on the
+fixtures of "Hooks without hardware" and the virtual GRBL; `curvyo-connector-io/tests/acceptance_bkdk_s2b_e2e.rs`
+(`s2b_c15_*`) runs steps (a) to (e) from the texts the app sends (the goldens of
+`curvyo-editor-wasm/tests/fixtures/operation_outputs/`).
+
+1. Set up the hooks as above (the add-on `relay` on the fixture hook, `--hooks-dir ~/curvyo-hooks`). For the pin steps start the
+   virtual GRBL as grblHAL, which takes `M62` to `M65`, `M67` and `M68` and prints each pin change; plain GRBL 1.1 answers them
+   `error:20`:
+
+   ```bash
+   cargo run -p curvyo-connector-io --example grbl_virtual -- --grblhal
+   ```
+
+2. In the Machine pane's Outputs group have **Relay** (output 2, hook `relay`, Safe Off) and **Light** (output 3, pin 3). The
+   machine's dialect key decides what a pin may do: `laser-grblhal` and `mill-grblhal` write pin words, `laser-grbl` and
+   `mill-grbl` do not and the pick says so ("Pin 3 · laser-grbl writes no M62").
+
+3. On a laser or mill page open an operation's settings: the row **Output** sits under the number fields (after Step-down on a
+   mill). Pick **Relay** on Cut 1 and leave Cut 2 on **None**. Each pick is one History step "Edit output".
+
+What to expect:
+
+| Step | You do | The file (`record.out`) and the log show |
+|---|---|---|
+| (a) | A laser page, Cut 1 on Relay, Cut 2 on None, Send | `relay set 100` before Cut 1's moves, `relay set 0` after them, none around Cut 2; the log shows `G4 P0` and no marker |
+| (b) | The same page against a connector whose config is keyed `laser-grblhal`, Cut 1 on Light | `M62 P3` before and `M63 P3` after Cut 1's moves in the log |
+| (c) | A mill page, the same | the hook on `mill-grbl` runs end to end. On `mill-grblhal` the pin words are in the job's text (Export, or the Send preview): Send stops at the mill file's `T1 M6` with `error:20` because the virtual machine has no changer, so the job ends Failed at that line before the pin words run; the pin words by hand (d) need no changer |
+| (d) | Pause inside Cut 1, press Relay **Off** and Light **Off** (the switches are enabled while a job is held), then Resume | `relay set 0`, the pin's word in the log; Resume shows busy ("Resuming"), then `relay set 100` and the pin's job value come first, then the job goes on |
+| (e) | Stop in the middle of Cut 1 | `relay end stopped` and the relay at its safe value, the pin off in the log; no notice in the app |
+
+Resume never runs the job with a hand value: an output that was switched by hand is set back first. If that fails (rename the
+hook's file and press Resume) the pause line reads "Paused: Relay not set back (<cause>)", Resume stays enabled and tries
+again, Stop takes the safe values. While a job runs, every switch is greyed "A job is running".
+
 ## Smoothie and Duet without hardware (bkdk slice 3)
 
 Both doubles are written from the vendors' firmware documentation, **not from firmware**. Every word they speak that the

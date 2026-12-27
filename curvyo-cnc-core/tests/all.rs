@@ -43,6 +43,8 @@ mod canonical_budget;
 mod canonical_map_bkdk;
 #[path = "canonical_one_tool_bkdk.rs"]
 mod canonical_one_tool_bkdk;
+#[path = "canonical_outputs_bkdk.rs"]
+mod canonical_outputs_bkdk;
 #[path = "change_height_r4q1.rs"]
 mod change_height_r4q1;
 #[path = "changer_3q0n_s9.rs"]
@@ -140,3 +142,5 @@ fn every_test_file_is_in_a_test_binary() {
 }
 #[path = "acceptance_bkdk_s1_step6_tester.rs"]
 mod acceptance_bkdk_s1_step6_tester;
+#[path = "acceptance_bkdk_s2b_tester.rs"]
+mod acceptance_bkdk_s2b_tester;

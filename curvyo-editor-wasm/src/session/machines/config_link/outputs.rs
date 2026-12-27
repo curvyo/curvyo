@@ -3,7 +3,7 @@
 //! rows with their hand switch, the add, edit and delete of a row as one `SetMachineConfig`, and the
 //! config an air pump edit writes as an air output.
 
-use curvyo_connector_core::addon::AddonEntry;
+use curvyo_connector_core::addon::{AddonEntry, PinValue};
 use curvyo_laser_core::config_with_air_output;
 use machine_formats_core::gcode::{
     AirChoice, MAX_OUTPUTS, MachineConfig, OutputKind, OutputTarget,
@@ -11,7 +11,7 @@ use machine_formats_core::gcode::{
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::section::{Held, Values};
+use super::section::{Held, Mode, Values};
 use super::{Outgoing, Write, WriteState};
 use crate::session::Session;
 
@@ -92,15 +92,39 @@ enum Command {
     Delete { output: u16 },
 }
 
-fn job_cause(job_state: &str) -> Option<&'static str> {
+/// Why the machine's state greys the hand switch, in the Machine controls' words (S2b-C14,
+/// ux-notes 11.5). A paused job (a feed hold or a tool-change hold) and a ready one grey nothing;
+/// `Resuming` is this app's own Resume setting the outputs back.
+fn state_cause(job_state: &str) -> Option<&'static str> {
     match job_state {
-        "Running" | "Paused" => Some("A job is running"),
-        "Ready" => Some("A job is ready to start"),
+        "Running" => Some("A job is running"),
+        "Homing" => Some("Homing"),
+        "Jogging" => Some("Jogging"),
+        "Framing" => Some("Framing"),
+        "Focusing" => Some("Focus point"),
+        "Pulsing" => Some("Pulse"),
+        "Alarm" => Some("Alarm"),
+        "AwaitingLocalStart" => Some("Waiting for the start at the machine"),
+        "Resuming" => Some("Resuming"),
         _ => None,
     }
 }
 
-fn cause_text(cause: &str) -> String {
+/// The words of a pin on a dialect that writes no pin word: "mill-grbl writes no M64" (the hand
+/// switch's immediate word, `M68` for an analog pin).
+fn pin_cause(mode: Mode, key: &str, kind: OutputKind) -> Option<String> {
+    let writes = match mode {
+        Mode::Laser => machine_formats_core::laser::Dialect::parse(key)?.pin_outputs(),
+        Mode::Spindle => machine_formats_core::gcode::Dialect::parse(key)?.pin_outputs(),
+    };
+    let word = match kind {
+        OutputKind::Digital => "M64",
+        OutputKind::Analog => "M68",
+    };
+    (!writes).then(|| format!("{key} writes no {word}"))
+}
+
+pub(in crate::session) fn cause_text(cause: &str) -> String {
     match curvyo_connector_core::addon::cause_phrase(cause) {
         Some("missing") => "Hook missing".to_owned(),
         Some(phrase) => {
@@ -140,9 +164,19 @@ impl Session {
     }
 
     /// The whole config the connector holds for machine `id`, when this Curvyo reads it.
-    fn config_whole(&self, id: &str) -> Option<MachineConfig> {
+    pub(in crate::session) fn config_whole(&self, id: &str) -> Option<MachineConfig> {
         let raw = self.config_links.links.get(id)?.raw.as_ref()?;
         curvyo_connector_core::machine_config::read(raw).ok()
+    }
+
+    /// The name of the connector machine `id` is linked to, for "workshop-pi has no add-on relay".
+    pub(in crate::session) fn config_connector_name(&self, id: &str) -> Option<String> {
+        Some(self.config_links.links.get(id)?.connector.clone())
+    }
+
+    /// The `base` of the config the connector holds for machine `id`: it changes with the file.
+    pub(in crate::session) fn config_base(&self, id: &str) -> Option<String> {
+        self.config_links.links.get(id)?.base.clone()
     }
 
     /// Whether the connector holds outputs for machine `id`: a dialect that takes none refuses them.
@@ -216,16 +250,31 @@ impl Session {
 
     /// The Outputs group of machine `id` as JSON: `null` while it is not shown (the connector out
     /// of reach, or the machine has no config of its mode). `addons` is the connection's `Addons`
-    /// answer (`""`, `predates` or the list) and `job_state` the machine's state word.
+    /// answer (`""`, `predates` or the list), `job_state` the machine's state word (or `Resuming`
+    /// while this app's Resume sets outputs back) and `pins` the answer's `pins` as a JSON list
+    /// (`""` when it has none).
     #[must_use]
-    pub fn machine_outputs_json(&self, id: &str, addons: &str, job_state: &str) -> String {
-        self.machine_outputs(id, addons, job_state).map_or_else(
-            || "null".to_owned(),
-            |v| serde_json::to_string(&v).unwrap_or_else(|_| "null".to_owned()),
-        )
+    pub fn machine_outputs_json(
+        &self,
+        id: &str,
+        addons: &str,
+        job_state: &str,
+        pins: &str,
+    ) -> String {
+        self.machine_outputs(id, addons, job_state, pins)
+            .map_or_else(
+                || "null".to_owned(),
+                |v| serde_json::to_string(&v).unwrap_or_else(|_| "null".to_owned()),
+            )
     }
 
-    fn machine_outputs(&self, id: &str, addons: &str, job_state: &str) -> Option<GroupView> {
+    fn machine_outputs(
+        &self,
+        id: &str,
+        addons: &str,
+        job_state: &str,
+        pins: &str,
+    ) -> Option<GroupView> {
         let subject = self.config_subject(id)?;
         let link = self.config_links.links.get(id)?;
         let held = self.config_held(id, subject.values.mode())?;
@@ -246,8 +295,12 @@ impl Session {
         } else {
             None
         };
+        let mode = subject.values.mode();
+        let key = self.config_section_key(id, mode).unwrap_or_default();
         let add_greyed = if config.is_none() && matches!(held, Held::Absent) {
             Some("The setup is in this Curvyo".to_owned())
+        } else if let Some(words) = super::no_outputs::takes_no_outputs(mode, &key) {
+            Some(words)
         } else if edit_greyed.is_some() {
             edit_greyed.clone()
         } else if config
@@ -266,15 +319,21 @@ impl Session {
                 _ => None,
             });
         let outputs = config.as_ref().map_or(&[][..], |c| &c.outputs[..]);
+        let pins: Vec<PinValue> = serde_json::from_str(pins).unwrap_or_default();
         let mut rows = Vec::new();
         for entry in outputs {
             rows.push(row_of(
                 entry,
                 air == Some(entry.output),
-                entries.as_deref(),
-                &link.connector,
-                format_2,
-                job_state,
+                &RowFacts {
+                    addons: entries.as_deref(),
+                    connector: &link.connector,
+                    format_2,
+                    job_state,
+                    pins: &pins,
+                    mode,
+                    key: &key,
+                },
             ));
         }
         rows.sort_by_key(|r| r.output);
@@ -416,53 +475,84 @@ impl Session {
     }
 }
 
+/// What every row of one group reads besides its own entry.
+struct RowFacts<'a> {
+    addons: Option<&'a [AddonEntry]>,
+    connector: &'a str,
+    format_2: bool,
+    job_state: &'a str,
+    pins: &'a [PinValue],
+    mode: Mode,
+    /// The dialect key of the section of the machine's mode.
+    key: &'a str,
+}
+
 fn row_of(
     entry: &machine_formats_core::gcode::OutputEntry,
     air: bool,
-    addons: Option<&[AddonEntry]>,
-    connector: &str,
-    format_2: bool,
-    job_state: &str,
+    facts: &RowFacts,
 ) -> RowView {
+    let RowFacts {
+        addons,
+        connector,
+        format_2,
+        job_state,
+        pins,
+        mode,
+        key,
+    } = *facts;
     let (target, hook, pin, safe) = match &entry.target {
         OutputTarget::Hook { id, safe } => ("hook", id.as_str().to_owned(), None, Some(safe.get())),
         OutputTarget::Pin { number } => ("pin", String::new(), Some(number.get()), None),
     };
     let add_on = addons.and_then(|list| list.iter().find(|a| a.id == hook));
-    // digital is On/Off; analog is a level on a flow add-on (or while the add-ons are unknown)
+    // digital is On/Off; analog is a level on a flow add-on (or while the add-ons are unknown);
+    // a pin takes the control of its kind
     let control = match (target, entry.kind, add_on) {
         ("hook", OutputKind::Analog, Some(a)) if !a.flow => "switch",
-        ("hook", OutputKind::Analog, _) => "level",
-        ("hook", OutputKind::Digital, _) => "switch",
-        _ => "none",
+        ("hook" | "pin", OutputKind::Digital, _) => "switch",
+        _ => "level",
     };
-    let mut greyed = None;
     let mut failure = None;
-    if target == "hook" {
-        greyed = if format_2 {
-            match (addons, add_on) {
-                (Some(_), None) => Some(format!("{connector} has no add-on {hook}")),
-                (Some(_), Some(a)) if !a.usable => {
-                    let cause = a.cause.clone().unwrap_or_default();
-                    if is_call_failure(&cause) {
-                        failure = Some(cause);
-                        None
-                    } else {
-                        Some(format!(
-                            "Add-on {hook} is not available ({})",
-                            cause_text(&cause)
-                        ))
-                    }
-                }
-                _ => None,
-            }
+    // cause 1 of ux-notes 11.5: a controller that takes no outputs, for a hook row and a pin row
+    let mut greyed = if let Some(words) = super::no_outputs::takes_no_outputs(mode, key) {
+        Some(words)
+    } else if target == "pin" {
+        if format_2 {
+            pin_cause(mode, key, entry.kind)
         } else {
             Some("Update the connector for outputs".to_owned())
-        };
-        if greyed.is_none() {
-            greyed = job_cause(job_state).map(str::to_owned);
         }
+    } else if format_2 {
+        match (addons, add_on) {
+            (Some(_), None) => Some(format!("{connector} has no add-on {hook}")),
+            (Some(_), Some(a)) if !a.usable => {
+                let cause = a.cause.clone().unwrap_or_default();
+                if is_call_failure(&cause) {
+                    failure = Some(cause);
+                    None
+                } else {
+                    Some(format!(
+                        "Add-on {hook} is not available ({})",
+                        cause_text(&cause)
+                    ))
+                }
+            }
+            _ => None,
+        }
+    } else {
+        Some("Update the connector for outputs".to_owned())
+    };
+    if greyed.is_none() {
+        greyed = state_cause(job_state).map(str::to_owned);
     }
+    let value = if target == "pin" {
+        pins.iter()
+            .find(|p| p.output == entry.output.get())
+            .map(|p| p.value)
+    } else {
+        add_on.and_then(|a| a.value)
+    };
     RowView {
         output: entry.output.get(),
         name: entry
@@ -484,7 +574,7 @@ fn row_of(
         },
         air,
         control,
-        value: add_on.and_then(|a| a.value),
+        value,
         greyed,
         failure,
     }

@@ -38,7 +38,8 @@ import { stoppedText } from "@/lib/endText";
 import { connector_cloud_word, controller_warnings } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { SECTION_HEADING } from "@/components/ui/looks";
 import { Button } from "@/components/ui/button";
-import { pauseText, resumeWithoutLabel } from "@/lib/addonsView";
+import { addonsAnswer, failedOutput, isRestoreFailure, pauseText, pinsAnswer, restorePauseText, resumeWithoutLabel } from "@/lib/addonsView";
+import { type OutputsView, outputName } from "@/lib/outputsView";
 import { publishToolChangeLive } from "@/lib/toolChangePane";
 import { Tooltip } from "@/components/ui/tooltip";
 
@@ -67,6 +68,8 @@ interface Props {
   controls?: "full" | "cnc" | "job";
   /** Whether the page's job holds a power ramp (`specs/3q0n` S12-C7). */
   holdsRamp?: () => boolean;
+  /** The machine's Outputs view (rows with their config names), for the restore failure's line. */
+  outputsView?: (addons: string, jobState: string, pins: string) => OutputsView | null;
 }
 
 /** `notice` with the You rows `rows` in front of its hazards. */
@@ -92,7 +95,7 @@ export function MachineControls(props: Props) {
   return <MachineControlsFor key={`${props.profileId}|${props.address}`} {...props} />;
 }
 
-function MachineControlsFor({ profileId, address, family, profile, frame, cnc = null, controls = "full", holdsRamp }: Props) {
+function MachineControlsFor({ profileId, address, family, profile, frame, cnc = null, controls = "full", holdsRamp, outputsView }: Props) {
   const heading = useId();
   // A machine bound to an enrolled connector is reached through its transport in either build
   // (`specs/yccg-cloud` ux-notes 22.5, 22.6); its link store key is `cloud:<room>` without an
@@ -136,6 +139,7 @@ function MachineControlsFor({ profileId, address, family, profile, frame, cnc = 
             cnc={cnc}
             controls={controls}
             pathWord={pathWord}
+            outputsView={outputsView}
           />
         </>
       ) : null}
@@ -188,8 +192,10 @@ function ControlsBody({
   cnc,
   controls,
   pathWord,
+  outputsView,
 }: {
   model: MachineControlsModel;
+  outputsView: Props["outputsView"];
   pathWord: string | null;
   family: string;
   profileId: string;
@@ -282,8 +288,26 @@ function ControlsBody({
       : cnc !== null && status?.state.name === "Paused" && status.job !== null
         ? cnc.pausedLine(status.job.line)
         : null;
+  // A Resume this app pressed since the pause: a failure that stands after it is the restore's
+  // ("Paused: relay not set back", `specs/bkdk` S2b-C12), not a hook that failed in the job.
+  const resumePressed = model.entry.busy === "resume";
+  const [resumed, setResumed] = useState(false);
+  const pausedNow = status?.state.name === "Paused";
+  if (resumePressed && !resumed) setResumed(true);
+  if (!pausedNow && !resumePressed && resumed) setResumed(false);
   // A pause by a failed hook names the add-on's cause (`specs/qg91-machine-heads` criterion 52).
-  const addonPause = status?.state.name === "Paused" && status.addon_failure ? pauseText(status.addon_failure, model.entry.addons.list) : null;
+  const restoreFailed = pausedNow && status.addon_failure ? isRestoreFailure(status.addon_failure, resumed, model.entry.handSwitched) : false;
+  // The output's config name for the restore's line: "Paused: Relay not set back" (ux-notes 11.6).
+  const failedRow =
+    restoreFailed && status?.addon_failure
+      ? failedOutput(status.addon_failure, outputsView?.(addonsAnswer(model.entry.addons), "Paused", pinsAnswer(model.entry.addons))?.rows ?? [])
+      : null;
+  const addonPause =
+    pausedNow && status.addon_failure
+      ? restoreFailed
+        ? restorePauseText(status.addon_failure, model.entry.addons.list, failedRow ? outputName(failedRow) : null)
+        : pauseText(status.addon_failure, model.entry.addons.list)
+      : null;
   const paused = addonPause ?? own ?? (controls === "cnc" ? toolChangeLine(status) : null);
   const line =
     shown !== null && paused !== null ? { ...shown, text: paused, alerts: shown.alerts || addonPause !== null } : shown;
@@ -311,6 +335,7 @@ function ControlsBody({
         failure={notStarted ?? refused}
         onUnlockFocus={() => (unlockHadFocus.current = true)}
         addonPaused={addonPause !== null}
+        restoreFailed={restoreFailed}
       />
       <ToolChangeAnnouncer view={status?.change ?? null} owner={model.entry.session?.role !== "Member"} />
       {status?.change ? (
@@ -373,6 +398,7 @@ function JobBlock({
   failure,
   onUnlockFocus,
   addonPaused,
+  restoreFailed,
 }: {
   model: MachineControlsModel;
   line: ControlsLine | null;
@@ -382,6 +408,8 @@ function JobBlock({
   /** The job paused for a failed hook: the warn glyph, and an owner's Resume without the add-on
    * under the line (`specs/qg91-machine-heads` HU28). */
   addonPaused: boolean;
+  /** The pause is a restore that failed: no "Resume without" (it would run with the hand value). */
+  restoreFailed: boolean;
 }) {
   const { entry, own } = model;
   if (line === null) return null;
@@ -427,7 +455,7 @@ function JobBlock({
           </span>
         ) : null}
       </div>
-      {addonPaused && entry.session?.role === "Owner" ? (
+      {addonPaused && !restoreFailed && entry.session?.role === "Owner" ? (
         <Button
           variant="secondary"
           size="bar"

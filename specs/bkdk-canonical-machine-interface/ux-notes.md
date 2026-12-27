@@ -1,4 +1,4 @@
-# UX notes: Canonical machine interface (`bkdk`), slices 1, 1b, 2, 3, 4 and 5
+# UX notes: Canonical machine interface (`bkdk`), slices 1, 1b, 2, 2b, 3, 4 and 5
 
 ux-engineer, 2026-12-23, fifth pass (the customer's answers of 2026-12-23 applied: Frage fssz C, hcqq B, 0wpc B,
 7c26 A, 0faj, js0z A, 2xpa B, vg4t B; Frage 9xh5 C, 2026-12-24). Sixth pass 2026-12-25: review of the step 6 build;
@@ -10,7 +10,7 @@ pass 2026-12-27: section 7 covers slice 2, Outputs (S2-C1 to S2-C17), before its
 Ninth pass 2026-12-27: section 8 covers slice 3, Smoothie and Duet jobs (S3j-C1 to S3j-C16), before its build; sections 1
 to 7 are unchanged. Tenth pass 2026-12-27: section 9 covers slice 4, further G-code laser dialects (S4-C1 to S4-C15),
 before its build; sections 1 to 8 are unchanged. Eleventh pass 2026-12-27: section 10 covers slice 5, the other families'
-writers (S5-C1 to S5-C11), before its build: no change in the editor, one condition for the Licences view; sections 1 to 9 are unchanged. Everything marked **(Proposal)** is vetoable at the demo. Light theme only.
+writers (S5-C1 to S5-C11), before its build: no change in the editor, one condition for the Licences view; sections 1 to 9 are unchanged. Twelfth pass 2026-12-27: section 11 covers slice 2b, outputs from operations and the wider hand switch (S2b-C1 to S2b-C16), before its build; it amends 7.4 and 7.6 where it says so (each amended place points to section 11). Everything marked **(Proposal)** is vetoable at the demo. Light theme only.
 
 Checked against:
 - the built code: `MachineBody.tsx` (`hasSettings`), `curvyo-editor-wasm/src/session/machines/mod.rs`
@@ -32,7 +32,7 @@ Rules applied throughout:
 
 These notes add no new colour token and no new component kind. They hold no question block of their own: the
 customer's questions are the spec's (Frage fssz, 9xh5, hcqq, 0wpc, 7c26, 0faj, js0z, 2xpa, vg4t; for slice 2 Frage
-4bxh and 0rf4, open, their defaults built in section 7), referred to here as `Frage <id>` (CLAUDE.md §1). Section 4
+4bxh and 0rf4, built in section 7 with their defaults and answered 2026-12-27, 4bxh B + C and 0rf4 B, in section 11), referred to here as `Frage <id>` (CLAUDE.md §1). Section 4
 lists the answers of slices 1 and 1b and the texts they select; all of those are answered.
 
 Examples use the connector `workshop-pi`, the CNC machine `Bed mill`, the owner app `Laptop` and the member app `Phone`.
@@ -711,7 +711,9 @@ from row to row (the right edge as the Settings rows', 28 px from the body's edg
 ### 7.4 The hand switch (S2-C12, Frage 4bxh A)
 
 A hook row's value control. A pin row has none, the slot stays empty (out of scope: a pin by hand, S2-C12; the line
-"With the motion" is the readout, no cause is drawn because nothing will make it act) **(Proposal)**.
+"With the motion" is the readout, no cause is drawn because nothing will make it act) **(Proposal)**. **Slice 2b
+amends this paragraph and item 4 below (Frage 4bxh B + C):** a pin row has the control too, and a held job no longer
+greys it (11.5).
 
 **Which control (Proposal):**
 - **On/Off,** for a digital entry, and for an analog entry on a `switch` add-on (it treats any level above 0 as 100):
@@ -750,7 +752,8 @@ applies:
    relay"** (S2-C2: the config keeps it, the add-on may be installed later);
 4. a job runs or is paused: **"A job is running"** (S2-C14's words); a job is held (Ready, not started): **"A job is
    ready to start"** (**Proposal**: the connector answers `Busy` for both, Frage 4bxh A, but "running" would be wrong for a
-   held job).
+   held job). From slice 2b item 4 is 11.5's state causes: a paused job and a job Ready to start no longer grey the
+   control, and "A job is ready to start" is gone.
 
 ### 7.5 Add and edit (S2-C1, S2-C2)
 
@@ -800,7 +803,7 @@ then a 24 px `Check` named "Add output" or "Save Relay" and a 24 px `X` "Cancel"
 
 Every row as 7.3 without Edit and Delete; a hook row's value as plain text at the control's place, right-aligned:
 "On", "Off", "40 %", or "Unknown" in `--panel-muted-fg`. Plain text is no Tab stop. The Settings member line (`3q0n`
-1.7) is the only line.
+1.7) is the only line. From slice 2b a pin row's value reads the same way (11.5).
 
 ### 7.7 The air pump through outputs (S2-C8, S2-C14, S2-C15)
 
@@ -893,7 +896,7 @@ line; Earlier stays, so the operator picks a line before the change.
 | "Off", "On", "Unknown"; "Air pump level, percent" | hand control, its state word, level field name |
 | "Not switched: <cause>"; "Not saved: <cause>"; "Not deleted: <cause>" | failure lines |
 | "The setup is in this Curvyo", "LinuxCNC takes no outputs yet", "This machine needs a newer connector", "16 outputs at most", "Adding an output" | Add output's causes |
-| "Update the connector for outputs", "Add-on relay is not available (<cause>)", "workshop-pi has no add-on relay", "A job is running", "A job is ready to start" | hand control's causes |
+| "Update the connector for outputs", "Add-on relay is not available (<cause>)", "workshop-pi has no add-on relay", "A job is running", "A job is ready to start" (removed by slice 2b, 11.5) | hand control's causes |
 | "Name", "Number", "Kind", "Digital", "Analog", "Target", "Hook", "Pin", "Safe", "Timing", "Between moves", "With the motion" | add and edit line |
 | "Add output", "Save Relay", "Cancel"; "Needs a hook"; "None free on workshop-pi"; "Drives Air pump"; "This controller has no M62 to M68" | its actions, causes and lines |
 | "Edit Relay"; "Delete Relay", "Press again to delete Relay." | row actions |
@@ -1437,3 +1440,222 @@ changes.
    the move, the tool words equal the panel's.
 3. Licences, pyembroidery: one entry; every file its notice names is listed (after a move, the writers at their new paths).
 4. Nothing else differs from slice 4: `git diff <commit before the move> -- frontend/src` is empty.
+
+## 11. Slice 2b: Outputs from operations and the wider hand switch (S2b-C1 to S2b-C16)
+
+ux-engineer, 2026-12-27, before the build and alongside the architect's slice 2b section in `adrs.md` (the readout
+carrier of S2b-C13, where a held pin word is accepted). Checked against the spec's section "Slice 2b", sections 7.2 to 7.13
+here, `qg91` ux-notes 14.3 (Air flow), the design-system rows "Machine heads (`qg91`)" (the Head pick), "Machine add-ons
+(`qg91` slice 4)", "Outputs group (`bkdk` slice 2)" and "Send to machine button (`0125`)", and the built code:
+`OperationSettingsBlock.tsx` (the number block, Air flow in the first set's `beside` slot, one operation at a time),
+`AirFlowField.tsx`, `FamilyBody.tsx` (the CNC body: Tool, Side, depth, Direction, Safe range, Spindle, Feed, Plunge,
+Step-down, Tabs, the Reset buttons; there is no coolant option), `config_link/outputs.rs` (`row_of`: `"none"` for every
+pin; `job_cause`: Paused "A job is running", Ready "A job is ready to start"), `lib/machineControls.ts` (the state
+words), `connector-core/src/addon/hand.rs` (`job_blocks_hand_switch`) and the crate's refusal words
+(`machine-formats` v0.1.0, `gcode/canonical/outputs.rs`: "output k is a pin and <key> writes no <code>").
+Customer answers of 2026-12-27: Frage 0rf4 B, Frage 4bxh B + C. No new colour token, no new component kind, no new
+shortcut. Examples as section 7: output 1 **Air pump** (hook `air`, analog), output 2 **Relay** (hook `relay`, digital),
+output 3 **Light** (grblHAL pin 3, digital); the laser operation **Cut 1**, the mill operation **Profile 1**.
+
+### 11.1 What changes, in one look
+
+| Where | Change |
+|---|---|
+| Laser operation settings (Operations tab, the operation's block) | a row **Output** after the number fields (11.2) |
+| Mill operation body (the unfolded CNC row) | the same row after Step-down (11.2) |
+| Send to machine, Export job file, Output checks | causes and refusals with the operation named (11.4) |
+| Machine pane, Settings tab, Outputs group | a pin row gets the hand switch; a paused or ready job no longer greys it (11.5) |
+| Machine controls footer and job block | Resume is busy while the hand-switched outputs are set back; a failed restore keeps the pause with its line (11.6) |
+| Plotter and embroidery operations, a machine not moved, the Air flow field, the Air pump block | nothing |
+
+### 11.2 The Output row (S2b-C1)
+
+**Where (Proposal).**
+- **Laser:** its own line under the number fields (after the last set when an operation has two, e.g. Engrave + Outline:
+  the output is the operation's, not a set's), before the Reset to material line. Not in the `beside` slot of Air flow:
+  that slot holds half-width numbers, and Air flow keeps its place unchanged (S2b-C16). "In the place of the Air flow row"
+  of S2b-C1 is read as "in the same block, next to it".
+- **Mill:** in the 228 px body directly after the Step-down box (where a Drill has none, after Plunge; a Pocket with two or
+  more passes, after Spindle, which follows the last run number), before Tabs and the Reset buttons. The built body has no coolant option, so S2b-C1's
+  "next to its coolant and spindle options" is read as "after the run numbers" **(Proposal)**.
+- **One operation at a time,** as Air flow: the block of a multi-selection shows no settings, so there is no mixed state.
+
+**When it shows:** while the page's machine copy holds at least one output (a moved machine on config format 2), **or**
+while the operation stores an output (11.3), so a stored output can always be seen and taken back. Never on a plotter or
+an embroidery page, never on a machine not moved (no copy outputs, no stored field).
+
+**The line,** the block's width (228 px in the mill body, the number block's width on the laser), one row 28 px:
+- **The pick,** an `InlinePickList` in the Head pick's `PICK` look, taking the width minus 92 px (136 px at 228). Closed
+  label **"Output: None"**, **"Output: Relay"**, **"Output: Output 2"** for an output with no name (7.3's fallback, one
+  spelling everywhere), end ellipsis with the full text as tooltip.
+- **4 px, then the 88 px value slot,** fixed so nothing moves when the pick changes:
+  - None: empty;
+  - a digital output: the plain word **"On"** (12 px `--panel-muted-fg`, right-aligned, no Tab stop; an operation only
+    switches a digital output on, S2b decision), so the line reads "Output: Relay · On" to the eye and to a reader;
+  - an analog output: a `ValueField` 88 px, no label, unit "%", bar 0 to 100, whole numbers, as Air flow behaves (drag,
+    arrow steps, typed value), never derived (100 is written at the pick, S2b decision), named "Air pump level, percent";
+    a typed value outside takes the field refusal chip **"0 to 100"** and is not stored.
+- **The open list** (inline, no popup, the Head pick's rows): **None** first, then one row per copy output by number,
+  the name at the left and its target as the 12 px muted detail at the right: "Hook relay", "Pin 3" (7.3's line 2,
+  first part). The picked row is `selected`; the list opens on it.
+- **An output Send would refuse stays pickable** (permit over refuse); its detail names why after the target, cut at its
+  end: "Pin 3 · mill-grbl writes no M62", "Hook relay · Hook missing". The refusal itself is 11.4's.
+- **A pick** is one step **"Edit output"** in History (also None, which removes the key; also a level commit); the focus
+  returns to the pick's button; no notice. Undo and Redo show the restored pick in place.
+
+### 11.3 A stored output the machine lacks (S2b-C5)
+
+The stored output stays and shows its number (nothing is dropped, nothing falls back, Frage r4q1):
+- closed label **"Output: Output 2 · missing"** in `--field-invalid` (S2b-C5's "Output 2 · missing"), the value slot
+  empty; the pick's accessible name "Output: Output 2, missing";
+- the open list keeps an extra last row "Output 2" with the detail "Missing", `selected`, so the operator sees it and
+  picks None or another output, after which that row leaves;
+- **With no config held** (the connector out of reach) the same last row stays, `selected`, with the detail **"Not connected"**
+  **(Proposal, the customer's word is the product owner's; "Missing" would be false there)**, and the closed label reads
+  "Output: Output 2" without "· missing" (the config is not known to lack it). "Missing" is said only where a config is held
+  and lacks the output. Export is greyed with S2b-C5's sentence in both cases;
+- a copy that gains output 2 again (another owner adds it, S1b-C19) turns the line back to normal silently.
+
+### 11.4 Jobs: causes and refusals (S2b-C3 to S2b-C7, S2b-C9)
+
+One sentence each, from the job text, with the operation's name in front (the spec's words, the crate's form after the
+colon). A line that carries an operation's name wraps where the name is long (the name is the operator's).
+
+| Where it stands | Words | Send | Export |
+|---|---|---|---|
+| a pin on a dialect without pin words (S2b-C4) | "Operation Cut 1: output 3 is a pin and mill-grbl writes no M62" | greyed | greyed |
+| an output on LinuxCNC, Smoothie or the Duet (S2b-C4) | "Operation Cut 1: LinuxCNC takes no outputs yet" (the dialect's own words of S2-C7, S3j-C6) | greyed | greyed |
+| an output the copy, or the connector's config at Send, lacks (S2b-C5) | "Operation Cut 1 switches output 2, which this machine does not have" | greyed | greyed |
+| a hook not announced or not usable (S2b-C6) | "Operation Cut 1: output 2: add-on relay is not available (Hook missing)"; not announced: "Operation Cut 1: output 2: workshop-pi has no add-on relay" | greyed | warn only |
+
+- **Send to machine** greys in place with the first that applies (tooltip line 2, sr-only description), in 2.1's one order
+  after 7.9's output causes; a refusal the connector gives at Send (its config differs from the copy) shows in the job
+  block's failure line as "Not received: " and the same words (1.3), nothing held, nothing sent.
+- **Export job file** greys with the words where the table says; the **Output checks** list has the same sentence as a
+  line with `TriangleAlert` (the 2.6 pattern), one per operation and cause.
+- **A hook an operation switches** adds 7.9's warn line once per output (never once per operation): "Output 2 runs on a
+  connector hook: a controller that is not a Curvyo connector ignores it".
+- **S2b-C7** has no text in the app: Curvyo puts an operation's hook word between a rapid and a feed, so the refusal meets
+  only hand-written files (7.9's "Not received: Line 12: ... cannot stop here").
+- **Continue job and the Continue bar** (S2b-C9): 7.9's cause "Output 3: a pin's state cannot be rebuilt" now also stands
+  for a restart point after an operation's pin word; a point before the first switch has no cause; a hook is rebuilt,
+  nothing to see.
+- **A running job** shows nothing new: the operation's switch words are the dwells and markers slice 2 already counts.
+
+### 11.5 The hand switch, wider (S2b-C10, S2b-C11, S2b-C13, S2b-C14)
+
+**A pin row has the control** in 7.4's slot, as its kind: the On/Off strip (digital, `SetOutput` 0 or 100) or the 88 px
+level field (analog, named "Light level, percent"). Its look, busy state, retry on a pressed cell, "Unknown" state word
+and silent follow of pushes are 7.4's; the value shown is the connector's readout of S2b-C13 (the architect's carrier),
+never the press. A member reads the value as text (7.6).
+
+**Greyed in place,** first cause that applies (7.4's look; replaces 7.4 item 4):
+1. "LinuxCNC takes no outputs yet";
+2. "Update the connector for outputs" (a connector that predates `SetOutput`, 7.4). From 2b nothing more is greyed for
+   a connector without the readout of S2b-C13 (restated by ADR 0hq1 decision 10): a pin row, and a row of a paused
+   job, show the older connector's own `NotForController` or `Busy` cause as the failure line, and no ask flag is
+   built (`Addons.pins` is left out when empty, so it could not be the sign);
+3. a hook row: the add-on causes of 7.4 item 3; a pin row on a dialect without pin words: **"mill-grbl writes no M64"**
+   (analog: "... writes no M68"), the crate's words with the connector's key;
+4. the machine's state, in the Machine controls footer's words: Running **"A job is running"**, Homing **"Homing"**,
+   Jogging **"Jogging"**, Framing **"Framing"**, Focusing **"Focus point"**, Pulsing **"Pulse"**, Alarm **"Alarm"**,
+   waiting for a local start the footer's waiting text, **"Waiting for the start at the machine"** (`waitingText`); while this app's Resume sets outputs back (11.6) **"Resuming"**
+   (another app's Resume is not known here: a press then gets "Not switched: the machine is busy").
+   **Not greyed:** no job, Receiving, Ready, Done, and **Paused** (a feed hold and a tool-change hold alike).
+   "A job is ready to start" is gone: the connector always took Ready (S2b-C10) **(Proposal)**. S2b-C14 says
+   "A job is running" also for an alarm; these notes use "Alarm", the jog pad's word, because no job may be there
+   **(Proposal)**.
+
+**Failure lines** under the row (7.4's `AlertLine`, `role="alert"`, until the next press on the row or a push that changes
+its value), the cause after "Not switched: ":
+- a hook's cause as 7.4 ("Not switched: exit 1", "Not switched: timed out", "Not switched: Connection lost");
+- a controller's refusal of a pin word: "Not switched: error:20" (the controller's text as the connector gives it);
+- `Busy` with the connector's words (the usual answer in a feed hold of a job whose lines are not all answered): the
+  words as sent, **"Not switched: The controller is still taking the job's lines"**; a `Busy` without words (a hook
+  call in flight, a state that changed before the answer): **"Not switched: the machine is busy"**;
+- `NotForController` from a connector that slipped past cause 2: "Not switched: mill-grbl writes no M64" (the
+  connector's words as sent).
+The value stays as it was. Nothing shows after a success.
+
+**While paused** the row shows the hand value the readout gives; nothing marks it as "different from the job": Resume sets
+the job's value back (11.6) and the control follows silently. No hint text (design-system.md).
+
+### 11.6 Resume after a hand switch (S2b-C12)
+
+- **Resume** (the Machine controls footer and the job block; for a tool-change hold, the button that ends the hold) is busy
+  (`LoaderCircle`, `aria-busy`) from the press until the job runs again or the restore fails; the hand switches read
+  "Resuming" meanwhile (11.5). On success nothing shows: the Outputs rows take the job's values silently and the pause
+  line leaves as it does today.
+- **A failed restore** keeps the job paused and replaces the pause line with **"Paused: Relay not set back (exit 1)"**
+  (the output's name, 7.3's fallback "Output 2" without one; the cause as the connector gives it: a hook's exit or time
+  out, a pin's "error:20"), `TriangleAlert`, the `qg91` 14.6 look. Resume stays enabled and tries again; **Stop** takes the
+  safe values (S2b-C8). **No "Resume without relay" here (Proposal):** it would run the job with the hand value, which
+  S2b-C12 forbids; it stays only for a hook that failed inside the job (7.9).
+- **Stop while paused,** a job end, alarm or link loss: the rows take the safe values silently (7.4's push), pins too.
+
+### 11.7 Keyboard, focus and screen reader
+
+- **Output row:** one Tab stop for the pick (Enter, Space or Down opens; Up, Down, Home, End move; Enter picks; Escape
+  closes; the `InlinePickList` rules), then the level field when analog; "On" is no Tab stop. Laser: after
+  the last number field, before Reset to material. Mill: after Plunge (Step-down is no Tab stop), before Tabs.
+- **Names:** the pick "Output: Relay, On", "Output: Air pump" (the level field follows, "Air pump level, percent"),
+  "Output: None", "Output: Output 2, missing"; the rows "Relay, Hook relay", "Light, Pin 3, mill-grbl writes no M62".
+- **Pin row hand switch:** 7.10's order and names ("Light, On, pressed"); a greyed cell keeps its Tab stop with the cause
+  as `aria-description`.
+- **Announced:** only the failure lines ("Not switched: ...", "Paused: Relay not set back (exit 1)" as `role="alert"`)
+  and the field refusal "0 to 100". **Never announced:** a pick, a switch done, a push, the restore done, the safe value.
+- **Focus never moves** on a push, a cause appearing or the restore; after a pick it returns to the pick's button.
+
+### 11.8 Texts of slice 2b (each at most 70 characters; operation names may wrap)
+
+| Text | Where |
+|---|---|
+| "Output: None", "Output: Relay", "Output: Output 2", "Output: Output 2 · missing"; "On"; "<name> level, percent"; "0 to 100" | Output row |
+| "None"; "Hook relay", "Pin 3"; "Pin 3 · mill-grbl writes no M62"; "Hook relay · LinuxCNC takes no outputs yet"; "Missing"; "Not connected" | Output pick rows |
+| "Edit output" | History step |
+| "Operation Cut 1: output 3 is a pin and mill-grbl writes no M62" | Send, Export, Output checks |
+| "Operation Cut 1 switches output 2, which this machine does not have" | Send, Export, Output checks |
+| "Operation Cut 1: output 2: add-on relay is not available (Hook missing)" (wraps), "Operation Cut 1: output 2: workshop-pi has no add-on relay" | Send; Export's warn |
+| "Operation Cut 1: LinuxCNC takes no outputs yet" | Send, Export |
+| "mill-grbl writes no M64", "mill-grbl writes no M68"; "Homing", "Jogging", "Framing", "Focus point", "Pulse", "Alarm", "Resuming" | hand switch causes |
+| "Not switched: the machine is busy", "Not switched: The controller is still taking the job's lines", "Not switched: error:20" | hand switch failure lines |
+| "Waiting for the start at the machine" | hand switch cause (waiting for a local start) |
+| "No add-on" | Output pick detail of a hook the connector did not announce |
+| "Operation Cut 1: the dialect <key> takes no outputs from Curvyo" | Send, Export |
+| "Paused: Relay not set back (exit 1)" | pause line after a failed restore |
+
+### 11.9 Design-system rows (land with the build)
+
+- **New row "Operation output (`bkdk` slice 2b)":** the Output line of 11.2 (place on laser and mill, pick plus 88 px value
+  slot, "On", the level field, the list's detail, "Edit output"), the missing look of 11.3, the names of 11.7.
+- **"Outputs group (`bkdk` slice 2)":** a pin row has the hand switch; the state causes of 11.5 (Paused and Ready not
+  greyed; "A job is ready to start" removed); the failure words of 11.5.
+- **"Send to machine button (`0125`)":** the operation causes of 11.4 after the output causes.
+- **"Machine add-ons (`qg91` slice 4)":** unchanged except that the Air flow block may now be followed by the Output line.
+- **Machine controls footer / job block:** Resume busy while outputs are set back; "Paused: <output> not set back
+  (<cause>)" with Resume enabled and no "Resume without".
+
+### 11.10 Tester checklist (slice 2b, no hardware; S2b-C15)
+
+Setup from the guide's section "Outputs from operations": the connector with `--hooks-dir` on the fixture hooks, the
+outputs Air pump (1), Relay (2, hook `relay`) and Light (3, pin 3); the fixture's file and the virtual GRBL's log open.
+1. A laser page: the Output line under the number fields, "Output: None". Open it: None, "Air pump · Hook air", "Relay ·
+   Hook relay", "Light · Pin 3 · laser-grbl writes no M62". Pick Relay: "Output: Relay", "On"; History "Edit output"; no
+   notice. Pick Air pump: the level field shows 100; type 120: "0 to 100", nothing stored.
+2. (a) Cut 1 with Relay, Cut 2 without, Send: `relay set 100` before Cut 1's moves, `relay set 0` after them, none around
+   Cut 2; the log shows `G4 P0`, no marker.
+3. Pick Light on Cut 1 on the GRBL key: Send and Export greyed "Operation Cut 1: output 3 is a pin and laser-grbl writes no
+   M62", the same line in the Output checks.
+4. (b) Key `laser-grblhal`: `M62 P3` before and `M63 P3` after Cut 1's moves.
+5. (c) A mill page: the line after Step-down; the same as 2 and 4 on the CNC virtual GRBL and the grblHAL key.
+6. Delete output 2 in the Outputs group: Cut 1 reads "Output: Output 2 · missing" in the invalid look; Send greyed
+   "Operation Cut 1 switches output 2, which this machine does not have"; pick None: the line is normal.
+7. (d) Pause inside Cut 1: the Relay and Light switches are enabled; Relay Off: `relay set 0`; Light On: the pin's word in
+   the log. Resume: busy, then `relay set 100` and the pin's job value first, then the job goes on; the rows read the job's
+   values, no notice.
+8. Pause again, Relay Off, rename the `relay` hook's file, Resume: "Paused: Relay not set back (Hook missing)" or the
+   fixture's cause, the job stays paused, no "Resume without relay"; Stop.
+9. (e) Stop in the middle of Cut 1: Relay reads Off, Light Off, no notice.
+10. While running: every switch greyed "A job is running"; during Home "Homing"; in an alarm "Alarm".
+11. Keyboard only: Tab reaches the Output pick after the last number, Enter opens, Down, Enter picks, the focus is back on
+    the pick; a reader hears "Output: Relay, On".

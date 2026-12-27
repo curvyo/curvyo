@@ -1,5 +1,5 @@
-//! How the app switches a hook output of its connector by hand (`specs/bkdk-canonical-machine-interface`
-//! S2-C12): one `SetOutput` over a fresh connection, the refusal read. The switched value follows on
+//! How the app switches a hook or pin output of its connector by hand (`specs/bkdk-canonical-machine-interface`
+//! S2-C12, S2b-C14): one `SetOutput` over a fresh connection, the refusal read. The switched value follows on
 //! the watcher's `Addons`.
 
 use curvyo_connector_core::ErrorCode;
@@ -27,11 +27,12 @@ pub(crate) enum SwitchAnswer {
     Failed { error: LinkError },
 }
 
-/// The connector's refusal as the words the group shows: `Busy` is the state the control is
-/// greyed for, so it reads as the job it is.
+/// The connector's refusal as the words the group shows: its own sentence when it gives one (a
+/// `Busy` that says "The controller is still taking the job's lines", S2b-C11), and for a `Busy`
+/// without one, "the machine is busy" (a call in flight, a job that started, S2b-C14).
 fn words(code: ErrorCode, message: String) -> String {
     match code {
-        ErrorCode::Busy => "A job is running".to_owned(),
+        ErrorCode::Busy if message.is_empty() => "the machine is busy".to_owned(),
         ErrorCode::OwnerRequired => "This app is a member".to_owned(),
         _ if message.is_empty() => format!("{code:?}"),
         _ => message,
@@ -74,11 +75,18 @@ pub(crate) fn connector_set_output(
 mod tests {
     use super::*;
 
-    /// S2-C12: a busy connector reads as the job, a member as the role, any other refusal in the
-    /// connector's own words.
+    /// S2-C12, S2b-C14: a busy connector without words reads as "the machine is busy", a member as the role,
+    /// any other refusal in the connector's own words.
     #[test]
     fn s2_c12_a_refusal_reads_in_the_groups_words() {
-        assert_eq!(words(ErrorCode::Busy, String::new()), "A job is running");
+        assert_eq!(words(ErrorCode::Busy, String::new()), "the machine is busy");
+        assert_eq!(
+            words(
+                ErrorCode::Busy,
+                "The controller is still taking the job's lines".to_owned()
+            ),
+            "The controller is still taking the job's lines"
+        );
         assert_eq!(
             words(ErrorCode::OwnerRequired, String::new()),
             "This app is a member"

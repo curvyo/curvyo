@@ -460,12 +460,7 @@ fn s2_c12_refusals_name_their_code_and_nothing_runs() {
     r.start_as(JOB, Dialect::Rs274ngc);
     r.until(|r| r.hub.state() == State::Running);
     assert_eq!(code(r.send(set(1, 10), &owner())), ErrorCode::Busy);
-    // a paused job
-    r.send(Message::Pause, &owner());
-    r.until(|r| matches!(r.hub.state(), State::Paused | State::Done { .. }));
-    if r.hub.state() == State::Paused {
-        assert_eq!(code(r.send(set(1, 10), &owner())), ErrorCode::Busy);
-    }
+    // a paused job takes the switch since S2b-C11 (tests/hub_held_bkdk_s2b.rs)
     r.send(Message::Stop, &owner());
     r.until(done);
     assert!(
@@ -589,6 +584,109 @@ fn s2_c16_the_virtual_grbl_sees_only_dwells_for_the_whole_job() {
 /// job goes in as plain G-code (the reader's refusal does not depend on the dialect).
 #[test]
 fn s2_c11_a_restart_point_after_a_pin_word_is_refused_naming_the_word() {
+    use std::fmt::Write as _;
+    let mut text = String::from("G21\nG90\nM4 S0\nG0 X0 Y0\nM64 P3\nG1 X1 Y5 S500 F600\n");
+    for x in 2..80 {
+        writeln!(text, "G1 X{x} Y5").unwrap();
+    }
+    text.push_str("M5\nM2\n");
+    let sim = SimConfig {
+        mpos_reports: true,
+        ..laser()
+    };
+    let mut r = rig("record", sim, MIXED);
+    r.hub.home(&owner(), r.now());
+    r.until(|r| r.hub.state() == State::Idle);
+    r.start_as(&text, Dialect::Gcode);
+    r.until(|r| r.sim.lines.iter().any(|l| l.starts_with("G1X40")));
+    r.send(Message::Stop, &owner());
+    r.until(done);
+    tail_is(&mut r, &end_mixed("stopped"));
+    let line = match r.hub.job_list() {
+        Message::JobList { waiting, .. } => waiting[0].restart_line.expect("a restart line"),
+        other => panic!("{other:?}"),
+    };
+    let before = r.events();
+    let answer = r.send(
+        Message::RestartFromLine {
+            job_id: Uuid::from_u128(7),
+            line,
+        },
+        &owner(),
+    );
+    let errors: Vec<(ErrorCode, String)> = answer
+        .iter()
+        .filter_map(|m| match m {
+            Message::Error { code, message } => Some((*code, message.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        errors,
+        vec![(
+            ErrorCode::WrongState,
+            format!("Cannot rebuild the state before line {line}: M64")
+        )]
+    );
+    assert_ne!(r.hub.state(), State::Running);
+    assert_eq!(r.events(), before, "a refused restart calls no hook");
+}
+
+/// S2b-C9, Continue job from inside an operation that switched a hook: the hook's value is set first.
+#[test]
+fn s2b_c9_continue_job_inside_an_operation_sets_the_hook_value_first() {
+    use std::fmt::Write as _;
+    let mut text = String::from(
+        "(curvyo canonical 1 laser)\nG21\nG90\nM4 S0\nG0 X0 Y0\nM64 P2\nG1 X1 Y5 S500 F600\n",
+    );
+    for x in 2..80 {
+        writeln!(text, "G1 X{x} Y5").unwrap();
+    }
+    text.push_str("M5\nM2\n");
+    let sim = SimConfig {
+        mpos_reports: true,
+        ..laser()
+    };
+    let mut r = rig("record", sim, MIXED);
+    r.hub.home(&owner(), r.now());
+    r.until(|r| r.hub.state() == State::Idle);
+    r.start_as(&text, Dialect::Rs274ngc);
+    r.until(|r| r.sim.lines.iter().any(|l| l.starts_with("G1X40")));
+    r.send(Message::Stop, &owner());
+    r.until(done);
+    tail_is(&mut r, &end_mixed("stopped"));
+    let line = match r.hub.job_list() {
+        Message::JobList { waiting, .. } => waiting[0].restart_line.expect("a restart line"),
+        other => panic!("{other:?}"),
+    };
+    let before = r.events().len();
+    let answer = r.send(
+        Message::RestartFromLine {
+            job_id: Uuid::from_u128(7),
+            line,
+        },
+        &owner(),
+    );
+    assert!(
+        answer.iter().all(|m| !matches!(m, Message::Error { .. })),
+        "{answer:?}"
+    );
+    wait_events(&mut r, before + 3);
+    let calls = r.after(before);
+    // both values are set before the first resumed move; air (output 1) and relay (output 2)
+    assert!(
+        calls.iter().position(|c| c == "relay start")
+            < calls.iter().position(|c| c == "relay set 100"),
+        "{calls:?}"
+    );
+    assert!(calls.iter().any(|c| c == "relay set 100"), "{calls:?}");
+}
+
+/// S2b-C9 (the same words an operation's pin output writes), S2-C11: a restart point after a pin word (`M64 P3`, output 3 is a pin) is refused with the word
+/// named, and no hook is called for it. The laser-grbl simulator reports no grblHAL banner, so the
+/// job goes in as plain G-code (the reader's refusal does not depend on the dialect).
+#[test]
+fn s2b_c9_continue_job_after_a_pin_word_is_refused_naming_it() {
     use std::fmt::Write as _;
     let mut text = String::from("G21\nG90\nM4 S0\nG0 X0 Y0\nM64 P3\nG1 X1 Y5 S500 F600\n");
     for x in 2..80 {

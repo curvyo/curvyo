@@ -27,6 +27,15 @@ pub struct AddonEntry {
     pub value: Option<u8>,
 }
 
+/// What the connector last set a pin output to (`Addons.pins`, S2b-C13).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinValue {
+    /// The logical output's number in the machine config.
+    pub output: u16,
+    /// 0 to 100 (0 or 100 for a digital pin).
+    pub value: u8,
+}
+
 /// Why a job paused for an add-on, in `Status` (only for connections that asked for add-ons).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AddonFailure {

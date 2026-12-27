@@ -107,6 +107,7 @@ impl Controller for DuetController {
     ) -> Vec<Event> {
         self.now = at;
         match command {
+            ControllerCommand::SetPin { line } => crate::controller::pin_refused(line, "A Duet"),
             ControllerCommand::ReadSettings => vec![self.files.read()],
             ControllerCommand::WriteSettings { rows, file_base } => {
                 let refusal = self.run.is_some().then_some(jobs::BUSY_JOB);

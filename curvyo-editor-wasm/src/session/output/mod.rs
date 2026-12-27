@@ -22,6 +22,8 @@ mod job_cache;
 mod job_reference_markers;
 mod leaf_burn;
 mod leaf_geometry;
+pub(in crate::session) mod operation_outputs;
+mod output_lines;
 mod page_leaves;
 pub(in crate::session) use leaf_geometry::leaf_geometry;
 pub(in crate::session) use page_leaves::page_maps;
@@ -45,6 +47,7 @@ use std::collections::HashSet;
 
 use curvyo_document_core::NodeId;
 
+pub(in crate::session) use addon_send::ConnectorAddons;
 pub(in crate::session) use cut_keys::CutKey;
 pub use export::ExportedJob;
 pub use fixture_pick::FixtureOutputView;
@@ -85,6 +88,8 @@ pub(in crate::session) struct OutputState {
     exports: export::Exports,
     /// The one pending send and the link to the connector (`send.rs`).
     send: send::SendState,
+    /// The last refusal of the outputs operations switch (`operation_outputs.rs`).
+    refusals: operation_outputs::RefusalCache,
     /// The head ring of a running frame (`frame.rs`); session state, never saved.
     frame_head: Option<frame::FrameHead>,
     /// The target ring of a go to point (`focus.rs`); session state, never saved.

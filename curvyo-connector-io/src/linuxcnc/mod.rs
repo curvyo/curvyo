@@ -248,6 +248,7 @@ impl Controller for LinuxcncController {
     ) -> Vec<Event> {
         self.now = at;
         match command {
+            ControllerCommand::SetPin { line } => crate::controller::pin_refused(line, "LinuxCNC"),
             ControllerCommand::ReadSettings => vec![self.files.read()],
             ControllerCommand::WriteSettings { rows, file_base } => {
                 let refusal = self.write_refusal();

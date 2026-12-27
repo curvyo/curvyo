@@ -989,6 +989,30 @@ Affected: `machine-formats-core` (config, canonical, writers, dialect tables), `
 Wire goldens and config goldens in `tests/fixtures/`; the dialect goldens of today are the oracle for the air (S2-C8, S2-C17); the
 connector's hook order by a recording hook; the end-to-end test of S2-C16 with the fixture hooks and the virtual GRBL's log (`G4 P0`,
 no marker, no `M64`, no `M67`). No timing test is added. Not verified without hardware: pin state on alarm, pin words per board.
+  **Built (Q8, 2026-12-27).** *Session:* `config_link/outputs.rs` `row_of` gives a pin the switch (digital) or the level field (analog),
+  reads its value from `Addons.pins` (`machine_outputs_json(id, addons, job_state, pins)`, the fourth argument is new), greys a pin on a
+  dialect without pin words ("mill-grbl writes no M64", `M68` analog) before the state, and `state_cause` replaces `job_cause`: Running
+  "A job is running", Homing, Jogging, Framing, Focusing "Focus point", Pulsing "Pulse", Alarm, AwaitingLocalStart, and `Resuming`
+  (this app's own Resume); Paused and Ready grey nothing and "A job is ready to start" is gone. `operations/family_view.rs` puts the
+  mill row's `machine_output` into the body's `fields.machineOutput`. `curvyo-app` `connector_output.rs`: `Busy` reads "the machine is
+  busy". *Frontend:* `lib/operationOutputView.ts` (decoder, pick rows, names), `components/panel/OperationOutputField.tsx` (the pick in
+  the Head pick's look plus the fixed 88 px slot: "On" or the level field), wired in `OperationSettingsBlock` (after the last set, before
+  Reset to material) and `FamilyBody` (after Step-down, before Tabs) through `useOperationSettings.machineOutput` and
+  `machineOutputLevel`; `lib/addonsView.ts` keeps `pins` in the slot (`pinsAnswer`), `RESUMING`, `restorePauseText` and
+  `isRestoreFailure`; `MachineControls` shows "Paused: relay not set back (cause)" with no "Resume without" after a failed restore.
+  *Proof:* `curvyo-connector-io/tests/acceptance_bkdk_s2b_e2e.rs` (`s2b_c15_a` to `_e`, from the goldens of
+  `curvyo-editor-wasm/tests/fixtures/operation_outputs/`): (a) relay set 100 at 0 executed moves and set 0 after the 5 moves of Cut 1,
+  `G4P0` and no marker on the wire; (b) `M62 P3` before and `M63 P3` after Cut 1 on grblHAL; (c) the mill with the hook and with the
+  pin; (d) a hold takes the relay and the pin by hand, Resume sets both back before the job goes on; (e) Stop leaves the relay's `end`
+  call and the pin off (asserted strictly, the virtual GRBL's Stop did not end in an alarm here). Frontend tests:
+  `frontend/tests/acceptance_bkdk_s2b_outputs.test.ts`. Guide: section "Outputs from operations"; design-system rows
+  "Operation output (`bkdk` slice 2b)", "Outputs group", "Send to machine button" and "Machine add-ons" extended; debts under
+  "What bkdk slice 2b leaves". **Decisions (Proposal).** (1) A failed restore is the restore's line when the id is a pin or after this
+  app's own Resume (the connector's `addon_failure` has no word for it). (2) The line names the add-on id or "Output 3", not the
+  output's name. (3) The Output row is 228 px wide on the laser too. (4) `Busy` of a hand switch reads "the machine is busy" for every
+  cause. **Left.** The "Update the connector for outputs" sign for pins and holds (no sign exists in `Welcome`); the tool-change hold of
+  S2b-C15 (d) is proven at a plain `M0` hold; the output's name in the pause line; no browser look at the Output row (no agent drove a
+  browser); a component test of the row is not possible (the frontend tests run on pure functions).
 
 ### Open for the product owner (blocks the tester, not the build)
 
@@ -1851,3 +1875,251 @@ Renovate: group `machine-formats-core`.
 
 **Not checked:** the CI jobs themselves (`discover-core-crates`, `core-wasm32 (machine-formats-core)` on a git dependency with
 `cargo clippy -p`, the new lock step, Renovate's tag detection) have not run; the full gate is the lead's.
+
+## Slice 2b: Outputs from operations and the wider hand switch (S2b-C1 to S2b-C16; ADR 0hq1; adrs.md C34; `ux-notes.md` section 11)
+
+Written 2026-12-27, not built. Criteria are read with the architect's C34 items 1 to 6 until the product owner restates them: "the page's
+copy" in S2b-C1, C2 and C5 reads "the config the session holds from the connector" (not connected: the row shows the number, Export of such a
+job is refused by name); S2b-C11 for pins holds only while the controller has taken every sent line (so S2b-C15 (d) proves the pin at a CNC
+tool-change hold, the hook in a feed hold); S2b-C15 (b) and (c) run the virtual GRBL with `--grblhal`; a pin with no controller answers
+`WrongState`. No Frage. No crate change: `machine-formats-core` stays at v0.1.0 (nothing OPEN for the lead). No `format_version`, config,
+canonical, hook protocol or error-code change; one new Readonly feature `machine.operation_output` v1; one additive wire field (`Addons.pins`);
+one new workspace edge `curvyo-library-core` -> `machine-formats-core` (PR review guide). Each step is one commit (`git commit -s`, scope =
+crate) that leaves the crates it touches green (fmt, clippy `--all-targets`, `cargo nextest run --workspace -E 'package(<crate>)' --status-level fail`);
+the full gate runs once in step 8. Core logic: the failing test or golden first; every writer has a golden. Oracle for S2b-C16 after every step:
+every existing golden and acceptance test of slices 1 to 5 and qg91 passes with unchanged fixtures.
+
+Affected: `curvyo-library-core`, `curvyo-document-core`, `curvyo-laser-core`, `curvyo-cnc-core`, `curvyo-editor-wasm`,
+`curvyo-connector-core`, `curvyo-connector-io`, `frontend` (thin), `docs/guides`, `docs/technical-debt.md`, `docs/design-system.md`.
+
+- [x] **Q1** The stored field and its feature (S2b-C2, stored half of S2b-C1; ADR 0hq1 decision 1). Tests first: `curvyo-library-core`
+  `operation_output` unit tests (read `{ n, pct }`, damaged key reads as damaged, write only when set, `pct` left out for digital;
+  `words(&[OutputEntry])`: hook digital `M64`/`M65` with `safe`, hook analog `M68 Q<pct>`/`Q<safe>`, pin `M62`/`M63`, pin analog `M67 Q<pct>`/`Q0`,
+  `Missing` for an unknown output); then `operation_output.rs`, the edge in `Cargo.toml`/`Cargo.lock` (no new external package; `cargo deny`
+  once), `curvyo-laser-core` `operation_settings.rs` (`Stored.output`) and `curvyo-cnc-core` `OperationSettings.output` with
+  `operation_options_read.rs`/`operation_options_write.rs`; `curvyo-document-core` `features.rs` `machine.operation_output` v1 Readonly and
+  `features_used::machine_operation_output` over `any_operation` for laser and CNC pages. Goldens: `tests/fixtures/machine_operation_output_v1.curvyo`
+  (plus a test that the same file with the key removed opens in an older reading); a file without the field is byte-equal; copy, paste,
+  duplicate and Undo keep the key. Gate: `package(curvyo-library-core)`, `package(curvyo-laser-core)`, `package(curvyo-cnc-core)`,
+  `package(curvyo-document-core)`; `wasm32` build of library-core.
+  **Built (Q1, 2026-12-27).** `curvyo-library-core/src/operation_output.rs` (`OperationOutput { output, pct }`, `read`, `to_value`,
+  `words`, `Missing`; exported as `OperationOutput`, `OutputMissing`, `OPERATION_OUTPUT_KEY`); the edge `curvyo-library-core` ->
+  `machine-formats-core` (Cargo.lock one line; `cargo deny check` ok; the wasm32 build of library-core builds). Laser:
+  `StoredSettings.output` and `SettingsDamage::BadOutput`, kept by Use material, Use pick and Use own numbers. CNC:
+  `OperationSettings.output` read in `read_typed` (a damaged key reads as none and is counted, as the other typed values) and written by
+  `settings()`. Document: feature `machine.operation_output` v1 Readonly, `features_used::machine_operation_output` over
+  `any_operation` for laser and CNC; the every-feature test in `features_used.rs` holds one CNC `output`. Tests: `operation_output_tests.rs`
+  (read, damage, write, the four word shapes, missing), the laser `operation_settings_tests.rs` and `operation_settings_rule_tests.rs`, the CNC
+  `operation_options_tests.rs`, `curvyo-document-core/tests/machine_operation_output_format.rs` with the golden
+  `machine_operation_output_v1.curvyo` (two laser operations, one without, one CNC), the older-reading test, and a no-key document lists no
+  feature (so it is written as before). **Decisions (Proposal).** (1) An analog output without a stored `pct` is switched to 100 %.
+  (2) A hook word is `M64`/`M65`/`M68` ("at once"), a pin word `M62`/`M63`/`M67` (queued with motion), as the plan said. (3) No edit
+  API was added: the row's step "Edit output" is Q4; Undo is proved at document level with `write_operation_settings`.
+  **Left for Q4:** "copy, paste, duplicate and Undo keep the key" at the editor level (no operation copy API exists in
+  document-core; the settings are one opaque map, so the key rides along); the frontend is untouched.
+
+- [x] **Q2** The laser body (S2b-C3 laser, S2b-C7 laser; decision 3). Goldens first in `curvyo-laser-core/tests/fixtures/`: laser hook digital,
+  laser hook analog, laser pin digital, laser pin analog (on `laser-grblhal`), two operations in a row with the same pair (words once
+  around both), a neighbour without output, and the air flow word order (flow, on word, moves, off word, next flow); they fail first.
+  Then `job_write_outputs.rs` (`move_starts` walking `from_laser_program`'s body: travel, burn, mark, run-out, Z one instruction each, a sweep
+  one `RasterLine` or one `Feed` per run, closing travel after `M5`; the inserts; the merge; the marks remap) and the optional pair per block
+  in `job_write_canonical.rs`. A unit test per walk rule (a mismatch between program moves and body shows as a test, not as a shifted word).
+  Gate: `package(curvyo-laser-core)`; a project without outputs writes today's bytes.
+  **Built (Q2, 2026-12-27).** `curvyo-laser-core/src/job_write_outputs.rs` (`move_starts`, `place_outputs`, `Pair`; walk rules in its doc),
+  `job_write_canonical.rs` (`canonical_program_outputs`, `canonical_job_outputs`, one optional `[Instruction; 2]` per block; the old entry
+  points delegate with no pairs, so a job without outputs is byte-equal), exported as `job::{canonical_*_outputs, OutputPair}`. Tests:
+  `src/job_write_outputs_tests.rs` (one span per move kind, flow words belong to no move, marks remap, no-motion block), `tests/job_write_outputs.rs`
+  with goldens in `tests/fixtures/output/outputs/` (canonical text and bytes: hook digital and analog, pin digital and analog on `laser-grblhal`,
+  same pair merged, flow order, pin refused on GRBL 1.1 with S2b-C4's words, last off word before the final `M5`; rewrite them with
+  `CURVYO_WRITE_GOLDENS=1`). The guard `formats_edge_bkdk` lists the two new `job_write_outputs*` files. **Decisions (Proposal).** A laser
+  pin is a with-motion word, so the on word acts at the block's first (travel) move and the off word at the next block's first move.
+  **Left:** nothing in laser-core; the pairs come from the session (Q4); nothing obsolete to delete.
+
+- [x] **Q3** The CNC body (S2b-C3 mill, S2b-C7). Goldens first in `curvyo-cnc-core/tests/fixtures/`: mill hook digital and analog, mill pin on
+  `mill-grblhal`, two tools (off word stepped back over `ToolChange` and `SpindleOn`), same pair twice in a row, last operation's off word before
+  the final `M5`; a test that `to_spindle_job` on each golden is never refused by S2-C7 (on word after the last rapid, off word after the last
+  retract); a hand-written file keeps the refusal. Then `gcode/canonical_outputs.rs` on `from_spindle_job_mapped`'s `starts`, the `starts` remap for
+  the job map and pass starts, wired in `gcode/canonical.rs`. Gate: `package(curvyo-cnc-core)`.
+  **Built (Q3, 2026-12-27).** `curvyo-cnc-core/src/gcode/canonical_outputs.rs` (`place_outputs`, `OutputPair`) and
+  `canonical_job_mapped_outputs` in `gcode/canonical.rs` (`canonical_job_mapped` delegates with no pairs, so a job without outputs is
+  unchanged); one optional `[Instruction; 2]` per operation index. The on word stands before an operation's first non-rapid move, the
+  off word right after its last move (before the next change or speed change, before the final `M5` for the last one); a move the
+  writer dropped is recognised so the off word never lands past the next instruction; reference-mark moves get none; the `starts` are
+  remapped (a first cutting move starts on its on word, so a pass start restarts it). Tests: `src/gcode/canonical_outputs_tests.rs`
+  (walk rules), `tests/canonical_outputs_bkdk.rs` with goldens `tests/fixtures/cnc_output_*.nc` (hook digital and analog on `mill-grbl`,
+  pin digital and analog on `mill-grblhal`, two tools, same pair, last off; rewrite with `CURVYO_WRITE_GOLDENS=1`); every golden is
+  translated through `write_dialect` with a config, which is S2-C7's check (never refused); a hand-written hook between two feeds
+  keeps "cannot stop here". `formats_edge_bkdk` lists the new files. **Decisions (Proposal).** Two operations in a row with the same
+  pair carry the words once, except across a tool change (the output is off while the tool is swapped). **Left:** the pairs come from
+  the session (Q4); the plan's "to_spindle_job on each golden" is checked through `write_dialect`, since `to_spindle_job` alone has no
+  config and refuses any output word as unmapped. Nothing obsolete to delete. No crate change in `machine-formats-core`.
+- [x] **Q4** The row, the checks, Send and Export (S2b-C1, S2b-C3 bytes at the dialect, S2b-C4, S2b-C5, S2b-C6; decisions 2 and 4; ux-notes 11.1 to 11.4).
+  Tests first in `curvyo-editor-wasm/tests/`: the Output row model from the held config (pick list None then outputs with detail, an output Send would
+  refuse still pickable with its reason, missing output "Output 2 · missing", not connected shows the number), "Edit output" is one History step and
+  None removes the key, value outside 0 to 100 refused "0 to 100", no row on plotter or embroidery or without a config; Send and Export checks:
+  S2b-C5 and S2b-C6 words with the operation named, S2b-C4 through `write_dialect` ("Operation Cut 1: output 2 is a pin and mill-grbl writes no M62"),
+  offline Export of such a job refused by name, a job without output exports byte-equal to today. Goldens: the translated text per kind
+  (laser hook on `laser-grbl`, laser pin on `laser-grblhal`, mill hook, mill pin) from the held config. Then `session/operations/output.rs`,
+  `session/output/operation_outputs.rs`, `send.rs`, `export.rs`. Gate: `package(curvyo-editor-wasm)`.
+  **Built (Q4, 2026-12-27).** `curvyo-editor-wasm/src/session/operations/output.rs` (`OutputFacts`, `OutputRowView`, `set_operation_machine_output`,
+  `set_operation_machine_output_level`, the same names in wasm; the row is `settings.machine_output` on a laser operation and `machine_output` on a
+  CNC row, where `output` stays the operation's own Output switch), `session/output/operation_outputs.rs` (the uses, the pairs, one translation through the connector's own
+  `canonize`, a refusal cache), wired in `send.rs`, `export.rs`, `view_json.rs` (laser) and `cnc/export.rs`, `cnc/canonical_send.rs`,
+  `cnc/view_json.rs` (mill). `curvyo-document-core`: `SettingsStep::EditOutput` ("edit_output"); `curvyo-ui-core`: step scope and name "Edit output".
+  `curvyo-laser-core`: `canonical_job_with` deleted (no caller left; `canonical_job_outputs` is the one entry). Tests (first, all pass):
+  `session/output/tests/operation_outputs_tests.rs` (laser: row and pick, one step, Undo/Redo, None removes the key, "0 to 100", missing and offline
+  label, byte-equal export without outputs, goldens, the connector's translation of Send equals Export, C4, C5 offline, C6) and
+  `session/cnc/operation_outputs_tests.rs` (mill: row, step, hook golden, pin on grblHAL golden, C4, C5). Goldens in
+  `curvyo-editor-wasm/tests/fixtures/operation_outputs/` (laser hook digital and analog, laser pin digital and analog on `laser-grblhal`, mill
+  hook, mill pin on `mill-grblhal`; rewrite with `CURVYO_WRITE_GOLDENS=1`). `connector_stand_in::connector_takes_with` takes the connector's add-ons.
+  **Decisions (Proposal).** (1) Every refusal is the connector's own: the job is translated by `canonize` with the held config, so S2b-C4 and
+  the LinuxCNC, Smoothie and Duet words are the crate's, the operation is named by the output of the refused line. (2) An operation with an
+  output on a machine whose connector holds no config for the mode (offline) is refused with the S2b-C5 sentence, for Send and Export, instead of
+  writing dialect text without the words (Frage r4q1); the ux-engineer owns the text. (3) A hook not announced reads "<connector> has no add-on
+  <id>" (ux-notes 11.4), an unusable one the connector's words; both are the app's own check at Send and a warn line at Export (laser); `canonize`
+  gets every hook announced so it never says it twice. (4) Export of a job with an output writes the connector's translation of the canonical text
+  (header and footer from the held section), a job without one writes today's bytes. (5) The family `canonize` needs is read from the section's
+  dialect key. (6) The pick's pin detail is `"<key> writes no M62"` (`M67` for an analog pin) from the dialect's `pin_outputs`, pinned to the
+  translation's refusal by `s2b_c4_the_picks_detail_is_the_translations_own_refusal`. (7) An analog output is picked at 100 %.
+  **Left.** The frontend row (Q8); the hook warn lines for a mill page; copy, paste and duplicate of an operation at editor level (no such API
+  exists; the settings are one map so the key rides along, Undo and Redo are tested); the refusal cache is keyed on the document version, the
+  laser job's generation, the config's `base` and the add-ons answer, so a connector `S` maximum is not part of it (the laser uses the copy's).
+  Nothing is OPEN for the lead in `machine-formats-core`.
+- [x] **Q5** Connector core: pin words, hand-switch rules, readout, grblHAL proof double (S2b-C10 rules, S2b-C11 rules, S2b-C13 shape; decisions 5, 6, 9).
+  Tests first in `curvyo-connector-core`: `gcode_words::pin_word` (`M62`/`M64` 100, `M63`/`M65` 0, `M67`/`M68` Q); `hand.rs` (`HandSwitch::{Hook, Pin}`: Paused
+  allowed, Running, Homing, Jogging, Alarm `Busy`, add-on call in flight or `addons.paused` `Busy`, pin without pin words `NotForController` with the
+  key, no controller `WrongState`, member `OwnerRequired`); wire golden for `Addons.pins` (left out when empty, an older reader ignores it);
+  `virtual_grbl` with `--grblhal`: banner `GrblHAL 1.1f ...`, `M62` to `M65`, `M67`, `M68` acted, pin states readable and logged, plain GRBL 1.1
+  still answers `M62` with `error:20`. Then `addon/hand.rs`, `addon/wire.rs`, `gcode_words.rs`, `machine/event.rs`
+  (`ControllerCommand::SetPin { line }`, `Event::PinAnswered { pin, error }`, `Controller::pins()` default empty; every other controller refuses `SetPin`),
+  `virtual_grbl/{parse,mod}.rs`, `curvyo-connector-io/examples/grbl_virtual.rs` flag. Gate: `package(curvyo-connector-core)`, `package(curvyo-connector-io)` builds.
+  **Built (Q5, 2026-12-27).** `gcode_words::pin_word` (public as `curvyo_connector_core::pin_word`; whole `P` or `E`, `Q` rounded and held to
+  100, anything else `None`). `addon/hand.rs`: `HandSwitch::{Hook { addon, value }, Pin { output, line, value }}`, `HandNow { state,
+  call_busy, held_mode }`, `hand_switch(config, addons, output, value, &HandNow)`, `hand_busy_cause` (Running "A job is running", Homing,
+  Jogging, Framing, "Focus point", "Pulse", "A job is waiting for the button", Alarm; Paused now allowed) and the pin rule (no controller
+  `WrongState`; key of the held mode, else the laser section, else the spindle section; "output 1 is a pin and mill-grbl writes no M64", `M68`
+  for an analog pin; a config with no section says so). `addon/wire.rs`: `PinValue { output, value }` and `Message::Addons.pins` (left out when
+  empty, golden `messages/addons_pins.json`, an older reader ignores it). `ControllerCommand::SetPin { line }` and `Event::PinAnswered { pin,
+  error }`; `Controller::pins()` (default empty); every controller but GRBL answers `SetPin` with `pin_refused` ("<name> writes no pin
+  word"). `virtual_grbl`: `VirtualGrbl::grblhal` (banner `GrblHAL 1.1f ['$' or '$HELP' for help]`, kept over a reset), `parse_line_for(.., hal)`
+  with `M62` to `M65`, `M67`, `M68` (`Action::Output`; `M64`, `M65`, `M68` act at parse, `M62`, `M63`, `M67` when the next block starts or the
+  moves are done, at once with nothing ahead), `pins()`, `pin_log`, `error:28` for a missing word and `error:3` out of range (**Not verified**:
+  grblHAL's own numbers); plain GRBL 1.1 still answers every output word `error:20` (test). `grbl_virtual --grblhal` prints each pin change.
+  Tests: `tests/hand_pins_bkdk_s2b.rs`, `virtual_grbl/tests_s2b.rs`, `pin_word_tests`, `controller::tests`; `outputs_connector_bkdk.rs` moved
+  to the new `hand_switch` (its "a pin is never switched" and "Paused blocks" rows are what S2b-C10/C11 replace). **Decisions (Proposal).**
+  (1) `call_busy` covers an add-on call in flight or served and a job that waits on a failed add-on, for a pin too. (2) The pin word needs
+  the config's section dialect: a hand switch of a pin on a config with no section is `NotForController`. **Left (Q6, Q7).** The hub
+  (`set_output`) refuses a hook while the state is Paused or a job is active with the slice 2 `Busy` sentence and answers a pin `NotForController`
+  with the slice 2 sentence, passing `held_mode: None`;
+  `Addons.pins` is always empty from the hub; GRBL answers `SetPin` with the refusal; no `Owed::Pin`, no off words at the job's end, no Resume
+  restore. `parse.rs` is about 680 lines (was 578): one parser, split with the next change to it. Nothing obsolete to delete; no change in
+  `machine-formats-core`, `curvyo-editor-wasm` or the frontend.
+- [x] **Q6** GRBL pins and the job's end (S2b-C8 pins, S2b-C10, S2b-C13 values; decisions 5, 6, 8). Tests first in `curvyo-connector-io` against the virtual
+  grblHAL: a pin by hand with no job writes the word and answers on `ok`, `error:n` leaves the value and gives the cause, a pin word only while nothing
+  is in flight and nothing owed (else `Busy` "The controller is still taking the job's lines"), values tracked from the aux words of streamed lines and
+  hand words and pushed in `Addons.pins` after `ok`, off words at Done, Stop and a failed job once Idle (`M65 P<n>` or `M68 E<n> Q0`, the air's analog pin
+  too), none in Alarm or after a lost link, an `error:n` on an off word is a log line and the cause in the final status, a hand pin with no job is off at
+  the next job's end. Then `grbl/pins.rs` (`Owed::Pin`, the values, the end set), `grbl/replies.rs` wiring, hub mapping pin to output through the config.
+  Gate: `package(curvyo-connector-io)`.
+  **Built (Q6, 2026-12-27).** `curvyo-connector-io/src/grbl/pins.rs` (`PinSet`, `Pins` tracker, `Owed::Pin { bytes, set, hand }`, `GrblController::set_pin`,
+  `pins_cleared`, `end_with_pins`, `release_pin_end`; `Stream` notes the pin words it writes and the one an `ok` answers; `Controller::pins()` for GRBL).
+  Hand word: written at once only when nothing is owed, no stop or jog runs and no job line is in flight, else `PinAnswered` with "The controller is
+  still taking the job's lines"; `ok` records the value, `error:n` gives the controller's text and leaves the value. Values come from the `ok` of streamed
+  words and hand words, a banner or a lost link forgets them. Off words (`M65 P<n>` or `M68 E<n> Q0`, immediate) for every pin whose last written word
+  was above 0: at Done they go out before the job counts as done (the `G49` pattern), after a Stop or failed job once the reset's banner came, never in an
+  alarm; the job's end waits for their answers, an `error:n` is a notice line "Pin n off: ..." and turns Done or Stopped into `JobFailedWith` with the
+  cause (Proposal). A hand pin with no job stays owed to the next job's end. Hub: `Hub::set_output` (public, `OutputStart::{Done, Wait}`) writes a pin word
+  through `ControllerCommand::SetPin`; `ok` is the `Addons.pins` push (`sync_pins` each turn, mapped by `addon::pin_values` through the config), a refusal
+  is an `Error` (`Busy` for the busy sentence, else `NotForController`) to the asking connection only (`session.rs` `output_wait`); `handle_message` keeps
+  the sync path. Tests (first): `tests/grbl_pins_bkdk_s2b.rs` (13, the controller against the in-process virtual grblHAL), `tests/hub_pins_bkdk_s2b.rs`
+  (6, the hub), `addon::hand` `pin_values`. Gate: nextest of connector-core, -io, -server, -ctl (3491 pass), fmt and clippy workspace clean.
+  **Decisions (Proposal).** (1) A Stop that ends in `ALARM:3` (the usual one for a reset during a move, as the virtual GRBL shows) gets no off word:
+  S2b-C8 says none in an alarm, so the pin stays owed to the next job's end; whether an unlock should send it is for the customer to try. (2) A refused off
+  word makes the final status a failure although the job ran. (3) Pins are keyed by number only; a digital P3 and an analog E3 on the same number would share
+  one value. **Left (Q7, Q8).** A pin or a hook while Paused still answers the slice 2 `Busy` sentence in the hub (`held`); the notes of the job's value and the
+  Resume restore are Q7. No `Owed::Pin` after a reset nobody asked
+  for (banner): the pins are forgotten, the off words wait for the next end. The frontend row and the guide are Q8. Nothing obsolete to delete besides the
+  hub's slice 2 "controller switches it" pin sentence (gone); `pin_refused` stays for the other controllers. No change in `machine-formats-core`.
+- [x] **Q7** The hub: a hook while held and Resume restores the job's value (S2b-C8 hooks, S2b-C9, S2b-C11 hook, S2b-C12; decisions 5 and 7; ux-notes 11.5 and 11.6).
+  Tests first in `curvyo-connector-io/tests/`: a hook `set` while Paused runs through the outputs queue with no second `start`, a failure is the entry's cause and
+  no pause, Busy while Running or a call in flight; the first hand switch of an output in a hold notes the job's value (hook: last value or `safe`;
+  pin: controller value or 0); Resume sets each differing output back first (hook by `set` with `resume_by`, pin by `SetPin`) and only then reaches the job
+  machine, the new release point works in a plain feed hold that serves no wait; a failed restore keeps the job Paused with its cause and Resume retries;
+  Stop while held takes the safe values (recording-hook order `end`, `start`, `set v`); Continue job from a point inside or after a hook operation sets the
+  hook's last value first, after a pin word is refused "Cannot rebuild the state before line n: M62", before the first switch allowed; notes cleared at
+  Resume, Stop and job end. Then `hub/addons/outputs.rs` (or `held.rs` if past 500 lines) and the `resume_by` release. Gate: `package(curvyo-connector-io)`.
+  **Built (Q7, 2026-12-27).** `curvyo-connector-io/src/hub/addons/held.rs` (new, `HeldState`): at the first hand switch of an output in a hold the job's value
+  is noted by output number (hook: the last value the connector set or its safe value; pin: the controller's value or 0). `switch_output` no longer answers
+  the slice 2 "A job is running or held" sentence: a hook `set` in a hold is queued through the outputs queue (`own_reply`: a failure is the add-on's cause
+  and a log line, no pause) with no second `start`; a pin goes through `write_pin`; `held_mode` is the held job's mode; `call_busy` (a call in flight,
+  served, queued, a failed add-on pause or a Resume on its way) answers `Busy` "An add-on call is still running" in a hold. Skipped add-ons (owner's
+  Resume without add-ons) answer `Busy` for a hook (Proposal). Resume: `addon_resume` sets `resume_by` when notes exist and answers the status; the new
+  release point `held_resume` (in `addons_turn`, when nothing is in flight or queued and no wait is served, so it works in a plain feed hold) recomputes the
+  outputs that differ from the noted job value, sets hooks back through the outputs queue and pins through `SetPin` (one at a time, answers in `finish_pin`),
+  and only then applies the Resume to the job machine; the notes are cleared there and at the job's end. A failed restore (hook exit or time out, a pin's
+  `error:n` or `Busy`) keeps the job Paused: `AddonFailure { id, cause }` is the pause cause of `Status` (`id` is the add-on for a hook and "output <n>"
+  for a pin **(Proposal)**, Q8 shows the output's name), the Resume is over and the next one recomputes and retries. A second Resume while one is on its
+  way is swallowed (it used to fall through to the job machine). Stop while held: `job_ended` takes S2b-C8's safe values as before and drops the notes (in an
+  alarm the pin stays owed, Q6 decision 1). Continue job is untouched (S2-C11 rules, `modal` refuses `M62` to `M65`). Tests (first): `tests/hub_held_bkdk_s2b.rs`
+  (10: hook in a hold without a second `start`, failing hook, Busy, pin in a hold, hook and pin restore at Resume, nothing to restore, failed hook and pin
+  restore with retry, Stop while held); fixture hook `tests/fixtures/hooks/flaky`. Obsolete and gone: the hub's held guard and its sentence; the Paused-is-Busy
+  assertion of `acceptance_bkdk_s2_tester.rs` `s2_c12_refusals_name_their_code_and_nothing_runs` (a tester test that S2b-C11 supersedes; only that block removed).
+  **Left (Q8).** The frontend (row, "Resuming", "Paused: Relay not set back"). **Not verified:** a pin word in a feed hold is written only once the controller
+  has answered every job line; the virtual GRBL holds the `ok` of a trailing `M5` behind the move, so a hold at a job's last words answers `Busy` until the
+  hold ends (the test job ends on the move). A tool-change hold ends through the same `Resume` message (`guide_resume` after the hub's release) and has no test
+  of its own here; S2b-C15 (d) in Q8 proves it. No change in `machine-formats-core`, `curvyo-connector-core` or the frontend.
+- [x] **Q8** The Machine pane, the guide, the end to end proof and the gate (S2b-C14, S2b-C15, S2b-C16, S2b-C1 UI; ux-notes 11.5 to 11.10). Tests first: frontend
+  tests for the Output row (pick, "On" or level field 88 px, "0 to 100"), the pin row's hand switch, the per-state causes ("A job is running", "Homing",
+  "Jogging", "Framing", "Focus point", "Pulse", "Alarm", "Resuming"), "Not switched: the machine is busy" and "Not switched: error:20", Resume busy and
+  "Paused: Relay not set back (exit 1)" with Resume enabled; `config_link/outputs.rs` `row_of` returns a switch for pins and drops "A job is ready to start".
+  An acceptance test per S2b-C15 step (a) to (e) from the guide's commands (virtual GRBL laser with the relay hook: `relay set 100` before and
+  `relay set 0` after the operation and none around the second; `--grblhal` with output 3 on pin 3: `M62 P3` and `M63 P3`; a mill page the same; hand
+  switch at a CNC tool-change hold with two tools plus the relay in a feed hold, Resume order; Stop leaves relay safe and pin off). Then the
+  frontend wiring, the guide section "Outputs from operations" in `docs/guides/connector-without-a-machine.md`, `docs/design-system.md` rows (ux-notes 11.9),
+  the debt rows under "What bkdk slice 2b leaves", and `Status` text. Full gate once: fmt, clippy workspace, nextest workspace, rustdoc, `npm run build:wasm`,
+  `tsc`, `npm test`, `oxlint`, `scripts/check_docs.py`.
+
+### Open for the product owner (blocks the tester, not the build)
+
+C34 items 1 to 6 (restate in `specification.md`), and for the ux-engineer: the Output row when not connected, the offline Export refusal text and the pin's
+Busy cause in a feed hold ("The controller is still taking the job's lines"). Build proceeds on the architect's defaults.
+### Closing round (Slice 2b, implementer, 2026-12-27)
+
+Closed from three verify rounds and the lead's decisions L1 to L7:
+- **Architect 1 to 8:** ADR 0hq1 decision 5 and adrs.md C34 name `HandSwitch::Pin { output, line }`, `PinAnswered { pin, error, busy }` (`busy` internal, not on the wire)
+  and the newtypes `OutputNo`/`LevelPct`; the stale `Busy` debt row is narrowed; the three files over 500 lines and the CNC `dropped()` mirror are debt rows;
+  `stored_output` returns `Option<Option<OperationOutput>>` (no dead `Mode`; `#[allow(clippy::option_option)]` with its reason: has the row, and what it stores);
+  `pairs()` carries an `// invariant:` and a `debug_assert`; spec S2b-C8 reads "since the last job's end or since the link opened"; C34 items 1, 2 and 5 are marked answered.
+- **UX 1 and 2 (L5):** "<Name> takes no outputs yet" is cause 1, first, for the pick's detail, every hand-switch row (hook and pin) and Add output, built without a change in
+  `machine-formats-core`: the mill by the connector's family table (`family_of_key`, `row(family).outputs`), the laser by the public `lacks(dialect, Need { outputs })`
+  (`config_link/no_outputs.rs`). The two causes that were already built ("writes no M62/M64") follow it.
+- **UX 3 and 4:** the Output check has one line per operation whose output the machine lacks (`output/output_lines.rs`), laser and mill; the mill's line is a `warn`, as the laser's.
+- **UX 5 (L4):** with no config held a stored output stays the selected last row of the pick, detail "Not connected" (Proposal); "Missing" only where a config is held and lacks it.
+- **UX 6:** design-system "228px in the mill body and 240px on the laser". **L1:** the ignored tester test `s2b_c11_a_pin_is_switched_in_a_hold...` is deleted.
+- **L7 (the customer's "Die Luftpumpe kann auch ein Wert sein"):** read and tested end to end, no gap and no change in code. The air pump as a hook output writes `(curvyo addon air 60)` at
+  Export and `M68 E2 Q60` at Send, as an analog pin on grblHAL `M67 E4 Q60`; an operation's Output on an analog output writes its level (laser hook, mill pin, 60) and the row shows it
+  (`l7_` tests). Recorded in `specification.md` "Customer questions".
+- **Tester coverage:** F2 (S2b-C2 survives copy, paste, duplicate has no editor API) and F3 (a pin at an M0 hold end to end) name no seam that a real path needs; no seam was added.
+  The one tester helper change of fix round 2 is accepted (L3); one `&` lint in `acceptance_bkdk_s2b_r3_tester.rs` `bytes` was fixed (by value).
+
+### Known for the PR (Slice 2b: Outputs from operations and the wider hand switch)
+
+**Over-size files** (CLAUDE.md section 5; the list and the split rule are in `docs/technical-debt.md` "What bkdk slice 2b leaves"): `curvyo-editor-wasm/src/session/machines/config_link/outputs.rs` 581
+(the Outputs group's rows and edit in one read of the link), `.../config_link/mod.rs` 521, `.../operations/settings_view.rs` 633, `.../output/view_json.rs` 516,
+`.../output/operation_outputs.rs` 502 (the refusal, translation and cache of one job's outputs; the check lines are split out into `output_lines.rs`),
+`curvyo-connector-core/src/message/mod.rs` 890 (one variant per wire type), `curvyo-connector-io/src/hub.rs` 730, `hub/addons.rs` 534, `session.rs` 788,
+`curvyo-connector-core/src/machine/event.rs` 519, `grbl/replies.rs` 504, `virtual_grbl/parse.rs` 652; tests: the tester files, one rig and one scenario each.
+**Over-size functions:** `cnc/view_json.rs` `cnc_view` (117, one linear view), `output/view_json.rs` `output_group_view` (100, was 76 on main, one linear view), `config_link/outputs.rs` `machine_outputs` (about 110) and `row_of` (about 92),
+`cnc/export.rs` `cnc_written` (about 80), `session.rs` `flush_statuses` (73), `connector_stand_in.rs` `connector_takes_with` (80), `grbl/replies.rs` `on_answer` (74),
+`virtual_grbl/parse.rs` `parse_line_for` (91) and `read_block` (83). Split with the next change in each file.
+**Proposals for the PR text:** `machine.operation_output` v1 at level `Readonly`; the Output row's wording ("Output: None", "· missing", "Not connected" for a stored output with no
+config held); "Waiting for the start at the machine" for the hand switch's footer state; `LevelPct` as the typed level (`{"n":4,"pct":60}`, bytes unchanged); a pin's
+restore failure is told by the id "output <n>"; a skipped add-on answers `Busy` for a hook in a hold; the pin by hand in a feed hold answers `Busy` until the controller has
+taken every line; cause 1 "<Name> takes no outputs yet" ranks first for the pick, the hand switch and Add output.
+**Changed accepted behaviour:** S2-C12 (the hand switch also while a job is held and for pins; its Paused is no longer `Busy`), S2-C8 and S2-C10 as widened (a pin's off word at Done,
+Stop and a failure, and after an alarm at the first Idle), S2b-C8 restated ("since the last job's end or since the link opened"), S2b-C11 restated (a pin in a hold with
+unanswered lines answers `Busy`), the footer wording of the held states (`design-system.md`), the ADR 57jb, e7py, dqvc and hg07 notes "Amended by 0hq1".
+**Not checked:** no browser check of the Output row or the Outputs group (one agent drives the browser, none was asked); no component test for `OperationOutputField.tsx`
+(only the lib helpers); whether a real grblHAL applies `M62` to `M68` in a feed hold, at an `M0` or at a tool change, and its own error numbers (Not verified in the spec);
+S2b-C2 "survives copy, paste, duplicate" has no editor-level API (only Undo and Redo are tested); the full workspace nextest and `RUSTDOCFLAGS` doc gate are the lead's before the push;
+Windows and macOS runs are nightly. `format_version` unchanged; the wire change is additive (`Addons.pins`, optional); `machine-formats-core` v0.1.0 needs no change (nothing OPEN).

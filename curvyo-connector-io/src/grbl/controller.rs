@@ -83,6 +83,10 @@ pub struct GrblController {
     pub(super) locked: bool,
     /// Non-job lines (`M5`, `M9`, `$X`, the Home command's `$H`) whose answers are owed.
     pub(super) owed: VecDeque<Owed>,
+    /// What the pin words of jobs and hand switches set, and what is owed them (S2b-C8, C13).
+    pub(super) pin_track: crate::grbl::pins::Pins,
+    /// A job that ended waits for its pins' off words: the events it ends with.
+    pub(super) pin_end: Option<crate::grbl::pins::PinEnd>,
     /// An alarm came while the Home command's `$H` was in flight: its `ok` ends nothing.
     pub(super) home_alarmed: bool,
     pub(super) stream: Option<Stream>,
@@ -234,6 +238,8 @@ impl GrblController {
             alarm_code: None,
             locked: false,
             owed: VecDeque::new(),
+            pin_track: crate::grbl::pins::Pins::default(),
+            pin_end: None,
             home_alarmed: false,
             stream: None,
             change_planned: false,
@@ -271,6 +277,10 @@ impl GrblController {
     pub(super) fn give_up(&mut self, notice: String, safety: bool) {
         // Nothing queued goes out ahead of the safety bytes, or at all.
         self.out.clear();
+        // A lost controller is no place for off words: nothing is known of its pins.
+        self.pin_end = None;
+        self.pin_track.forget_values();
+        self.pin_track.after_alarm = false;
         if safety {
             self.out.extend_from_slice(SAFETY);
         }

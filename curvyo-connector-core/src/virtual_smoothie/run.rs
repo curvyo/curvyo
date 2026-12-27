@@ -148,7 +148,7 @@ impl VirtualSmoothie {
                         arc_segments(self.planned, target, offset, radius, clockwise, tolerance);
                     self.queue_points(&points, false, feed_mm_min);
                 }
-                Action::Dwell(_) | Action::Pause | Action::Probe { .. } => {
+                Action::Dwell(_) | Action::Pause | Action::Probe { .. } | Action::Output { .. } => {
                     self.print(&format!("error:Unsupported command {line}"));
                     return true;
                 }

@@ -1,6 +1,6 @@
 // The Outputs group of the Settings tab (`specs/bkdk-canonical-machine-interface` slice 2,
-// `ux-notes.md` 7): one row per output of the connector's config with its target, its timing and,
-// for a hook, the hand switch; an owner adds, edits and deletes rows (one write each, no History
+// `ux-notes.md` 7, 11.5): one row per output of the connector's config with its target, its timing and
+// the hand switch (a hook and, from slice 2b, a pin); an owner adds, edits and deletes rows (one write each, no History
 // step). The rules live in the session (`curvyo-editor-wasm` `config_link/outputs`).
 import { CircleAlert, LoaderCircle, Pencil, Plus, Trash2, X, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";

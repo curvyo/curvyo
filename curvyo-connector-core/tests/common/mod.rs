@@ -116,6 +116,7 @@ impl FakeController {
                 | ControllerCommand::ChangeLine(_)
                 | ControllerCommand::ChangeOffsets
                 | ControllerCommand::ChangeReplay { .. }
+                | ControllerCommand::SetPin { .. }
                 | ControllerCommand::SetZero { .. } => {}
             }
         }

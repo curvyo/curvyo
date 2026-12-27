@@ -10,6 +10,7 @@ use machine_formats_core::gcode::{self as fm, ChangePlan, JobTool};
 
 use std::collections::BTreeMap;
 
+use super::canonical_outputs::{OutputPair, place_outputs};
 use super::{GcodeHeader, OutputFormat, PassStart, Prepared, SetupWrite, pass_starts};
 use crate::change_setup::{ChangeSetup, MachineZ, Measure, StockTop};
 use crate::changer_setup::{ChangerPath, ChangerSetup};
@@ -97,9 +98,30 @@ pub fn canonical_job_mapped(
     rpm: Rpm,
     data: &JobData,
 ) -> (CanonicalJob, Vec<usize>) {
+    canonical_job_mapped_outputs(job, header, rpm, data, &[])
+}
+
+/// [`canonical_job_mapped`] with each operation's output words: `pairs[i]` is the on word and the
+/// off word of operation `i` (`None` for one without an output; S2b-C3, S2b-C7). The starts count
+/// the inserted words.
+#[must_use]
+pub fn canonical_job_mapped_outputs(
+    job: &CncJob,
+    header: &GcodeHeader<'_>,
+    rpm: Rpm,
+    data: &JobData,
+    pairs: &[Option<OutputPair>],
+) -> (CanonicalJob, Vec<usize>) {
     let prepared = Prepared::new(job, header);
-    let (program, starts) =
+    let (mut program, starts) =
         c::from_spindle_job_mapped(&prepared.program, &prepared.title, prepared.safe, rpm, data);
+    let (body, starts) = place_outputs(
+        &prepared.program.moves,
+        std::mem::take(&mut program.body),
+        starts,
+        pairs,
+    );
+    program.body = body;
     let mut tools: Vec<(usize, JobTool)> = Vec::new();
     for run in &prepared.program.runs {
         if !tools.iter().any(|(n, _)| *n == run.number) {

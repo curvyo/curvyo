@@ -34,6 +34,8 @@ pub const SCALE_POWER_COMMIT_LABEL: &str = "scale_power";
 pub const SCALE_ALL_COMMIT_LABEL: &str = "scale_all";
 /// The label of an operation's Air flow edit (`specs/qg91-machine-heads` criterion 36).
 pub const EDIT_AIR_FLOW_COMMIT_LABEL: &str = "edit_air_flow";
+/// The label of an operation's Output pick or level (`specs/bkdk` S2b-C1).
+pub const EDIT_OUTPUT_COMMIT_LABEL: &str = "edit_output";
 /// The label of Own numbers in the pick (criterion 25).
 pub const USE_OWN_NUMBERS_COMMIT_LABEL: &str = "use_own_numbers";
 /// The label of a set edit, a set removal or a thickness change of a material (criterion 22).
@@ -98,6 +100,8 @@ pub enum SettingsStep {
     ScaleAll,
     /// Edit air flow (`specs/qg91-machine-heads` criterion 36).
     EditAirFlow,
+    /// Edit output (`specs/bkdk-canonical-machine-interface` S2b-C1).
+    EditOutput,
 }
 
 impl SettingsStep {
@@ -111,6 +115,7 @@ impl SettingsStep {
             Self::ScalePower => SCALE_POWER_COMMIT_LABEL,
             Self::ScaleAll => SCALE_ALL_COMMIT_LABEL,
             Self::EditAirFlow => EDIT_AIR_FLOW_COMMIT_LABEL,
+            Self::EditOutput => EDIT_OUTPUT_COMMIT_LABEL,
         }
     }
 }

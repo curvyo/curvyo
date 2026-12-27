@@ -217,6 +217,8 @@ pub fn plan_time(gcode: &str, settings: &GrblSettings) -> PlanTime {
                     flush(&mut run, &mut clock, &mut ends);
                     pos = target;
                 }
+                // An output word takes no planner time.
+                Action::Output { .. } => {}
                 // A pause takes no planner time.
                 Action::Spindle(..) | Action::Pause => flush(&mut run, &mut clock, &mut ends),
                 Action::Dwell(seconds) => {

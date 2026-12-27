@@ -43,6 +43,8 @@ mod material_sync_tests;
 #[cfg(test)]
 mod material_tests;
 mod material_view;
+#[cfg(test)]
+mod operation_outputs_tests;
 pub(in crate::session) mod operations;
 pub(in crate::session) mod panel;
 pub(in crate::session) mod panel_frame;

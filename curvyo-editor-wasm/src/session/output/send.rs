@@ -427,7 +427,9 @@ impl Session {
             .or_else(|| self.send_shape_cause(SendShape::LASER))
             .map(str::to_owned)
             .or_else(|| dialect_refusal(hand))
-            .or_else(|| self.laser_canonical_cause(&profile_id).map(str::to_owned));
+            .or_else(|| self.laser_canonical_cause(&profile_id).map(str::to_owned))
+            // S2b-C4 to S2b-C6: the operation's own words, after the causes of waiting for the setup
+            .or_else(|| self.laser_output_refusal(hand, true));
         if button.enabled && spoken.is_some() {
             button.enabled = false;
             button.starts = false;
@@ -483,6 +485,7 @@ impl Session {
             || self.send_laser_cause(format).is_some()
             || self.send_shape_cause(SendShape::LASER).is_some()
             || dialect_refusal(&job).is_some()
+            || self.laser_output_refusal(&job, true).is_some()
         {
             return None;
         }
@@ -497,13 +500,10 @@ impl Session {
         // with reference marks names them in the lines of the text (S1b-C35, S1b-C36). Any other
         // machine is sent the dialect text of its copy, as before.
         let (bytes, shape, marks) = if self.config_sends_canonical(&profile_id, Mode::Laser) {
-            // An air pump the connector holds as an output is carried by `M68`/`M67` (S2-C8).
-            let canonical = match self.config_air_word(&profile_id) {
-                Some(word @ machine_formats_core::laser::AirWord::Output { .. }) => {
-                    curvyo_laser_core::job::canonical_job_with(&job.built.job, word)
-                }
-                _ => curvyo_laser_core::job::canonical_job(&job.built.job, air.as_ref()),
-            };
+            // An air pump the connector holds as an output is carried by `M68`/`M67` (S2-C8); an
+            // operation's output by its own words (S2b-C3).
+            // invariant: `laser_output_refusal` ran above, so every output the job names is in the config
+            let canonical = self.laser_output_text(&profile_id, &job).ok()?;
             (
                 canonical.text.into_bytes(),
                 SendShape::LASER.canonical(),

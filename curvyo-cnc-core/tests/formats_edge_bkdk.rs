@@ -63,7 +63,7 @@ fn s1_c3_the_crate_holds_no_dialect_table_and_no_writer() {
             assert!(!text.contains(word), "{path} holds {word}");
         }
     }
-    // The writer files are gone; what is left of `gcode/` is the adapter, the canonical translation and the frame.
+    // The writer files are gone; what is left of `gcode/` is the adapter, the canonical translation (and an operation's output words) and the frame.
     let mut names: Vec<String> = std::fs::read_dir(root.join("gcode"))
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -71,7 +71,15 @@ fn s1_c3_the_crate_holds_no_dialect_table_and_no_writer() {
     names.sort();
     assert_eq!(
         names,
-        ["canonical.rs", "dialects", "frame.rs", "mod.rs", "plan.rs"]
+        [
+            "canonical.rs",
+            "canonical_outputs.rs",
+            "canonical_outputs_tests.rs",
+            "dialects",
+            "frame.rs",
+            "mod.rs",
+            "plan.rs"
+        ]
     );
     // `OutputFormat` stays as the stored pick and its product facts.
     assert_eq!(OutputFormat::ALL.len(), 12);

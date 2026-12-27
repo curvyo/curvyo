@@ -67,6 +67,8 @@ mod acceptance_bkdk_s1b_6_tester;
 mod acceptance_bkdk_s1b_nofallback_gaps_tester;
 #[path = "acceptance_bkdk_s2_tester.rs"]
 mod acceptance_bkdk_s2_tester;
+#[path = "acceptance_bkdk_s2b_e2e.rs"]
+mod acceptance_bkdk_s2b_e2e;
 #[path = "acceptance_bkdk_s3j_tester.rs"]
 mod acceptance_bkdk_s3j_tester;
 #[path = "acceptance_crx6_slice1_tester.rs"]
@@ -141,6 +143,8 @@ mod grbl_mill_marks_x0k2;
 mod grbl_no_home_x0k2;
 #[path = "grbl_pause_homing.rs"]
 mod grbl_pause_homing;
+#[path = "grbl_pins_bkdk_s2b.rs"]
+mod grbl_pins_bkdk_s2b;
 #[path = "grbl_pty_end_to_end.rs"]
 mod grbl_pty_end_to_end;
 #[path = "grbl_pty_focus_exit.rs"]
@@ -191,8 +195,12 @@ mod hpgl_pty_0159;
 mod hpgl_stream_budget;
 #[path = "hub_addons_qg91.rs"]
 mod hub_addons_qg91;
+#[path = "hub_held_bkdk_s2b.rs"]
+mod hub_held_bkdk_s2b;
 #[path = "hub_outputs_bkdk.rs"]
 mod hub_outputs_bkdk;
+#[path = "hub_pins_bkdk_s2b.rs"]
+mod hub_pins_bkdk_s2b;
 #[path = "job_completes.rs"]
 mod job_completes;
 #[path = "job_completes_cloud.rs"]
@@ -311,5 +319,7 @@ fn every_test_file_is_in_a_test_binary() {
     }
     assert!(missing.is_empty(), "in no test binary: {missing:?}");
 }
+#[path = "acceptance_bkdk_s2b_tester.rs"]
+mod acceptance_bkdk_s2b_tester;
 #[path = "acceptance_bkdk_s4_c12_tester.rs"]
 mod acceptance_bkdk_s4_c12_tester;

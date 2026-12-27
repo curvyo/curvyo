@@ -14,6 +14,8 @@ import { type ColourConverters, ThreadPick } from "@/components/panel/ThreadPick
 import { ToolPick } from "@/components/panel/ToolPick";
 import { CncInfoButton } from "@/components/panel/CncInfo";
 import { operationOrigin } from "@/lib/cncInfoRequest";
+import { OperationOutputField } from "@/components/panel/OperationOutputField";
+import { decodeOutputRow } from "@/lib/operationOutputView";
 import { CncReasonLines, CncResultLines, CncStepDown } from "@/components/panel/CncOperationNumbers";
 import { Button } from "@/components/ui/button";
 import { ToggleButton } from "@/components/ui/toggle-button";
@@ -32,6 +34,8 @@ interface FamilyBodyProps {
   rowKey: string;
   /** Reports the body's height, as the laser body does, so the window item fits it. */
   onHeight: (key: string, height: number) => void;
+  /** A mill row's Output row: its pick and its level (`specs/bkdk` S2b-C1); absent on the other families. */
+  output?: { pick: (output: number) => string; level: (text: string) => string };
   /** The thread pick's colour converters; absent (a render without the session), every colour reads as black. */
   hsv?: ColourConverters;
 }
@@ -522,7 +526,7 @@ const DIRECTIONS = strip([
   ["reversed", "Reversed"],
 ]);
 
-export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHeight, hsv = NO_COLOUR }: FamilyBodyProps) {
+export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHeight, output, hsv = NO_COLOUR }: FamilyBodyProps) {
   const box = useRef<HTMLDivElement>(null);
   const patternButton = useRef<HTMLButtonElement>(null);
   // `0160` UX 26.7, `0081`: the sett stripe whose trash is armed (a second press removes it).
@@ -1106,6 +1110,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
     );
   } else {
     const values = body.fields;
+    const machineOutput = decodeOutputRow(values.machineOutput) ?? null;
     const passes = Number(values.passes ?? 0);
     const drill = body.kind === "drill";
     const carve = body.kind === "vcarve";
@@ -1240,6 +1245,10 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
             <CncStepDown values={values} drill={drill} />
           </>
         )}
+        {machineOutput && output ? (
+          // After the run numbers, before Tabs and the Reset buttons (`ux-notes.md` 11.2).
+          <OperationOutputField row={machineOutput} width={228} onPick={(n) => output.pick(n)} onLevel={output.level} onReturnFocus={onReturnToRow} />
+        ) : null}
         {tabs}
         {typed ? (
           <Button icon={RotateCcw} className="w-fit" onClick={() => onEdit("reset_to_tool", "")}>

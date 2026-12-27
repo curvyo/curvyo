@@ -5,6 +5,7 @@ import { MaterialPick } from "@/components/panel/MaterialPick";
 import { OperationGlyph } from "@/components/panel/OperationGlyphs";
 import { PickControl } from "@/components/panel/PickControl";
 import { AirFlowField } from "@/components/panel/AirFlowField";
+import { OperationOutputField } from "@/components/panel/OperationOutputField";
 import { SettingsNumberFields } from "@/components/panel/SettingsNumberFields";
 import type { OperationSettingsApi } from "@/hooks/useOperationSettings";
 import {
@@ -48,6 +49,10 @@ const GLYPHS: Record<StateGlyph, typeof Link2Off> = {
   differs: Diff,
   warning: TriangleAlert,
 };
+
+/** The Output row's width: the number block's, 228 in the mill body and 240 under the laser's list
+ * (118 + 118 + 4), so the line is as wide as the Speed field above it (ux-notes 11.2). */
+const OUTPUT_WIDTH = { embedded: 228, laser: 240 };
 
 const BUTTON = buttonClass("secondary", "panel", "px-2");
 
@@ -188,6 +193,16 @@ export function OperationSettingsBlock({ rows, pick, api, onEditMaterial, onRetu
           </div>
         ))}
       </div>
+      {settings.machineOutput ? (
+        // The operation's own output, after the last set and before Reset to material (`ux-notes.md` 11.2).
+        <OperationOutputField
+          row={settings.machineOutput}
+          width={embedded ? OUTPUT_WIDTH.embedded : OUTPUT_WIDTH.laser}
+          onPick={(output) => api.machineOutput(single.id, output)}
+          onLevel={(text) => api.machineOutputLevel(single.id, text)}
+          onReturnFocus={onReturnFocus}
+        />
+      ) : null}
       {settings.reset || showEdit ? (
         <div className="flex h-7 items-center justify-between gap-2">
           {settings.reset && material ? (

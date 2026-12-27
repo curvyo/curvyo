@@ -99,6 +99,15 @@ pub const REGISTRY: &[Feature] = &[
         since: FIRST_RELEASE,
         used: features_used::laser_air_pump,
     },
+    // An operation's `output` (bkdk slice 2b, ADR 0hq1): an older build would write the job without
+    // the switch, so it shows the file view only (Send and Export are off for it).
+    Feature {
+        name: "machine.operation_output",
+        v: 1,
+        level: Level::Readonly,
+        since: FIRST_RELEASE,
+        used: features_used::machine_operation_output,
+    },
     // The copy's `output_format` `grblhal`: an older build reads the machine as damaged (Start is
     // blocked) and would write another format on an edit of the copy.
     Feature {

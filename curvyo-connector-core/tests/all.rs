@@ -139,6 +139,8 @@ mod golden_service_zxzg;
 mod golden_yccg_d1;
 #[path = "golden_yccg_d2c.rs"]
 mod golden_yccg_d2c;
+#[path = "hand_pins_bkdk_s2b.rs"]
+mod hand_pins_bkdk_s2b;
 #[path = "handshake.rs"]
 mod handshake;
 #[path = "home_0118.rs"]
@@ -247,6 +249,8 @@ mod acceptance_bkdk_s1b_6_tester;
 #[path = "acceptance_bkdk_s1b_r3_tester.rs"]
 mod acceptance_bkdk_s1b_r3_tester;
 
+#[path = "acceptance_bkdk_s2b_wire_tester.rs"]
+mod acceptance_bkdk_s2b_wire_tester;
 #[path = "acceptance_bkdk_s4_tester.rs"]
 mod acceptance_bkdk_s4_tester;
 #[path = "bkdk_s4_fix2_continue_laser.rs"]

@@ -4794,3 +4794,47 @@ then a test did not compile).
   https://github.com/curvyo/machine-formats; a fix there is a release and a tag bump here (ADR g155 decision 8).
 - **Each plotter export copies the job's points once** (the conversion to `PlotterJob`). Accepted while
   `family_effect_budgets` and `plotter_send_budget` pass. Resolution if one fails: the conversion borrows the pieces.
+
+## What bkdk slice 2b leaves (`specs/bkdk-canonical-machine-interface`, ADR 0hq1, 2026-12-27)
+
+- **The laser move walk mirrors `from_laser_program`'s emission.** `curvyo-laser-core/src/job_write_outputs.rs`
+  `move_starts` knows what each move becomes in the body: one instruction, a `RasterLine` or one `Feed` per run, and
+  nothing for a block-less burn. A change of that rule in the crate shows only in the S2b-C3 goldens. Owed by
+  `curvyo/machine-formats`: `from_laser_program_mapped`, with per-move starts as `from_spindle_job_mapped` has. That is
+  an additive fn in a 0.1.x tag; then the walk goes here. The CNC side mirrors the crate writer's rule for moves that write
+  nothing the same way (`curvyo-cnc-core/src/gcode/canonical_outputs.rs` `dropped()`), owed by the same `curvyo/machine-formats`
+  change (`from_spindle_job_mapped` with the dropped moves marked); the tag pin and the S2b-C3 goldens catch a drift at a bump.
+- **Export of a job with an operation output needs the connector.** The output list lives only in the connector's
+  config, which the session holds in memory (Frage hcqq B); the page copy has the air's entry only (C28 decision 8).
+  Offline, such a job's export is refused by name. Resolution: none planned while hcqq B stands.
+- **A pin by hand in a feed hold waits for the controller to take its lines.** While a sent job line is unanswered, a
+  hand pin word answers `Busy`. In a long job the planner is full, so this is the usual case outside a tool-change
+  hold. Resolution: none in the GRBL protocol (`M64` is no real-time command); a board report of free planner blocks
+  would only say when.
+- **The virtual GRBL's grblHAL words are not firmware.** `--grblhal` takes `M62` to `M68` as the grblHAL wiki describes
+  them. Whether a real board applies `M64` in a hold, and what it does with the pins at a reset, stays Not verified.
+- **Send translates a job with an output twice**: once in the session as the check (0hq1 decision 4), once at the
+  connector. For a large raster job that is a second full translation on the press. Resolution: measure it in the CPU
+  time suite when a job with an output enters it; drop the check for a connector that refuses by operation itself.
+- **A restore failure is told from a hook that failed in the job by this app's own presses (bkdk slice 2b, Q8; fix round 1).**
+  The connector's `addon_failure` carries no word for "the Resume could not set an output back": a pin's id ("output 3")
+  is always a restore, a hook's id is one only after this app pressed a hand switch in the hold and then Resume
+  (`LinkEntry.handSwitched`, `MachineControls`). Another app's Resume that fails to restore shows the in-job wording
+  ("Paused: relay hook failed"). The line names the output's config name from the Outputs view (ux-notes 11.6).
+  Resolution: an additive `Status.addon_failure.restore` flag with a golden, when a second app needs it.
+- **The "Update the connector for outputs" sign for pins and holds is not built (bkdk slice 2b, Q8).** `Addons.pins` is left
+  out when empty, so its presence cannot say that a connector reads the slice 2b readout (ux-notes 11.5 item 2). An older
+  connector answers a pin or a held hook with `NotForController` or `Busy`, shown as "Not switched: <its words>". Resolution:
+  a feature sign in `Welcome` (additive) when an older connector is still in use.
+- **The tool-change hold of S2b-C15 (d) is proven at a plain `M0` hold (bkdk slice 2b, Q8).** The end-to-end test holds at an
+  `M0` of the job, which the hub treats as a program stop; a hold under a changer plan with two tools has its own tests
+  (`acceptance_3q0n_s9_tester.rs`) but none that also switches an output by hand. Resolution: one test when a board needs it.
+- **Sizes slice 2b left over 500 lines or 60 lines (architect review, 2026-12-27).** Modules: `curvyo-editor-wasm/src/session/machines/config_link/outputs.rs`
+  (581), `curvyo-editor-wasm/src/session/operations/settings_view.rs` (633, was 622), `curvyo-connector-core/src/message/mod.rs` (890, was 885),
+  `curvyo-editor-wasm/src/session/machines/config_link/mod.rs` (521, was 518), `curvyo-editor-wasm/src/session/output/view_json.rs` (516, was 506),
+  `curvyo-editor-wasm/src/session/output/operation_outputs.rs` (502), `curvyo-connector-io/src/hub/addons.rs` (534), `curvyo-connector-io/src/session.rs` (788),
+  `curvyo-connector-core/src/machine/event.rs` (519), `curvyo-connector-io/src/hub.rs` (730), `curvyo-connector-io/src/grbl/replies.rs` (504, was 476), `curvyo-connector-core/src/virtual_grbl/parse.rs` (652, was 578). Functions: `cnc/view_json.rs`
+  `cnc_view` (117), `output/view_json.rs` `output_group_view` (100, was 76 on main), `config_link/outputs.rs` `machine_outputs` (about 110) and `row_of` (about 92), `cnc/export.rs` `cnc_written` (about
+  80, down from 111 by moving the outputs block to `cnc_with_outputs`), `session.rs` `flush_statuses` (73),
+  `connector_stand_in.rs` `connector_takes_with` (80), `grbl/replies.rs` `on_answer` (74, was 71), `virtual_grbl/parse.rs` `parse_line_for` (91) and `read_block` (83). `switch_output` and `translate_outputs` were split in the fix rounds.
+  Resolution: split each with the next change in that file (the rule of the row above); no behaviour change.

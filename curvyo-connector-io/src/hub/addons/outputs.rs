@@ -3,14 +3,29 @@
 
 use std::collections::VecDeque;
 
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Instant;
+
 use curvyo_connector_core::addon::{
-    EndResult, HookEvent, hand_switch, hook_safe_values, job_blocks_hand_switch,
+    EndResult, HandNow, HandSwitch, HookEvent, hand_switch, hook_safe_values, pin_values,
 };
-use curvyo_connector_core::{ErrorCode, JobResult, LogLevel, Message, Peer, Role, State};
+use curvyo_connector_core::{
+    ControllerCommand, ErrorCode, Event, JobResult, LogLevel, Message, Peer, Role, State,
+};
 
 use super::{CONNECTOR, Hub, Inner, Refused};
 use crate::admin_log::AdminEvent;
+use crate::grbl::pins::BUSY;
 use crate::hooks::{Reply, Request};
+
+/// How a `SetOutput` is answered: at once, or by the controller later (a pin word).
+#[derive(Debug)]
+pub enum OutputStart {
+    /// The answers to give now: none, or a refusal.
+    Done(Vec<Message>),
+    /// A pin word went out; an error, if any, comes on this channel, the `ok` as `Addons.pins`.
+    Wait(Receiver<Message>),
+}
 
 /// The output part of the add-on state.
 #[derive(Debug, Default)]
@@ -29,9 +44,26 @@ pub(super) struct OutputState {
     pub(super) parked: Vec<String>,
     /// The state the last turn saw, to find an alarm or a lost link.
     last: Option<State>,
+    /// The connection that waits for the controller's answer to a pin word it asked for.
+    pin_waiter: Option<Sender<Message>>,
 }
 
 impl OutputState {
+    /// Queues a call to run after the ones already queued.
+    pub(super) fn push_call(&mut self, request: Request) {
+        self.queue.push_back(request);
+    }
+
+    /// Drops the calls not yet made (a failed restore leaves none behind).
+    pub(super) fn clear_calls(&mut self) {
+        self.queue.clear();
+    }
+
+    /// Whether a hand switch's or a safe value's call is queued or in flight.
+    pub(super) fn busy(&self) -> bool {
+        !self.queue.is_empty() || self.own_in_flight
+    }
+
     /// What the connector last set the add-on to; none when unknown.
     pub(super) fn value_of(&self, id: &str) -> Option<u8> {
         self.values.iter().find(|(k, _)| k == id).map(|(_, v)| *v)
@@ -86,6 +118,7 @@ impl Hub {
         state.resume_by = None;
         state.serving = None;
         state.queue.clear();
+        state.held.clear();
         let ids: Vec<String> = state.running_ids();
         for id in ids {
             state
@@ -191,7 +224,11 @@ impl Hub {
 
     /// Makes the next queued call of safe values or hand switches; true when one was submitted.
     pub(super) fn outputs_next(inner: &mut Inner) -> bool {
-        if inner.addons.job_active {
+        // a held job takes the owner's hand switches and the restore of a Resume (S2b-C11)
+        let held = inner.machine.state() == State::Paused
+            && inner.addons.serving.is_none()
+            && inner.addons.paused.is_none();
+        if inner.addons.job_active && !held {
             return false;
         }
         let Some(request) = inner.addons.outputs.queue.pop_front() else {
@@ -250,56 +287,198 @@ impl Hub {
                 self.append_admin(inner, CONNECTOR, &log);
                 let _ = inner.notices.send(format!("Hook {id} failed: {cause}"));
                 inner.addons.push();
+                if inner.addons.held.restoring {
+                    // a call of the Resume's restore: the job stays held with this cause (S2b-C12)
+                    self.restore_failed(inner, &id, &cause);
+                }
             }
         }
     }
 
+    /// `SetOutput` from `peer` (S2-C12, S2b-C10): a refusal is answered at once, a hook's answer
+    /// is the `Addons` push once its `set` ran, and a pin's is the controller's `ok` (the `Addons`
+    /// push with its value) or its cause as an `Error`, which comes on the channel returned.
+    pub fn set_output(&self, output: u16, value: u8, peer: &Peer, now: Instant) -> OutputStart {
+        let mut inner = self.lock();
+        self.turn(&mut inner, &[], now);
+        self.switch_output(&mut inner, output, value, peer, now)
+    }
+
     /// `SetOutput` (S2-C12, Frage 4bxh): the owner switches a hook output by hand outside a job;
     /// the answer is the `Addons` push once the add-on's `set` ran, `start` first when it had none
-    /// since its last `end`.
-    pub(in crate::hub) fn set_output(
+    /// since its last `end`. A pin is written to the controller (S2b-C10).
+    pub(in crate::hub) fn switch_output(
+        &self,
         inner: &mut Inner,
         output: u16,
         value: u8,
         peer: &Peer,
-    ) -> Vec<Message> {
+        now: Instant,
+    ) -> OutputStart {
         // foreground mode has no roles (the access table's own rule)
         if Self::role_of(inner, peer).is_some_and(|role| role != Role::Owner) {
-            return vec![Refused::fixed(ErrorCode::OwnerRequired).message()];
+            return OutputStart::Done(vec![Refused::fixed(ErrorCode::OwnerRequired).message()]);
         }
         let Message::Addons { addons, .. } = inner.addons.message() else {
-            return Vec::new();
+            return OutputStart::Done(Vec::new());
         };
-        let busy = job_blocks_hand_switch(&inner.machine.state()) || inner.addons.job_active;
-        let switch = hand_switch(inner.machine.machine_config(), &addons, output, value, busy);
-        let refuse = |code, text: String| vec![Refused { code, text }.message()];
-        let switch = match switch {
-            Ok(switch) => switch,
-            Err(refusal) => return refuse(refusal.code, refusal.message),
+        let state = inner.machine.state();
+        let held = state == State::Paused;
+        let addons_now = &inner.addons;
+        // the connector speaks to a hook one call at a time; in a hold a Resume's restore counts
+        let call_busy = held
+            && (addons_now.in_flight.is_some()
+                || addons_now.serving.is_some()
+                || addons_now.paused.is_some()
+                || !addons_now.queue.is_empty()
+                || addons_now.outputs.busy()
+                || addons_now.resume_by.is_some());
+        let now_state = HandNow {
+            state: &state,
+            call_busy,
+            held_mode: inner.machine.held_job().and_then(|j| j.mode),
         };
-        let Some(set) = inner
-            .addons
-            .request(&switch.addon, HookEvent::Set(switch.value))
-        else {
-            let cause = addons.iter().find(|a| a.id == switch.addon);
+        let switch = hand_switch(
+            inner.machine.machine_config(),
+            &addons,
+            output,
+            value,
+            &now_state,
+        );
+        match switch {
+            Err(refusal) => Self::refused(refusal.code, refusal.message),
+            Ok(HandSwitch::Pin { line, .. }) => {
+                if held {
+                    Self::note_job_value(inner, output);
+                }
+                Self::write_pin(self, inner, &line, now)
+            }
+            Ok(HandSwitch::Hook { addon, value }) => {
+                Self::switch_hook(inner, &addons, (output, addon, value), held)
+            }
+        }
+    }
+
+    /// An answer that refuses a hand switch.
+    fn refused(code: ErrorCode, text: String) -> OutputStart {
+        OutputStart::Done(vec![Refused { code, text }.message()])
+    }
+
+    /// A hand switch of a hook output: its `set` is queued, after a `start` outside a hold; in a
+    /// hold the job's own `start` ran and the job's value is noted (S2b-C12).
+    fn switch_hook(
+        inner: &mut Inner,
+        addons: &[curvyo_connector_core::addon::AddonEntry],
+        (output, addon, value): (u16, String, u8),
+        held: bool,
+    ) -> OutputStart {
+        if held && (inner.addons.skipped || !inner.addons.job_active) {
+            let text = "The job runs without its add-ons: switch the output when it has ended";
+            return Self::refused(ErrorCode::Busy, text.to_owned());
+        }
+        let Some(set) = inner.addons.request(&addon, HookEvent::Set(value)) else {
+            let cause = addons.iter().find(|a| a.id == addon);
             let cause = cause.and_then(|a| a.cause.clone()).unwrap_or_default();
-            let text = format!(
-                "output {output}: add-on {} is not available ({cause})",
-                switch.addon
-            );
-            return refuse(ErrorCode::InvalidConfig, text);
+            let text = format!("output {output}: add-on {addon} is not available ({cause})");
+            return Self::refused(ErrorCode::InvalidConfig, text);
         };
+        if held {
+            Self::note_job_value(inner, output);
+            inner.addons.outputs.push_call(set);
+            return OutputStart::Done(Vec::new());
+        }
         let mut calls = Vec::new();
         let outputs = &mut inner.addons.outputs;
-        if !outputs.started.contains(&switch.addon) {
-            let parked = outputs.parked.contains(&switch.addon);
-            outputs.started.push(switch.addon.clone());
+        if !outputs.started.contains(&addon) {
+            let parked = outputs.parked.contains(&addon);
+            outputs.started.push(addon.clone());
             if !parked {
-                calls.extend(inner.addons.request(&switch.addon, HookEvent::Start));
+                calls.extend(inner.addons.request(&addon, HookEvent::Start));
             }
         }
         calls.push(set);
         inner.addons.outputs.queue.extend(calls);
-        Vec::new()
+        OutputStart::Done(Vec::new())
+    }
+
+    /// Writes a hand switch's pin word to the controller; its answer is the controller's.
+    fn write_pin(&self, inner: &mut Inner, line: &str, now: Instant) -> OutputStart {
+        let refuse = |code, text: &str| {
+            OutputStart::Done(vec![
+                Refused {
+                    code,
+                    text: text.to_owned(),
+                }
+                .message(),
+            ])
+        };
+        if inner.addons.outputs.pin_waiter.is_some() {
+            return refuse(ErrorCode::Busy, BUSY);
+        }
+        let at = self.at(now);
+        let Some(controller) = inner.controller.as_mut() else {
+            return refuse(ErrorCode::WrongState, "No controller is connected");
+        };
+        let (sender, receiver) = channel();
+        inner.addons.outputs.pin_waiter = Some(sender);
+        let events = controller.command(
+            &ControllerCommand::SetPin {
+                line: line.to_owned(),
+            },
+            None,
+            at,
+        );
+        for event in events {
+            self.apply(inner, event, now, &mut Vec::new());
+        }
+        OutputStart::Wait(receiver)
+    }
+
+    /// The controller answered a hand switch's pin word: `ok` is the `Addons` push with the
+    /// pin's value, an `error` the cause for the connection that asked (S2b-C10). Nothing is
+    /// invented for a pin the connector did not set.
+    pub(in crate::hub) fn finish_pin(&self, inner: &mut Inner, event: Event) {
+        let Event::PinAnswered { pin, error, busy } = event else {
+            return;
+        };
+        if inner.addons.held.pin_pending().is_some() {
+            self.restore_pin_answered(inner, error);
+            return;
+        }
+        let waiter = inner.addons.outputs.pin_waiter.take();
+        let Some(text) = error else {
+            Self::sync_pins(inner);
+            return;
+        };
+        let _ = inner
+            .notices
+            .send(format!("Pin {pin} not switched: {text}"));
+        let code = if busy {
+            ErrorCode::Busy
+        } else {
+            ErrorCode::NotForController
+        };
+        if let Some(waiter) = waiter {
+            let _ = waiter.send(Refused { code, text }.message());
+        }
+    }
+
+    /// The pins the controller holds, as the outputs of the config that name them: `Addons.pins`
+    /// is pushed when they changed (S2b-C13). None after the controller was lost.
+    pub(in crate::hub) fn sync_pins(inner: &mut Inner) {
+        if inner.controller.is_none() {
+            // a lost controller answers nothing more
+            inner.addons.outputs.pin_waiter = None;
+        }
+        let known = inner
+            .controller
+            .as_ref()
+            .map(|c| c.pins())
+            .unwrap_or_default();
+        let pins = pin_values(inner.machine.machine_config(), &known);
+        if pins != inner.addons.pins {
+            inner.addons.pins = pins;
+            inner.addons.push();
+        }
     }
 }

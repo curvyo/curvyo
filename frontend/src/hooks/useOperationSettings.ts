@@ -35,6 +35,11 @@ export interface OperationSettingsApi {
   /** Types `text` into the Air flow of `id` (empty: the Air pump's default,
    * `specs/qg91-machine-heads` criterion 36); the chip text, empty when taken. */
   airFlow: (id: OperationId, text: string) => string;
+  /** Picks output `output` of the machine for `id` (0 is None), one step "Edit output"
+   * (`specs/bkdk` S2b-C1); the refusal, empty when taken. */
+  machineOutput: (id: OperationId, output: number) => string;
+  /** Types `text` into the level of `id`'s analog output; the chip "0 to 100", empty when taken. */
+  machineOutputLevel: (id: OperationId, text: string) => string;
 }
 
 const SKIP_MS = 5000;
@@ -114,5 +119,27 @@ export function useOperationSettings(editor: OperationSettingsEditor): Operation
     },
     [getSession, sync],
   );
-  return { skip, pick, pickAll, usePick, edit, reset, airFlow };
+
+  const machineOutput = useCallback(
+    (id: OperationId, output: number) => {
+      const session = getSession();
+      if (!session) return "";
+      const words = session.set_operation_machine_output(operationIdText(id), output);
+      sync();
+      return words;
+    },
+    [getSession, sync],
+  );
+
+  const machineOutputLevel = useCallback(
+    (id: OperationId, text: string) => {
+      const session = getSession();
+      if (!session) return "";
+      const chip = session.set_operation_machine_output_level(operationIdText(id), text);
+      sync();
+      return chip;
+    },
+    [getSession, sync],
+  );
+  return { skip, pick, pickAll, usePick, edit, reset, airFlow, machineOutput, machineOutputLevel };
 }

@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use curvyo_library_core::OperationOutput;
+
 use super::*;
 use crate::material::{
     Interval, MachineTie, Passes, PickKind, PowerPercent, SetNumbers, Thickness,
@@ -67,6 +69,7 @@ fn linked(main: Settings, modified: u64, overrides: Overrides) -> SettingsRead {
         overrides,
         set_for_w: None,
         air_flow_pct: None,
+        output: None,
     })
 }
 
@@ -402,6 +405,38 @@ fn reset_and_own_numbers_end_the_typed_numbers_or_the_link() {
     let own_read = SettingsRead::Stored(own);
     let own_state = resolve(&own_read, cut, &library, PROFILE);
     assert_eq!(use_own_numbers(&own_read, &own_state, cut), None);
+}
+
+#[test]
+fn a_material_pick_and_own_numbers_keep_the_operations_output() {
+    let cut = OperationKind::Cut;
+    let library = [MaterialRead::Loaded(material(
+        "m1",
+        5,
+        &[(SetKind::Cut, set(65.0, 3000, 1))],
+    ))];
+    let output = Some(OperationOutput::new(3, None).unwrap());
+    let SettingsRead::Stored(mut own) =
+        SettingsRead::Stored(StoredSettings::own(cut, set(50.0, 600, 1), None))
+    else {
+        unreachable!()
+    };
+    own.output = output;
+    let linked = use_material(
+        &material("m1", 5, &[(SetKind::Cut, set(65.0, 3000, 1))]),
+        PROFILE,
+        cut,
+        &SettingsRead::Stored(own),
+    )
+    .unwrap();
+    assert_eq!(linked.output, output, "Use material keeps it");
+    let read = SettingsRead::Stored(linked);
+    let state = resolve(&read, cut, &library, PROFILE);
+    assert_eq!(
+        use_own_numbers(&read, &state, cut).unwrap().output,
+        output,
+        "Use own numbers keeps it"
+    );
 }
 
 fn with_interval(read: SettingsRead, hundredths: i64) -> SettingsRead {

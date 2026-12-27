@@ -70,7 +70,7 @@ pub fn send_air(values: &ProfileValues, addons: &ConnectorAddons) -> Option<AirO
 }
 
 /// The warn line of `text`: no button.
-fn warn(text: &str) -> CheckView {
+pub(super) fn warn(text: &str) -> CheckView {
     CheckView {
         severity: "warn",
         text: text.to_owned(),
@@ -109,6 +109,11 @@ pub fn addon_check(values: &ProfileValues, addons: &ConnectorAddons) -> Option<&
 }
 
 impl Session {
+    /// What the page's connector announced of its add-ons.
+    pub(in crate::session) fn connector_addons(&self) -> &ConnectorAddons {
+        &self.output.send.addons
+    }
+
     /// What the page connector answered to `GetAddons`: `""`, `predates` or the JSON list.
     pub fn set_connector_addons(&mut self, answer: &str) {
         self.output.send.addons = ConnectorAddons::parse(answer);

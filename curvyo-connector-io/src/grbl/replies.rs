@@ -149,6 +149,7 @@ impl GrblController {
             self.events.push(Event::AlarmCleared);
             self.notices.push("Alarm cleared".to_owned());
         }
+        self.pins_off_after_alarm(&report.state);
         self.fresh_report(at);
         if let Some(stop) = self.stop.as_mut() {
             stop.on_report(report, at, &mut self.out);
@@ -225,12 +226,16 @@ impl GrblController {
             && stream.all_answered()
             && report.state == "Idle"
             && stream.finished_at_report.is_some_and(|r| reports > r);
-        if !complete || !self.length_cleared(reports) {
+        if !complete || !self.length_cleared(reports) || !self.pins_cleared(reports) {
             return;
         }
         if let Some(stream) = self.stream.take() {
-            self.events.push(Event::JobFinished {
-                elapsed_ms: stream.elapsed_ms(),
+            let elapsed_ms = stream.elapsed_ms();
+            self.pin_track.ending = false;
+            // an off word the controller refused is the cause of the job's final status
+            self.events.push(match self.pin_track.take_failure() {
+                Some(detail) => Event::JobFailedWith { elapsed_ms, detail },
+                None => Event::JobFinished { elapsed_ms },
             });
         }
     }
@@ -269,6 +274,7 @@ impl GrblController {
                     }
                 }
                 Owed::Absolute => self.on_absolute_answer(code),
+                Owed::Pin { set, hand, .. } => self.on_pin_answer(set, hand, code),
                 Owed::Line(_) => {}
             }
             return;
@@ -287,6 +293,7 @@ impl GrblController {
             }
             return;
         };
+        let pin = stream.take_answered_pin();
         if code.is_none() && stream.answered_absolute() {
             // The job's own `G90` was taken: the relative mode a probe left is over.
             self.relative = false;
@@ -300,6 +307,7 @@ impl GrblController {
         if stream.drained() {
             stream.finished_at_report = Some(reports);
         }
+        self.on_job_pin(pin, code);
         self.events.push(Event::Progress { line, elapsed_ms });
         if was_homing && code.is_none() {
             // The job's own `$H` ended: the controller is homed (`specs/0118` J5).
@@ -330,8 +338,10 @@ impl GrblController {
         self.out.extend_from_slice(b"M5\n");
         self.owed.push_back(Owed::Line(3));
         let elapsed_ms = self.stream.take().map_or(0, |s| s.elapsed_ms());
-        self.events
-            .push(Event::JobFailedWith { elapsed_ms, detail });
+        self.end_with_pins(
+            vec![Event::JobFailedWith { elapsed_ms, detail }],
+            elapsed_ms,
+        );
     }
 
     /// `ALARM:<n>`: the first alarm's number stands, except that a homing alarm while the Home
@@ -371,6 +381,11 @@ impl GrblController {
 
     fn raise_alarm(&mut self) {
         self.alarmed = true;
+        // no off word in an alarm: the job's end goes out as it is, the pins follow at Idle
+        self.release_pin_end();
+        if self.stream.is_some() {
+            self.owe_pins_after_alarm();
+        }
         self.probe_ended_by_alarm();
         if self.stop.is_some() {
             self.deferred_alarm = true;
@@ -393,6 +408,10 @@ impl GrblController {
 
     /// A banner: the stop's reset, the reset after an alarm, or a reset nobody here asked for.
     pub(super) fn on_banner(&mut self) {
+        self.release_pin_end();
+        // a reset leaves nothing known of the pins; the off words of a stop follow it
+        self.pin_track.forget_values();
+        self.pin_track.ending = false;
         self.owed.clear();
         // A reset puts GRBL's parser back into `G90`.
         self.relative = false;
@@ -456,17 +475,26 @@ impl GrblController {
         self.spindle_off = true;
         self.out.extend_from_slice(b"M5\nM9\n");
         self.owed.extend([Owed::Line(3), Owed::Line(3)]);
-        let elapsed_ms = self.stream.take().map_or(0, |s| s.elapsed_ms());
+        let job = self.stream.take();
+        let elapsed_ms = job
+            .as_ref()
+            .map_or(0, crate::grbl::stream::Stream::elapsed_ms);
         let kept = stop.kept_position();
-        self.events.push(match stop.failure {
+        let mut ended = vec![match stop.failure {
             Some(detail) => Event::JobFailedWith { elapsed_ms, detail },
             None => Event::Stopped,
-        });
+        }];
         if !kept {
             // The reset did not follow `Hold:0`: GRBL may have lost steps (its `ALARM:3`), so
             // the position is not trusted, as after a reset nobody here asked for (`specs/0118`
             // 13, adrs R4's Stop branch).
-            self.events.push(Event::ControllerReset);
+            ended.push(Event::ControllerReset);
+        }
+        if job.is_some() {
+            // the pins the job left on are switched off once the controller takes lines (S2b-C8)
+            self.end_with_pins(ended, elapsed_ms);
+        } else {
+            self.events.extend(ended);
         }
         if std::mem::take(&mut self.deferred_alarm) {
             let text = self.alarm_words();

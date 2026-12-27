@@ -340,7 +340,18 @@ impl Session {
         // is the connector's and stays as it is.
         let config_cause = self.page_config_export_cause();
         // What the dialect cannot write of this job: Export's cause beside the other checks, and Send's.
-        let dialect_cause = super::send::dialect_refusal(&job);
+        let dialect_refusal = super::send::dialect_refusal(&job);
+        let output_refusal = self.laser_output_refusal(&job, false);
+        let dialect_cause = dialect_refusal.clone().or_else(|| output_refusal.clone());
+        // one line per operation and cause (UX 11.4); the dialect's own refusal is one line
+        let cause_lines: Vec<String> = match (dialect_refusal, output_refusal) {
+            (Some(text), _) => vec![text],
+            (None, Some(text)) => match self.active_copy().and_then(|c| c.read.copy.id) {
+                Some(id) => self.output_refusal_lines(&id, &Self::laser_output_uses(&job), text),
+                None => vec![text],
+            },
+            (None, None) => Vec::new(),
+        };
         let mut send = self.send_view(&job, first_block.clone());
         if view_only && let Some(send) = send.as_mut() {
             send.enabled = false;
@@ -374,11 +385,12 @@ impl Session {
                 .map(|i| check_view(i, names))
                 .chain(self.head_mismatch_checks())
                 .chain(self.addon_checks())
+                .chain(self.operation_output_checks(&job))
                 .chain(config_cause.map(crate::session::machines::config_check))
                 .chain(
-                    dialect_cause
-                        .as_deref()
-                        .map(crate::session::machines::config_check),
+                    cause_lines
+                        .iter()
+                        .map(|text| crate::session::machines::config_check(text)),
                 )
                 .collect(),
             total: self

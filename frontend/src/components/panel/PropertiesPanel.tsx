@@ -1243,6 +1243,7 @@ export function PropertiesPanel({
             }
             controls={output.view.controls}
             holdsRamp={() => output.session.get()?.active_page_holds_ramp() ?? false}
+            outputsView={(addons, jobState, pins) => workbenches.machines.outputsView(output.view?.send?.profileId ?? "", addons, jobState, pins)}
           />
         ) : null}
       </aside>
