@@ -18,9 +18,6 @@ pub(crate) fn run(connection: &mut Connection, table: Value, base: Option<String
 
 /// Stores `table` on the connector at `address` on `base` (`null` for the first store), over a
 /// fresh connection.
-// Step 7 (the Tools tab) registers it in `main.rs` and calls it from the page: the host test
-// `every_command_the_page_invokes_is_registered_in_the_host` allows no command the page never calls.
-#[allow(dead_code)]
 #[tauri::command(async)]
 #[allow(clippy::needless_pass_by_value)]
 pub(crate) fn connector_tool_table_command(

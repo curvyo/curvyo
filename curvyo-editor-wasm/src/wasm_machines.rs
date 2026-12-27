@@ -127,6 +127,61 @@ impl WasmSession {
             .machine_config_answer(id, answer, millis(now_ms));
     }
 
+    /// The connector's answer for machine `id`'s tool table, a `ToolTable` message as JSON or the
+    /// word `unsupported` (`specs/cac8` slice 4, criteria 21 and 24). `owner` is this app's role at
+    /// the connector. Whether the record's copy changed.
+    pub fn machine_tool_table_take(
+        &mut self,
+        id: &str,
+        answer: &str,
+        owner: bool,
+        connector: &str,
+        now_ms: f64,
+    ) -> bool {
+        self.session
+            .connector_tool_table_take(id, answer, owner, connector, millis(now_ms))
+    }
+
+    /// The connection of machine `id` ended: its table shows the copy, read-only.
+    pub fn machine_tool_table_lost(&mut self, id: &str, now_ms: f64) {
+        self.session.connector_tool_table_lost(id, millis(now_ms));
+    }
+
+    /// The Tools tab of machine `id` as JSON, `null` where the tab is absent.
+    pub fn machine_tool_table_view_json(&self, id: &str) -> String {
+        self.session.machine_tool_table_view_json(id)
+    }
+
+    /// An edit of the tool table of machine `id` (`{"op":"set"|"add"|"delete", ...}`); the write
+    /// waits in `machine_tool_table_outgoing_json`. The empty string when made, else the words.
+    pub fn machine_tool_table_edit(&mut self, id: &str, command: &str) -> String {
+        self.session
+            .machine_tool_table_edit(id, command)
+            .err()
+            .unwrap_or_default()
+    }
+
+    /// The pocket pick of tool `number` in machine `id`: one config write waits in
+    /// `machine_config_outgoing_json`. The empty string when made, else the words.
+    pub fn machine_tool_pocket_pick(&mut self, id: &str, number: u32, pocket: u32) -> String {
+        self.session
+            .machine_tool_pocket_pick(id, number, pocket as usize)
+            .err()
+            .unwrap_or_default()
+    }
+
+    /// The tool table write that waits to go to the connector, once, as JSON; empty when none waits.
+    pub fn machine_tool_table_outgoing_json(&mut self) -> String {
+        self.session.machine_tool_table_outgoing_json()
+    }
+
+    /// The connector's answer to a tool table write of machine `id`: it ends the write; the table
+    /// follows from the watcher's push.
+    pub fn machine_tool_table_answer(&mut self, id: &str, answer: &str, now_ms: f64) {
+        self.session
+            .machine_tool_table_answer(id, answer, millis(now_ms));
+    }
+
     /// Duplicates machine `id` ("+ Machine" duplicates the built-in): the new id, empty when
     /// refused.
     pub fn duplicate_machine(&mut self, id: &str, random: &[u8], now_ms: f64) -> String {

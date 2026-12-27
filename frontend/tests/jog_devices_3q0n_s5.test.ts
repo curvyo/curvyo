@@ -188,7 +188,7 @@ test("S5-C13: the mapping is kept per device name on this computer, never in the
 test("S5-C1, S5-C12: the Devices group lives in the Jog tab only, so a member has none", () => {
   assert.match(source("components/machinePane/JogTab.tsx"), /<DevicesSection/);
   assert.equal(source("components/machinePane/MachinePane.tsx").includes("<DevicesSection"), false);
-  assert.match(source("components/machinePane/MachinePane.tsx"), /jog === null \? \[\]/, "a member has no Jog tab");
+  assert.match(source("components/machinePane/MachinePane.tsx"), /stripTabs\(setup !== null, jog !== null/, "a member has no Jog tab");
   const section = source("components/machinePane/DevicesSection.tsx");
   assert.match(section, /No gamepad support in this window/);
   assert.match(section, /"Not found"/, "a device not found has its Arm greyed with the cause");

@@ -100,6 +100,9 @@ export interface LinkEntry {
   /** The machine config the connector holds, as the message it sent, `"unsupported"` for a
    * connector that predates it, `null` before the first answer (`specs/bkdk` S1b-C3). */
   machineConfig: unknown;
+  /** The machine's tool table the connector holds, as the message it sent, `"unsupported"` for a
+   * connector that predates it, `null` before the first answer (`specs/cac8` slice 4, C21). */
+  toolTable: unknown;
   /** What the connector's controller reported at its last identify (`specs/0127` G19). */
   controller: ControllerInfo | null;
   /** The canonical versions the connector reads (`Welcome.formats.canonical`, `specs/bkdk`
@@ -157,6 +160,8 @@ type Payload =
   | { profileId: string; kind: "addonsUnsupported" }
   | { profileId: string; kind: "machineConfig"; config: unknown }
   | { profileId: string; kind: "machineConfigUnsupported" }
+  | { profileId: string; kind: "toolTable"; table: unknown }
+  | { profileId: string; kind: "toolTableUnsupported" }
   | { profileId: string; kind: "sending"; name: string }
   | { profileId: string; kind: "lost" }
   | { profileId: string; kind: "failed"; error: LinkError }
@@ -200,6 +205,7 @@ const EMPTY: LinkEntry = {
   service: NO_SERVICE,
   addons: NO_ADDONS,
   machineConfig: null,
+  toolTable: null,
   controller: null,
   canonical: null,
   configFormats: null,
@@ -385,15 +391,21 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
       case "machineConfigUnsupported":
         patch(profileId, { machineConfig: "unsupported" });
         break;
+      case "toolTable":
+        patch(profileId, { toolTable: payload.table });
+        break;
+      case "toolTableUnsupported":
+        patch(profileId, { toolTable: "unsupported" });
+        break;
       case "sending":
         patch(profileId, { sendingName: payload.name, discarded: null });
         break;
       case "lost":
-        patch(profileId, { service: { ...get(profileId).service, live: false }, addons: NO_ADDONS, machineConfig: null });
+        patch(profileId, { service: { ...get(profileId).service, live: false }, addons: NO_ADDONS, machineConfig: null, toolTable: null });
         if (jobIsActive(get(profileId).status?.state ?? { name: "Idle" })) patch(profileId, { lost: true });
         break;
       case "failed":
-        patch(profileId, { service: { ...get(profileId).service, live: false }, addons: NO_ADDONS, machineConfig: null });
+        patch(profileId, { service: { ...get(profileId).service, live: false }, addons: NO_ADDONS, machineConfig: null, toolTable: null });
         if (payload.error.kind === "keyChanged" || payload.error.kind === "noLongerPaired") {
           linkFailure(profileId, payload.error);
         } else if (jobIsActive(get(profileId).status?.state ?? { name: "Idle" })) {

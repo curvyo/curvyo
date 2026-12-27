@@ -9,9 +9,10 @@ use curvyo_document_core::DocumentVersion;
 use super::super::Session;
 use super::CncPage;
 use super::job::{CncBuild, CncJobView};
+use crate::session::machines::Numbering;
 
-/// What a held view was built from: the document, the fonts' generation and the page as read.
-type ViewKey = (DocumentVersion, u64, CncPage);
+/// What a held view was built from: the document, the fonts' generation, the page as read and the machine's tool numbering.
+type ViewKey = (DocumentVersion, u64, CncPage, Numbering);
 
 /// The last job view a frame read and what it was built from.
 #[derive(Default)]
@@ -32,6 +33,8 @@ impl Session {
             self.document.version(),
             self.fonts.generation(),
             page.clone(),
+            // A pushed tool table renumbers the job without touching the document.
+            self.tool_numbering(page.copy.id.as_deref()),
         );
         let held = &self.manufacturing.effects.cnc_view.0;
         if let Some((at, view)) = held.borrow().as_ref()
