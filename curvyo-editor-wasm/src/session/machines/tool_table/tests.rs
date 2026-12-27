@@ -7,15 +7,15 @@ use serde_json::{Value, json};
 
 use crate::session::Session;
 
-const CONNECTOR: &str = "workshop-pi";
+pub(super) const CONNECTOR: &str = "workshop-pi";
 const ADDRESS: &str = "10.0.0.2";
 const BASE_A: &str = "aaaa";
 const BASE_B: &str = "bbbb";
-const CONFIG: &str = include_str!(
+pub(super) const CONFIG: &str = include_str!(
     "../../../../../curvyo-connector-core/tests/fixtures/machine_config/config_v1.json"
 );
 
-fn mill() -> (Session, String) {
+pub(super) fn mill() -> (Session, String) {
     let mut s = Session::new(98_201);
     let id = s
         .duplicate_machine("generic-grbl-router", [4; 16], 1)
@@ -24,15 +24,15 @@ fn mill() -> (Session, String) {
     (s, id)
 }
 
-fn table(rows: &Value) -> Value {
+pub(super) fn table(rows: &Value) -> Value {
     json!({ "format": 1, "tools": rows })
 }
 
-fn message(table: &Value, base: &str) -> String {
+pub(super) fn message(table: &Value, base: &str) -> String {
     json!({ "type": "ToolTable", "table": table, "base": base }).to_string()
 }
 
-fn two_rows() -> Value {
+pub(super) fn two_rows() -> Value {
     table(&json!([
         { "number": 1, "name": "Flat 6 mm", "tool_id": "gone-tool", "feed_mm_min": 1200 },
         { "number": 7, "name": "Blank", "length_mm": 38.5 }
@@ -40,22 +40,22 @@ fn two_rows() -> Value {
 }
 
 /// A machine whose connector holds `rows`, taken as the owner.
-fn connected(rows: &Value) -> (Session, String) {
+pub(super) fn connected(rows: &Value) -> (Session, String) {
     let (mut s, id) = mill();
     s.connector_tool_table_take(&id, &message(rows, BASE_A), true, CONNECTOR, 10);
     (s, id)
 }
 
-fn view(s: &Session, id: &str) -> Value {
+pub(super) fn view(s: &Session, id: &str) -> Value {
     serde_json::from_str(&s.machine_tool_table_view_json(id)).unwrap()
 }
 
-fn outgoing(s: &mut Session) -> Option<Value> {
+pub(super) fn outgoing(s: &mut Session) -> Option<Value> {
     let text = s.machine_tool_table_outgoing_json();
     (!text.is_empty()).then(|| serde_json::from_str(&text).unwrap())
 }
 
-fn copy_of(s: &Session, id: &str) -> Option<Value> {
+pub(super) fn copy_of(s: &Session, id: &str) -> Option<Value> {
     s.manufacturing.cnc.find(id).unwrap().tool_table.clone()
 }
 
@@ -71,7 +71,7 @@ fn c21_the_answer_is_shown_and_an_older_connector_or_none_shows_no_rows() {
     );
     assert_eq!(v["rows"][0]["name"], "Flat 6 mm");
     assert_eq!(
-        v["rows"][0]["link"], "missing",
+        v["rows"][0]["linkLine"], "Not in your library",
         "a link the library lacks reads missing"
     );
     // the connector holds none: no rows and no empty text
@@ -101,7 +101,7 @@ fn c24_the_copy_is_written_when_the_content_changes_and_serves_offline_read_only
     s.connector_tool_table_lost(&id, 12);
     let v = view(&s, &id);
     assert_eq!(v["state"], "offline");
-    assert_eq!(v["line"], format!("Edit while connected to {ADDRESS}"));
+    assert_eq!(v["line"], format!("Edit while connected to {CONNECTOR}"));
     assert_eq!(
         (v["count"].as_u64(), v["editable"].as_bool()),
         (Some(2), Some(false))
@@ -138,21 +138,28 @@ fn c22_a_field_commit_is_one_write_on_the_tables_base() {
     );
     assert_eq!(outgoing(&mut s), None, "once");
     assert_eq!(view(&s, &id)["write"]["state"], "writing");
-    // a second edit while the first is on its way waits for the answer
-    assert_eq!(
-        s.machine_tool_table_edit(&id, &edit.to_string()),
-        Err("Saving".to_owned())
-    );
+    // a second edit while the first is on its way waits behind it, never refused (ux 11.12)
+    let second = json!({ "op": "set", "number": 1, "field": "name", "text": "Probe" });
+    assert_eq!(s.machine_tool_table_edit(&id, &second.to_string()), Ok(()));
+    assert_eq!(outgoing(&mut s), None, "it has not gone out yet");
     // the answer and then the push end it
     s.machine_tool_table_answer(
         &id,
         &json!({ "kind": "stored", "config": { "base": BASE_B } }).to_string(),
         20,
     );
-    assert_eq!(
-        s.machine_tool_table_edit(&id, &edit.to_string()),
-        Err("Saving".to_owned())
-    );
+    assert_eq!(s.machine_tool_table_edit(&id, &second.to_string()), Ok(()));
+    assert_eq!(outgoing(&mut s), None, "still behind the push");
+    let mut next = two_rows();
+    next["tools"][1]["feed_mm_min"] = json!(900);
+    s.connector_tool_table_take(&id, &message(&next, BASE_B), true, CONNECTOR, 21);
+    // the push lets the queued edits go out, the first on the new base
+    let sent = outgoing(&mut s).unwrap();
+    assert_eq!(sent["base"], BASE_B);
+    assert_eq!(sent["table"]["tools"][0]["name"], "Probe");
+    assert_eq!(view(&s, &id)["write"]["state"], "writing");
+    s.connector_tool_table_lost(&id, 22);
+    let (mut s, id) = connected(&two_rows());
     let mut next = two_rows();
     next["tools"][1]["feed_mm_min"] = json!(900);
     s.connector_tool_table_take(&id, &message(&next, BASE_B), true, CONNECTOR, 21);
@@ -342,7 +349,6 @@ fn c38_a_value_beyond_the_machine_is_marked_and_stored_as_typed() {
 fn c25_a_pick_writes_the_config_on_its_own_base_and_the_table_file_is_untouched() {
     let (mut s, id) = connected(&table(&json!([
         { "number": 1, "name": "One" },
-        { "number": 2, "name": "Two" },
         { "number": 5, "name": "Five" }
     ])));
     let config = format!(r#"{{"type":"MachineConfig","config":{CONFIG},"base":"cccc"}}"#);
@@ -350,13 +356,13 @@ fn c25_a_pick_writes_the_config_on_its_own_base_and_the_table_file_is_untouched(
     s.machine_config_keep(&id, 11);
     let v = view(&s, &id);
     assert_eq!(v["hasChanger"], true);
-    assert_eq!(v["rows"][1]["pocketLabel"], "Pocket 2");
-    assert_eq!(v["rows"][2]["pocketLabel"], "No pocket");
-    // pocket 1 holds T1 (another row's): listed taken; T5 may take either pocket
-    assert_eq!(v["rows"][2]["pockets"][0]["state"], "taken");
-    assert_eq!(v["rows"][2]["pockets"][0]["line"], "T1 One");
+    assert_eq!(v["rows"][1]["pocketLabel"], "No pocket");
+    // pocket 1 holds T1 (another row's): listed taken; pocket 2 holds T2, which no row has: free
+    assert_eq!(v["rows"][1]["pockets"][0]["state"], "taken");
+    assert_eq!(v["rows"][1]["pockets"][0]["line"], "T1 One");
+    assert_eq!(v["rows"][1]["pockets"][1]["state"], "free");
     assert_eq!(v["rows"][0]["pockets"][0]["state"], "holds");
-    // pick pocket 2 (index 1) for T5: the pocket takes 5, T2 loses it
+    // pick pocket 2 (index 1) for T5: the pocket takes 5, its old number is held by no row
     s.machine_tool_pocket_pick(&id, 5, 1).unwrap();
     let sent: Value = serde_json::from_str(&s.machine_config_outgoing_json()).unwrap();
     assert_eq!(sent["base"], "cccc", "the config's base, not the table's");
@@ -379,7 +385,7 @@ fn c25_a_pick_writes_the_config_on_its_own_base_and_the_table_file_is_untouched(
     assert_eq!(
         copy_of(&s, &id),
         Some(table(&json!([
-            { "number": 1, "name": "One" }, { "number": 2, "name": "Two" }, { "number": 5, "name": "Five" }
+            { "number": 1, "name": "One" }, { "number": 5, "name": "Five" }
         ])))
     );
     // a pocket the changer lacks is refused with its path
@@ -388,6 +394,32 @@ fn c25_a_pick_writes_the_config_on_its_own_base_and_the_table_file_is_untouched(
         s.machine_tool_pocket_pick(&id, 5, 9),
         Err("spindle.changer.pockets.9: the changer has 2 pockets".to_owned())
     );
+    // the pick's refusal stands until the owner's next table write, which is the newer word
+    let shown: Value = serde_json::from_str(&s.machine_config_write_json(&id)).unwrap();
+    assert_eq!(shown["state"], "changed");
+    s.machine_tool_table_edit(
+        &id,
+        &json!({ "op": "set", "number": 5, "field": "name", "text": "Five!" }).to_string(),
+    )
+    .unwrap();
+    assert_eq!(s.machine_config_write_json(&id), "null");
+}
+
+#[test]
+fn c25_a_pocket_that_holds_another_rows_number_is_refused() {
+    let (mut s, id) = connected(&table(&json!([
+        { "number": 1, "name": "One" },
+        { "number": 2, "name": "Two" },
+        { "number": 5, "name": "Five" }
+    ])));
+    let config = format!(r#"{{"type":"MachineConfig","config":{CONFIG},"base":"cccc"}}"#);
+    s.connector_config_take(&id, &config, true, CONNECTOR, 10);
+    s.machine_config_keep(&id, 11);
+    assert_eq!(
+        s.machine_tool_pocket_pick(&id, 5, 1),
+        Err("Pocket 2 holds T2 Two".to_owned())
+    );
+    assert_eq!(s.machine_config_outgoing_json(), "", "nothing is sent");
 }
 
 #[test]
@@ -439,4 +471,29 @@ fn a_machine_without_an_address_or_a_built_in_has_no_tab() {
         CONNECTOR,
         1
     ));
+}
+
+#[test]
+fn offline_the_state_line_names_the_connector_last_connected() {
+    let (mut s, id) = connected(&two_rows());
+    s.connector_tool_table_lost(&id, 12);
+    let v = view(&s, &id);
+    assert_eq!(v["line"], format!("Edit while connected to {CONNECTOR}"));
+    assert_eq!(v["connector"], CONNECTOR);
+}
+
+#[test]
+fn a_table_that_does_not_read_refuses_export_and_send_and_is_never_numbered_per_job() {
+    use super::numbers::Source;
+    let (mut s, id) = mill();
+    let mut record = s.manufacturing.cnc.find(&id).unwrap().clone();
+    record.tool_table = Some(json!({ "tools": [] }));
+    s.manufacturing.cnc.put(record);
+    assert!(matches!(s.tool_table_source(&id), Source::Unreadable(_)));
+    let cause = s.tool_table_cause(&id).unwrap();
+    assert!(
+        cause.starts_with("The machine's tool table does not read"),
+        "{cause}"
+    );
+    assert_eq!(view(&s, &id)["editable"], false);
 }

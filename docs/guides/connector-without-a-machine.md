@@ -391,8 +391,9 @@ pages have no Tools tab. Nothing here is a real tool changer: the virtual GRBL o
    library (T1, T2); unfold a row to edit its length; the trash turns the row soft red, press again to delete.
 3. **Restart and a second client.** Stop the connector and start it with the same `--state-dir`: the table is there again.
    `cargo run -p curvyo-connector-ctl --bin curvyoctl -- tools print` prints it as JSON. Edit in the app and print again, or
-   `curvyoctl tools apply <file>` and see the app's tab change. `apply` with a file made from an older print is refused with
-   `ConfigChanged` and the stored table stays.
+   `curvyoctl tools apply <file>` and see the app's tab change. `apply` reads the stored table's `base` right before it stores,
+   so it stores over an edit made between `print` and `apply` and never answers `ConfigChanged` for an old file. To see the
+   stale-base refusal, use two app windows: edit a field in one, then edit the same table in the other before it shows the push.
 4. **A member.** Pair a second client as a member (`pair` on the connector's terminal): its Tools tab is read-only.
 5. **Offline copy and the job.** Stop the connector. The tab shows the app's copy read-only with "Edit while connected to
    <connector>". **Export job file** for a page that uses a tool of the table: the file's `T` is the table's number, a tool not

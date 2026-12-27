@@ -35,7 +35,7 @@ The code was read on `story/cac8-tool-table` at `14101bba3`, together with the c
   operation's tool id is the library link.
 - **Crate edges.** `cnc-core` and `laser-core` depend on `connector-core`, never the reverse. A test keeps them on
   `connector-core::machine_db` only (`cnc-core/tests/machine_db_cac8.rs`, which reads `src/`).
-- **Ranges.** `FeedMmMin` (1 to 50,000) and `Rpm` (0 to 100,000) are `machine_formats_core::units`. The library tool
+- **Ranges.** `FeedMmMin` (1 to 50,000) is `machine_formats_core::units`; the spindle speed is the table's own `TableRpm` (1 to 100,000). The library tool
   needs at least 1 rpm. `StepDown` (0.1 to 25) and the 40-character name are `cnc-core`'s.
 
 ## Options for the home of the type
@@ -57,7 +57,7 @@ The code was read on `story/cac8-tool-table` at `14101bba3`, together with the c
    - Units are newtypes:
      - `ToolNumber`: 1 to 99;
      - `ToolLength`: 0 to 500 mm;
-     - `FeedMmMin` and `Rpm` from `machine_formats_core::units`, with a rule that `spindle_rpm` is at least 1;
+     - `FeedMmMin` from `machine_formats_core::units` and the table's own `TableRpm` (at least 1);
      - `StepDownMm`: 0.1 to 25.
    - `read(&Value)` checks the format first, then every field, then criterion 35's rules. It refuses with a
      `TableRefusal(String)` that names a dotted path (`tools[1].number: 5 is used by tools[0]`). The path helper of
@@ -79,7 +79,7 @@ The code was read on `story/cac8-tool-table` at `14101bba3`, together with the c
    - **Reset keeps it**, as it keeps `machine-config.json`. The keep list is in `state_dir.rs`.
    - The store is the existing free functions, given the file names as a parameter. It reads the bytes, the hub calls
      `machine_config::load` or `tool_table::load`, and on an error the store sets the file aside under the record's
-     `.damaged` name. There is no trait, no generic and no new type (§5).
+     `.damaged` name. There is no trait (§5). As built, `record_store.rs` has a `Record` struct (the file names of one record), `Loaded<T>` and a load that takes the parse closure; it serves two concrete types (`Held`, `HeldTable`), so no §5 rule is broken.
 3. **Messages (e7py minors).**
    - `GetToolTable` is for any paired client. Its answer is `ToolTable`, and the connection is subscribed to every
      later change.
@@ -108,7 +108,7 @@ The code was read on `story/cac8-tool-table` at `14101bba3`, together with the c
      `watch.rs`'s in-order matching gets `ToolTableUnsupported`.
    - An older app never asks, gets no push, and numbers its jobs per job, as before.
    - An app that receives a table of a format above 1 shows it read-only. It refuses Export and Send of that
-     machine's CNC jobs with "The machine's tool table needs a newer Curvyo". The numbers are never guessed (the rule
+     machine's CNC jobs with "Update Curvyo to read the machine's tool table" (the UX words win). The numbers are never guessed (the rule
      of x7wr S1b-C23 and Frage r4q1).
 5. **App copy and numbers.**
    - **Copy.** The CNC profile record gains `tool_table`, record-only. It holds the connector's table JSON as received,
@@ -131,7 +131,9 @@ The code was read on `story/cac8-tool-table` at `14101bba3`, together with the c
    - A row's pocket is the first pocket whose `tool` is the row's number, the one the plan takes. It is shown as its
      index `i`, as in `spindle.changer.pockets.<i>`.
    - Picking pocket `p` for row T_a swaps numbers. `pockets[p].tool = a`, and if T_a had a pocket `q`, then `q` takes
-     `p`'s old number. No number is doubled or lost, and positions and pick heights stay. It is one `SetMachineConfig`
+     `p`'s old number. When T_a had no pocket, pocket `p` takes `a` and its old number is replaced; the tab allows that only
+     when no row holds that number, and refuses a pocket another row's number sits in ("Pocket 2 holds T2 Two"). No
+     number a row holds is doubled or lost, and positions and pick heights stay. It is one `SetMachineConfig`
      with the config's own `base`, through the config link's send path. This agrees with the UX recommendation
      (`ux-notes.md` open point 18 (a)).
    - Which pockets the pick offers is the spec's and the UX notes' call (UX 11.5 lists another row's pocket as
@@ -144,6 +146,11 @@ The code was read on `story/cac8-tool-table` at `14101bba3`, together with the c
 
 ## Consequences
 
+- **Connecting writes the copy.** On connect, `tool_table_set_copy` writes the CNC record (format 21) and bumps its
+  `modified` without a user action when the connector's table differs from the copy. On a synced data folder this has
+  two effects: (a) an older Curvyo skips that machine as newer (format 21); (b) the whole-record newer-wins merge
+  (`library-core/src/record_merge.rs`) can make another device's real edit of the same machine the conflict loser.
+  The PR names both with format 21.
 - One more file at the connector that a Reset keeps. If the customer wants it cleared, an owner applies an empty table.
 - An app older than slice 4 numbers jobs per job while the pockets hold the table's numbers. Its manual-change comment
   then names the wrong T. This is accepted: that app does not show the table either, and the canonical change plan

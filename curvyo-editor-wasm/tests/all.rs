@@ -792,3 +792,5 @@ mod acceptance_bkdk_s2_c9_tester;
 mod acceptance_bkdk_s2b_tester;
 #[path = "acceptance_bkdk_s4_c10_tester.rs"]
 mod acceptance_bkdk_s4_c10_tester;
+#[path = "acceptance_cac8_s4_tester.rs"]
+mod acceptance_cac8_s4_tester;

@@ -372,7 +372,7 @@ pub enum Message {
         /// the connector held none.
         base: Option<String>,
     },
-    /// Asks for the machine's tool table (tool number, pocket link, length, cutting values); the
+    /// Asks for the machine's tool table (tool number, library link, length, cutting values; the pocket is the config's); the
     /// answer is `ToolTable`, and the connection gets one on every change from then on (any
     /// paired client, `specs/cac8` slice 4, C21). An older connector answers `UnknownType`.
     GetToolTable,

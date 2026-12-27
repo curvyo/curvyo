@@ -145,7 +145,6 @@ impl Session {
                 .id
                 .as_deref()
                 .and_then(|id| self.tool_table_cause(id))
-                .map(str::to_owned)
         });
         Some(CncExport {
             bytes: text.into_bytes(),

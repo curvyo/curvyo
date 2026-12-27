@@ -10,17 +10,13 @@ import {
   addCommand,
   addRows,
   asConfigWrite,
-  countLine,
   decodeToolsView,
-  failureLine,
   fieldWrite,
   flushToolTableWrite,
   focusAfterDelete,
   isWriting,
-  plainValues,
-  pocketFailure,
+  nextRowKeys,
   pocketRows,
-  rowLine,
   shownTab,
   stripTabs,
   takeTables,
@@ -33,10 +29,12 @@ function row(patch: Partial<ToolRow> = {}): ToolRow {
   return {
     number: 7,
     name: "Flat 3 mm",
+    line2: "Pocket 3 \u00b7 Length 38 mm",
+    linkLine: "Library tool: Flat 3 mm",
+    lengthLine: "Length 38 mm",
+    description: "Pocket 3, Length 38 mm",
+    plainValues: ["Feed 1,200 mm/min"],
     toolId: "flat-3",
-    link: "library",
-    libraryName: "Flat 3 mm",
-    pocket: 2,
     pocketLabel: "Pocket 3",
     pockets: [],
     length: 38,
@@ -50,7 +48,7 @@ function row(patch: Partial<ToolRow> = {}): ToolRow {
 }
 
 function view(patch: Partial<ToolsView> = {}): ToolsView {
-  return { state: "owner", line: null, connector: "workshop-pi", editable: true, count: 1, hasChanger: true, rows: [row()], add: null, write: null, ...patch };
+  return { state: "owner", line: null, failure: null, pocketBusy: false, connector: "workshop-pi", editable: true, count: 1, countLine: "workshop-pi \u00b7 1", hasChanger: true, rows: [row()], add: null, write: null, ...patch };
 }
 
 const write = (patch: Partial<ToolWrite>): ToolWrite => ({ op: "set", key: "7.feed_mm_min", state: "writing", text: null, line: null, target: null, atMs: 5, ...patch });
@@ -137,13 +135,6 @@ test("C38 a remembered Tools tab is read, and a member opens on it", () => {
   assert.equal(openingTab("setup", false, false), "settings");
 });
 
-test("C38 words of a row: pocket only with a changer, length, and the missing library link", () => {
-  assert.equal(rowLine(row()), "Pocket 3 · Length 38 mm");
-  assert.equal(rowLine(row({ pocketLabel: null, length: null })), "No length");
-  assert.equal(rowLine(row({ pocketLabel: "No pocket", length: null, link: "missing" })), "No pocket · No length · Not in your library");
-  assert.equal(countLine(view({ count: 3 })), "workshop-pi · 3");
-});
-
 test("C25 the pocket list marks the holder, offers a free pocket with what it holds, and lists a taken one unavailable", () => {
   const rows = pocketRows(
     row({
@@ -163,9 +154,9 @@ test("C25 the pocket list marks the holder, offers a free pocket with what it ho
 
 test("C26 the add list: library tools in order, a tool in the table unavailable with its number, then Blank", () => {
   const rows = addRows([
-    { id: "flat-3", name: "Flat 3 mm", line: "Ø 3 mm · 2 flutes", kind: "flat", inTable: 7 },
+    { id: "flat-3", name: "Flat 3 mm", line: "In the table as T7", kind: "flat", inTable: 7 },
     { id: "ball-2", name: "Ball 2 mm", line: "Ø 2 mm · 2 flutes", kind: "ball", inTable: null },
-  ]);
+  ], { name: "Blank tool", line: "No library link" });
   assert.deepEqual(rows.map((r) => [r.id, r.group, r.disabled, r.status]), [
     ["lib:flat-3", "From library", true, "In the table as T7"],
     ["lib:ball-2", "From library", false, "Ø 2 mm · 2 flutes"],
@@ -187,34 +178,11 @@ test("C22 the field of a write: the one it waits on, the one a refusal names, no
   assert.equal(fieldWrite(view({ write: write({ op: "add", key: "8" }) }), 7, "feed_mm_min"), null, "an add is not a field's write");
 });
 
-test("the failure line is the session's, never while a write is on its way", () => {
-  assert.equal(failureLine(view()), null);
-  assert.equal(failureLine(view({ write: write({}) })), null);
-  assert.equal(failureLine(view({ write: write({ op: "delete", state: "lost", line: "Not deleted: Connection lost" }) })), "Not deleted: Connection lost");
-  assert.equal(isWriting(view({ write: write({ op: "delete", key: "7" }) }), "delete", "7"), true);
-  assert.equal(isWriting(view({ write: write({ op: "delete", key: "7" }) }), "add"), false);
-});
-
-test("C25 a pocket pick's failure is told in the tab, its writing state is not", () => {
-  const w = (state: "writing" | "invalid" | "changed" | "lost", text?: string) => ({ key: "pocket", state, text, at_ms: 1 });
-  assert.equal(pocketFailure(w("writing")), null);
-  assert.equal(pocketFailure(w("changed")), "Changed by another owner. Nothing was stored.");
-  assert.equal(pocketFailure(w("invalid", "no such pocket")), "Not saved: no such pocket");
-  assert.equal(pocketFailure(w("lost")), "Not saved: Connection lost");
-  assert.equal(pocketFailure({ key: "program", state: "lost", at_ms: 1 }), null);
-  assert.equal(pocketFailure(null), null);
-});
-
 test("the focus after a delete goes to the next row, else the previous, else the Add button", () => {
   const rows = [row({ number: 1 }), row({ number: 2 }), row({ number: 3 })];
   assert.equal(focusAfterDelete(rows, 2), 3);
   assert.equal(focusAfterDelete(rows, 3), 2);
   assert.equal(focusAfterDelete([row({ number: 1 })], 1), null);
-});
-
-test("C38 a read-only row shows only the cutting values that are set", () => {
-  assert.deepEqual(plainValues(row()), ["Feed 1,200 mm/min", "Plunge 300 mm/min", "Spindle 18,000 rpm", "Step-down 1 mm"]);
-  assert.deepEqual(plainValues(row({ feed: null, plunge: null, spindle: null, stepDown: null })), []);
 });
 
 test("C41 the tab is not drawn in the browser build, and the host command has its stand-in", () => {
@@ -223,4 +191,53 @@ test("C41 the tab is not drawn in the browser build, and the host command has it
   assert.match(pane, /itemWidth=\{64\}/);
   const host = readFileSync(new URL("../src/platform/host.ts", import.meta.url), "utf8");
   assert.match(host, /connector_tool_table_command: \(\) => notInTheBrowser/);
+});
+
+test("a refusal that names no row field shows in the failure line only (11.8)", () => {
+  const inLine = view({ write: write({ state: "invalid", text: "tools: too many", line: "Not saved: tools: too many" }) });
+  assert.equal(fieldWrite(inLine, 7, "feed_mm_min"), null);
+  const underField = view({ write: write({ state: "invalid", text: "tools[0].feed_mm_min: no", line: null, target: { number: 7, field: "feed_mm_min" } }) });
+  assert.equal(fieldWrite(underField, 7, "feed_mm_min")?.state, "invalid");
+});
+
+test("C38 the count line names the connector and the rows; the row words come from the session", () => {
+  const src = readFileSync(new URL("../src/lib/machineToolTable.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /this app is a member|No length|In the table as T\$\{|"Blank tool"|Length \$\{|replaceAll/, "the words are Rust's, not the page's");
+  assert.equal(isWriting(view({ write: write({ op: "delete", key: "7" }) }), "delete", "7"), true);
+  assert.equal(isWriting(view({ write: write({ op: "delete", key: "7" }) }), "add"), false);
+});
+
+test("11.8 a row keeps its key while a push moves it, and a renumbered row keeps the key of its old number", () => {
+  const at = (...rows: [number, string | null][]) => rows.map(([number, toolId]) => ({ number, toolId }));
+  const empty = { keys: new Map<number, string>(), toolIds: new Map<number, string | null>(), counter: 0 };
+  const first = nextRowKeys(empty, at([1, null], [2, null], [7, "flat-3"]), null);
+  assert.deepEqual([...first.keys.values()], ["row-0", "row-1", "row-2"]);
+  // another owner deleted T1: T7 is now at index 1 and keeps its key
+  const moved = nextRowKeys(first, at([2, null], [7, "flat-3"]), null);
+  assert.deepEqual([...moved.keys], [[2, "row-1"], [7, "row-2"]]);
+  // T7 renumbered to 5 here: the row keeps its key, the number 7 is gone
+  const renamed = nextRowKeys(moved, at([2, null], [5, "flat-3"]), { from: 7, to: 5 });
+  assert.equal(renamed.keys.get(5), "row-2");
+  // another owner renumbered the library row 5 to 8: the same tool keeps the key
+  const other = nextRowKeys(renamed, at([2, null], [8, "flat-3"]), null);
+  assert.equal(other.keys.get(8), "row-2");
+  // a blank row that left is not matched by a new blank row; a new row gets a new key
+  const added = nextRowKeys(other, at([2, null], [8, "flat-3"], [9, null]), { from: 5, to: 9 });
+  assert.equal(added.keys.get(9), "row-3");
+  assert.equal(added.counter, 4);
+});
+
+test("11.8, 11.9 the tab forgets its failure on close, sends the focus to its region, and a busy add or a delete on its way does nothing", () => {
+  const tab = readFileSync(new URL("../src/components/machinePane/ToolsTab.tsx", import.meta.url), "utf8");
+  assert.match(tab, /useEffect\(\(\) => \(\) => forget\.current\(id\), \[id\]\)/);
+  assert.match(tab, /last\.isConnected/);
+  assert.match(tab, /root\.focus\(\)/);
+  assert.match(tab, /key=\{rowKeys\.keys\.get\(row\.number\)\}/);
+  const bar = readFileSync(new URL("../src/components/machinePane/ToolAddBar.tsx", import.meta.url), "utf8");
+  assert.match(bar, /closeOnOutside\n\s+busy=\{adding\}/);
+  const rowView = readFileSync(new URL("../src/components/machinePane/ToolRowView.tsx", import.meta.url), "utf8");
+  assert.match(rowView, /if \(!view\.editable \|\| deleting\) return;/);
+  assert.match(rowView, /\{hasChanger \? \(/, "a read-only body shows the pocket whenever there is a changer");
+  const hook = readFileSync(new URL("../src/hooks/useWorkbenches.ts", import.meta.url), "utf8");
+  assert.match(hook, /toolsForget: \(id: string\) => void run\(\(session\) => session\.machine_tool_failure_forget\(id\)\)/);
 });

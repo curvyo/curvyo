@@ -4844,11 +4844,21 @@ then a test did not compile).
   `M0` of the job, which the hub treats as a program stop; a hold under a changer plan with two tools has its own tests
   (`acceptance_3q0n_s9_tester.rs`) but none that also switches an output by hand. Resolution: one test when a board needs it.
 - **Sizes slice 2b left over 500 lines or 60 lines (architect review, 2026-12-27).** Modules: `curvyo-editor-wasm/src/session/machines/config_link/outputs.rs`
-  (581), `curvyo-editor-wasm/src/session/operations/settings_view.rs` (633, was 622), `curvyo-connector-core/src/message/mod.rs` (890, was 885),
+  (581), `curvyo-editor-wasm/src/session/operations/settings_view.rs` (633, was 622), `curvyo-connector-core/src/message/mod.rs` (915, was 885; 890 before cac8 slice 4),
   `curvyo-editor-wasm/src/session/machines/config_link/mod.rs` (521, was 518), `curvyo-editor-wasm/src/session/output/view_json.rs` (516, was 506),
-  `curvyo-editor-wasm/src/session/output/operation_outputs.rs` (502), `curvyo-connector-io/src/hub/addons.rs` (534), `curvyo-connector-io/src/session.rs` (788),
-  `curvyo-connector-core/src/machine/event.rs` (519), `curvyo-connector-io/src/hub.rs` (730), `curvyo-connector-io/src/grbl/replies.rs` (504, was 476), `curvyo-connector-core/src/virtual_grbl/parse.rs` (652, was 578). Functions: `cnc/view_json.rs`
+  `curvyo-editor-wasm/src/session/output/operation_outputs.rs` (502), `curvyo-connector-io/src/hub/addons.rs` (534), `curvyo-connector-io/src/session.rs` (797, was 788 before cac8 slice 4),
+  `curvyo-connector-core/src/machine/event.rs` (519), `curvyo-connector-io/src/hub.rs` (736, was 730 before cac8 slice 4), `curvyo-connector-io/src/grbl/replies.rs` (504, was 476), `curvyo-connector-core/src/virtual_grbl/parse.rs` (652, was 578). Functions: `cnc/view_json.rs`
   `cnc_view` (117), `output/view_json.rs` `output_group_view` (100, was 76 on main), `config_link/outputs.rs` `machine_outputs` (about 110) and `row_of` (about 92), `cnc/export.rs` `cnc_written` (about
   80, down from 111 by moving the outputs block to `cnc_with_outputs`), `session.rs` `flush_statuses` (73),
   `connector_stand_in.rs` `connector_takes_with` (80), `grbl/replies.rs` `on_answer` (74, was 71), `virtual_grbl/parse.rs` `parse_line_for` (91) and `read_block` (83). `switch_output` and `translate_outputs` were split in the fix rounds.
   Resolution: split each with the next change in that file (the rule of the row above); no behaviour change.
+
+- **Sizes cac8 slice 4 grew (architect review, 2026-12-27).** The tool table adds one message family, its hub arm, its
+  `curvyoctl` verb and its admin-log lines to modules that were already over 500 lines: `curvyo-connector-io/src/admin_log.rs`
+  (677 to 702), `curvyo-connector-ctl/src/args.rs` (620 to 637), `curvyo-app/src/connector.rs` (1193 to 1201; the `crx6` entry
+  above), `frontend/src/hooks/useWorkbenches.ts` (554 to 568) and `frontend/src/lib/connectorLink.ts` (670 to 682). The slice's
+  own code is split for size (`record_calls.rs`, `tool_table/{edit,numbers,view}.rs`, the four ToolsTab files).
+  Counts of the other modules the slice touched, each one more arm, call or wiring line in a flat table: `curvyo-editor-wasm/src/session/machines/config_link/mod.rs`
+  (521 to 522; the row above), `curvyo-editor-wasm/src/session/machines/mod.rs` (537; the row above gives 533), `curvyo-app/src/main.rs`
+  (552, the `connector_tool_table_command` registration; no older row) and `curvyo-editor-wasm/src/session/mod.rs` (2629 to 2634; the older rows give its history).
+  Resolution: the refactorer chores named for each file above; no behaviour change.

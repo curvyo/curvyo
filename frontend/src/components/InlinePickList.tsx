@@ -105,6 +105,7 @@ export function InlinePickList({
   reopen = 0,
   describedBy,
   invalid = false,
+  busy = false,
 }: {
   /** The symbol left of the label (`docs/ui-elements.md` §0 Icon rule). */
   icon?: LucideIcon;
@@ -148,6 +149,8 @@ export function InlinePickList({
   describedBy?: string;
   /** The pick's value was refused: `aria-invalid` on the button. */
   invalid?: boolean;
+  /** A write waits for its answer: `aria-busy` on the button, and a press opens nothing. */
+  busy?: boolean;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const button = useRef<HTMLButtonElement>(null);
@@ -183,6 +186,7 @@ export function InlinePickList({
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [reopen]);
   const toggle = () => {
+    if (busy) return;
     if (replacement) {
       replacement.onCancel();
       return;
@@ -270,6 +274,7 @@ export function InlinePickList({
         aria-label={ariaLabel}
         aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
+        aria-busy={busy || undefined}
         data-pick-list={name}
         aria-expanded={open}
         aria-controls={replacement ? boxId : listId}

@@ -149,7 +149,7 @@ impl Session {
     }
 
     /// Whether a write of machine `id` waits for the connector's answer, or its push.
-    fn config_write_in_flight(&self, id: &str) -> bool {
+    pub(in crate::session) fn config_write_in_flight(&self, id: &str) -> bool {
         self.config_links
             .writes
             .get(id)

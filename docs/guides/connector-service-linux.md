@@ -233,10 +233,19 @@ with no config. A file of a newer format (a downgraded connector) is left as it 
 with "This machine's config needs a newer connector". **Reset keeps this file**, so the heights and safety values survive a
 re-pairing; delete it by hand to forget them.
 
+## The tool table
+
+`tool-table.json` in the state directory is the machine's tool table (tool number, library link, pocket, length, cutting values;
+`specs/cac8-machine-follows-the-controller`, ADR nht4). An owner stores it with `SetToolTable`, any paired
+client reads it with `GetToolTable`; every store is one `admin.log` line `tool-table-set` with the client and the file's SHA-256 (`base`). The file is
+written atomically and never edited by hand: a file that is not JSON or breaks a rule of its format is kept as
+`tool-table.json.damaged` (`admin.log`: `tool-table-dropped`) and the connector starts with no table. A file of a newer format is
+left as it is and read as "needs a newer Curvyo". **Reset keeps this file** as well as `machine-config.json`.
+
 ## Reset
 
 `curvyoctl reset --confirm workshop-laser` stops a running job, deletes the state (clients, logs and maintenance tasks, but not
-`machine-config.json`, see "The machine config") and ends the service; it stays stopped until the next boot or `systemctl start`. On the host,
+`machine-config.json` and `tool-table.json`, see "The machine config" and "The tool table") and ends the service; it stays stopped until the next boot or `systemctl start`. On the host,
 `curvyo-connector-server --reset --state-dir /var/lib/curvyo-connector` does the same while the
 service is stopped. If every owner credential is lost on every computer, the only way back is that
 host-side reset.

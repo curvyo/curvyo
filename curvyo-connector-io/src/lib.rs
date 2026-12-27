@@ -45,6 +45,7 @@ pub mod pairing_code;
 pub mod pin_verifier;
 pub mod ports;
 pub mod record;
+mod record_calls;
 mod record_store;
 pub mod send_tracked;
 #[cfg(feature = "serial")]

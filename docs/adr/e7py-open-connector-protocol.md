@@ -113,3 +113,5 @@ Options for versioning:
   test of decision 4 enforces the first two.
 - **Risk:** a peer sends an addition that the other side's minor lacks. This is mitigated by
   decision 2's rule and by the conformance case "an old-minor client gets no new message".
+
+Note 2026-12-27: ADR [nht4](nht4-machine-tool-table-held-by-the-connector.md) adds three minor messages, `GetToolTable`, `SetToolTable` and `ToolTable`, as additions under decision 2.

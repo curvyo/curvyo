@@ -299,6 +299,23 @@ fn a_format_19_record_loads_and_stays_format_19() {
     assert_eq!(write_record(&read, sets), text);
 }
 
+/// Slice 4 criterion 41: a record with a tool table copy is format 21 and round-trips; the golden
+/// is the text.
+#[test]
+fn a_record_with_a_tool_table_is_format_21_and_round_trips() {
+    let mut profile = user();
+    profile.tool_table = Some(serde_json::json!({
+        "format": 1,
+        "tools": [{ "number": 7, "tool_id": "builtin-flat-3", "name": "Flat 3 mm", "length_mm": 38.0 }]
+    }));
+    let text = write_record(&profile, sets);
+    json_golden("cnc_record_tool_table.json", &text);
+    assert!(text.contains("\"format_version\": 21"));
+    let read = read_record(&format!("{ID}.json"), &text, no_sets).unwrap();
+    assert_eq!(read, profile);
+    assert_eq!(write_record(&read, sets), text);
+}
+
 /// Criterion 5 at the core: a take of a travel writes the work area and the travel taken, nothing
 /// else of the values.
 #[test]

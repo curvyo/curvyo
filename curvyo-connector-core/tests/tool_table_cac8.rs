@@ -123,6 +123,8 @@ fn c28_the_stored_file_is_pretty_with_one_newline_and_its_base_is_the_hash_of_th
     let (text, held) = file_text(&parsed).unwrap();
     assert!(text.ends_with("}\n") && !text.ends_with("\n\n"));
     assert_eq!(held.base, sha256_hex(&text));
+    // the bytes are the golden: the base is their hash, so a change of how they are written shows here
+    assert_eq!(text, fixture("tool_table/stored_full.json"));
     assert!(held.newer.is_none());
     // what a restart reads is what was written: same value, same base
     let again = load(text.as_bytes()).unwrap();
