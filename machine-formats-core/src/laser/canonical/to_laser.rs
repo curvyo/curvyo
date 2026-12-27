@@ -10,6 +10,7 @@ use crate::gcode::canonical::{Action, Resolved, unsupported};
 use crate::gcode::canonical::{
     Axes, Coolant, Feed, Head, Instruction, JobMode, Length, Program, Unsupported, whole_of,
 };
+use crate::units::MmPerMin;
 
 /// The typed laser program of `program`.
 ///
@@ -178,8 +179,9 @@ impl Reverse<'_> {
         Ok(Um::new(pick(0, to.x), pick(1, to.y)))
     }
 
-    fn feed_of(index: usize, feed: Option<Feed>) -> Result<u32, Unsupported> {
+    fn feed_of(index: usize, feed: Option<Feed>) -> Result<MmPerMin, Unsupported> {
         feed.and_then(|f| u32::try_from(whole_of(f.0)).ok())
+            .map(MmPerMin)
             .ok_or_else(|| Unsupported::new(index, "a move without F"))
     }
 
@@ -225,7 +227,7 @@ impl Reverse<'_> {
                         index,
                         LaserMove {
                             to: Um::new(self.head[0], self.head[1]),
-                            kind: MoveKind::Z { z, feed },
+                            kind: MoveKind::Z { z: Length(z), feed },
                             block,
                         },
                     );
@@ -237,7 +239,7 @@ impl Reverse<'_> {
                     } else {
                         MoveKind::Burn {
                             feed,
-                            tenths: power.0,
+                            power: *power,
                         }
                     };
                     self.push(
@@ -258,7 +260,7 @@ impl Reverse<'_> {
                     .iter()
                     .map(|r| SweepRun {
                         to: Um::new(r.to[0].0, r.to[1].0),
-                        tenths: r.power.0,
+                        power: r.power,
                     })
                     .collect();
                 let to = sweep.last().map_or(Um::default(), |r| r.to);

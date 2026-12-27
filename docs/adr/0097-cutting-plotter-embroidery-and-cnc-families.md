@@ -16,6 +16,11 @@ mechanics **(Proposal)**), decision 9 (Frage 432 A). Everything else is architec
 Note 2026-11-28: decision 3 ("no shared operation type") is amended for views only by
 [ADR 0098](0098-one-output-page-for-every-machine-family.md) (proposed): the laser's view types serve every
 family, dispatched by an enum; domain operation, job and timeline types stay per family, and there is still no trait.
+Note 2026-12-27 ([ADR myjw](myjw-plotter-and-embroidery-formats-in-machine-formats-core.md), bkdk slice 5): decision 2's
+table no longer gives the cutter crate the HPGL, GPGL, CutcutGo, DXF and Design Space writers, or the embroidery crate the
+format writers and readers. They are in `machine-formats-core` (`plotter`, `embroidery`), and each family crate ends in that
+family's job type. Both crates' "Depends on" gains `machine-formats-core`. The CutcutGo text rule is the formats crate's `gcode::text`, no longer a copy of the CNC rule. Each family
+still has its own job type, and there is no shared trait.
 
 **Superseded 2026-11-28 (customer revision):** mats, hoops and stock (decision 1 fixture strings, decision 2 crate table, the envelope's work area, the build-order rows G2 and M1) are obsolete; replaced by the profile's rectangular work area as the page, the page grid of `0090`, the laser's fixtures, and the Machines tab on every page kind. Marked inline.
 

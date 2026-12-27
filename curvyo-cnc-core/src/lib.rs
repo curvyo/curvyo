@@ -30,6 +30,7 @@ mod entry;
 mod face;
 mod flat_options;
 mod gcode;
+mod generator_units;
 pub mod height_map;
 mod item_form;
 mod job;
@@ -74,8 +75,15 @@ mod tool_kind;
 mod tool_runs;
 mod tools;
 mod units {
-    //! The unit newtypes live in `machine-formats-core`, which the writer reads them from.
-    pub use machine_formats_core::units::*;
+    //! The units the writers read live in `machine-formats-core`; the generator's own are `generator_units`.
+    pub use crate::generator_units::{
+        AccelMmS2, AngleDeg, ChamferWidth, CuttingLength, CuttingSpeed, EngagementPct,
+        FeedPerTooth, Flutes, LeaveMm, PocketOffset, SafeRange, SpacingPct, Span, StepDown,
+        StepOverPct, TabCount, TabHeight, TabWidth, TipMm, ToolDiameter,
+    };
+    pub use machine_formats_core::units::{
+        Depth, DrawbarDwellS, FeedMmMin, Peck, PlateMm, ProbeFeedMmMin, Rpm, SpinDownS, SpinUpS,
+    };
 }
 mod vcarve;
 mod vcarve_options;

@@ -5,12 +5,15 @@
 
 use std::collections::BTreeMap;
 
-use machine_formats_core::gcode::{Block, ChangePlan, HoldKind, HoldText, Step};
+use machine_formats_core::gcode::{
+    Block, ChangePlan, DrawbarWord as FmWord, HoldKind, HoldText, Mm, Step,
+};
+use machine_formats_core::units::Seconds;
 
 use crate::change_sequence::{Approach, Occasion, StepKind, sequence};
 use crate::change_setup::{ChangeSetup, MachineZ, Scenario, StockTop};
 use crate::changer_sequence::{ChangerStep, changer_sequence};
-use crate::changer_setup::ChangerSetup;
+use crate::changer_setup::{ChangerSetup, DrawbarWord};
 use crate::job_moves::CncJob;
 
 /// The steps of a description's change to the run `run` (or its reference run).
@@ -27,9 +30,9 @@ fn described_block(
     for step in &sequence(setup, occasion, stock).steps {
         match &step.kind {
             StepKind::SpindleOff => steps.push(Step::SpindleOff),
-            StepKind::SpinDown(s) => steps.push(Step::Dwell(s.get())),
-            StepKind::RetractSafe => steps.push(Step::MachineZ(setup.safe_z.get())),
-            StepKind::ToChangeAt(at) => steps.push(Step::MachineXy(at.x(), at.y())),
+            StepKind::SpinDown(s) => steps.push(Step::Dwell(Seconds(s.get()))),
+            StepKind::RetractSafe => steps.push(Step::MachineZ(Mm(setup.safe_z.get()))),
+            StepKind::ToChangeAt(at) => steps.push(Step::MachineXy(Mm(at.x()), Mm(at.y()))),
             StepKind::Hold(kind) => {
                 let text = match kind {
                     HoldKind::Change => HoldText::ToolChange { clip: clipped },
@@ -47,12 +50,12 @@ fn described_block(
             }
             StepKind::Approach(Approach::Machine { route, to }) => {
                 for p in route.iter().chain(std::iter::once(to)) {
-                    steps.push(Step::MachineXy(p.x(), p.y()));
+                    steps.push(Step::MachineXy(Mm(p.x()), Mm(p.y())));
                 }
             }
-            StepKind::Approach(Approach::Work(p)) => steps.push(Step::WorkXy(p.x(), p.y())),
+            StepKind::Approach(Approach::Work(p)) => steps.push(Step::WorkXy(Mm(p.x()), Mm(p.y()))),
             StepKind::Probe(probe) => steps.push(Step::Probe {
-                travel: probe.travel().as_mm(),
+                travel: Mm(probe.travel().as_mm()),
                 feed: probe.feed(),
             }),
             StepKind::SetWorkZ(plate) => steps.push(Step::SetWorkZ(*plate)),
@@ -137,6 +140,13 @@ pub fn changer(
 }
 
 /// The steps of the change from `old`'s tool to `run`'s through `base`.
+fn formats_word(word: DrawbarWord) -> FmWord {
+    match word {
+        DrawbarWord::Mist => FmWord::M7,
+        DrawbarWord::Flood => FmWord::M8,
+    }
+}
+
 fn changer_block(
     base: &ChangerSetup,
     old: &crate::tool_runs::ToolRun,
@@ -165,16 +175,18 @@ fn changer_block(
     for step in &changer_sequence(changer, *from, *to).steps {
         match step {
             ChangerStep::SpindleOff => block.steps.push(Step::SpindleOff),
-            ChangerStep::SpinDown(s) => block.steps.push(Step::Dwell(s.get())),
-            ChangerStep::RetractSafe => block.steps.push(Step::MachineZ(changer.safe_z.get())),
-            ChangerStep::ToPocket(p) => block.steps.push(Step::MachineXy(p.at.x(), p.at.y())),
-            ChangerStep::PickHeight(p) => block.steps.push(Step::MachineZ(p.pick_z.get())),
+            ChangerStep::SpinDown(s) => block.steps.push(Step::Dwell(Seconds(s.get()))),
+            ChangerStep::RetractSafe => block.steps.push(Step::MachineZ(Mm(changer.safe_z.get()))),
+            ChangerStep::ToPocket(p) => block
+                .steps
+                .push(Step::MachineXy(Mm(p.at.x()), Mm(p.at.y()))),
+            ChangerStep::PickHeight(p) => block.steps.push(Step::MachineZ(Mm(p.pick_z.get()))),
             ChangerStep::DrawbarOpen(d) => block.steps.push(Step::DrawbarOpen {
-                word: d.word.word(),
-                dwell: d.dwell.get(),
+                word: formats_word(d.word),
+                dwell: Seconds(d.dwell.get()),
             }),
             ChangerStep::DrawbarClose(d) => block.steps.push(Step::DrawbarClose {
-                dwell: d.dwell.get(),
+                dwell: Seconds(d.dwell.get()),
             }),
             ChangerStep::Hold(kind) => block.steps.push(Step::Hold {
                 kind: *kind,
@@ -187,16 +199,16 @@ fn changer_block(
             }),
             ChangerStep::ToSensor { route, to } => {
                 for p in route.iter().chain(std::iter::once(to)) {
-                    block.steps.push(Step::MachineXy(p.x(), p.y()));
+                    block.steps.push(Step::MachineXy(Mm(p.x()), Mm(p.y())));
                 }
             }
             ChangerStep::Probe(probe) => block.steps.push(Step::Probe {
-                travel: probe.travel().as_mm(),
+                travel: Mm(probe.travel().as_mm()),
                 feed: probe.feed(),
             }),
             ChangerStep::BackAlongRoute(route) => {
                 for p in route {
-                    block.steps.push(Step::MachineXy(p.x(), p.y()));
+                    block.steps.push(Step::MachineXy(Mm(p.x()), Mm(p.y())));
                 }
             }
             ChangerStep::SpindleOn => block.steps.push(Step::SpindleOn),

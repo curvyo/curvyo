@@ -31,7 +31,7 @@ upper bound only. Hits are then sorted into classes:
 | A CNC G-code dialect | `LinuxCnc` | 15 (comment-only 5); **after R1: 2 production files** (`dialects/linuxcnc.rs`, `dialects/mod.rs`) | `gcode/dialects/linuxcnc.rs` (descriptor with its `Rules`), 3 goldens | `gcode/dialects/mod.rs` (enum, `ALL`, `mod` line, `facts()` arm) | before: `machines/fields.rs` (second extension match, `== Grbl`), `tool_order.rs` (2x `== Grbl`), `slice7_goldens.rs` (`DIALECTS` row). After: none in production; the compiler asks for 3 test edits (the `documented` arm in `slice7_goldens.rs`, the `dialect_index` arm of the guard, the pinned member lists of the 2 unit tests in `dialects/mod.rs`) | `document.rs`, `cnc_page_format_v92.rs`, 2 `.curvyo` goldens | 0 |
 | B Laser output format | `Grbl` (only member) | n/a | writer and frame writer | `machine_profile.rs` (enum, `ALL`, `as_str`), `job_write.rs` (5 matches) | Output field is plain text (`fields.rs`); no pick, no parse in `values.rs` | record format in `machine_profile_file.rs`, `document.rs` | 0 |
 | C Embroidery file format | `U01` | 16; **after R2 and R2b: 2 production files** (`formats/u01/`, `formats/mod.rs`) plus the 2 guarded text copies | `formats/u01/write.rs`, `formats/u01/read.rs`, 3 goldens, `NOTICE.md` (licence) | `formats/u01/mod.rs` (the descriptor), `formats/mod.rs` (enum, `ALL`, `mod` line, `facts()` arm); `lib.rs` and `read/mod.rs` take no per-format line any more, `ImportFormat`, the `job_file.rs` arm and `first_version_of` are gone | `curvyo-app/src/project.rs` `EMBROIDERY_EXTENSIONS` and `frontend/src/platform/host.ts` `IMPORT_ACCEPT`: not derived (the app does not depend on embroidery-core and no existing host or wasm call carries file types; adding either for one list is not worth it), guarded by two table tests; the compiler asks for the `format_index` arm of the guard; goldens need a row in `format_goldens.rs`; the `formats/mod.rs` unit test pins the list | `first_record_version` in the descriptor and `RECORD_FORMAT_VERSION`, `document.rs`, `embroidery_page_format_v94.rs` and goldens | 1 (`host.ts`) |
-| D Cutter language, no own settings | `Dxf` | 15 | `write_dxf.rs`, goldens, `support/dxf_read.rs`, `dxf_goldens.rs`, `dxf_tests.rs` | `profile.rs` (enum, `ALL`, 4 matches, 5 `matches!`), `lib.rs`, test `mod` lines (`tests/all.rs`, `plotter/mod.rs`) | `plotter/export.rs` (writer arm, `send_shape` arm, `file_type` with `_ =>`), `tools.rs` `!= Dxf`, `weeding_row.rs` 2x `!= Dxf`, `builtins.rs` (the ScanNCut) | `profile_file.rs`, `document.rs`, `plotter_page_format_v93.rs` and goldens | 0 |
+| D Cutter language, no own settings | `Dxf` | 15 | `machine-formats-core/src/plotter/dxf.rs`, goldens, `support/dxf_read.rs`, `dxf_goldens.rs`, `dxf_tests.rs` | `profile.rs` (enum, `ALL`, 4 matches, 5 `matches!`), `lib.rs`, test `mod` lines (`tests/all.rs`, `plotter/mod.rs`) | `plotter/export.rs` (writer arm, `send_shape` arm, `file_type` with `_ =>`), `tools.rs` `!= Dxf`, `weeding_row.rs` 2x `!= Dxf`, `builtins.rs` (the ScanNCut) | `profile_file.rs`, `document.rs`, `plotter_page_format_v93.rs` and goldens | 0 |
 | D Cutter language with own settings | `CutcutGo` | 42 | as above plus `cutcutgo.rs`, `clamps.rs`, `cut_depth.rs` | as above | as above plus `play.rs`, `job.rs`, `view_json.rs`, `material_view.rs`, `fields.rs`, `values.rs` | as above plus the stored `cutcutgo` settings | 4 (comments and capability flags only) |
 | E1 Connector protocol | `gpgl-usb` | 5 by name, about 12 with its second layer | `gpgl/controller.rs`, `gpgl/mod.rs` (a `Controller` impl) | `connector-core/config.rs` (variant plus 4 arms), wire `Dialect` in `message.rs` with `golden_messages.rs`, `ControllerChoice` in `hub.rs`, arms in `server.rs`, `hub/link.rs`, `supervisor.rs` | before R4: `editor-wasm/session/output/send_shape.rs` `SendDialect` (a copy of `Dialect`: parse, spelling, cause texts); after R4 it is gone and `Dialect` has `ALL`, `word`, `parse` and `controller_cause`. Still: `frontend/src/lib/connectorText.ts` `dialect` union (guarded since R4), `plotter/export.rs` `send_shape` arm | `config.rs` `format` 2 | 1 |
 | E2 Connector transport | `grbl-tcp` | 12 by name, about 11 source files | `tcp_link.rs`, test simulator | `config.rs` variant plus arms, `Endpoint` in `controller_link.rs` (5 matches), `ControllerChoice` with arms in `hub.rs`, `hub/link.rs`, `supervisor.rs`, `server.rs` | `connector-server/src/main.rs` description, `connector-core/launch.rs` and `frontend/src/lib/connectorLaunch.ts` (the in-app launch form, `Controller` union) | `config.rs` `format` 3 | 2 |
@@ -91,8 +91,8 @@ written by `CURVYO_BLESS=1`, not code. The guard of section 4 fails until they e
 |---|---|---|---|
 | A | `curvyo-cnc-core/src/gcode/dialects/mod.rs`, one file per dialect beside it | `Dialect { key, database_key: Option<&str>, label, file_type, extension, pick_detail, can_send, manual_change, hardware: Option<&str>, rules: Rules }` (`database_key` is the controller key the machine database writes for the dialect, `None` until the dialect may be picked from it (`cac8` MS14); `hardware: None` is "Untested on hardware", `Some(proof)` names controller, machine, date and PR of a real test; `probe()` is derived from `rules.change`). `pick_detail` is the dotted `".ngc"`, because `PickRowView.detail` is `&'static str`; a table test checks it equals `.` plus `extension` | unchanged: `write_gcode` reads `rules` |
 | B | `curvyo-laser-core/src/job_write.rs` (already the one entry point) | none now (one member; §5). The second format introduces `LaserFormat { key, name, extension, file_type, write, write_frame, send }` | `fn(&Job) -> Vec<u8>` and `fn(&Job, FrameShape) -> Option<Vec<u8>>` |
-| C | `curvyo-embroidery-core/src/formats/mod.rs`, one file (or folder) per format with its writer and reader | `FileFormat { key, label, file_type, maker, first_record_version, write: Option<fn(&WriteInput) -> Result<Vec<u8>, DstError>>, read: Option<fn(&[u8]) -> EmbroideryRead> }`. `ImportFormat` becomes `FileFormat` filtered by `read.is_some()` | `WriteInput { label, stitches, threads, names }` |
-| D | `curvyo-cutter-core/src/formats/mod.rs`, one file per language | `CutterFormat { key, label, extension, media_type, file_type: fn(&CutterValues) -> &'static str, sets_numbers, writes_pressure, has_clamps, has_materials, scores, weeding_cut_row, set_text, send: Option<(&'static str, &'static str)>, write }` | `fn(&CutterJob, &WriteContext) -> String`, `WriteContext { size, values, page_name }`; the dispatch moves from `editor-wasm/plotter/export.rs` into the core |
+| C | `curvyo-embroidery-core/src/formats/mod.rs`, one file (or folder) per format with its writer and reader | `FileFormat { key, label, file_type, maker, first_record_version, write: Option<fn(&StitchJob) -> Result<Vec<u8>, DstError>>, read: Option<fn(&[u8]) -> EmbroideryRead> }`. `ImportFormat` becomes `FileFormat` filtered by `read.is_some()` | `StitchJob { producer, label, stitches, threads, names }` (in `machine-formats-core`; `Format::write` dispatches) |
+| D | `curvyo-cutter-core/src/formats/mod.rs`, one file per language | `CutterFormat { key, label, extension, media_type, file_type: fn(&CutterValues) -> &'static str, sets_numbers, writes_pressure, has_clamps, has_materials, scores, weeding_cut_row, set_text, send: Option<(&'static str, &'static str)> }` (the writer is not a field: `editor-wasm/plotter/export.rs` converts with `curvyo-cutter-core/src/plotter_job.rs` and calls the crate) | `fn(&PlotterJob) -> String` (`fn(&PlotterJob, &PlotterMachine) -> String` where the machine matters), in `machine-formats-core/src/plotter/` |
 | E1 | `curvyo-connector-io/src/controllers.rs`: one exhaustive `fn controller_for(dialect, settings) -> Box<dyn Controller>` | the existing `Controller` trait (4 impls plus a test double) | n/a |
 | E2 | `Endpoint` in `controller_link.rs` stays the transport registry | the existing `LinkStream` | n/a |
 | F1 | `builtins.rs` per family (already) | `Builtin` (already) | n/a |
@@ -169,23 +169,26 @@ There is no table yet (§5: one member). The PR that adds the second format:
 
 ### C. An embroidery file format (Husqvarna HUS, say)
 
-1. Create the folder `curvyo-embroidery-core/src/formats/hus/` with `mod.rs`
-   (`pub(super) const FACTS: FileFormat`, `write` or `read` set to `None` for a one-way format),
-   `write.rs` and `read.rs`. A format that shares a block with another (PES with PEC) keeps the
-   block as a further file of its folder. Nothing in `lib.rs` or `read/mod.rs` changes.
-2. Add four lines in `formats/mod.rs` (variant, `ALL`, `mod`, arm). The writer dispatch, the import filter (`of_file_name`
-   returns the formats with a reader), the pick with its maker and `first_record_version` all
-   come from the descriptor. `ImportFormat` no longer exists.
-3. Add the goldens, named `embroidery_mvp_two_colours.hus` for a writer, and
-   `embroidery_long_jump.hus` and `embroidery_import/<source>.hus` for a reader. The golden tests
-   discover them from `ALL`.
+1. Create the folder `machine-formats-core/src/embroidery/formats/hus/` (bkdk slice 5, ADR myjw: the writers and readers
+   live in the formats crate, `StitchJob` is their input) with `write.rs` and `read.rs`. A format that shares a block with
+   another (PES with PEC) keeps the block as a further file of its folder. Add the variant to `embroidery::Format` and its arms of
+   `Format::{write, read}` in `embroidery/mod.rs`.
+2. Add the variant and its arms to the stored table `curvyo-embroidery-core/src/formats/mod.rs` (`OutputFormat`: key,
+   label, maker and `first_record_version` stay Curvyo's; its `format` column points to the crate's `Format`). The writer
+   dispatch, the import filter (`of_file_name` returns every format, as each one reads) and the pick come from the table.
+3. Add the goldens: the crate's own `machine-formats-core/tests/fixtures/embroidery/literal.hus` (written and read back), and
+   the end-to-end `embroidery_mvp_two_colours.hus` for a writer, `embroidery_long_jump.hus` and
+   `embroidery_import/<source>.hus` for a reader in `curvyo-embroidery-core/tests/fixtures`. The golden tests discover them
+   from `ALL`.
 4. Stays manual:
-   - a `NOTICE.md` entry when the code is ported (licence; the guard checks that
-     `src/formats/<key>/write.rs` and `src/formats/<key>/read.rs` are named);
+   - a bullet in `machine-formats-core/NOTICE.md` when the code is ported (licence; the guard checks that
+     `src/embroidery/formats/<key>/write.rs` and `read.rs` are named; the Licences view reads this notice and the
+     embroidery-core one as one pyembroidery entry);
+   - the format magic only in the crate: `curvyo-embroidery-core/tests/format_guard.rs` fails when a magic or header word
+     appears in the family crate;
    - the arm in `format_index` of `extension_points_guard.rs`, the golden rows in
      `format_goldens.rs` and `import_goldens.rs`, and the key list in the unit test of
-     `formats/mod.rs` (measured by a dry run with a writer-only format; the `NOTICE.md` guard
-     asks for an entry for every format, so an original, non-ported format gets a one-line one);
+     `formats/mod.rs`;
    - the two extension copies in `curvyo-app/src/project.rs` and `frontend/src/platform/host.ts`
      (guarded, see section 4);
    - the version bumps.
@@ -196,11 +199,13 @@ plus a new Send path on the embroidery page), not an extension. Later ones follo
 
 ### D. A cutter language (Roland CAMM-GL, say)
 
-1. Create `curvyo-cutter-core/src/formats/camm_gl.rs` with its writer
-   `fn(&CutterJob, &WriteContext) -> String` and `pub(crate) const FACTS: CutterFormat`. All the
+1. Create the writer `machine-formats-core/src/plotter/camm_gl.rs`, a
+   `fn(&PlotterJob) -> String` on the crate's job type (the caller words `title`; the crate names no
+   product). Map the cutter's values to the job in `curvyo-cutter-core/src/plotter_job.rs`. Create
+   `curvyo-cutter-core/src/formats/camm_gl.rs` with `pub(crate) const FACTS: CutterFormat`. All the
    capability facts are set explicitly: no defaults, so each one is a decision.
 2. Add four lines in `formats/mod.rs`.
-3. Add the goldens `cutter_camm_gl_<case>.<ext>`.
+3. Add the goldens `cutter_camm_gl_<case>.<ext>` in `curvyo-cutter-core/tests/fixtures` and one from a hand-written `PlotterJob` in `machine-formats-core/tests/fixtures/plotter`.
 4. Optional, a built-in machine: one const and one `BUILTINS` row (F1).
 5. A language that needs its own machine settings (like CutcutGo's Z heights) is not an extension.
    It adds stored fields to `CutterValues`, the record and copy readers, the fields view and the

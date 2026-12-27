@@ -25,6 +25,8 @@ mod tester_grbl_0029;
 
 use std::path::PathBuf;
 
+use machine_formats_core::units::PerMille;
+
 use curvyo_laser_core::OutputFormat;
 use curvyo_laser_core::job::{
     Start, coordinate, duration_text, estimate_text, extension, file_type, length_text,
@@ -659,14 +661,14 @@ fn c39_grbl_is_the_one_format_with_gcode_extension_and_file_type() {
 #[test]
 fn c25_s_is_round_power_times_smax_over_100() {
     // power in tenths of a percent
-    assert_eq!(s_value(500, 1000), 500);
-    assert_eq!(s_value(1000, 1000), 1000);
-    assert_eq!(s_value(0, 1000), 0);
-    assert_eq!(s_value(333, 255), 85); // 33.3 % of 255 = 84.9
-    assert_eq!(s_value(5, 1000), 5); // 0.5 %
-    assert_eq!(s_value(125, 1000), 125);
-    assert_eq!(s_value(1, 255), 0); // 0.1 % of 255 = 0.255
-    assert_eq!(s_value(2, 255), 1); // 0.51
+    assert_eq!(s_value(PerMille(500), 1000), 500);
+    assert_eq!(s_value(PerMille(1000), 1000), 1000);
+    assert_eq!(s_value(PerMille(0), 1000), 0);
+    assert_eq!(s_value(PerMille(333), 255), 85); // 33.3 % of 255 = 84.9
+    assert_eq!(s_value(PerMille(5), 1000), 5); // 0.5 %
+    assert_eq!(s_value(PerMille(125), 1000), 125);
+    assert_eq!(s_value(PerMille(1), 255), 0); // 0.1 % of 255 = 0.255
+    assert_eq!(s_value(PerMille(2), 255), 1); // 0.51
 }
 
 #[test]

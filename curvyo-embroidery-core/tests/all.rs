@@ -7,6 +7,8 @@
 
 #[path = "fabric_records.rs"]
 mod fabric_records;
+#[path = "format_guard.rs"]
+mod format_guard;
 #[path = "import_goldens.rs"]
 mod import_goldens;
 #[path = "lettering.rs"]

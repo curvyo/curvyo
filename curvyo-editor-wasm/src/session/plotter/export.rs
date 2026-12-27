@@ -3,8 +3,10 @@
 //! an item lies outside the cut area or nothing runs.
 
 use curvyo_cutter_core::{
-    CutterValues, OutputFormat, design_space_sheet, write_cutcutgo, write_dxf, write_gpgl,
-    write_hpgl, write_svg,
+    CutterValues, OutputFormat, design_space_sheet, plotter_job, plotter_machine,
+};
+use machine_formats_core::plotter::{
+    UNITS_PER_MM, write_cutcutgo, write_design_space, write_dxf, write_gpgl, write_hpgl,
 };
 
 use super::super::Session;
@@ -42,11 +44,25 @@ impl Session {
         // page (the 12 in mat of a Cricut; ADR 0098 decision 1).
         let size = page.page.size;
         let text = match format {
-            OutputFormat::DesignSpaceSvg => write_svg(&built.job, design_space_sheet(size)),
-            OutputFormat::Hpgl => write_hpgl(&built.job, size, values.origin, values.force),
-            OutputFormat::Gpgl => write_gpgl(&built.job, size, values),
-            OutputFormat::Dxf => write_dxf(&built.job, size),
-            OutputFormat::CutcutGo => write_cutcutgo(&built.job, &page.page.name, values),
+            OutputFormat::DesignSpaceSvg => write_design_space(&plotter_job(
+                &built.job,
+                values,
+                design_space_sheet(size),
+                &page.page.name,
+            )),
+            OutputFormat::Hpgl => write_hpgl(
+                &plotter_job(&built.job, values, size, &page.page.name),
+                &plotter_machine(values),
+            ),
+            OutputFormat::Gpgl => write_gpgl(
+                &plotter_job(&built.job, values, size, &page.page.name),
+                &plotter_machine(values),
+            ),
+            OutputFormat::Dxf => write_dxf(&plotter_job(&built.job, values, size, &page.page.name)),
+            OutputFormat::CutcutGo => write_cutcutgo(
+                &plotter_job(&built.job, values, size, &page.page.name),
+                &plotter_machine(values),
+            ),
         };
         let file_type = file_type(values);
         Some(PlotterExport {
@@ -94,7 +110,7 @@ impl Session {
     fn plotter_step_um(&self) -> Option<u32> {
         let values = &self.active_plotter()?.copy.values;
         match values.output_format {
-            OutputFormat::Hpgl => u32::try_from(1_000 / curvyo_cutter_core::UNITS_PER_MM).ok(),
+            OutputFormat::Hpgl => u32::try_from(1_000 / UNITS_PER_MM).ok(),
             OutputFormat::Gpgl => Some(u32::from(values.gpgl.step_um())),
             OutputFormat::CutcutGo | OutputFormat::DesignSpaceSvg | OutputFormat::Dxf => None,
         }

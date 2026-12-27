@@ -307,3 +307,33 @@ The app and the three exports were checked by the tests named above; the browser
 tester's checklist is `specs/bkdk-canonical-machine-interface/ux-notes.md` 9.10). `connector.toml` stays at format 11 and the
 machine config at format 2; the three keys `laser-smoothie`, `laser-fluidnc` and `laser-marlin` are new values in the existing
 dialect key list.
+
+## Plotters without hardware (bkdk slice 5)
+
+The plotter writers (HPGL, GP-GL, CutcutGo, DXF, Design Space SVG) live in `machine-formats-core::plotter` and write from a
+`PlotterJob` that `curvyo-cutter-core` converts the builder's job into. Nothing here is a Graphtec, Silhouette, Cricut or
+Brother machine, and none of the doubles is one: a job that runs shows that the bytes are the ones the goldens hold, not that a
+cutter agrees.
+
+1. **Export, each format.** In the Machines tab pick a cutter (Generic HPGL cutter, Silhouette Cameo 4, Cricut Maker
+   (CutcutGo), Brother ScanNCut SDX, Cricut Maker 3), then **Export job file** on a plotter page. The files equal the goldens in
+   `curvyo-cutter-core/tests/fixtures/` (`cutter_hpgl_*.plt`, `cutter_gpgl_*.gpgl` and `cutter_graphtec_*.gpgl`,
+   `cutter_cutcutgo_*.nc`, `cutter_scanncut_*.dxf`, `cutter_mat*.svg`) and, for a hand-written job, the crate's own
+   `machine-formats-core/tests/fixtures/plotter/`. Without the app:
+   `cargo nextest run --workspace -E 'package(curvyo-cutter-core) | package(machine-formats-core)' --status-level fail`.
+2. **HPGL on the fake cutter.** `cargo run -p curvyo-connector-io --example hpgl_fake -- --record /tmp/page.plt` prints
+   `Fake HPGL cutter on /dev/pts/<n>`. Run a connector with `[controller] kind = "hpgl-serial"`, that port and
+   `flow_control = "xon-xoff"`, pair the app and **Send** an HPGL page. The record `/tmp/page.plt` equals the page's Export.
+   Without the app: `cargo nextest run --workspace -E 'package(curvyo-connector-io) & test(p100_every_hpgl_golden)'` sends each
+   HPGL golden through the connector and compares the bytes.
+3. **CutcutGo on the virtual GRBL.** Start `cargo run -p curvyo-connector-io --example grbl_virtual` (section 1), connect a
+   GRBL connector, set the page's machine to a CutcutGo cutter, **Send**, **Start**. The job runs to Done. Without the app:
+   `cargo nextest run --workspace -E 'package(curvyo-connector-io) & test(p87_the_cutcutgo_goldens)'`.
+4. **What has no double.** There is **no GP-GL fake cutter**: a GP-GL send is shown by `curvyo-connector-io`'s
+   `plotter_send_0159` test (`p100_every_gpgl_golden`) only. DXF and Design Space have no Send. **Embroidery** files (DST, JEF,
+   EXP, PES, VP3, XXX, U01) have no link at all: Export only. Ruida, Epilog and xTool have no code (`1n95` slices H to J, not
+   built).
+
+The commands in 1 to 3 without the app were run when this section was written; the app steps and the browser were not driven
+(tester's checklist `specs/bkdk-canonical-machine-interface/ux-notes.md` 10.3). No wire, `connector.toml` or config format
+changes.

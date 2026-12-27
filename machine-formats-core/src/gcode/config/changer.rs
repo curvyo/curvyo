@@ -25,6 +25,28 @@ pub enum DrawbarWord {
     M8,
 }
 
+impl DrawbarWord {
+    /// The controller's word.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::M7 => "M7",
+            Self::M8 => "M8",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_drawbar_words_are_mist_and_flood() {
+        assert_eq!(DrawbarWord::M7.word(), "M7");
+        assert_eq!(DrawbarWord::M8.word(), "M8");
+    }
+}
+
 /// One magazine pocket: the tool it holds and where the head picks it up.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

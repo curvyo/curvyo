@@ -16,3 +16,8 @@ thiserror.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+
+# The embroidery goldens are also compared in the wasm build, in Node (the embroidery crate's
+# `adrs.md` EM9); MIT OR Apache-2.0, already in the lock file through the laser's tests.
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"

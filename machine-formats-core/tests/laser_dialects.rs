@@ -10,6 +10,7 @@ use machine_formats_core::laser::{
     AirDrive, BlockChange, Dialect, LaserBlock, LaserMove, LaserProgram, MoveKind, SweepRun, Um,
     write,
 };
+use machine_formats_core::units::{MmPerMin, PerMille};
 
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
@@ -54,16 +55,16 @@ fn program(air: bool, constant: bool, max_power: u16) -> LaserProgram {
             mv(
                 um(30, 5),
                 MoveKind::Burn {
-                    feed: 1200,
-                    tenths: 800,
+                    feed: MmPerMin(1200),
+                    power: PerMille(800),
                 },
                 0,
             ),
             mv(
                 um(30, 25),
                 MoveKind::Burn {
-                    feed: 1200,
-                    tenths: 800,
+                    feed: MmPerMin(1200),
+                    power: PerMille(800),
                 },
                 0,
             ),
@@ -72,7 +73,7 @@ fn program(air: bool, constant: bool, max_power: u16) -> LaserProgram {
                 um(25, 30),
                 MoveKind::Sweep {
                     sweep: 0,
-                    feed: 6000,
+                    feed: MmPerMin(6000),
                 },
                 1,
             ),
@@ -82,15 +83,15 @@ fn program(air: bool, constant: bool, max_power: u16) -> LaserProgram {
         sweeps: vec![vec![
             SweepRun {
                 to: um(15, 30),
-                tenths: 500,
+                power: PerMille(500),
             },
             SweepRun {
                 to: um(20, 30),
-                tenths: 0,
+                power: PerMille(0),
             },
             SweepRun {
                 to: um(25, 30),
-                tenths: 502,
+                power: PerMille(502),
             },
         ]],
         notes: None,

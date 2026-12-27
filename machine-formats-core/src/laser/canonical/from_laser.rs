@@ -8,6 +8,7 @@ use crate::gcode::canonical::{
     Axes, Coolant, Feed, Head, Instruction, JobMode, Length, Level, OutputWord, PerMille, Program,
     RasterRun, clean_comment, head_after, raster_is_line,
 };
+use crate::units::MmPerMin;
 
 /// The instructions so far and where the head stands after them.
 struct Build {
@@ -112,11 +113,11 @@ fn push_move(b: &mut Build, program: &LaserProgram, m: &LaserMove, origin: Um) {
     let at = |to: Um| Axes::xy(Length(to.x - origin.x), Length(to.y - origin.y));
     match m.kind {
         MoveKind::Travel => b.push(Instruction::Traverse(at(m.to))),
-        MoveKind::Burn { feed, tenths } | MoveKind::Mark { feed, tenths } => {
-            b.push(burn(at(m.to), feed, tenths));
+        MoveKind::Burn { feed, power } | MoveKind::Mark { feed, power } => {
+            b.push(burn(at(m.to), feed, power));
         }
-        MoveKind::RunOut { feed } => b.push(burn(at(m.to), feed, 0)),
-        MoveKind::Z { z, feed } => b.push(burn(Axes::z(Length(z)), feed, 0)),
+        MoveKind::RunOut { feed } => b.push(burn(at(m.to), feed, PerMille(0))),
+        MoveKind::Z { z, feed } => b.push(burn(Axes::z(z), feed, PerMille(0))),
         MoveKind::Sweep { sweep, feed } => {
             for instruction in sweep_of(program, sweep, feed, origin, b.head) {
                 b.push(instruction);
@@ -125,11 +126,11 @@ fn push_move(b: &mut Build, program: &LaserProgram, m: &LaserMove, origin: Um) {
     }
 }
 
-fn burn(to: Axes, feed: u32, tenths: u16) -> Instruction {
+fn burn(to: Axes, feed: MmPerMin, power: PerMille) -> Instruction {
     Instruction::Feed {
         to,
-        feed: Some(Feed(i64::from(feed) * 1000)),
-        power: Some(PerMille(tenths)),
+        feed: Some(Feed(i64::from(feed.0) * 1000)),
+        power: Some(power),
     }
 }
 
@@ -169,7 +170,7 @@ fn block_start(b: &mut Build, block: &LaserBlock, air: AirWord, air_on: &mut boo
 fn sweep_of(
     program: &LaserProgram,
     sweep: usize,
-    feed: u32,
+    feed: MmPerMin,
     origin: Um,
     head: Head,
 ) -> Vec<Instruction> {
@@ -181,18 +182,18 @@ fn sweep_of(
         .iter()
         .map(|r: &SweepRun| RasterRun {
             to: [Length(r.to.x - origin.x), Length(r.to.y - origin.y)],
-            power: PerMille(r.tenths),
+            power: r.power,
         })
         .collect();
     if raster_is_line([head[0], head[1]], &stretches) {
         return vec![Instruction::RasterLine {
-            feed: Some(Feed(i64::from(feed) * 1000)),
+            feed: Some(Feed(i64::from(feed.0) * 1000)),
             runs: stretches,
         }];
     }
     stretches
         .iter()
-        .map(|r| burn(Axes::xy(r.to[0], r.to[1]), feed, r.power.0))
+        .map(|r| burn(Axes::xy(r.to[0], r.to[1]), feed, r.power))
         .collect()
 }
 
@@ -212,8 +213,8 @@ mod tests {
     #[test]
     fn a_first_move_without_a_block_keeps_the_marks_span() {
         let mark = MoveKind::Mark {
-            feed: 1000,
-            tenths: 500,
+            feed: MmPerMin(1000),
+            power: PerMille(500),
         };
         let program = LaserProgram {
             title: "t".to_owned(),

@@ -8,11 +8,13 @@
 #[path = "support/gpgl_read.rs"]
 mod gpgl_read;
 
+#[path = "support/writers.rs"]
+mod writers;
+
 use curvyo_cutter_core::{
     CRICUT_MAKER_3, CutterJob, CutterSettings, CutterValues, Depth, GENERIC_HPGL_CUTTER,
     Hundredths, ItemOutline, JobItem, JobOperation, OpKind, PathOptions, PressurePct,
     SILHOUETTE_CAMEO_4, WeedDirection, Weeding, build_job, design_space_sheet, page_to_sheet,
-    write_gpgl, write_hpgl, write_svg,
 };
 use curvyo_document_core::{DocumentSize, Point, Vec2};
 use curvyo_geometry_core::PointUm;
@@ -164,7 +166,7 @@ fn c110_hpgl_of_two_designs_with_box_weed_lines_and_cut_through() {
     let page = DocumentSize::from_mm(600.0, 1000.0);
     let job = build_job(&weeding_job(&values, |p| p));
     weeding_tail(&job);
-    let plt = write_hpgl(&job, page, values.origin, values.force);
+    let plt = writers::hpgl(&job, page, &values);
     check(
         "cutter_hpgl_weeding.plt",
         include_str!("fixtures/cutter_hpgl_weeding.plt"),
@@ -175,12 +177,7 @@ fn c110_hpgl_of_two_designs_with_box_weed_lines_and_cut_through() {
     let forty = values.force.force_of(PressurePct::new(40).unwrap());
     let ninety = values.force.force_of(PressurePct::new(90).unwrap());
     assert_eq!((read[0].0, read[1].0), (forty, ninety));
-    let again = write_hpgl(
-        &build_job(&weeding_job(&values, |p| p)),
-        page,
-        values.origin,
-        values.force,
-    );
+    let again = writers::hpgl(&build_job(&weeding_job(&values, |p| p)), page, &values);
     assert_eq!(again, plt, "byte-identical");
 }
 
@@ -189,7 +186,7 @@ fn c110_gpgl_of_two_designs_with_box_weed_lines_and_cut_through() {
     let values = SILHOUETTE_CAMEO_4.profile().values;
     let page = values.page_size();
     let job = build_job(&weeding_job(&values, |p| p));
-    let gpgl = write_gpgl(&job, page, &values);
+    let gpgl = writers::gpgl(&job, page, &values);
     check(
         "cutter_gpgl_weeding.gpgl",
         include_str!("fixtures/cutter_gpgl_weeding.gpgl"),
@@ -212,7 +209,7 @@ fn c110_gpgl_of_two_designs_with_box_weed_lines_and_cut_through() {
         assert_eq!(op.pieces.len(), want.len(), "{}", run.name);
     }
     assert_eq!(
-        write_gpgl(&build_job(&weeding_job(&values, |p| p)), page, &values),
+        writers::gpgl(&build_job(&weeding_job(&values, |p| p)), page, &values),
         gpgl
     );
 }
@@ -222,7 +219,7 @@ fn c110_design_space_svg_writes_box_and_lines_in_the_cut_group() {
     let values = CRICUT_MAKER_3.profile().values;
     let sheet = design_space_sheet(values.page_size_of(0));
     let job = build_job(&weeding_job(&values, page_to_sheet));
-    let svg = write_svg(&job, sheet);
+    let svg = writers::design_space(&job, sheet, &values);
     check(
         "cutter_mat12_weeding.svg",
         include_str!("fixtures/cutter_mat12_weeding.svg"),
@@ -245,7 +242,11 @@ fn c110_design_space_svg_writes_box_and_lines_in_the_cut_group() {
         assert_eq!(group.matches("<path").count(), run.paths.len(), "{name}");
     }
     assert_eq!(
-        write_svg(&build_job(&weeding_job(&values, page_to_sheet)), sheet),
+        writers::design_space(
+            &build_job(&weeding_job(&values, page_to_sheet)),
+            sheet,
+            &values
+        ),
         svg
     );
 }

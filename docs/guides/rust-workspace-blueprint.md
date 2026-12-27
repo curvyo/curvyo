@@ -115,6 +115,10 @@ single-threaded async runtime.
 └── docs/                       # see §3
 ```
 
+Curvyo's own example of a `-core` crate that several machine families share is `machine-formats-core`: the families
+`gcode`, `laser`, `plotter` and `embroidery` each hold a job type and the writers of their file formats (ADR g155, ADR myjw).
+Ruida, Epilog and xTool are not built; they are slices H to J of `specs/1n95-open-machine-connector`.
+
 One shared `Cargo.lock` for everything, even when different crates need
 different toolchains (see §4) — CI just `cd`s into each crate's directory
 per job, and a `rust-toolchain.toml` in a crate's own directory only

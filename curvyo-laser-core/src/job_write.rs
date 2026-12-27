@@ -36,7 +36,7 @@ pub fn write(format: OutputFormat, job: &Job) -> Result<Vec<u8>, CannotWrite> {
 /// job's own [`Job::air`] (Send, `specs/qg91-machine-heads` adrs H15).
 ///
 /// # Errors
-/// As [`write`].
+/// As [`write()`].
 pub fn write_with_air(
     format: OutputFormat,
     job: &Job,
@@ -49,7 +49,7 @@ pub fn write_with_air(
 /// adrs X14), for the job map Send sends beside the text.
 ///
 /// # Errors
-/// As [`write`].
+/// As [`write()`].
 pub fn write_with_marks(
     format: OutputFormat,
     job: &Job,

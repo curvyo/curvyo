@@ -1,0 +1,24 @@
+(Curvyo CutcutGo job: cut through)
+(Cricut Maker _CutcutGo_)
+G21 G90
+G1 Z0 F10
+(Cut 1)
+T1
+G0 X70 Y-30
+G1 Z-10.5 F10
+G1 X110 Y-30 F1500
+G1 X110 Y-70
+G1 X70 Y-70
+G1 X70 Y-30
+G1 Z0 F10
+(Cut 1)
+T1
+G0 X120 Y-30
+G1 Z-10 F10
+G1 X160 Y-30 F1500
+G1 X160 Y-70
+G1 X120 Y-70
+G1 X120 Y-30
+G1 Z0 F10
+G0 X0 Y0
+M30

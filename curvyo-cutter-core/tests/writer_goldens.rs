@@ -9,10 +9,13 @@
 
 #![allow(clippy::unwrap_used, clippy::missing_panics_doc, missing_docs)]
 
+#[path = "support/writers.rs"]
+mod writers;
+
 use curvyo_cutter_core::{
     CRICUT_MAKER_3, CutterSettings, GENERIC_HPGL_CUTTER, Hundredths, ItemOutline, JobItem,
     JobOperation, OpKind, Passes, PathOptions, PressurePct, SpeedMmS, TestCutFields, TestMark,
-    build_job, cell_operations, cell_shapes, design_space_sheet, write_hpgl, write_svg,
+    build_job, cell_operations, cell_shapes, design_space_sheet,
 };
 use curvyo_document_core::{DocumentSize, Point, Vec2};
 
@@ -123,6 +126,11 @@ fn check(name: &str, golden: &str, actual: &str) {
     assert_eq!(actual, golden, "{name} differs from its golden");
 }
 
+/// The Design Space SVG of `job` on `sheet` for the Cricut Maker 3.
+fn write_svg(job: &curvyo_cutter_core::CutterJob, sheet: DocumentSize) -> String {
+    writers::design_space(job, sheet, &CRICUT_MAKER_3.profile().values)
+}
+
 /// The Design Space sheet of the Cricut Maker 3's work area `index`: its 12 in mat.
 fn maker_sheet(index: usize) -> DocumentSize {
     design_space_sheet(CRICUT_MAKER_3.profile().values.page_size_of(index))
@@ -172,7 +180,7 @@ fn hpgl_of_a_50_mm_square_at_the_origin() {
         1,
         vec![square(0.0, 950.0, 50.0)],
     )];
-    let plt = write_hpgl(&build_job(&ops), hpgl_page(), values.origin, values.force);
+    let plt = writers::hpgl(&build_job(&ops), hpgl_page(), &values);
     check(
         "cutter_hpgl_square.plt",
         include_str!("fixtures/cutter_hpgl_square.plt"),
@@ -194,18 +202,8 @@ fn hpgl_passes_two_doubles_the_pen_down_runs() {
             vec![square(0.0, 950.0, 50.0)],
         )]
     };
-    let one = write_hpgl(
-        &build_job(&ops(1)),
-        hpgl_page(),
-        values.origin,
-        values.force,
-    );
-    let two = write_hpgl(
-        &build_job(&ops(2)),
-        hpgl_page(),
-        values.origin,
-        values.force,
-    );
+    let one = writers::hpgl(&build_job(&ops(1)), hpgl_page(), &values);
+    let two = writers::hpgl(&build_job(&ops(2)), hpgl_page(), &values);
     let pd = |text: &str| text.lines().filter(|l| l.starts_with("PD")).count();
     assert_eq!(pd(&two), 2 * pd(&one), "criterion 14");
     let runs: Vec<&str> = two.lines().filter(|l| l.starts_with("PD")).collect();
@@ -215,12 +213,7 @@ fn hpgl_passes_two_doubles_the_pen_down_runs() {
 #[test]
 fn hpgl_of_cut_and_draw() {
     let values = GENERIC_HPGL_CUTTER.profile().values;
-    let plt = write_hpgl(
-        &build_job(&cut_draw()),
-        hpgl_page(),
-        values.origin,
-        values.force,
-    );
+    let plt = writers::hpgl(&build_job(&cut_draw()), hpgl_page(), &values);
     check(
         "cutter_hpgl_cut_draw.plt",
         include_str!("fixtures/cutter_hpgl_cut_draw.plt"),
@@ -245,7 +238,7 @@ fn consecutive_equal_points_after_rounding_are_dropped() {
         1,
         vec![stroke(&[(0.0, 0.0), (0.01, 0.0), (0.02, 0.0), (10.0, 0.0)])],
     )];
-    let plt = write_hpgl(&build_job(&ops), hpgl_page(), values.origin, values.force);
+    let plt = writers::hpgl(&build_job(&ops), hpgl_page(), &values);
     let pd: Vec<&str> = plt.lines().filter(|l| l.starts_with("PD")).collect();
     assert_eq!(pd, ["PD1,40000,400,40000;"], "{plt}");
 }
@@ -294,12 +287,7 @@ fn design_space_svg_of_score_perforate_and_cut() {
 #[test]
 fn hpgl_of_score_and_perforate() {
     let values = GENERIC_HPGL_CUTTER.profile().values;
-    let plt = write_hpgl(
-        &build_job(&score_perforate()),
-        hpgl_page(),
-        values.origin,
-        values.force,
-    );
+    let plt = writers::hpgl(&build_job(&score_perforate()), hpgl_page(), &values);
     check(
         "cutter_hpgl_score_perforate.plt",
         include_str!("fixtures/cutter_hpgl_score_perforate.plt"),
@@ -330,7 +318,7 @@ fn hpgl_of_a_square_with_blade_offset_and_overcut() {
     )];
     ops[0].options.knife.blade_offset = Hundredths::new(25);
     ops[0].options.knife.overcut = Hundredths::new(100);
-    let plt = write_hpgl(&build_job(&ops), hpgl_page(), values.origin, values.force);
+    let plt = writers::hpgl(&build_job(&ops), hpgl_page(), &values);
     check(
         "cutter_hpgl_blade_offset.plt",
         include_str!("fixtures/cutter_hpgl_blade_offset.plt"),
@@ -426,12 +414,7 @@ fn c59_a_linked_cut_writes_its_material_numbers() {
     cut.settings.pressure = PressurePct::new(40).unwrap();
     cut.settings.speed = SpeedMmS::new(20).unwrap();
     let profile = GENERIC_HPGL_CUTTER.profile().values;
-    let hpgl = write_hpgl(
-        &build_job(&[cut]),
-        profile.page_size_of(0),
-        profile.origin,
-        profile.force,
-    );
+    let hpgl = writers::hpgl(&build_job(&[cut]), profile.page_size_of(0), &profile);
     check(
         "cutter_hpgl_material.plt",
         include_str!("fixtures/cutter_hpgl_material.plt"),
@@ -472,12 +455,7 @@ fn c61_a_test_cut_writes_each_cell_at_its_pressure() {
         })
         .collect();
     let ops = cell_operations("Test cut 1", &fields, cells);
-    let hpgl = write_hpgl(
-        &build_job(&ops),
-        profile.page_size_of(0),
-        profile.origin,
-        profile.force,
-    );
+    let hpgl = writers::hpgl(&build_job(&ops), profile.page_size_of(0), &profile);
     check(
         "cutter_hpgl_test_cut.plt",
         include_str!("fixtures/cutter_hpgl_test_cut.plt"),
@@ -498,4 +476,19 @@ fn c61_a_test_cut_writes_each_cell_at_its_pressure() {
         forces.iter().map(String::as_str).collect::<Vec<_>>()
     );
     assert!(fields.marked(TestMark::Best, 2).is_some());
+}
+
+/// Slice 5 (bkdk) S5-C3, pinned from main before the writers move: a sheet whose sides have more
+/// than three decimals in mm. The header's `viewBox` rounds to `{:.3}`; the inch check takes
+/// 304.80001 mm for 12 in (within 1e-6 in) but 100.12345 mm stays millimetres, three places.
+#[test]
+fn design_space_svg_of_a_sheet_with_more_than_three_decimals() {
+    let sheet = DocumentSize::from_mm(304.800_01, 100.123_45);
+    let svg = write_svg(&build_job(&cut_draw()), sheet);
+    check(
+        "cutter_sheet_decimals.svg",
+        include_str!("fixtures/cutter_sheet_decimals.svg"),
+        &svg,
+    );
+    assert!(svg.contains("width=\"12in\" height=\"100.123mm\" viewBox=\"0 0 304.800 100.123\""));
 }

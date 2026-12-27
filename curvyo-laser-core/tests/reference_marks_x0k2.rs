@@ -132,7 +132,7 @@ fn c36_the_writer_reports_the_span_and_the_centres_of_the_crosses() {
     );
     assert!(cross[0].starts_with("G0 X12.000 Y15.000"), "{cross:?}");
     assert_eq!(all[last as usize], "G0 X20.000 Y20.000", "the job follows");
-    assert_eq!(span.centres, [[15.0, 15.0], [125.0, 25.0]]);
+    assert_eq!(centres_mm(span), [[15.0, 15.0], [125.0, 25.0]]);
     let off = write_with_marks(
         input.machine.values.output_format,
         &build_job(&cut_line_page().input, &[], &mut PlanCache::default()).job,
@@ -154,7 +154,7 @@ fn c36_the_centres_follow_the_origin_corner_of_the_machine() {
         let input = with_marks(cut_line_page().corner(corner));
         let built = build_job(&input, &[], &mut PlanCache::default());
         let written = write_with_marks(input.machine.values.output_format, &built.job, None);
-        assert_eq!(written.marks.unwrap().centres, expected, "{corner:?}");
+        assert_eq!(centres_mm(written.marks.unwrap()), expected, "{corner:?}");
     }
 }
 
@@ -315,4 +315,9 @@ fn c36_the_marks_do_not_move_the_work_with_user_origin() {
     assert_eq!(off.job.shift, on.job.shift);
     assert_eq!(off.job.home, on.job.home);
     assert!(on.job.marks.is_some());
+}
+
+/// The centres of a marks' span as bare millimetres.
+fn centres_mm(span: machine_formats_core::laser::MarkSpan) -> [[f64; 2]; 2] {
+    span.centres.map(|c| c.map(|m| m.0))
 }

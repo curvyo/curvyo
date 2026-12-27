@@ -19,7 +19,7 @@ mod program;
 mod rules;
 mod setup_change;
 mod switch;
-mod text;
+pub(crate) mod text;
 mod writer;
 
 use crate::units::{FeedMmMin, Rpm};

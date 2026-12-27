@@ -17,7 +17,7 @@ use super::unsupported::Unsupported;
 use crate::gcode::{
     self as g, ChangeNumbers, ChangerPath, Coord, Header, JobTool, Mm, SpindleSection,
 };
-use crate::units::Rpm;
+use crate::units::{Rpm, micrometres, mm_of_um};
 
 /// The first instruction a dialect without the word cannot take: its index and refusal.
 fn missing_word(parsed: &Parsed, dialect: g::Dialect) -> Option<(usize, Refusal)> {
@@ -133,7 +133,7 @@ fn job_facts(
         stock_centre: parsed
             .program
             .stock_centre
-            .map(|[x, y]| [um_mm(x.0), um_mm(y.0)]),
+            .map(|[x, y]| [coord_of_um(x.0), coord_of_um(y.0)]),
     };
     for (&run, &(Length(z), index)) in &job.raised {
         let line = parsed
@@ -148,7 +148,7 @@ fn job_facts(
             .ok_or_else(|| {
                 refuse("a raised change needs a changer with written moves".to_owned())
             })?;
-        let safe = mm_um(changer.safe_z_mm);
+        let safe = micrometres(changer.safe_z_mm.get());
         if z < safe {
             return Err(refuse(format!(
                 "change safe Z {} is below the changer's safe Z (Z {})",
@@ -157,31 +157,24 @@ fn job_facts(
             )));
         }
         if let Some([low, high]) = z_travel
-            && z > mm_um(high)
+            && z > micrometres(high.get())
         {
             return Err(refuse(format!(
                 "change safe Z {} is above the Z travel (Z {} to {})",
                 spell(z),
-                spell(mm_um(low)),
-                spell(mm_um(high))
+                spell(micrometres(low.get())),
+                spell(micrometres(high.get()))
             )));
         }
-        facts.raised.insert(run, um_mm(z));
+        facts.raised.insert(run, coord_of_um(z));
     }
     Ok(facts)
 }
 
 /// `um` micrometres as a coordinate.
-#[allow(clippy::cast_precision_loss)] // invariant: micrometres far below 2^53
-fn um_mm(um: i64) -> Coord {
+fn coord_of_um(um: i64) -> Coord {
     // invariant: an integer divided by 1000 is finite
-    Coord::new(um as f64 / 1000.0).unwrap_or_else(|| unreachable!())
-}
-
-/// The whole micrometres of a coordinate.
-#[allow(clippy::cast_possible_truncation)] // invariant: machine coordinates far below 2^53 µm
-fn mm_um(mm: Coord) -> i64 {
-    (mm.get() * 1000.0).round() as i64
+    Coord::new(mm_of_um(um)).unwrap_or_else(|| unreachable!())
 }
 
 /// The refusal of a plan that cannot be made: on the line of the change that needs it.

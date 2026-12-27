@@ -4,7 +4,9 @@
 
 use std::ops::RangeInclusive;
 
-use crate::units::{Depth, FeedMmMin, Peck, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
+use super::config::DrawbarWord;
+pub use crate::units::Mm;
+use crate::units::{Depth, FeedMmMin, Peck, PlateMm, ProbeFeedMmMin, Rpm, Seconds, SpinUpS};
 
 /// A point in work coordinates, in mm.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -151,10 +153,6 @@ pub fn arc_length(from: WorkPoint, to: WorkPoint, arc: ArcTo) -> f64 {
     ((r * sweep).powi(2) + dz * dz).sqrt()
 }
 
-/// A length in millimetres.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-pub struct Mm(pub f64);
-
 /// One tool of the job as the writer needs it: its names and its speed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct JobTool {
@@ -182,7 +180,7 @@ pub struct ToolRun {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Extra {
     /// `G4`: a dwell of this many seconds.
-    Dwell(f64),
+    Dwell(Seconds),
     /// `M0`: the program's own pause (a change's pause is the change's).
     Pause,
     /// `M5` inside the job.
@@ -330,22 +328,22 @@ pub enum Step {
     /// The spindle stops.
     SpindleOff,
     /// A dwell in seconds.
-    Dwell(f64),
+    Dwell(Seconds),
     /// `G53 G0 X Y`: a rapid to a machine position.
-    MachineXy(f64, f64),
+    MachineXy(Mm, Mm),
     /// `G53 G0 Z`: a rapid in machine Z.
-    MachineZ(f64),
+    MachineZ(Mm),
     /// The drawbar word, then its dwell: the tool is let go.
     DrawbarOpen {
         /// The controller's word.
-        word: &'static str,
+        word: DrawbarWord,
         /// The dwell in seconds.
-        dwell: f64,
+        dwell: Seconds,
     },
     /// `M9`, then its dwell: the tool is clamped.
     DrawbarClose {
         /// The dwell in seconds.
-        dwell: f64,
+        dwell: Seconds,
     },
     /// The comment and `M0`.
     Hold {
@@ -357,11 +355,11 @@ pub enum Step {
         measuring: bool,
     },
     /// `G0 X Y` in work coordinates, above the stock.
-    WorkXy(f64, f64),
+    WorkXy(Mm, Mm),
     /// `G91 G38.2 Z-<travel> F<feed>` and `G90`.
     Probe {
         /// The longest travel in mm.
-        travel: f64,
+        travel: Mm,
         /// The feed.
         feed: ProbeFeedMmMin,
     },

@@ -1,6 +1,6 @@
 # Canonical machine interface: one G-code language into the connector, dialects in one place
 
-Status: In progress (slice 4 Further G-code laser dialects: criteria S4-C1 to S4-C15 written 2026-12-27, built 2026-12-27 in steps L1 to L8, PR pending, no Frage open; slice 3 Smoothie and Duet jobs: criteria S3j-C1 to S3j-C16 written 2026-12-27, built 2026-12-27 in steps Q1 to Q8, PR pending; slice 2 Outputs, criteria S2-C4, C7, C11, C12, C15 restated 2026-12-27 to the built words: criteria S2-C1 to S2-C17 written 2026-12-27, UX notes section to follow, Fragen 0rf4 and 4bxh carry built defaults; slice 1: PR #763 merged; slice 1b: PR #767; Frage r4q1 answered 2026-12-26 (no fallback: what canonical cannot say gets an extension, E6 to E8, criteria S1b-C32 to S1b-C36) and Frage ndek answered A (as built)). History: concept 2026-12-15; `linuxcncrsh` probe 2026-12-23 (see "Probe result"); spike 2026-12-17; revised 2026-12-17 for Frage mhd0 B and Frage 3drq C; revised 2026-12-23 by the product owner: slices 1 and 1b have numbered acceptance criteria, restated after the architect's ADRs and three reviews. Revised again 2026-12-23 for the customer's answers given in chat that day: Fragen fssz C, hcqq B, 0wpc B, 7c26 A, js0z A, 2xpa B and vg4t B are answered; Frage 0faj is answered in his words and is moot, because the probe found the file run (nothing to confirm); Frage 9xh5 was answered C on 2026-12-24, so every Frage of the 2026-12-23 batch is answered. None blocks the start of slice 1, and nothing is built before it.
+Status: In progress (slice 5 The other families' writers: criteria S5-C1 to S5-C11 written 2026-12-27, built 2026-12-27 in steps W1 to W6, PR pending, no Frage open; slice 4 Further G-code laser dialects: criteria S4-C1 to S4-C15 written 2026-12-27, built 2026-12-27 in steps L1 to L8, PR pending, no Frage open; slice 3 Smoothie and Duet jobs: criteria S3j-C1 to S3j-C16 written 2026-12-27, built 2026-12-27 in steps Q1 to Q8, PR pending; slice 2 Outputs, criteria S2-C4, C7, C11, C12, C15 restated 2026-12-27 to the built words: criteria S2-C1 to S2-C17 written 2026-12-27, UX notes section to follow, Fragen 0rf4 and 4bxh carry built defaults; slice 1: PR #763 merged; slice 1b: PR #767; Frage r4q1 answered 2026-12-26 (no fallback: what canonical cannot say gets an extension, E6 to E8, criteria S1b-C32 to S1b-C36) and Frage ndek answered A (as built)). History: concept 2026-12-15; `linuxcncrsh` probe 2026-12-23 (see "Probe result"); spike 2026-12-17; revised 2026-12-17 for Frage mhd0 B and Frage 3drq C; revised 2026-12-23 by the product owner: slices 1 and 1b have numbered acceptance criteria, restated after the architect's ADRs and three reviews. Revised again 2026-12-23 for the customer's answers given in chat that day: Fragen fssz C, hcqq B, 0wpc B, 7c26 A, js0z A, 2xpa B and vg4t B are answered; Frage 0faj is answered in his words and is moot, because the probe found the file run (nothing to confirm); Frage 9xh5 was answered C on 2026-12-24, so every Frage of the 2026-12-23 batch is answered. None blocks the start of slice 1, and nothing is built before it.
 Priority: Could (Should once a second live G-code controller kind is scheduled)
 Origin: Customer, 2026-12-15 ("only an idea for now: plan it in theory, refine it, play it through, carry it out later if it fits"). The measurements are the architect's; every design choice below is **(Proposal)**.
 
@@ -628,9 +628,9 @@ connector pins the formats crate wherever it lives. `cac8` slice 4 (the tool tab
 | **2** Outputs (criteria S2-C1 to S2-C17) | Logical outputs `M62` to `M65`, `M67`, `M68` with timing class and safe value; the air pump re-expressed through them (old markers still read); one relay or light on a hook, switchable by hand | The air pump and one hook-driven relay run from the job on the virtual GRBL |
 | 3 Smoothie and Duet jobs (criteria S3j-C1 to S3j-C16) | Each a dialect and a link that takes jobs, in 8dpk's order (Smoothie, then Duet), with its modal reader; a virtual controller of each as the simulator (none exists) | A CNC job runs on the Smoothie simulator, then the Duet one |
 | 4 Further G-code laser dialects (criteria S4-C1 to S4-C15) | Smoothie, FluidNC and Marlin laser dialects as tables the one laser writer reads (GRBL and grblHAL become rows, bytes unchanged), selectable for a laser, FluidNC on the GRBL link, Smoothie on the slice 3 link, Marlin export only; what a dialect cannot say is refused by name | A laser job exports in each; the FluidNC one runs on the virtual GRBL, the Smoothie one on `smoothie_virtual` |
-| 5 The other families' writers | One slice per family (plotters HPGL, GPGL, CutCutGo; then Ruida, Epilog, xTool as 1n95 H to J; embroidery only if moving gains something), each with its own job type, writers moved byte for byte | A job for that family's first machine exports and runs as before |
+| 5 The other families' writers (criteria S5-C1 to S5-C11) | The plotter writers (HPGL, GPGL, CutcutGo, with DXF and Design Space SVG) move into the formats crate on a `PlotterJob` of their own, goldens renamed byte for byte; embroidery's seven writers move on a `StitchJob` unless the architect records a reason to stay; the builders stay and end in the job types; Ruida, Epilog, xTool are `1n95` H to J, not built | Exports of each plotter format equal the files from before; an HPGL page runs on the fake cutter, a CutcutGo page on the virtual GRBL; no GP-GL fake exists |
 
-Slices 2, 3 and 4 have their criteria below (2026-12-27); slice 5 gets its own when it is scheduled and is not Ready. Slices 3 and 4 are Ready for the architect's ADR and the UX notes (decisions marked Proposal; no Frage is open).
+Slices 2 to 5 have their criteria below (2026-12-27). Slices 3 and 4 are Ready for the architect's ADR and the UX notes, slice 5 for the architect's ADR only (no UI changes) (decisions marked Proposal; no Frage is open).
 
 ### Slice 1: LinuxCNC job (format `rs274ngc`)
 
@@ -1623,6 +1623,143 @@ section), connect a Smoothie connector, set the laser dialect to Smoothieware, s
 and read the double's log of burns next to the page. Whether a real FluidNC, Smoothieware or Marlin board agrees is what the
 customer's own board shows later; every word is listed as unverified.
 
+### Slice 5: The other families' writers
+
+Added 2026-12-27 by the product owner; on the branch of slices 1b to 5, one PR at the end. The concept says a family moves
+"when a machine of it is scheduled" (point 3); the customer's order of 2026-12-27 (all slices now) and the concept answer of
+2026-12-16 (Frage ete8 A: all families' writers move, the generators stay; after this slice the crate is cut to
+`curvyo/machine-formats`, MIT OR Apache-2.0) schedule the families that have code. Related: `0159-cutting-plotter` (the
+writers, their goldens and the plotter send path), `0160-embroidery` (the seven file writers), `1n95` (slice E takes jobs by
+format name; slices H to J are the Ruida, Epilog and xTool writers), ADR g155 (the crate), ADR g7d3. The criteria prefix is S5.
+Everything marked **(Proposal)** is vetoable at the demo; no Frage is open.
+
+**What exists today (read in the code on 2026-12-27).**
+- *Plotters.* `curvyo-cutter-core` holds five writers on one job type, `CutterJob` (`job.rs`: operations with kind, settings,
+  path options, material text and path pieces in um): `write_hpgl` (125 lines), `write_gpgl` (94), `write_cutcutgo` (76),
+  `write_dxf` (192, ScanNCut) and `write_svg` (223, Design Space). HPGL, GPGL and CutcutGo are sent: `plotter_send_job` hands the
+  same text to the connector as dialect `hpgl`, `gpgl` or `gcode`; the wire has no plotter job format. The writers read the
+  machine's values from `CutterValues` (origin, force range, GP-GL step and speed levels, carriages, CutcutGo Z values and Left
+  margin). `gcode_text.rs` is "a copy of `curvyo-cnc-core`'s text rule by design" (ADR 0097 decision 2), which has no reason left
+  once both live in one crate. Goldens: `curvyo-cutter-core/tests/fixtures` (7 `.plt`, 6 `.gpgl`, 2 `.nc`, 2 `.dxf`, 6 `.svg`).
+  The CutcutGo goldens also pass the connector's line check and run on the virtual GRBL, which needs `curvyo-connector-core` (a
+  dev-dependency of the cutter crate); the formats crate may not depend on it.
+- *Links.* HPGL has the `hpgl-serial` controller and a fake cutter (`curvyo-connector-io` example `hpgl_fake`, tests
+  `hpgl_pty_0159`, `hpgl_stream_budget`). GPGL has the `gpgl-serial` controller and **no fake cutter**. CutcutGo runs on the GRBL
+  link and so on the built-in virtual GRBL. Neither a Ruida, Epilog nor xTool controller exists.
+- *Embroidery.* `curvyo-embroidery-core/src/formats/` holds seven formats (DST, EXP, JEF, PES, VP3, XXX, U01) as one table
+  (`FileFormat`: key, labels, `write`, `read`); a writer takes `WriteInput` (label, stitch list, thread per colour block, colour
+  block names) and returns bytes or `DstError`. The writers are about 1,100 of the folder's 2,468 lines (the rest are readers and
+  the PES thumbnail). There is no machine link: the files are carried to the machine on a stick or card.
+
+**One line.** The plotter writers (HPGL, GPGL, CutcutGo, and with them DXF and Design Space SVG) move into
+`machine-formats-core` on a plotter job type of their own, byte for byte with their goldens; embroidery's seven writers move
+the same way unless the architect records a reason to leave them (S5-C8); Curvyo's job builder stays in the app and ends in
+the new type.
+
+**Decisions of the product owner (Proposal each).**
+- **All five plotter writers move, not three.** The job type feeds all five. Leaving DXF and Design Space SVG in the cutter crate
+  would keep a second job type or make a file writer in the app read the crate's type. They are file-only like embroidery, so
+  this is the cheaper whole. The architect may cut them out; then S5-C3 reads "stay" with the reason in the ADR.
+- **The job type is the writers' reading, not the builder's.** `PlotterJob` holds what a writer reads (per operation: name,
+  tool kind, speed, pressure, passes, cut-through, material text, carriage, the path pieces in um) and a `PlotterMachine` part holds the
+  machine's numbers the writers read (origin corner, force range, GP-GL values, CutcutGo values); both are newtypes, never bare
+  `f64` (CLAUDE.md §5). The knife path, dashes, ordering, weeding, material records and the profile record stay in
+  `curvyo-cutter-core`, which ends in `PlotterJob` through one conversion function. The profile's record format is not touched.
+- **Embroidery moves, as the customer's answer says; the readers decide themselves.** The writers go with a `StitchJob` type
+  (label, stitches, threads, names). The readers (import) stay in `curvyo-embroidery-core` unless a format's reader and writer
+  share code that cannot be split without a copy; then the architect says which side holds it. The gain the architect weighs:
+  a crate that publishes only G-code and plotter writers is not "all families' writers"; the cost is a 1,100-line move with no
+  hardware link to show it. Default if the architect finds no gain: they stay, recorded (S5-C8).
+- **Ruida, Epilog and xTool are not built here.** They have no code; they are `1n95` slices H to J with their own criteria.
+- **No universal abstraction.** The crate gets `plotter` (and `embroidery`) beside `gcode` and `laser`; no trait or enum spans
+  families (CLAUDE.md §6).
+
+**The move.**
+- **S5-C1** *Double.* Given every existing golden of the five plotter writers (`cutter_hpgl_*.plt`, `cutter_gpgl_*.gpgl`,
+  `cutter_graphtec_square.gpgl`, `cutter_cutcutgo_*.nc`, `cutter_scanncut_*.dxf`, `cutter_mat*.svg`), when they move to
+  `machine-formats-core/tests/fixtures/` and the tests that compare them move with them, then each file is a pure rename
+  (`git diff -M` shows 100 percent similarity, no byte regenerated) and every comparison passes with its assertions unchanged.
+  *Restated (ADR C31 decision 1, Proposal):* the goldens stay in `curvyo-cutter-core/tests/fixtures`, each file unchanged and
+  every assertion unchanged except the writer call line; the crate gets goldens of its own from a hand-written `PlotterJob`.
+- **S5-C2** *Double.* Given the crate after the move, then `plotter::PlotterJob` and `PlotterMachine` exist with the fields
+  above in units that are newtypes; the crate depends on nothing it did not before (no Curvyo crate, no new external one); it
+  builds for `wasm32-unknown-unknown`; and a guard test (as `laser_dialect_guard`) fails when the crate names a Curvyo type.
+  *Restated (ADR C31 decision 2, Proposal):* no new guard (the `dependency-edges` CI step fails on a Curvyo dependency); each operation carries its resolved force and level; the job carries the caller's whole `title` line and `StitchJob` the `producer` text, so the crate writes no product name (S1-C4); the bare integers of the Cutcutgo numbers are newtyped at the cut (`technical-debt.md`, Frage js0z A).
+- **S5-C3** *Double.* Given a plotter page of each built-in machine (Generic HPGL cutter, Silhouette Cameo 4, Cricut Maker
+  (CutcutGo), Brother ScanNCut SDX, Cricut Maker 3) and the page's job, when it is converted to `PlotterJob` and written, then the
+  text equals what `curvyo-cutter-core` wrote on main for the same job and machine (the tester takes the bytes from main's
+  writers before the move and pins them as a test; this adds goldens for any writer a fixture does not reach, such as the
+  two-carriage GP-GL and a Cut-through CutcutGo).
+- **S5-C4** *Double.* Given the moved code, then obsolete code is gone in the same step: `write_hpgl.rs`, `write_gpgl.rs`,
+  `write_cutcutgo.rs`, `write_dxf.rs`, `write_svg.rs`, their public re-exports and `gcode_text.rs` (the crate has one number and
+  comment rule for CutcutGo; if one rule changes a golden byte the copy stays with the reason in the ADR) are not in
+  `curvyo-cutter-core`; a guard test lists any writer text (`IN;`, `PU`, `\u{3}` command ends, `POLYLINE`, `<svg`) found in it
+  and finds none; the connector-dependent checks of the CutcutGo goldens (line check, virtual GRBL) stay in a crate that
+  may depend on both and read the golden from the formats crate.
+  *Restated (ADR C31 decision 3, Proposal):* the checks stay unchanged in `curvyo-cutter-core` on its own goldens.
+- **S5-C5** *Double.* Given the plotter page's Export job file, then for each of the five formats the file is byte-equal to
+  before; a page with an item outside the cut area, or nothing that runs, still exports nothing (the refusal is the builder's and stays).
+  Every plotter test of `curvyo-editor-wasm` that compares an export (`plotter_page_format*`, `acceptance_0171_tester`,
+  `gpgl_tests`, `send_tests`) passes with its assertions unchanged.
+
+**Sending.**
+- **S5-C6** *Virtual.* Given the plotter send path, then the connector's tests of the three links pass unchanged: an HPGL page sent
+  to a connector on `hpgl-serial` against the fake cutter writes the export's bytes in order and ends Done (`hpgl_pty_0159`,
+  `hpgl_stream_budget`); a GP-GL page sent on `gpgl-serial` is streamed command by command with its ETX ends equal to the
+  export; a CutcutGo page sent over the GRBL link to the virtual GRBL runs to Done with the lines of the golden. The wire gains no
+  message, field or dialect word (`Dialect` stays `gcode | hpgl | gpgl | rs274ngc`); a plotter job is still sent as the text the
+  writer produced, and the connector does not read `PlotterJob` (that is `1n95` slice E, not built here).
+
+**Embroidery.**
+- **S5-C7** *Double.* Given every embroidery golden (`embroidery_*.dst`, `.exp`, `.jef`, `.pes`, `.vp3`, `.xxx`, `.u01` in
+  `curvyo-embroidery-core/tests/fixtures`) and every import golden and round trip, then each passes with the bytes and
+  assertions unchanged, whichever way S5-C8 falls; the Output pick, the save dialog's file types and the file extensions do not
+  change.
+- **S5-C8** *Double.* Given the architect's decision (an ADR section "Embroidery writers", written before the move), then it
+  names move or stay and the reason in a few lines. If **move**: `embroidery::StitchJob` and the seven writers are in the crate
+  with their goldens renamed (S5-C1's rule), `curvyo-embroidery-core` holds no writer (a guard lists the format magic and header
+  words found there and finds none, readers excepted), the stitch planner ends in `StitchJob` through one function, and the `FileFormat` table's
+  `write` column points into the crate. *Restated (ADR C31 decisions 4 and 5, Proposal): moved; the readers move with the writers, so there is no "readers excepted"; the goldens stay in `curvyo-embroidery-core` and the crate has one hand-written list in all seven formats.* If **stay**: nothing moves, the ADR's reason is quoted in the PR, and the crate's cut
+  does not wait for embroidery (it publishes `gcode`, `laser` and `plotter`).
+
+**The cut and the rest.**
+- **S5-C9** *Double.* Given the finished crate, then `docs/guides/rust-workspace-blueprint.md`, ADR g155 (its family list) and the
+  crate's README list the families it holds and name Ruida, Epilog and xTool as `1n95` H to J, not built; the "Debts before the cut"
+  list of ADR g155 and `docs/technical-debt.md` carry what the cut still needs (the units trimmed to what the writers read,
+  the bare `f64` of slice 1's `Program`, the licence change), and the moved plotter types add no entry.
+- **S5-C10** *Double.* Given every golden and acceptance test of slices 1, 1b, 2, 3 and 4, then each passes with its
+  assertions unchanged; `format_version` of the project, the cutter profile record's format, the embroidery record's format,
+  `connector.toml`'s format and the machine config's format do not change; no dependency is added or bumped (*Restated, ADR C31*: `machine-formats-core` gains the wasm32 dev-dependency `wasm-bindgen-test 0.3`, MIT OR Apache-2.0, already in the lock, so CI runs the moved embroidery goldens in the wasm build); no CNC or laser
+  byte changes.
+- **S5-C11** *End to end without hardware.* Given `docs/guides/connector-without-a-machine.md` with a new section "Plotters
+  without hardware (bkdk slice 5)", whose commands are written with the build, then: Export job file for a plotter page of each
+  of the five formats gives its file (the goldens are the expected bytes), an HPGL page sent to the `hpgl_fake` example
+  (`--record <file>`) leaves a record equal to the export, and a CutcutGo page sent to the built-in virtual GRBL runs to Done. The
+  section says that there is no GP-GL fake cutter (its send is shown by the connector's tests only), that embroidery files have no
+  link, and that no simulator is Graphtec, Silhouette, Cricut or Brother hardware.
+
+**Out of scope for slice 5.**
+- Ruida, Epilog and xTool writers, controllers and jobs (`1n95` slices H to J: no code exists; their writers are written in
+  `curvyo/machine-formats` from the start under their own criteria).
+- The connector taking `PlotterJob` by format name, the planner reading it, a plotter job format on the wire (`1n95` slice E);
+  a GP-GL fake cutter; any change to the HPGL, GP-GL or CutcutGo language, the units, margins, forces or the builder's
+  rules (the knife path, dashes, ordering, weeding, materials); a new machine or embroidery format; reading a file back into a plotter job.
+- The cut to `curvyo/machine-formats` itself (its own `chore/` PR after the slices, Frage js0z A; the lead shows the customer
+  what will be published before the first push); trimming the crate's units to what the writers read (a debt for the cut).
+- Any universal machine or writer abstraction beyond one job type per family.
+
+**Accepted behaviour this slice changes** (also in the table "Accepted behaviour this story changes"): none visible. `0159`'s
+and `0160`'s writers, goldens, send path and files are unchanged; what changes is where the code lives. Two documents are
+corrected: ADR 0097 decision 2 (the CutcutGo text rule is a copy "by design") ends with the move, and ADR 0064's note says the
+plotter and embroidery writers live in the formats crate too.
+
+**How the customer tries it (no hardware).** Follow the new section of `docs/guides/connector-without-a-machine.md`: with a
+plotter page of the Generic HPGL cutter, press Export job file and compare it with the same page exported before the move
+(the PR lists the commit to build for the comparison); start the fake HPGL cutter, connect an `hpgl-serial` connector, send the
+page and read the record; with the Cricut Maker (CutcutGo), start the built-in virtual GRBL and send; export a GP-GL, a DXF and a
+Design Space file and an embroidery file of each format. What the customer cannot try is a real plotter, and the GP-GL send
+(no fake); both are the connector's tests and the byte-equal files.
+
 ## Accepted behaviour this story changes
 
 Each needs the customer's veto at the demo. Customer decisions behind them: Frage mhd0 B, 3drq C, ete8 A. The customer
@@ -1764,6 +1901,8 @@ S12-C11; `cac8` slices 1 to 3.
   the key `laser-smoothie` (S4-C11); LinuxCNC and the Duet keep the refusal.
 - **Laser Output format pick.** Old: GRBL and grblHAL. New: three more values, a record value and a project feature with its own
   level; `format_version` unchanged (S4-C8).
+
+**Slice 5** (details in "Slice 5: The other families' writers"): no accepted behaviour changes; the writers' code moves, the files, the send path and the goldens stay. ADR 0097 decision 2 (the CutcutGo text rule copy) and ADR 0064's note are corrected.
 
 **Slice 4, changed tests as built (for the PR; each changes only a sentence or a spelling, never a golden byte)**
 - `curvyo-laser-core`: the "newer record" probes moved from format 17 to 18 (record 17 is known now; fixture `newer_format.json`);

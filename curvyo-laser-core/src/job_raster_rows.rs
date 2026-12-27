@@ -215,6 +215,8 @@ fn sweep_of(
 
 #[cfg(test)]
 mod tests {
+    use machine_formats_core::units::PerMille;
+
     use super::*;
 
     fn square_grid(side_um: i64, interval_um: i64) -> DotGrid {
@@ -303,12 +305,20 @@ mod tests {
 
     #[test]
     fn the_run_power_ramps_from_lowest_to_the_set_and_never_inverts() {
-        assert_eq!(run_power(0, 800, 100), 0);
-        assert_eq!(run_power(255, 800, 100), 800);
-        assert_eq!(run_power(1, 800, 100), 103, "100 + 700 / 255 = 102.7");
-        assert_eq!(run_power(128, 1000, 0), 502);
-        assert_eq!(run_power(1, 500, 900), 500, "lowest above the set: the set");
-        assert_eq!(run_power(255, 500, 900), 500);
+        assert_eq!(run_power(0, PerMille(800), PerMille(100)), PerMille(0));
+        assert_eq!(run_power(255, PerMille(800), PerMille(100)), PerMille(800));
+        assert_eq!(
+            run_power(1, PerMille(800), PerMille(100)),
+            PerMille(103),
+            "100 + 700 / 255 = 102.7"
+        );
+        assert_eq!(run_power(128, PerMille(1000), PerMille(0)), PerMille(502));
+        assert_eq!(
+            run_power(1, PerMille(500), PerMille(900)),
+            PerMille(500),
+            "lowest above the set: the set"
+        );
+        assert_eq!(run_power(255, PerMille(500), PerMille(900)), PerMille(500));
     }
 
     #[test]

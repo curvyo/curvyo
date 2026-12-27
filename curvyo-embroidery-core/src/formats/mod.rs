@@ -1,40 +1,11 @@
 //! The registry of embroidery file formats: the stored id, its list and the one table of each
-//! format's facts, writer and reader (ADR g7d3, `docs/guides/adding-a-machine-type.md` recipe C).
+//! format's product facts and its [`Format`] in `machine-formats-core` (ADR g7d3,
+//! `docs/guides/adding-a-machine-type.md` recipe C).
 
-pub(crate) mod dst;
-pub(crate) mod exp;
-pub(crate) mod jef;
-pub(crate) mod pes;
-pub(crate) mod u01;
-pub(crate) mod vp3;
-pub(crate) mod xxx;
-
-use crate::formats::dst::write::DstError;
-use crate::operation::ThreadColour;
-use crate::read::EmbroideryRead;
-use crate::stitch::Stitch;
-
-/// What a writer receives: the label and stitch list of the job, the thread of each colour
-/// block in sewing order and the name of each colour block (VP3 writes them).
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct WriteInput<'a> {
-    /// The page name.
-    pub label: &'a str,
-    /// The stitch list.
-    pub stitches: &'a [Stitch],
-    /// The thread of each colour block.
-    pub threads: &'a [ThreadColour],
-    /// The name of each colour block.
-    pub names: &'a [String],
-}
-
-/// A writer: the file's bytes, or why the stitch list cannot be written.
-pub(crate) type Writer = fn(&WriteInput) -> Result<Vec<u8>, DstError>;
-/// A reader: a damaged file gives what was read before the damage.
-pub(crate) type Reader = fn(&[u8]) -> EmbroideryRead;
+use machine_formats_core::embroidery::Format;
 
 /// What one embroidery file format is, in data: its stored key, its words, the first record
-/// format that may name it and its writer and reader, each absent for a one-way format.
+/// format that may name it and the formats crate's writer and reader.
 #[derive(Clone, Copy)]
 pub(crate) struct FileFormat {
     /// The stored spelling, which is also the file extension without its dot.
@@ -47,10 +18,8 @@ pub(crate) struct FileFormat {
     pub maker: &'static str,
     /// The first record format that may name this format (`profile_file.rs`).
     pub first_record_version: u64,
-    /// The writer.
-    pub write: Option<Writer>,
-    /// The reader: a file that is damaged gives what was read before the damage.
-    pub read: Option<Reader>,
+    /// The writer and the reader.
+    pub format: Format,
 }
 
 /// What Export job file writes for a profile, and what an import reads: a closed list of
@@ -73,6 +42,24 @@ pub enum OutputFormat {
     U01,
 }
 
+const fn row(
+    key: &'static str,
+    label: &'static str,
+    file_type: &'static str,
+    maker: &'static str,
+    first_record_version: u64,
+    format: Format,
+) -> FileFormat {
+    FileFormat {
+        key,
+        label,
+        file_type,
+        maker,
+        first_record_version,
+        format,
+    }
+}
+
 impl OutputFormat {
     /// Every format, in the order of the Output pick and of the import picker's filter
     /// (criterion 134).
@@ -87,15 +74,15 @@ impl OutputFormat {
     ];
 
     /// The format's facts: the one exhaustive match over the formats.
-    pub(crate) const fn facts(self) -> &'static FileFormat {
+    pub(crate) const fn facts(self) -> FileFormat {
         match self {
-            Self::Dst => &dst::FACTS,
-            Self::Jef => &jef::FACTS,
-            Self::Exp => &exp::FACTS,
-            Self::Pes => &pes::FACTS,
-            Self::Vp3 => &vp3::FACTS,
-            Self::Xxx => &xxx::FACTS,
-            Self::U01 => &u01::FACTS,
+            Self::Dst => row("dst", "DST", "Tajima DST", "Tajima", 9, Format::Dst),
+            Self::Jef => row("jef", "JEF", "Janome JEF", "Janome", 11, Format::Jef),
+            Self::Exp => row("exp", "EXP", "Melco EXP", "Melco", 11, Format::Exp),
+            Self::Pes => row("pes", "PES", "Brother PES", "Brother", 11, Format::Pes),
+            Self::Vp3 => row("vp3", "VP3", "Pfaff VP3", "Pfaff", 12, Format::Vp3),
+            Self::Xxx => row("xxx", "XXX", "Singer XXX", "Singer", 12, Format::Xxx),
+            Self::U01 => row("u01", "U01", "Barudan U01", "Barudan", 12, Format::U01),
         }
     }
 
@@ -135,12 +122,6 @@ impl OutputFormat {
         self.facts().maker
     }
 
-    /// Whether the format can be imported.
-    #[must_use]
-    pub const fn can_read(self) -> bool {
-        self.facts().read.is_some()
-    }
-
     /// The format of a file named `file_name` that can be imported, by its extension in any
     /// case; `None` for another.
     #[must_use]
@@ -148,7 +129,7 @@ impl OutputFormat {
         let (_, extension) = file_name.rsplit_once('.')?;
         Self::ALL
             .into_iter()
-            .find(|f| f.can_read() && f.extension().eq_ignore_ascii_case(extension))
+            .find(|f| f.extension().eq_ignore_ascii_case(extension))
     }
 }
 
@@ -162,8 +143,21 @@ mod tests {
         assert_eq!(keys, ["dst", "jef", "exp", "pes", "vp3", "xxx", "u01"]);
         for f in OutputFormat::ALL {
             assert_eq!(OutputFormat::parse(f.key()), Some(f));
-            assert!(f.facts().write.is_some() && f.can_read(), "{f:?}");
         }
         assert_eq!(OutputFormat::parse("hus"), None);
+    }
+
+    #[test]
+    fn the_extension_names_the_format_in_any_case() {
+        assert_eq!(
+            OutputFormat::of_file_name("poster.DST"),
+            Some(OutputFormat::Dst)
+        );
+        assert_eq!(
+            OutputFormat::of_file_name("a.b.u01"),
+            Some(OutputFormat::U01)
+        );
+        assert_eq!(OutputFormat::of_file_name("poster.svg"), None);
+        assert_eq!(OutputFormat::of_file_name("dst"), None);
     }
 }

@@ -8,7 +8,7 @@ const CURVYO_LICENSE: &str = include_str!("../../LICENSE");
 /// Ink/Stitch's upstream and the commit the port follows (`curvyo-inkstitch-core/NOTICE.md`).
 const INKSTITCH_SOURCE: &str = "https://github.com/inkstitch/inkstitch";
 const INKSTITCH_COMMIT: &str = "42e771e9d4338ce32a80f4d8c0df186a8c8210e7";
-/// pyembroidery's upstream and the commit every writer follows (`curvyo-embroidery-core/NOTICE.md`).
+/// pyembroidery's upstream and the commit every writer follows (`machine-formats-core/NOTICE.md`).
 const PYEMBROIDERY_SOURCE: &str = "https://github.com/EmbroidePy/pyembroidery";
 const PYEMBROIDERY_COMMIT: &str = "c16d1b46390a1632ee36ff98eb8b3ec01934a8e9";
 /// The copyright line of pyembroidery's MIT licence.
@@ -39,11 +39,21 @@ fn fenced(notice: &str) -> &str {
         .map_or(notice, |(text, _)| text)
 }
 
+/// The pyembroidery notice in full: the ported files' notice of the formats crate and the
+/// import fixtures' bullet of the embroidery crate, as one text (one entry in the view).
+fn pyembroidery_notice() -> String {
+    format!(
+        "{}\n\n{}",
+        machine_formats_core::embroidery::NOTICE,
+        curvyo_embroidery_core::NOTICE
+    )
+}
+
 /// The entries in the view's order: name, SPDX id, source, commit, copyright, files, notice and
 /// licence text, each text as compiled in.
 #[must_use]
 pub fn licences() -> Value {
-    let pyembroidery = curvyo_embroidery_core::NOTICE;
+    let pyembroidery = pyembroidery_notice();
     json!([
         {
             "name": "Curvyo",
@@ -65,9 +75,9 @@ pub fn licences() -> Value {
             "source": PYEMBROIDERY_SOURCE,
             "commit": PYEMBROIDERY_COMMIT,
             "copyright": PYEMBROIDERY_COPYRIGHT,
-            "files": files(pyembroidery),
+            "files": files(&pyembroidery),
             "notice": pyembroidery,
-            "licenceText": fenced(pyembroidery),
+            "licenceText": fenced(machine_formats_core::embroidery::NOTICE),
         },
     ])
 }
@@ -95,9 +105,16 @@ mod tests {
             .map(|e| e["name"].as_str().unwrap())
             .collect();
         assert_eq!(names, ["Curvyo", "Ink/Stitch", "pyembroidery"]);
+        // pyembroidery's notice is split by file: the ported files' part and the import fixtures'
+        // part, read as one (bkdk slice 5, S5-C8).
+        let both = format!(
+            "{}\n\n{}",
+            machine_formats_core::embroidery::NOTICE,
+            curvyo_embroidery_core::NOTICE
+        );
         for (entry, notice) in [
             (&list[1], curvyo_inkstitch_core::NOTICE),
-            (&list[2], curvyo_embroidery_core::NOTICE),
+            (&list[2], both.as_str()),
         ] {
             let listed: Vec<&str> = entry["files"]
                 .as_array()
