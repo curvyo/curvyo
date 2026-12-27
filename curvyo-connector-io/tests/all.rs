@@ -285,6 +285,8 @@ mod test_run_3q0n_s4b;
 mod tool_change_3q0n_s7;
 #[path = "tool_change_3q0n_s9.rs"]
 mod tool_change_3q0n_s9;
+#[path = "tool_table_cac8.rs"]
+mod tool_table_cac8;
 #[path = "trust.rs"]
 mod trust;
 #[path = "watch_service_zxzg.rs"]

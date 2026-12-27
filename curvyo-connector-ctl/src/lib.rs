@@ -31,6 +31,7 @@ mod settings_calibrate;
 mod settings_file;
 mod setup;
 mod texts;
+mod tools;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -46,6 +47,7 @@ pub use known::{KNOWN_FILE, Known};
 pub use points::{PointsOptions, PointsVerb};
 pub use settings::{CalibrateOptions, LockTarget, SettingsVerb};
 pub use settings_calibrate::CalibrateArgs;
+pub use tools::ToolsVerb;
 
 use crate::args::parse;
 use crate::texts::{HELP, command_help};
@@ -115,6 +117,7 @@ fn dispatch(command: &Command, ctx: &mut Context) -> Result<(String, Option<CtlE
             verb,
             yes,
         } => settings::settings(ctx, connector.as_deref(), verb, *yes)?,
+        Command::Tools { connector, verb } => done(tools::tools(ctx, connector.as_deref(), verb)?),
     })
 }
 

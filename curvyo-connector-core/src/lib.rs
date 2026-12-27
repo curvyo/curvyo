@@ -72,6 +72,7 @@ mod settings_units;
 mod setup_form;
 pub mod smoothie_config;
 mod test_pattern;
+pub mod tool_table;
 mod turn;
 pub mod virtual_duet;
 pub mod virtual_grbl;

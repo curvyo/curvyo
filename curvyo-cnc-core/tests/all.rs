@@ -144,3 +144,5 @@ fn every_test_file_is_in_a_test_binary() {
 mod acceptance_bkdk_s1_step6_tester;
 #[path = "acceptance_bkdk_s2b_tester.rs"]
 mod acceptance_bkdk_s2b_tester;
+#[path = "tool_table_ranges_cac8.rs"]
+mod tool_table_ranges_cac8;

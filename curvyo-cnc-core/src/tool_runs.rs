@@ -146,9 +146,79 @@ pub fn tool_runs(moves: &[Move], tools: &[&Tool]) -> Vec<ToolRun> {
     runs
 }
 
+/// Gives the runs the numbers a machine's tool table asks for (`specs/cac8` criterion 27, MS22):
+/// a tool in `linked` (tool id, its row's number) takes that number; every other tool takes the
+/// next number, counting from 1 in order of first run, that no row (`taken`, blank rows
+/// included) and no linked tool uses. Every run of one tool keeps one number. With no pairs and
+/// nothing taken the numbers are those [`tool_runs`] gave.
+pub fn renumber(runs: &mut [ToolRun], linked: &[(&str, u32)], taken: &[u32]) {
+    let mut given: Vec<(String, usize)> = Vec::new();
+    let mut next = 0_usize;
+    for run in runs.iter_mut() {
+        if let Some((_, number)) = given.iter().find(|(id, _)| *id == run.tool.id) {
+            run.number = *number;
+            continue;
+        }
+        let number = if let Some((_, row)) = linked.iter().find(|(id, _)| *id == run.tool.id) {
+            *row as usize
+        } else {
+            let used = |n: usize| {
+                taken
+                    .iter()
+                    .chain(linked.iter().map(|(_, row)| row))
+                    .any(|t| *t as usize == n)
+            };
+            next += 1;
+            while used(next) {
+                next += 1;
+            }
+            next
+        };
+        given.push((run.tool.id.clone(), number));
+        run.number = number;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn run(id: &str, number: usize) -> ToolRun {
+        ToolRun {
+            number,
+            tool: Tool::default_with_id(id),
+            operation: 0,
+            first_move: 0,
+        }
+    }
+
+    fn numbers(runs: &[ToolRun]) -> Vec<usize> {
+        runs.iter().map(|r| r.number).collect()
+    }
+
+    #[test]
+    fn c27_a_linked_tool_takes_its_row_s_number_and_the_others_skip_the_rows() {
+        // Flat is in the table as T7, Drill is not: T7 and T1.
+        let mut runs = vec![run("flat", 1), run("drill", 2), run("flat", 1)];
+        renumber(&mut runs, &[("flat", 7)], &[7]);
+        assert_eq!(numbers(&runs), [7, 1, 7]);
+        // A blank T1 row: the one unlinked tool is T2.
+        let mut runs = vec![run("drill", 1)];
+        renumber(&mut runs, &[], &[1]);
+        assert_eq!(numbers(&runs), [2]);
+        // Numbers need not ascend with the run order; rows a linked tool uses are skipped too.
+        let mut runs = vec![run("a", 1), run("b", 2), run("c", 3)];
+        renumber(&mut runs, &[("b", 1), ("c", 3)], &[]);
+        assert_eq!(numbers(&runs), [2, 1, 3]);
+    }
+
+    #[test]
+    fn c27_no_pairs_and_no_rows_leave_the_numbers_as_they_were() {
+        let mut runs = vec![run("a", 1), run("b", 2), run("a", 1), run("c", 3)];
+        let before = numbers(&runs);
+        renumber(&mut runs, &[], &[]);
+        assert_eq!(numbers(&runs), before);
+    }
 
     #[test]
     fn grouping_runs_each_tool_s_operations_together_in_the_tool_order() {

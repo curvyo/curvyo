@@ -34,6 +34,11 @@ pub enum WatchEvent {
     /// The connector answered `GetMachineConfig` with `UnknownType`: it predates the config
     /// (S1b-C7), so the app treats the machine as holding none.
     MachineConfigUnsupported,
+    /// The machine's tool table the connector holds: the answer to `GetToolTable`, then every change
+    /// (`specs/cac8` slice 4 criterion 22).
+    ToolTable(Message),
+    /// The connector answered `GetToolTable` with `UnknownType`: it predates the tool table (criterion 21).
+    ToolTableUnsupported,
     /// The controller changed (identified, lost): the `Welcome` the connector sent again.
     Controller(Option<ControllerInfo>),
     /// The connection dropped; the watcher will try again.
@@ -58,6 +63,7 @@ enum Ask {
     Service,
     Addons,
     MachineConfig,
+    ToolTable,
 }
 
 /// The event a frame of the tasks or the add-ons makes, or the "unknown type" an older connector
@@ -77,12 +83,17 @@ fn service_event(message: &Message, asks: &mut Vec<Ask>) -> Option<WatchEvent> {
             asks.retain(|a| *a != Ask::MachineConfig);
             Some(WatchEvent::MachineConfig(message.clone()))
         }
+        Message::ToolTable { .. } => {
+            asks.retain(|a| *a != Ask::ToolTable);
+            Some(WatchEvent::ToolTable(message.clone()))
+        }
         Message::Error {
             code: ErrorCode::UnknownType,
             ..
         } => match (!asks.is_empty()).then(|| asks.remove(0)) {
             Some(Ask::Addons) => Some(WatchEvent::AddonsUnsupported),
             Some(Ask::MachineConfig) => Some(WatchEvent::MachineConfigUnsupported),
+            Some(Ask::ToolTable) => Some(WatchEvent::ToolTableUnsupported),
             Some(Ask::Service) | None => Some(WatchEvent::ServiceUnsupported),
         },
         _ => None,
@@ -182,7 +193,13 @@ pub fn watch_with(
                 let _ = connection.send(&Message::GetServiceTasks { units: true });
                 let _ = connection.send(&Message::GetAddons);
                 let _ = connection.send(&Message::GetMachineConfig);
-                let mut asks = vec![Ask::Service, Ask::Addons, Ask::MachineConfig];
+                let _ = connection.send(&Message::GetToolTable);
+                let mut asks = vec![
+                    Ask::Service,
+                    Ask::Addons,
+                    Ask::MachineConfig,
+                    Ask::ToolTable,
+                ];
                 let ended = loop {
                     if stop.load(Ordering::Relaxed) {
                         return;
@@ -250,7 +267,12 @@ mod tests {
             Some(WatchEvent::AddonsUnsupported),
             "specs/qg91-machine-heads criterion 44: a connector with tasks but no add-ons"
         );
-        let mut older = vec![Ask::Service, Ask::Addons, Ask::MachineConfig];
+        let mut older = vec![
+            Ask::Service,
+            Ask::Addons,
+            Ask::MachineConfig,
+            Ask::ToolTable,
+        ];
         assert_eq!(
             service_event(&unknown, &mut older),
             Some(WatchEvent::ServiceUnsupported)
@@ -263,6 +285,11 @@ mod tests {
             service_event(&unknown, &mut older),
             Some(WatchEvent::MachineConfigUnsupported),
             "S1b-C7: a connector with tasks and add-ons but no config"
+        );
+        assert_eq!(
+            service_event(&unknown, &mut older),
+            Some(WatchEvent::ToolTableUnsupported),
+            "cac8 C21: a connector with a config but no tool table"
         );
         let other = Message::Error {
             code: ErrorCode::OwnerRequired,
@@ -292,5 +319,35 @@ mod tests {
             service_event(&unknown, &mut only_config),
             Some(WatchEvent::MachineConfigUnsupported)
         );
+    }
+
+    #[test]
+    fn cac8_the_tool_table_is_an_event_and_answers_its_own_ask() {
+        let table = Message::ToolTable {
+            table: None,
+            base: None,
+        };
+        let mut asks = vec![Ask::MachineConfig, Ask::ToolTable];
+        assert_eq!(
+            service_event(&table, &mut asks),
+            Some(WatchEvent::ToolTable(table.clone()))
+        );
+        assert_eq!(asks, [Ask::MachineConfig]);
+    }
+
+    /// C21: a connector that answers the table's ask with `UnknownType` is one that predates it;
+    /// the answer belongs to the ask in order, so earlier asks it did know stay untouched.
+    #[test]
+    fn cac8_an_older_connector_has_no_tool_table() {
+        let unknown = Message::Error {
+            code: ErrorCode::UnknownType,
+            message: String::new(),
+        };
+        let mut asks = vec![Ask::ToolTable];
+        assert_eq!(
+            service_event(&unknown, &mut asks),
+            Some(WatchEvent::ToolTableUnsupported)
+        );
+        assert!(asks.is_empty());
     }
 }

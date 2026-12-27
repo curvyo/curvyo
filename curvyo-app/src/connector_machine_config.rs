@@ -3,7 +3,7 @@
 //! answer read. The config itself arrives on the watcher.
 
 use curvyo_connector_core::{ErrorCode, Message};
-use curvyo_connector_io::client::{Connection, DEFAULT_PORT};
+use curvyo_connector_io::client::{ClientError, Connection, DEFAULT_PORT};
 use curvyo_connector_io::job_send::ConfigWrite;
 use serde::Serialize;
 use serde_json::Value;
@@ -13,7 +13,8 @@ use crate::connector::load_record;
 use crate::connector_link::LinkError;
 use crate::device_keys::OpenStore;
 
-/// How a store ended, in the words the session's `machine_config_answer` takes.
+/// How a store ended, in the words the session's `machine_config_answer` takes (and the tool
+/// table's answer: `config` then holds the `ToolTable` message).
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(
     tag = "kind",
@@ -41,7 +42,13 @@ pub(crate) fn run(
     config: Value,
     base: Option<String>,
 ) -> ConfigAnswer {
-    match connection.machine_config_call(config, base) {
+    answer_of(connection.machine_config_call(config, base))
+}
+
+/// How a store ended, in the session's words; the tool table's store ends the same way
+/// (`connector_tool_table`), with the `ToolTable` message in place of the `MachineConfig`.
+pub(crate) fn answer_of(result: Result<ConfigWrite, ClientError>) -> ConfigAnswer {
+    match result {
         Ok(ConfigWrite::Stored(config)) => ConfigAnswer::Stored {
             config: Box::new(config),
         },

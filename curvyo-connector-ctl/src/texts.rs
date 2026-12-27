@@ -57,6 +57,10 @@ Points (owner):
   points go <row> [--raise <mm>]     move the head to a row
   points clear G92                   clear the temporary offset
 
+Tool table of the machine (apply: owner):
+  tools print                        the stored table as JSON
+  tools apply <file>                 store a table from a JSON file
+
 Go to position (owner):
   goto [--x <mm>] [--y <mm>] [--z <mm>]
                                      move the head to work coordinates
@@ -95,7 +99,7 @@ pub struct CommandHelp {
 }
 
 /// Every command's own help.
-pub const COMMANDS: [CommandHelp; 29] = [
+pub const COMMANDS: [CommandHelp; 30] = [
     CommandHelp {
         name: "analyse",
         usage: "Usage: curvyoctl analyse <file> [--accel <x>,<y>] [--rapid <mm/min>]",
@@ -270,6 +274,16 @@ pub const COMMANDS: [CommandHelp; 29] = [
             "remove   remove it; its client is revoked (owner)",
             "--id <id>    the entry's id, default the hook's name",
             "--arg <n>    up to four whole numbers (jog-input: the first step, 0 to 4)",
+            "--connector <name>   a name from this computer's list",
+        ],
+    },
+    CommandHelp {
+        name: "tools",
+        usage: "Usage: curvyoctl tools [--connector <name>] print\n       curvyoctl tools [--connector <name>] apply <file>",
+        sentence: "Print or store the machine's tool table, the numbers its CNC jobs take.",
+        options: &[
+            "print    the stored table as JSON; nothing while there is none",
+            "apply    store the table in <file>; the connector's rules answer first (owner)",
             "--connector <name>   a name from this computer's list",
         ],
     },

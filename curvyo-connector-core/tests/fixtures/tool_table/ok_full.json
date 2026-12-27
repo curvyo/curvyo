@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "tools": [
+    {
+      "number": 1,
+      "name": "Flat 3 mm",
+      "tool_id": "builtin-flat-3",
+      "length_mm": 42.5,
+      "feed_mm_min": 1200,
+      "plunge_mm_min": 300,
+      "spindle_rpm": 18000,
+      "step_down_mm": 1.5
+    },
+    {
+      "number": 7,
+      "name": "Blank"
+    }
+  ]
+}

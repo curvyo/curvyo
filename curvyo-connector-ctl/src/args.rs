@@ -12,6 +12,7 @@ use crate::jog::JogVerb;
 use crate::points::{PointsOptions, PointsVerb};
 use crate::settings::{CalibrateOptions, SettingsVerb};
 use crate::texts::{command_help, usage_of};
+use crate::tools::ToolsVerb;
 
 /// The default of `--last`.
 pub const DEFAULT_LAST: u32 = 20;
@@ -153,6 +154,13 @@ pub enum Command {
         /// `--yes`: a write to a settings file goes out (without it only the diff is printed).
         yes: bool,
     },
+    /// `tools`: the machine's tool table on the connector.
+    Tools {
+        /// `--connector`.
+        connector: Option<String>,
+        /// The sub-verb.
+        verb: ToolsVerb,
+    },
 }
 
 /// What one command takes: the options with a value, the flags without one, the most
@@ -187,7 +195,7 @@ fn shape(command: &str) -> Option<(&'static [&'static str], &'static [&'static s
         ),
         "goto" => (&["--connector", "--x", "--y", "--z"], &[], usize::MAX),
         "hook" => (&["--connector", "--id", "--arg"], &[], usize::MAX),
-        "jog" => (&["--connector"], &[], usize::MAX),
+        "jog" | "tools" => (&["--connector"], &[], usize::MAX),
         "points" => (
             &["--connector", "--x", "--y", "--z", "--axes", "--raise"],
             &["--here", "--lower"],
@@ -249,6 +257,14 @@ fn hook_or_jog(command: &str, line: &Line) -> Result<Command, CtlError> {
             connector,
             verb: JogVerb::parse(&line.positionals)?,
         }
+    })
+}
+
+/// The `tools` command of a split line.
+fn tools_command(line: &Line) -> Result<Command, CtlError> {
+    Ok(Command::Tools {
+        connector: line.value("--connector"),
+        verb: ToolsVerb::parse(&line.positionals)?,
     })
 }
 
@@ -534,6 +550,7 @@ pub fn parse(words: &[String]) -> Result<Command, CtlError> {
         "goto" => goto_command(&line)?,
         "hook" | "jog" => hook_or_jog(command, &line)?,
         "settings" => settings_command(&line)?,
+        "tools" => tools_command(&line)?,
         _ => Command::Whoami(line.first()),
     })
 }

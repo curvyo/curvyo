@@ -296,6 +296,11 @@ fn b5_an_idle_watcher_reports_the_loss_once_and_ends() {
             seen.recv_timeout(WAIT).unwrap(),
             WatchEvent::MachineConfig(_)
         ));
+        // Then the tool table (`specs/cac8` slice 4 criterion 22).
+        assert!(matches!(
+            seen.recv_timeout(WAIT).unwrap(),
+            WatchEvent::ToolTable(_)
+        ));
         rig_server.shutdown();
         assert!(matches!(seen.recv_timeout(WAIT).unwrap(), WatchEvent::Lost));
         handle.join().unwrap();

@@ -39,13 +39,13 @@ pub mod job_store;
 pub mod linuxcnc;
 pub mod local_setup;
 pub mod log_tail;
-mod machine_config_store;
 pub mod maintenance;
 pub mod pairing;
 pub mod pairing_code;
 pub mod pin_verifier;
 pub mod ports;
 pub mod record;
+mod record_store;
 pub mod send_tracked;
 #[cfg(feature = "serial")]
 pub mod serial_link;

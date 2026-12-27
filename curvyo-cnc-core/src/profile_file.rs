@@ -14,7 +14,9 @@ use crate::profile::{CncProfile, CncValues, WORK_AREA_MM};
 use crate::tool_change::ToolChange;
 use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 
-/// The record format this build reads up to: 20 adds `travel_taken_mm`, the travel `[x, y]` the
+/// The record format this build reads up to: 21 adds `tool_table`, the copy of the machine's tool
+/// table held by the connector (`specs/cac8` slice 4, MS22), written only when there is one
+/// (otherwise as 20 or below) and damaged below 21. 20 adds `travel_taken_mm`, the travel `[x, y]` the
 /// last Take from machine put into the profile (`specs/cac8` MS3), written only when set (otherwise
 /// as 19 or below) and damaged below 20. 19 adds `changer`, the tool changer (`specs/3q0n`
 /// slice 9, ADR qyhc), written only when there is one (otherwise as 18 or below) and damaged below
@@ -33,7 +35,9 @@ use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 /// `specs/hhhm-cnc-materials` criterion 10, `adrs.md` MR9; 12 added the dialects' output formats,
 /// `specs/0161-cnc-output` criterion 93, `adrs.md` CN38; 11 added the tool change and probe
 /// values, 10 the fixture sets; ADR 0097 §4: a family's version moves on its own).
-pub const RECORD_FORMAT_VERSION: u64 = 20;
+pub const RECORD_FORMAT_VERSION: u64 = 21;
+/// The record format of the tool table copy.
+const TOOL_TABLE_FORMAT: u64 = 21;
 /// The record format of the travel last taken from the machine.
 const TRAVEL_FORMAT: u64 = 20;
 /// The record format of the tool-change description.
@@ -131,6 +135,9 @@ struct RecordJson {
     /// From format 20 on, written when set: the travel last taken from the machine, in mm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     travel_taken_mm: Option<[f64; 2]>,
+    /// From format 21 on, written when there is a copy of the machine's tool table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tool_table: Option<serde_json::Value>,
     /// From format 16 on, written when not empty (ADR hg07).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     program_header: Option<Vec<String>>,
@@ -293,6 +300,12 @@ pub fn read_record(
             Some(DocumentSize::from_mm(x, y))
         }
     };
+    let tool_table = match json.tool_table.take() {
+        None => None,
+        Some(_) if version < TOOL_TABLE_FORMAT => return Err(RecordError::Damaged),
+        Some(table @ serde_json::Value::Object(_)) => Some(table),
+        Some(_) => return Err(RecordError::Damaged),
+    };
     let (id, modified, values) = values_of(json, version).ok_or(RecordError::Damaged)?;
     Ok(CncProfile {
         id,
@@ -301,6 +314,7 @@ pub fn read_record(
         shape,
         points,
         travel_taken,
+        tool_table,
         fixture_sets,
     })
 }
@@ -311,7 +325,9 @@ pub fn read_record(
 pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
     let v = &profile.values;
     pretty(&RecordJson {
-        format_version: if profile.travel_taken.is_some() {
+        format_version: if profile.tool_table.is_some() {
+            TOOL_TABLE_FORMAT
+        } else if profile.travel_taken.is_some() {
             TRAVEL_FORMAT
         } else if v.changer.is_some() {
             CHANGER_FORMAT
@@ -363,6 +379,7 @@ pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
         travel_taken_mm: profile
             .travel_taken
             .map(|travel| [travel.width.as_mm(), travel.height.as_mm()]),
+        tool_table: profile.tool_table.clone(),
         program_header: (!v.program.header.is_empty()).then(|| v.program.header.clone()),
         program_footer: (!v.program.footer.is_empty()).then(|| v.program.footer.clone()),
     })

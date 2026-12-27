@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use super::{Hub, Inner};
 use crate::admin_log::AdminEvent;
-use crate::machine_config_store;
+use crate::record_store::{self, MACHINE_CONFIG};
 
 /// The stored config and the connections that follow it.
 pub(super) struct ConfigState {
@@ -26,7 +26,7 @@ pub(super) fn start(
     state_dir: &std::path::Path,
     machine: &mut curvyo_connector_core::Machine,
 ) -> (ConfigState, Option<String>) {
-    let loaded = machine_config_store::load(state_dir);
+    let loaded = record_store::load(state_dir, MACHINE_CONFIG, machine_config::load);
     let state = ConfigState {
         held: loaded.held,
         subscribers: Vec::new(),
@@ -124,7 +124,7 @@ impl Hub {
             Ok(done) => done,
             Err(refusal) => return refusal,
         };
-        if let Err(e) = machine_config_store::write(&self.settings.state_dir, &text) {
+        if let Err(e) = record_store::write(&self.settings.state_dir, MACHINE_CONFIG, &text) {
             let _ = inner.notices.send_at(
                 LogLevel::Error,
                 format!("Cannot store the machine config: {e}"),
@@ -206,11 +206,7 @@ mod tests {
     #[test]
     fn a_rebuilt_machine_still_refuses_canonical_jobs_for_a_newer_stored_config() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(
-            dir.path().join(machine_config_store::MACHINE_CONFIG_FILE),
-            "{\"format\":7}",
-        )
-        .unwrap();
+        std::fs::write(dir.path().join(MACHINE_CONFIG.file), "{\"format\":7}").unwrap();
         let identity = crate::identity::load_or_create(dir.path()).unwrap();
         let (hub, _notices) = Hub::new(
             HubSettings {
@@ -239,11 +235,7 @@ mod tests {
     fn a_stored_dialect_key_the_connector_does_not_know_refuses_canonical_jobs() {
         let dir = tempfile::tempdir().unwrap();
         let text = "{\"format\":1,\"spindle\":{\"dialect\":\"mill-future\"}}";
-        std::fs::write(
-            dir.path().join(machine_config_store::MACHINE_CONFIG_FILE),
-            text,
-        )
-        .unwrap();
+        std::fs::write(dir.path().join(MACHINE_CONFIG.file), text).unwrap();
         let identity = crate::identity::load_or_create(dir.path()).unwrap();
         let (hub, _notices) = Hub::new(
             HubSettings {
@@ -257,7 +249,7 @@ mod tests {
         );
         let mut inner = hub.lock();
         assert!(inner.machine.config_unreadable());
-        assert!(!dir.path().join(machine_config_store::DAMAGED_FILE).exists());
+        assert!(!dir.path().join(MACHINE_CONFIG.damaged).exists());
         hub.rebuild(
             &mut inner,
             &ControllerChoice::None,

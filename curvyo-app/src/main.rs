@@ -43,6 +43,7 @@ mod connector_settings;
 mod connector_setup;
 mod connector_start;
 mod connector_token;
+mod connector_tool_table;
 mod device_keys;
 mod devices;
 mod dropped_fonts;

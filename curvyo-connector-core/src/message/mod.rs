@@ -372,6 +372,22 @@ pub enum Message {
         /// the connector held none.
         base: Option<String>,
     },
+    /// Asks for the machine's tool table (tool number, pocket link, length, cutting values); the
+    /// answer is `ToolTable`, and the connection gets one on every change from then on (any
+    /// paired client, `specs/cac8` slice 4, C21). An older connector answers `UnknownType`.
+    GetToolTable,
+    /// Stores the tool table (owner only, C23). `table` is raw JSON so that a newer format, an
+    /// unknown field or a number out of range is answered `InvalidConfig` with the field's path
+    /// and never as a malformed frame; `base` is the `base` of the last `ToolTable` the owner
+    /// saw, `null` for the first store. A stale `base` is `Error { ConfigChanged }` followed by
+    /// the current `ToolTable`.
+    SetToolTable {
+        /// The table as JSON (`tool_table::ToolTable`).
+        table: serde_json::Value,
+        /// The SHA-256 (lower-case hex) of the stored file the owner started from; `null` when
+        /// the connector held none.
+        base: Option<String>,
+    },
     /// Sets or clears "Run next automatically" on a waiting job (its sender, or an owner).
     SetRunNext {
         /// The job.
@@ -787,6 +803,15 @@ pub enum Message {
     MachineConfig {
         /// The stored file as JSON; a file of a newer format is sent as it is.
         config: Option<serde_json::Value>,
+        /// The SHA-256 (lower-case hex) of the stored file.
+        base: Option<String>,
+    },
+    /// The tool table: the answer to `GetToolTable` and to a stored `SetToolTable`, then a push
+    /// to every other connection that asked (C21). Both fields are `null` while the connector
+    /// holds none.
+    ToolTable {
+        /// The stored file as JSON; a file of a newer format is sent as it is.
+        table: Option<serde_json::Value>,
         /// The SHA-256 (lower-case hex) of the stored file.
         base: Option<String>,
     },
