@@ -326,16 +326,14 @@ fn s10a_c05_a_failure_at_any_step_leaves_the_original_untouched() {
     }
 }
 
+#[cfg(unix)] // the test makes its link with the Unix call
 #[test]
 fn s10a_c05_a_symbolic_link_is_not_replaced() {
     let dir = tempfile::tempdir().unwrap();
     let real = dir.path().join("real.ini");
     std::fs::write(&real, INI).unwrap();
     let link = dir.path().join("mill.ini");
-    #[cfg(unix)]
     std::os::unix::fs::symlink(&real, &link).unwrap();
-    #[cfg(not(unix))]
-    return;
     let store = IniStore::new(Box::new(RealFs), link.clone(), dir.path().join("backups"));
     assert!(store.read().is_ok(), "reading through a link is harmless");
     let err = store

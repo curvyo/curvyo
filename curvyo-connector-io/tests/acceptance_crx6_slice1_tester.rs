@@ -5,7 +5,7 @@
 
 mod common;
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use common::service::{CTL, code_of, deadline, service};
 use common::{JOB, wait_state};
@@ -343,7 +343,8 @@ fn acceptance_crx6_slice1_tester_c2_ports_of_the_connectors_folder() {
             std::fs::write(ports.path().join(n), "").unwrap();
         }
         let dir = tempfile::tempdir().unwrap();
-        let mut config = common::service::service_config(dir.path(), Duration::from_secs(60));
+        let mut config =
+            common::service::service_config(dir.path(), std::time::Duration::from_secs(60));
         config.timing.ports_dir = ports.path().to_owned();
         let server = curvyo_connector_io::server::RunningServer::start_service(&config).unwrap();
         let mut c = curvyo_connector_io::client::connect(

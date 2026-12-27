@@ -7,7 +7,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::service::{self, CTL, deadline};
+use common::service::{self, CTL};
 use curvyo_connector_core::{
     ConnectorConfig, ErrorCode, JogAxis, JogDirection, JogStep, LocalSettings, Message, Peer, Role,
     State,
@@ -157,6 +157,7 @@ fn crx6_8_a_jog_a_frame_a_focus_or_a_pulse_refuses_the_apply_and_leaves_the_file
 }
 
 /// A device name `ListPorts` names on this system: `cu.*` on macOS, `ttyUSB*` on Linux.
+#[cfg(unix)]
 const PORT: &str = if cfg!(target_os = "macos") {
     "cu.usbserial-3"
 } else {
@@ -178,7 +179,9 @@ fn crx6_2_listports_names_the_connectors_own_folder() {
         curvyo_connector_io::client::CONNECT_TIMEOUT,
     )
     .unwrap();
-    let answer = connection.request(&Message::ListPorts, deadline()).unwrap();
+    let answer = connection
+        .request(&Message::ListPorts, service::deadline())
+        .unwrap();
     let Message::Ports { paths } = answer else {
         panic!("{answer:?}");
     };
