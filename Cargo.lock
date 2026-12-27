@@ -1025,9 +1025,9 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "5.1.0"
+version = "5.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
+checksum = "6c9d0676e79dd3ef3a892be92b0f85c903a7a26b8ddd51f6af3eee884bfcdb57"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -1220,7 +1220,7 @@ version = "0.1.0"
 dependencies = [
  "chacha20",
  "chacha20poly1305",
- "curve25519-dalek 5.1.0",
+ "curve25519-dalek 5.1.1",
  "ed25519-dalek",
  "hkdf 0.13.0",
  "proptest",
@@ -2015,7 +2015,7 @@ version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
 dependencies = [
- "curve25519-dalek 5.1.0",
+ "curve25519-dalek 5.1.1",
  "ed25519",
  "serde",
  "sha2 0.11.3",
@@ -6508,7 +6508,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9cdc2f454d9ede9afabf52b058a4b871c856df58efb1ffa8ea1e67e32c40c42f"
 dependencies = [
  "chacha20poly1305",
- "curve25519-dalek 5.1.0",
+ "curve25519-dalek 5.1.1",
  "rustc_version",
  "sha2 0.11.3",
  "subtle",
@@ -7119,7 +7119,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
