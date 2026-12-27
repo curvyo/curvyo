@@ -144,8 +144,15 @@ impl Dev {
         }
     }
 
+    /// What the connector sent, but for the Duet link's own session and axes polls (`rr_connect`,
+    /// `rr_model`, `specs/bkdk` slice 3): what a read, a write or an export must not add.
     fn lines(&self) -> Vec<String> {
-        String::from_utf8_lossy(&self.received.lock().unwrap())
+        let text = String::from_utf8_lossy(&self.received.lock().unwrap()).into_owned();
+        let kept: Vec<&str> = text
+            .split("\r\n\r\n")
+            .filter(|r| !r.starts_with("GET /rr_connect") && !r.starts_with("GET /rr_model"))
+            .collect();
+        kept.join("\r\n\r\n")
             .lines()
             .map(|l| l.trim().to_owned())
             .filter(|l| !l.is_empty())

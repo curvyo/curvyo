@@ -239,6 +239,12 @@ fn machine_for(choice: &ControllerChoice, start_rule: StartRule, require_home: b
         ControllerChoice::Linuxcnc(_) => Machine::confirming(options)
             .speaking(Dialect::Gcode, Some(JobMode::Spindle))
             .of_family(curvyo_connector_core::canonical::Family::LinuxCnc),
+        ControllerChoice::Smoothie(_) => Machine::confirming(options)
+            .speaking(Dialect::Gcode, Some(JobMode::Spindle))
+            .of_family(curvyo_connector_core::canonical::Family::Smoothie),
+        ControllerChoice::Duet(_) => Machine::confirming(options)
+            .speaking(Dialect::Gcode, Some(JobMode::Spindle))
+            .of_family(curvyo_connector_core::canonical::Family::Duet),
         ControllerChoice::Usb(_) => Machine::confirming(options).speaking(Dialect::Gpgl, None),
         _ => Machine::new(options),
     };

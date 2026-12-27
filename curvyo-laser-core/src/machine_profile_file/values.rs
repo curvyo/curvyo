@@ -2,10 +2,10 @@
 
 use super::{
     Addon, AddonJson, BTreeSet, DefaultNumbers, FeedRate, FocusPulse, Head, HeadJson, OutputFormat,
-    PowerPercent, RECORD_FORMAT_ADDONS, RECORD_FORMAT_DEFAULTS, RECORD_FORMAT_HEADS,
-    RECORD_FORMAT_MOTION, RECORD_FORMAT_OUTPUT, RECORD_FORMAT_POWER_TEST, RECORD_FORMAT_PULSE,
-    RECORD_FORMAT_SETS, RECORD_FORMAT_SPOT, RECORD_FORMAT_TRAVEL, ReadField, RecordError,
-    RecordJson, read_addons, read_heads,
+    PowerPercent, RECORD_FORMAT_ADDONS, RECORD_FORMAT_DEFAULTS, RECORD_FORMAT_DIALECTS,
+    RECORD_FORMAT_HEADS, RECORD_FORMAT_MOTION, RECORD_FORMAT_OUTPUT, RECORD_FORMAT_POWER_TEST,
+    RECORD_FORMAT_PULSE, RECORD_FORMAT_SETS, RECORD_FORMAT_SPOT, RECORD_FORMAT_TRAVEL, ReadField,
+    RecordError, RecordJson, read_addons, read_heads,
 };
 use crate::machine_profile::is_valid_work_side;
 
@@ -18,7 +18,11 @@ pub(super) fn output_values(
     match (version, record.air_assist, record.output_format.as_deref()) {
         (RECORD_FORMAT_SETS, None, None) => Ok((false, OutputFormat::Grbl)),
         (RECORD_FORMAT_OUTPUT.., Some(air_assist), Some(format)) => OutputFormat::parse(format)
-            .filter(|format| *format == OutputFormat::Grbl || version >= RECORD_FORMAT_ADDONS)
+            .filter(|format| match format {
+                OutputFormat::Grbl => true,
+                OutputFormat::GrblHal => version >= RECORD_FORMAT_ADDONS,
+                _ => version >= RECORD_FORMAT_DIALECTS,
+            })
             .map(|format| (air_assist, format))
             .ok_or(RecordError::Damaged),
         _ => Err(RecordError::Damaged),

@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Crosshair, FilePlus2, MoveVertical, Plus, RefreshCw, ToggleRight, Trash2, Wind, X, Zap } from "lucide-react";
+import { ArrowDownToLine, Crosshair, FilePlus2, MoveVertical, Plus, RefreshCw, ToggleRight, Trash2, TriangleAlert, Wind, X, Zap } from "lucide-react";
 import { type ComponentProps, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { InlinePickList } from "@/components/InlinePickList";
@@ -95,13 +95,37 @@ const CORNERS = [
 /** Update pages ignores presses for its first 400 ms (UX unify 4.5). */
 const FOLLOW_GUARD_MS = 400;
 
+/** The lines under the Output pick: what its dialect cannot write of the machine, in the order of the
+ * pick's second line; not live, the button's description. The operator fixes the machine where the
+ * setting is (`specs/bkdk` ux-notes 9.2). */
+function ConflictLines({ id, lines }: { id: string; lines: string[] }) {
+  if (lines.length === 0) return null;
+  return (
+    <div id={id} className="flex flex-col gap-0.5">
+      {lines.map((line) => (
+        <p key={line} className="flex items-start gap-1 text-xs text-[var(--toolbar-icon)]">
+          <TriangleAlert size={12} aria-hidden className="mt-0.5 shrink-0" />
+          {line}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 /** A field greyed in place at 40 % with its cause, its value kept (`specs/0118` W62). */
 function GreyedFieldLine({ field, greyed }: { field: MachineField; greyed: string }) {
   return (
     <Tooltip side="left" content={<><div>{field.label}</div><div className="text-muted-foreground">{greyed}</div></>}>
-      <div aria-disabled="true" aria-description={greyed} className={`${PLAIN_LINE} opacity-40`}>
-        <span className="truncate text-[var(--panel-muted-fg)]">{field.label}</span>
-        <span className="shrink-0 tabular-nums text-[var(--toolbar-icon)]">
+      <div
+        role="group"
+        tabIndex={0}
+        aria-label={`${field.label}, ${plainValue(field.value)}${field.unit && field.kind !== "switch" ? ` ${field.unit}` : ""}`}
+        aria-disabled="true"
+        aria-description={greyed}
+        className={`${PLAIN_LINE} rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]`}
+      >
+        <span className="truncate text-[var(--panel-muted-fg)] opacity-40">{field.label}</span>
+        <span className="shrink-0 tabular-nums text-[var(--toolbar-icon)] opacity-40">
           {plainValue(field.value)}
           {field.unit && field.kind !== "switch" ? ` ${field.unit}` : ""}
         </span>
@@ -167,16 +191,36 @@ function ChoiceField({
     );
   }
   if (field.kind === "pick") {
-    const rows = field.rows ?? [];
-    const shown = rows.find((r) => r.id === field.value)?.name ?? field.value;
-    return (
+    return <OutputPick field={field} set={set} refusal={refusal} />;
+  }
+  return (
+    <InlinePickList
+      label={`Origin: ${CORNERS.find((c) => c.id === field.value)?.name ?? field.value}`}
+      className={PICK}
+      rows={CORNERS.filter((c) => field.choices?.includes(c.id) ?? true).map((c) => ({ id: c.id, name: c.name, detail: "" }))}
+      onPick={(id) => set(id)}
+    />
+  );
+}
+
+/** An inline pick list of formats with, under it, what the chosen one cannot write of the machine
+ * (`specs/bkdk` ux-notes 9.2): described by that line, never drawn invalid. */
+function OutputPick({ field, set, refusal }: { field: MachineField; set: (text: string) => unknown; refusal?: string }) {
+  const conflictsId = useId();
+  const rows = field.rows ?? [];
+  const chosen = rows.find((r) => r.id === field.value);
+  const shown = chosen?.name ?? field.value;
+  const conflicts = chosen?.conflicts ?? [];
+  const describedBy = [refusal, conflicts.length > 0 ? conflictsId : undefined].filter((id) => id !== undefined).join(" ");
+  return (
+    <>
       <InlinePickList
         label={`${field.label}: ${shown}`}
         ariaLabel={`${field.label} format: ${shown}`}
         listLabel={`${field.label} format`}
         name={field.label}
         className={PICK}
-        describedBy={refusal}
+        describedBy={describedBy === "" ? undefined : describedBy}
         invalid={refusal !== undefined}
         rows={rows}
         onPick={(id) => {
@@ -188,15 +232,8 @@ function ChoiceField({
           );
         }}
       />
-    );
-  }
-  return (
-    <InlinePickList
-      label={`Origin: ${CORNERS.find((c) => c.id === field.value)?.name ?? field.value}`}
-      className={PICK}
-      rows={CORNERS.filter((c) => field.choices?.includes(c.id) ?? true).map((c) => ({ id: c.id, name: c.name, detail: "" }))}
-      onPick={(id) => set(id)}
-    />
+      <ConflictLines id={conflictsId} lines={conflicts} />
+    </>
   );
 }
 

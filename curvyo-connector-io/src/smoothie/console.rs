@@ -106,6 +106,37 @@ impl Answers {
     }
 }
 
+/// The lines a job run reads: complete lines of the bytes read, without their line ends, none
+/// empty. A line that never ends is dropped once it passes [`MAX_ANSWER`].
+#[derive(Debug, Default)]
+pub struct Lines {
+    buf: Vec<u8>,
+}
+
+impl Lines {
+    /// Takes `bytes`; gives the lines they completed.
+    pub fn feed(&mut self, bytes: &[u8]) -> Vec<String> {
+        self.buf.extend_from_slice(bytes);
+        let mut lines = Vec::new();
+        while let Some(at) = self.buf.iter().position(|b| *b == b'\n') {
+            let raw: Vec<u8> = self.buf.drain(..=at).collect();
+            let text = String::from_utf8_lossy(&raw[..at]).trim().to_owned();
+            if !text.is_empty() {
+                lines.push(text);
+            }
+        }
+        if self.buf.len() > MAX_ANSWER {
+            self.buf.clear();
+        }
+        lines
+    }
+
+    /// Forgets what was read.
+    pub fn clear(&mut self) {
+        self.buf.clear();
+    }
+}
+
 /// The first line of `answer` that starts with `error`, in the console's words.
 #[must_use]
 pub fn error_line(answer: &[u8]) -> Option<String> {

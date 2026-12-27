@@ -6,12 +6,17 @@ use machine_formats_core::gcode::canonical::{
     default_key, parse, write_dialect,
 };
 use machine_formats_core::gcode::{AirChoice, Coord, HookId, MachineConfig, OutputTarget};
+use machine_formats_core::laser;
+
+mod checks;
 
 use super::blocks::{BLOCKS_FORMAT, Blocks};
+use super::family::row;
 use crate::job_send::canonical_lead;
 use crate::jog::TravelBox;
 use crate::machine_config::{self, Known};
 use crate::message::{DroppedWord, JobMode, JobTool, RejectDetail, RejectReason};
+use checks::{check_guide, check_no_outputs};
 
 /// The machine config the connector holds and its `base` (the SHA-256 of the file).
 #[derive(Debug, Clone, PartialEq)]
@@ -55,11 +60,18 @@ pub struct CanonicalFacts {
 /// writes. GRBL 1.1 takes four (`mill-grblhal` writes `G81`, `G98` and `T<n> M6`, which it refuses
 /// with error 20 in the middle of a job), grblHAL all six, `LinuxCNC` `mill-linuxcnc`. Slice 1
 /// translates with the kind's default key only (`default_key`); the others are taken from slice
-/// 1b on.
+/// 1b on. `laser-fluidnc` rides the GRBL kind (`FluidNC` speaks GRBL's protocol and words),
+/// `laser-smoothie` the Smoothie kind; no family lists `laser-marlin`, which is export only.
 #[must_use]
 pub fn dialect_keys(family: Family) -> Vec<String> {
     let keys: &[&str] = match family {
-        Family::Grbl => &["mill-grbl", "mill-grblm3", "mill-grblstm", "laser-grbl"],
+        Family::Grbl => &[
+            "mill-grbl",
+            "mill-grblm3",
+            "mill-grblstm",
+            "laser-grbl",
+            "laser-fluidnc",
+        ],
         Family::GrblHal => &[
             "mill-grbl",
             "mill-grblm3",
@@ -69,6 +81,8 @@ pub fn dialect_keys(family: Family) -> Vec<String> {
             "laser-grblhal",
         ],
         Family::LinuxCnc => &["mill-linuxcnc"],
+        Family::Smoothie => &["mill-smoothie", "laser-smoothie"],
+        Family::Duet => &["mill-duet"],
     };
     keys.iter().map(|k| (*k).to_owned()).collect()
 }
@@ -149,10 +163,14 @@ impl Refused {
 }
 
 /// The `S` maximum a translation scales a laser's power to: `$30`, which a laser job must have in
-/// 1 to 65535 (a guessed or clamped maximum would burn at the wrong power). A spindle job is not
-/// scaled, so the crate's default stands.
-fn s_max_of(mode: canonical::JobMode, reported: Option<u32>) -> Result<u16, Refused> {
-    if mode != canonical::JobMode::Laser {
+/// 1 to 65535 (a guessed or clamped maximum would burn at the wrong power) when the laser row
+/// scales to the controller's (`laser::Dialect::scales_to_controller`). A spindle job and a row
+/// with its own scale (Smoothieware's fraction, Marlin's 0 to 255) are not scaled to a report, so
+/// the crate's default stands and `$30` is not asked.
+fn s_max_of(mode: canonical::JobMode, key: &str, reported: Option<u32>) -> Result<u16, Refused> {
+    let from_controller =
+        laser::Dialect::parse(key).is_none_or(laser::Dialect::scales_to_controller);
+    if mode != canonical::JobMode::Laser || !from_controller {
         return Ok(reported
             .and_then(|s| u16::try_from(s).ok())
             .unwrap_or(Facts::default().s_max));
@@ -161,15 +179,6 @@ fn s_max_of(mode: canonical::JobMode, reported: Option<u32>) -> Result<u16, Refu
         .and_then(|s| u16::try_from(s).ok())
         .filter(|&s| s > 0)
         .ok_or_else(Refused::no_power_maximum)
-}
-
-/// The name of `family` in the words of a refusal.
-const fn family_name(family: Family) -> &'static str {
-    match family {
-        Family::Grbl => "GRBL",
-        Family::GrblHal => "grblHAL",
-        Family::LinuxCnc => "LinuxCNC",
-    }
 }
 
 /// The section of the job's mode, checked again now (a `Set` may have been stored before the
@@ -197,7 +206,7 @@ fn check_section(
     let known = Known {
         travel,
         dialect_keys: Some(&keys),
-        controller: family_name(family),
+        controller: row(family).name,
     };
     machine_config::check(&only, &known).map_err(|r| Refused {
         reason: RejectReason::NotCanonical,
@@ -301,39 +310,6 @@ fn refused_at(line: u32, words: String) -> Refused {
     }
 }
 
-/// `LinuxCNC` takes no output word and no add-on marker yet: the first one is refused with its
-/// line (S2-C7, the sharper words of S1-C10, and no marker becomes a comment there, Frage r4q1).
-fn check_linuxcnc_outputs(parsed: &canonical::Parsed, family: Family) -> Result<(), Refused> {
-    if family != Family::LinuxCnc {
-        return Ok(());
-    }
-    let first = parsed
-        .program
-        .body
-        .iter()
-        .zip(&parsed.lines)
-        .find(|(instruction, _)| {
-            matches!(
-                instruction,
-                Instruction::Output { .. } | Instruction::Addon { .. }
-            )
-        });
-    let (what, word, line) = match first {
-        Some((Instruction::Output { word, .. }, &line)) => {
-            ("outputs", format!("M{}", word.code()), line)
-        }
-        Some((Instruction::Addon { id, .. }, &line)) => {
-            ("add-on switches", format!("(curvyo addon {id})"), line)
-        }
-        _ => return Ok(()),
-    };
-    let mut refused = refused_at(line, format!("Line {line}: LinuxCNC takes no {what} yet"));
-    if let Some(detail) = refused.detail.as_mut() {
-        detail.word = word;
-    }
-    Err(refused)
-}
-
 /// The words of a hook's cause as the refusal gives them.
 fn cause_words(cause: &str) -> String {
     format!(
@@ -407,7 +383,9 @@ fn mode_first(
         .filter(|l| refusal.line > l.line)
         .and_then(|_| e1_mode(text));
     match named {
-        Some(mode) if announced.is_some_and(|m| m != mode) || controller != Some(mode) => {
+        Some(mode)
+            if announced.is_some_and(|m| m != mode) || controller.is_some_and(|c| c != mode) =>
+        {
             Refused::mode()
         }
         _ => Refused::of(refusal),
@@ -436,10 +414,10 @@ pub fn canonize(
 ) -> Result<Canonized, Refused> {
     let parsed = parse(text).map_err(|r| mode_first(text, (announced, controller), &r))?;
     let mode = from_mode(parsed.program.mode);
-    if announced.is_some_and(|m| m != mode) || controller != Some(mode) {
+    if announced.is_some_and(|m| m != mode) || controller.is_some_and(|c| c != mode) {
         return Err(Refused::mode());
     }
-    check_linuxcnc_outputs(&parsed, facts.family)?;
+    check_no_outputs(&parsed, facts.family)?;
     let config = held.stored.map(|s| &s.config);
     let section_key = config.and_then(|c| match parsed.program.mode {
         canonical::JobMode::Spindle => c.spindle.as_ref().map(|s| s.dialect.key()),
@@ -453,10 +431,11 @@ pub fn canonize(
         None => default_key(parsed.program.mode, facts.family).ok_or_else(Refused::mode)?,
     };
     let formats = Facts {
-        s_max: s_max_of(parsed.program.mode, facts.s_max)?,
+        s_max: s_max_of(parsed.program.mode, key, facts.s_max)?,
         air: None,
     };
     check_air(config, parsed.program.mode, held.addons)?;
+    check_guide(&parsed, config, facts.family)?;
     let tools = tool_entries(held.tools);
     let setup = Setup {
         config,

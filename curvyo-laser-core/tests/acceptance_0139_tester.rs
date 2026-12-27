@@ -66,7 +66,7 @@ fn cut_page(options: OperationOptions, leaves: Vec<Vec<LeafOutline>>, passes: u8
 fn run(page: &Page) -> (Vec<u8>, Program, Timeline) {
     let built = build_job(&page.input, &[], &mut PlanCache::default());
     let format = page.input.machine.values.output_format;
-    let bytes = write(format, &built.job);
+    let bytes = write(format, &built.job).unwrap();
     let program = read(&bytes).unwrap();
     let timeline = Timeline::of(&built.job);
     (bytes, program, timeline)

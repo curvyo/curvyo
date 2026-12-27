@@ -39,7 +39,7 @@ fn with_user_origin(mut page: Page, x_um: i64, y_um: i64) -> JobInput {
 
 fn job_text(input: &JobInput) -> String {
     let built = build_job(input, &[], &mut PlanCache::default());
-    String::from_utf8(write(input.machine.values.output_format, &built.job)).unwrap()
+    String::from_utf8(write(input.machine.values.output_format, &built.job).unwrap()).unwrap()
 }
 
 /// A G0/G1 move of GRBL text: where it ends and whether it burns.

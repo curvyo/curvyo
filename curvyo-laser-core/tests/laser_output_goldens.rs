@@ -66,6 +66,10 @@ fn c32_each_damaged_value_reads_its_default_or_damaged_state_and_counts_once() {
     let copy = read_copy(pages[0].profile.as_ref(), None);
     assert!(!copy.copy.values.air_assist);
     assert!(copy.air_assist_damaged);
-    assert!(copy.output_format_damaged, "an unknown format blocks (4 c)");
-    assert_eq!(copy.damaged_values(), 2);
+    // The golden was saved at format 48 with the spelling `marlin`, unknown then: since bkdk slice 4
+    // (S4-C8) it is a known format, so only the air assist stays damaged. The unknown-format case
+    // is covered by `machine_profile_copy` ("reprap") and `gcode_dialects_bkdk_s4`.
+    assert!(!copy.output_format_damaged);
+    assert_eq!(copy.copy.values.output_format, OutputFormat::Marlin);
+    assert_eq!(copy.damaged_values(), 1);
 }

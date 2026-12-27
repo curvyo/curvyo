@@ -29,6 +29,8 @@ pub struct Parsed {
     /// For each raised change (E6), the index of its instruction in the body and the line of its
     /// extension.
     pub safe_z_lines: Vec<(usize, u32)>,
+    /// The line of `(curvyo home)` (E8), when the job has one.
+    pub home_line: Option<u32>,
     /// The words read and dropped.
     pub warnings: Vec<Warning>,
 }
@@ -45,6 +47,7 @@ pub(super) struct State {
     pub pending: Option<(Length, u32)>,
     pub stock_centre: Option<[Length; 2]>,
     pub home_first: bool,
+    pub home_line: Option<u32>,
     pub relative: bool,
     pub work_offset: bool,
     pub head: Head,
@@ -92,6 +95,7 @@ pub fn parse(text: &str) -> Result<Parsed, Refusal> {
         pending: None,
         stock_centre: None,
         home_first: false,
+        home_line: None,
         relative: false,
         work_offset: false,
         head: [0; 3],
@@ -160,6 +164,7 @@ pub fn parse(text: &str) -> Result<Parsed, Refusal> {
         },
         lines: out.at,
         safe_z_lines: out.safe_z_lines,
+        home_line: state.home_line,
         warnings: state.warnings,
     })
 }
@@ -321,6 +326,7 @@ impl State {
             Extension::Home => {
                 self.once_ext(word, number, self.home_first)?;
                 self.home_first = true;
+                self.home_line = Some(number);
             }
             Extension::Addon(..) | Extension::Raster(_) => {}
         }

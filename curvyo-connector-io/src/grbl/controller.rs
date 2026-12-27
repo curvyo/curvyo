@@ -465,6 +465,7 @@ impl GrblController {
             write: std::mem::take(&mut self.out),
             notices: std::mem::take(&mut self.notices),
             close: self.close.take(),
+            reopen: None,
         }
     }
 

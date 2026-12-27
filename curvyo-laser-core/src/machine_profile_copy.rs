@@ -696,7 +696,7 @@ mod tests {
 
     #[test]
     fn a_damaged_air_assist_reads_off_and_an_unknown_output_format_is_damaged() {
-        let map = stored(json!({"name": "K40", "air_assist": "on", "output_format": "marlin"}));
+        let map = stored(json!({"name": "K40", "air_assist": "on", "output_format": "reprap"}));
         let read = read_copy(Some(&map), None);
         assert!(!read.copy.values.air_assist);
         assert!(read.air_assist_damaged);

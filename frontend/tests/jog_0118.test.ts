@@ -234,7 +234,7 @@ test("criteria 12, 15: a member's app has no pad and the toggle is never greyed;
   const controls = source("components/panel/MachineControls.tsx") + source("components/panel/MachineToolbar.tsx");
   assert.match(controls, /session\?\.role !== "Member"/);
   // The toggle is greyed only on LinuxCNC (`specs/bkdk` UX 1.4, Proposal); on every other machine it never is.
-  assert.match(controls, /enabled: !drivesLinuxcnc\(entry\),\s*cause: drivesLinuxcnc\(entry\) \? NOT_FOR_LINUXCNC : null,\s*busy: false,\s*pane:/);
+  assert.match(controls, /enabled: notForController\(entry\) === null,\s*cause: notForController\(entry\),\s*busy: false,\s*pane:/);
   const hook = source("hooks/useMachineControls.ts");
   for (const command of ["connector_jog_hold", "connector_jog_keep", "connector_jog_release"]) {
     assert.ok(hook.includes(`"${command}"`), command);

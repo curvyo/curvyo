@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
 use curvyo_connector_core::machine_db::{Entry, PickState, parse};
-use curvyo_laser_core::{output_format_of, pick_state, profile_from};
+use curvyo_laser_core::{OutputFormat, output_format_of, pick_state, profile_from};
 
 /// The laser entries of the vendored copy, parsed.
 fn laser_entries() -> Vec<(String, Entry)> {
@@ -111,9 +111,16 @@ fn c17_controller_keys_map_to_the_laser_output_formats_with_no_fallback() {
         output_format_of("grblhal").is_some(),
         "grblhal is a laser controller"
     );
+    // bkdk slice 4 (S4-C9): `fluidnc`, `marlin` and `smoothieware` are their own formats now, never GRBL.
+    for (key, format) in [
+        ("fluidnc", OutputFormat::FluidNc),
+        ("marlin", OutputFormat::Marlin),
+        ("smoothieware", OutputFormat::Smoothie),
+    ] {
+        assert_eq!(output_format_of(key), Some(format), "{key}");
+        assert_ne!(output_format_of(key), Some(OutputFormat::Grbl), "{key}");
+    }
     for key in [
-        "fluidnc",
-        "marlin",
         "redline",
         "buildbotics",
         "carbide-motion",
@@ -123,7 +130,6 @@ fn c17_controller_keys_map_to_the_laser_output_formats_with_no_fallback() {
         "mach4",
         "linuxcnc",
         "masso",
-        "smoothieware",
         "duet",
         "uccnc",
         "grblm3",

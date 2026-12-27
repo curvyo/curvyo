@@ -94,9 +94,6 @@ pub fn write_canonical(
     air: Option<&AirOut>,
 ) -> Result<Written, Unsupported> {
     let typed = to_laser_program(program, context)?;
-    Ok(write_program(
-        &typed,
-        dialect(format),
-        air.map(AirOut::drive).as_ref(),
-    ))
+    write_program(&typed, dialect(format), air.map(AirOut::drive).as_ref())
+        .map_err(|lack| Unsupported::new(0, lack.to_string()))
 }

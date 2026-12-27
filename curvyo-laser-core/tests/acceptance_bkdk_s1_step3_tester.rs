@@ -33,7 +33,7 @@ fn assert_strict_round_trip(input: &curvyo_laser_core::job::JobInput) {
     let job = &built.job;
     let format = input.machine.values.output_format;
     let air = job.air.as_ref();
-    let direct = write(format, job);
+    let direct = write(format, job).unwrap();
 
     let program = canonical_program(job, air);
     let text = canonical::write(&program);

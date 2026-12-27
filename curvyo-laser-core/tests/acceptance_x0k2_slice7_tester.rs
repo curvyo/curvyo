@@ -138,7 +138,7 @@ fn two_operations(marks: ReferenceMarks, start: Start) -> JobInput {
 
 fn grbl(input: &JobInput) -> String {
     let built = build_job(input, &[], &mut PlanCache::default());
-    String::from_utf8(write(OutputFormat::Grbl, &built.job)).unwrap()
+    String::from_utf8(write(OutputFormat::Grbl, &built.job).unwrap()).unwrap()
 }
 
 /// The text with the two operations' burn moves only (no marks) and the marks text separately:

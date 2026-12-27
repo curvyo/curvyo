@@ -110,9 +110,8 @@ pub struct SendButton {
 /// Whether the connector speaks `format`: one arm per format (ADR 0064 section 12).
 #[must_use]
 pub const fn connector_speaks(format: OutputFormat) -> bool {
-    match format {
-        OutputFormat::Grbl | OutputFormat::GrblHal => true,
-    }
+    // No connector family takes Marlin's file: export only (S4-C10).
+    format.can_send()
 }
 
 /// The state of Send for a page whose checks are `gate`, writing `format`, with `link` to its
@@ -255,9 +254,9 @@ mod tests {
     }
 
     #[test]
-    fn the_connector_speaks_every_format_this_build_writes() {
+    fn the_connector_speaks_every_format_this_build_writes_but_marlin() {
         for &format in OutputFormat::ALL {
-            assert!(connector_speaks(format));
+            assert_eq!(connector_speaks(format), format != OutputFormat::Marlin);
         }
     }
 

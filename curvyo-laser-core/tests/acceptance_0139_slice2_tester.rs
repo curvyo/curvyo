@@ -95,7 +95,8 @@ const BED_H: f64 = 300.0;
 
 fn run(input: &JobInput) -> Run {
     let built = build_job(input, &[], &mut PlanCache::default());
-    let text = String::from_utf8(write(input.machine.values.output_format, &built.job)).unwrap();
+    let text =
+        String::from_utf8(write(input.machine.values.output_format, &built.job).unwrap()).unwrap();
     let timeline = Timeline::of(&built.job);
     let verdict = gate(input, &built, &timeline, &GateFacts::default());
     // GRBL Y runs up from the bed bottom, the document Y down: the bed of `Page::new` is 300 mm.

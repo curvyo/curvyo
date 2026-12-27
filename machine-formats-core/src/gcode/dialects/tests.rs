@@ -2,6 +2,7 @@
 
 use super::super::rules::{ArcWords, ChangeStyle, CommentStyle, DwellUnit};
 use super::*;
+use crate::gcode::canonical::Dwell;
 
 #[test]
 fn bkdk_keys_are_the_prefix_and_a_name_and_parse_back() {
@@ -79,4 +80,23 @@ fn c17_c18_c20_c21_c26_the_new_words_of_each_controller() {
             probe: false
         }
     ));
+}
+
+#[test]
+fn s3j_dwell_line_is_each_dialects_own() {
+    assert_eq!(Dialect::Smoothie.dwell_line(Dwell(200)), "G4 S1");
+    assert_eq!(Dialect::Smoothie.dwell_line(Dwell(2000)), "G4 S2");
+    assert_eq!(Dialect::Smoothie.dwell_line(Dwell(2100)), "G4 S3");
+    assert_eq!(Dialect::Duet.dwell_line(Dwell(2500)), "G4 P2500");
+    assert_eq!(Dialect::Grbl.dwell_line(Dwell(2500)), "G4 P2.5");
+    assert_eq!(Dialect::Mach3.dwell_line(Dwell(2000)), "G4 P2.0");
+    assert_eq!(Dialect::Masso.dwell_line(Dwell(500)), "G4 P500");
+}
+
+#[test]
+fn s3j_only_the_duet_has_a_mode_line() {
+    for d in Dialect::ALL {
+        let want = (d == Dialect::Duet).then_some("M453");
+        assert_eq!(d.mode_line(), want, "{}", d.key());
+    }
 }

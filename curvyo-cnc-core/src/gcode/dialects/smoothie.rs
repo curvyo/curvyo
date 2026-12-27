@@ -13,7 +13,7 @@ pub(super) const FACTS: Dialect = Dialect {
     file_type: "Smoothie G-code",
     extension: "gcode",
     pick_detail: ".gcode",
-    can_send: false,
+    can_send: true,
     manual_change: true,
     controller_changes: false,
     hardware: None,

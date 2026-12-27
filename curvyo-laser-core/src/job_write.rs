@@ -3,39 +3,58 @@
 
 use crate::job_frame::FrameShape;
 use crate::job_moves::Job;
-use machine_formats_core::laser::{Dialect, Written, write as write_program};
+use machine_formats_core::laser::{CannotWrite, Dialect, Written, write as write_program};
 
 use crate::job_write_addon::AirOut;
 use crate::job_write_frame::write_frame_grbl;
 use crate::job_write_program::program_of;
 use crate::machine_profile::OutputFormat;
 
-/// The dialect key of the writer that spells `format`: `laser-grbl` or `laser-grblhal`.
+/// The dialect key of the writer that spells `format`: `laser-grbl`, `laser-grblhal`,
+/// `laser-smoothie`, `laser-fluidnc` or `laser-marlin`.
 #[must_use]
 pub const fn dialect(format: OutputFormat) -> Dialect {
     match format {
         OutputFormat::Grbl => Dialect::Grbl,
         OutputFormat::GrblHal => Dialect::GrblHal,
+        OutputFormat::Smoothie => Dialect::Smoothie,
+        OutputFormat::FluidNc => Dialect::FluidNc,
+        OutputFormat::Marlin => Dialect::Marlin,
     }
 }
 
 /// The bytes of `job` in `format`.
-#[must_use]
-pub fn write(format: OutputFormat, job: &Job) -> Vec<u8> {
+///
+/// # Errors
+/// [`CannotWrite`] when the format's dialect lacks something the job needs (see `job_refusals`):
+/// nothing is written in a changed form.
+pub fn write(format: OutputFormat, job: &Job) -> Result<Vec<u8>, CannotWrite> {
     write_with_air(format, job, job.air.as_ref())
 }
 
 /// The bytes of `job` in `format` with the Air pump's flow written as `air` says, not as the
 /// job's own [`Job::air`] (Send, `specs/qg91-machine-heads` adrs H15).
-#[must_use]
-pub fn write_with_air(format: OutputFormat, job: &Job, air: Option<&AirOut>) -> Vec<u8> {
-    write_with_marks(format, job, air).bytes
+///
+/// # Errors
+/// As [`write`].
+pub fn write_with_air(
+    format: OutputFormat,
+    job: &Job,
+    air: Option<&AirOut>,
+) -> Result<Vec<u8>, CannotWrite> {
+    write_with_marks(format, job, air).map(|written| written.bytes)
 }
 
 /// [`write_with_air`] with where the two reference crosses lie in the bytes (`specs/x0k2-continue-job`
 /// adrs X14), for the job map Send sends beside the text.
-#[must_use]
-pub fn write_with_marks(format: OutputFormat, job: &Job, air: Option<&AirOut>) -> Written {
+///
+/// # Errors
+/// As [`write`].
+pub fn write_with_marks(
+    format: OutputFormat,
+    job: &Job,
+    air: Option<&AirOut>,
+) -> Result<Written, CannotWrite> {
     write_program(
         &program_of(job),
         dialect(format),
@@ -44,28 +63,39 @@ pub fn write_with_marks(format: OutputFormat, job: &Job, air: Option<&AirOut>) -
 }
 
 /// The bytes of the frame of `job` in `format` (`specs/0118` 2b), laser off; `None` when no move
-/// burns.
+/// burns. Only the GRBL protocol frames (`FluidNC` speaks it); Smoothieware and Marlin have no
+/// frame yet (`None`, S4-C8).
 #[must_use]
 pub fn write_frame(format: OutputFormat, job: &Job, shape: FrameShape) -> Option<Vec<u8>> {
     match format {
-        OutputFormat::Grbl | OutputFormat::GrblHal => write_frame_grbl(job, shape),
+        OutputFormat::Grbl | OutputFormat::GrblHal | OutputFormat::FluidNc => {
+            write_frame_grbl(job, shape)
+        }
+        OutputFormat::Smoothie | OutputFormat::Marlin => None,
     }
 }
 
 /// The format's name in the output group's machine line ("GRBL").
 #[must_use]
 pub const fn name(format: OutputFormat) -> &'static str {
-    match format {
-        OutputFormat::Grbl => "GRBL",
-        OutputFormat::GrblHal => "grblHAL",
-    }
+    dialect(format).name()
+}
+
+/// Whether the format's dialect reaches a connector add-on by the marker hook: the `hooks` column of its table row.
+#[must_use]
+pub const fn takes_hook(format: OutputFormat) -> bool {
+    dialect(format).takes_hook()
 }
 
 /// The job file's extension without the dot ("gcode").
 #[must_use]
 pub const fn extension(format: OutputFormat) -> &'static str {
     match format {
-        OutputFormat::Grbl | OutputFormat::GrblHal => "gcode",
+        OutputFormat::Grbl
+        | OutputFormat::GrblHal
+        | OutputFormat::Smoothie
+        | OutputFormat::FluidNc
+        | OutputFormat::Marlin => "gcode",
     }
 }
 
@@ -75,6 +105,9 @@ pub const fn file_type(format: OutputFormat) -> &'static str {
     match format {
         OutputFormat::Grbl => "GRBL G-code",
         OutputFormat::GrblHal => "grblHAL G-code",
+        OutputFormat::Smoothie => "Smoothieware G-code",
+        OutputFormat::FluidNc => "FluidNC G-code",
+        OutputFormat::Marlin => "Marlin G-code",
     }
 }
 

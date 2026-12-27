@@ -1,22 +1,18 @@
-//! The GRBL G-code bytes of a job (ADR 0064 §7, §12, ADR 0069 §3; criteria 24 to 26, 38; air
+//! The laser G-code bytes of a job, spelled by the dialect's row (ADR 0064 §7, §12, ADR 0069 §3; criteria 24 to 26, 38; air
 //! assist per operation, ADR 0098 decision 6): a pure function of the job, so the same job always
 //! gives the same bytes.
 
 use std::fmt::Write as _;
 
+use super::Dialect;
 use super::addon::{AirDrive, FlowState};
+use super::dialects::{LaserRules, PowerWords, Scale};
+use super::numbers::{coordinate, push_coordinate, push_s, s_value};
 use super::program::{BlockChange, LaserMove, LaserProgram, MoveKind, SweepRun, Um, mm_of_um};
 use crate::gcode::fill;
 
 /// The longest comment line, in characters (Proposal).
 const MAX_COMMENT: usize = 80;
-
-/// The GRBL G-code of `program`, ASCII with LF line ends, the Air pump's flow lines written as
-/// `air` says.
-#[must_use]
-pub fn write_grbl(program: &LaserProgram, air: Option<&AirDrive>) -> Vec<u8> {
-    write_grbl_marked(program, air).bytes
-}
 
 /// Where the two reference crosses lie in the written text (`specs/x0k2-continue-job` adrs X14).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -27,7 +23,7 @@ pub struct MarkSpan {
     pub centres: [[f64; 2]; 2],
 }
 
-/// What `write_grbl_marked` gives: the bytes and where the marks are in them.
+/// What [`write`](super::write) gives: the bytes and where the marks are in them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Written {
     /// The file.
@@ -39,11 +35,15 @@ pub struct Written {
     pub spans: Vec<[u32; 2]>,
 }
 
-/// [`write_grbl`] with the span of the reference crosses in the bytes it writes.
-#[must_use]
-pub fn write_grbl_marked(program: &LaserProgram, air: Option<&AirDrive>) -> Written {
+/// The text of `program` in `dialect`, ASCII with LF line ends, the Air pump's flow lines written as
+/// `air` says, with the span of the reference crosses in the bytes.
+pub(super) fn write_marked(
+    program: &LaserProgram,
+    dialect: Dialect,
+    air: Option<&AirDrive>,
+) -> Written {
     let job = program;
-    let mut out = Writer::new(job, air);
+    let mut out = Writer::new(job, dialect.row(), air);
     out.header();
     let (last, body) = match job.moves.split_last() {
         Some((last, body)) if last.kind == MoveKind::Travel => (Some(last), body),
@@ -73,7 +73,9 @@ pub fn write_grbl_marked(program: &LaserProgram, air: Option<&AirDrive>) -> Writ
             lines: [first, final_line],
             centres: centres.map(|c| [mm_of_um(c.x), mm_of_um(c.y)]),
         });
-    out.line("M5");
+    if let Some(end) = out.row.power.end() {
+        out.line(end);
+    }
     out.laser_on = false;
     // the changes before the closing travel stand before the end, never dropped with it
     if let Some(block) = last.and_then(|m| job.blocks.get(m.block).map(|b| (m.block, b)))
@@ -95,9 +97,7 @@ pub fn write_grbl_marked(program: &LaserProgram, air: Option<&AirDrive>) -> Writ
         }
     }
     out.switch_lines(&job.end_switches);
-    if out.air_on {
-        out.line("M9");
-    }
+    out.air_off();
     if let Some(last) = last {
         let from = out.line_count();
         out.travel(last.to);
@@ -115,6 +115,8 @@ pub fn write_grbl_marked(program: &LaserProgram, air: Option<&AirDrive>) -> Writ
 // five independent modal states of the controller
 struct Writer<'a> {
     job: &'a LaserProgram,
+    /// The dialect's row.
+    row: &'static LaserRules,
     /// How the Air pump's flow is written.
     air: Option<&'a AirDrive>,
     text: String,
@@ -123,7 +125,8 @@ struct Writer<'a> {
     at: Um,
     z: i64,
     feed: Option<u32>,
-    s: u32,
+    /// The last written `S` in the row's integer (per mille for a fraction); `None` while the controller's is unknown.
+    s: Option<u32>,
     m3: bool,
     laser_on: bool,
     air_on: bool,
@@ -138,17 +141,19 @@ struct Writer<'a> {
 }
 
 impl<'a> Writer<'a> {
-    fn new(job: &'a LaserProgram, air: Option<&'a AirDrive>) -> Self {
+    fn new(job: &'a LaserProgram, row: &'static LaserRules, air: Option<&'a AirDrive>) -> Self {
         Self {
             job,
+            row,
             air,
             text: String::with_capacity(64 * job.moves.len() + 4096),
             relative: job.relative,
             at: job.home,
             z: 0,
             feed: None,
-            s: 0,
-            m3: job.constant_power,
+            s: None,
+            // invariant: a row without a constant mode (`Motion`) is never given a constant job: `laser::write` refuses it first (`lacks`)
+            m3: job.constant_power && !matches!(row.power, PowerWords::Motion),
             laser_on: false,
             air_on: false,
             air_wanted: false,
@@ -185,7 +190,10 @@ impl<'a> Writer<'a> {
         } else {
             &self.job.footer_lines
         };
-        let values = [("s_max", self.job.max_power.to_string())];
+        let values = [(
+            "s_max",
+            self.row.scale.s_max(self.job.max_power).to_string(),
+        )];
         for line in lines {
             self.text.push_str(&fill(line, &values));
             self.text.push('\n');
@@ -221,19 +229,39 @@ impl<'a> Writer<'a> {
                 self.comment(&format!("{} {}", index + 1, block.name));
             }
         }
-        if job.homes {
-            self.line("$H");
+        // invariant: a job that homes is never given a row without a home word: `laser::write` refuses it first (`lacks`)
+        if let (true, Some(home)) = (job.homes, self.row.home) {
+            self.line(home);
         }
-        self.line("G21");
+        if let Some(units) = self.row.units {
+            self.line(units);
+        }
         self.line(if self.relative { "G91" } else { "G90" });
-        self.line("G17");
+        if let Some(plane) = self.row.plane {
+            self.line(plane);
+        }
         self.program(true);
-        self.line("M5");
-        if self.m3 {
-            self.line("M3 S0");
-            self.laser_on = true;
-        } else {
-            self.line("M4 S0");
+        let power = self.row.power;
+        if let Some(off) = power.start() {
+            self.line(off);
+        }
+        if let Some(mode) = power.mode(self.m3) {
+            let mut line = format!("{mode} S");
+            push_s(&mut line, self.row.scale, 0);
+            self.line(&line);
+            self.s = Some(0);
+            self.laser_on = self.m3;
+        }
+    }
+
+    /// The air-off word before a block without air and at the end, while the air is on.
+    fn air_off(&mut self) {
+        if self.air_on {
+            // invariant: the air is only on where the row has air words: `laser::write` refuses air otherwise first (`lacks`)
+            if let Some(air) = self.row.air {
+                self.line(air.off);
+            }
+            self.air_on = false;
         }
     }
 
@@ -247,20 +275,30 @@ impl<'a> Writer<'a> {
     }
 
     fn s_word(&mut self, s: u32) -> String {
-        if self.s == s {
+        if self.s == Some(s) {
             String::new()
         } else {
-            self.s = s;
-            format!(" S{s}")
+            self.s = Some(s);
+            let mut word = String::from(" S");
+            push_s(&mut word, self.row.scale, s);
+            word
         }
     }
 
     fn travel(&mut self, to: Um) {
-        if self.m3 && self.laser_on {
-            self.line("M5");
+        self.beam_off();
+        self.motion("G0", to, None, None);
+    }
+
+    /// The beam-off word before a travel or an output change under constant power, where the row has to switch the beam.
+    fn beam_off(&mut self) {
+        if self.m3
+            && self.laser_on
+            && let Some(off) = self.row.power.travel_off()
+        {
+            self.line(off);
             self.laser_on = false;
         }
-        self.motion("G0", to, None, None);
     }
 
     /// One `G0` or `G1` line to page point `to`, with `F` and `S` where they change; written
@@ -285,10 +323,11 @@ impl<'a> Writer<'a> {
             let _ = write!(self.text, " F{feed}");
         }
         if let Some(s) = s
-            && self.s != s
+            && self.s != Some(s)
         {
-            self.s = s;
-            let _ = write!(self.text, " S{s}");
+            self.s = Some(s);
+            self.text.push_str(" S");
+            push_s(&mut self.text, self.row.scale, s);
         }
         self.text.push('\n');
     }
@@ -297,12 +336,21 @@ impl<'a> Writer<'a> {
     /// the block has it and it is off).
     fn burn(&mut self, to: Um, feed: u32, s: u32) {
         if self.air_wanted && !self.air_on {
-            self.line("M8");
-            self.air_on = true;
+            // invariant: air is only wanted where the row has air words: `laser::write` refuses air otherwise first (`lacks`)
+            if let Some(air) = self.row.air {
+                self.line(air.on);
+                self.air_on = true;
+            }
         }
         if self.m3 && !self.laser_on {
-            self.line(&format!("M3 S{s}"));
-            self.s = s;
+            if self.row.power.switches_on_burn()
+                && let Some(mode) = self.row.power.mode(true)
+            {
+                let mut line = format!("{mode} S");
+                push_s(&mut line, self.row.scale, s);
+                self.line(&line);
+                self.s = Some(s);
+            }
             self.laser_on = true;
         }
         self.motion("G1", to, Some(feed), Some(s));
@@ -336,10 +384,7 @@ impl<'a> Writer<'a> {
         if lines.is_empty() {
             return;
         }
-        if self.m3 && self.laser_on {
-            self.line("M5");
-            self.laser_on = false;
-        }
+        self.beam_off();
         for line in lines {
             self.line(line);
         }
@@ -348,10 +393,9 @@ impl<'a> Writer<'a> {
     /// One sweep (criterion 19): per stretch of one `S` a `G1`; M4 writes the unburned
     /// stretches as `G1 … S0`, M3 as `G0` (with `M5` before).
     fn sweep(&mut self, sweep: &[SweepRun], feed: u32) {
-        let max_power = self.job.max_power;
         let mut pending: Option<(Um, u32)> = None;
         for run in sweep {
-            let s = s_value(run.tenths, max_power);
+            let s = self.s_of(run.tenths);
             match pending {
                 Some((_, held)) if held == s => pending = Some((run.to, s)),
                 Some((to, held)) => {
@@ -376,6 +420,15 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// The row's integer `S` of a power in tenths of a percent.
+    fn s_of(&self, tenths: u16) -> u32 {
+        match self.row.scale {
+            Scale::Controller => s_value(tenths, self.job.max_power),
+            Scale::Fixed(max) => s_value(tenths, max),
+            Scale::Fraction => u32::from(tenths),
+        }
+    }
+
     fn step(&mut self, m: &LaserMove) {
         let Some(block) = self.job.blocks.get(m.block) else {
             if m.kind == MoveKind::Travel {
@@ -390,15 +443,14 @@ impl<'a> Writer<'a> {
         }
         // M9 before the first move of a block without air while the air is on.
         self.air_wanted = block.air;
-        if !block.air && self.air_on {
-            self.line("M9");
-            self.air_on = false;
+        if !block.air {
+            self.air_off();
         }
-        let max_power = self.job.max_power;
         match m.kind {
             MoveKind::Travel => self.travel(m.to),
             MoveKind::Burn { feed, tenths } | MoveKind::Mark { feed, tenths } => {
-                self.burn(m.to, feed, s_value(tenths, max_power));
+                let s = self.s_of(tenths);
+                self.burn(m.to, feed, s);
             }
             MoveKind::Sweep { sweep, feed } => {
                 if let Some(runs) = self.job.sweeps.get(sweep) {
@@ -416,33 +468,6 @@ impl<'a> Writer<'a> {
                 self.line(&format!("G1 Z{}{f}{sw}", coordinate(shown)));
             }
         }
-    }
-}
-
-/// GRBL's S of a power in tenths of a percent: `round(power × S-max / 100)` in integers.
-#[must_use]
-pub fn s_value(power_tenths: u16, max_power: u16) -> u32 {
-    (u32::from(power_tenths) * u32::from(max_power) + 500) / 1000
-}
-
-/// `um` as millimetres with three decimals, never `-0.000`.
-#[must_use]
-pub fn coordinate(um: i64) -> String {
-    let mut out = String::with_capacity(12);
-    push_coordinate(&mut out, um);
-    out
-}
-
-/// Appends [`coordinate`] of `um` to `out`.
-fn push_coordinate(out: &mut String, um: i64) {
-    if um < 0 {
-        out.push('-');
-    }
-    let abs = um.unsigned_abs();
-    let _ = write!(out, "{}.", abs / 1000);
-    let frac = abs % 1000;
-    for digit in [frac / 100, frac / 10 % 10, frac % 10] {
-        out.push(char::from(b'0' + u8::try_from(digit).unwrap_or(0)));
     }
 }
 

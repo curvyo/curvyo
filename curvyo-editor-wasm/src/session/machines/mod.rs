@@ -116,7 +116,15 @@ pub struct PickRowView {
     /// The line under the name while the controller is untested (`specs/t049-cnc-controllers`
     /// criterion 30, UX 3); absent for a row without a status.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub status: Option<&'static str>,
+    pub status: Option<String>,
+    /// The whole second line for the tooltip and the accessible name: every conflict as its full
+    /// sentence (`specs/bkdk` ux-notes 9.2); absent while the row has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status_full: Option<String>,
+    /// What this dialect cannot write of the machine, one sentence each; the frontend shows the
+    /// chosen row's under the pick (ux-notes 9.2).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub conflicts: Vec<String>,
     /// The chosen row: the list opens on it (UX CC3).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub selected: bool,
@@ -418,7 +426,7 @@ impl Session {
                 .profiles
                 .listed()
                 .into_iter()
-                .map(laser_row)
+                .map(|p| laser_row(p, self.config_has_outputs(&p.id)))
                 .collect(),
             Family::Plotter => self
                 .plotter_profiles()
@@ -496,7 +504,7 @@ impl Session {
 }
 
 /// The row of the laser record `p`: a maker's has Connection, Heads and Add-ons.
-fn laser_row(p: &curvyo_laser_core::MachineProfile) -> MachineRowView {
+fn laser_row(p: &curvyo_laser_core::MachineProfile, outputs: bool) -> MachineRowView {
     let builtin = p.is_builtin();
     MachineRowView {
         id: p.id.clone(),
@@ -504,8 +512,8 @@ fn laser_row(p: &curvyo_laser_core::MachineProfile) -> MachineRowView {
         line2: laser_line2(p),
         builtin,
         used: false,
-        fields: fields::laser_fields(p, builtin),
-        connection: (!builtin).then(|| ConnectionView {
+        fields: fields::laser_fields(p, builtin, outputs),
+        connection: (!builtin && p.values.output_format.can_send()).then(|| ConnectionView {
             connector_address: p.connection.connector_address.clone(),
             controller_port: p.connection.controller_port.clone(),
             baud_rate: p.connection.baud_rate.get(),

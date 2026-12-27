@@ -626,7 +626,7 @@ With no fixture selected the add toolbar (`FixtureJobsSection.tsx`) still takes 
 
 Already past the module limit of CLAUDE.md §5 before `0029`, each grown a little by it (lines on
 `main` before, then after): `curvyo-laser-core/src/machine_profile.rs` (542, 579: `air_assist`,
-`output_format`), `curvyo-ui-core/src/history_names.rs` (530, 581: the output page labels),
+`output_format`; 963 after bkdk slice 4: the three dialects of record 17), `curvyo-ui-core/src/history_names.rs` (530, 581: the output page labels),
 `curvyo-editor-wasm/src/session/operations/look.rs` (501, 534: the Toolpath view branch),
 `curvyo-document-core/src/manufacturing.rs` (642, 653: the page registers) and
 `curvyo-document-core/src/document.rs` (1,325, 1,344) and `curvyo-document-core/src/history/rows.rs`
@@ -4642,7 +4642,7 @@ reasons are logged (`curvyo-connector-core/tests/end_reasons_yccg_d1.rs`), and t
   are off by the lines its other cut writes. Trigger: the first release that ships a connector and an app with different
   formats versions, or the cut of `curvyo/machine-formats`.
 - **Bare millimetres in two public shapes (bkdk slice 1b, architect 2026-12-26).** `curvyo-laser-core`'s
-  `CanonicalMarks.centres: [[f64; 2]; 2]` mirrors `machine-formats-core`'s `MarkSpan.centres` (`laser/grbl.rs:27`), both bare mm
+  `CanonicalMarks.centres: [[f64; 2]; 2]` mirrors `machine-formats-core`'s `MarkSpan.centres` (`machine-formats-core/src/laser/writer.rs`), both bare mm
   (CLAUDE.md section 5). No mm point newtype is at hand in either crate. Next step: one point newtype with the move of
   `units.rs` before tag `v0.1.0` of `curvyo/machine-formats`.
 
@@ -4700,7 +4700,7 @@ then a test did not compile).
   press's busy cell until the push (the cell is busy until the command answers), "Unknown" as a state word beyond `aria-description`,
   the invalid-field look for each path of 7.5 (one failure line under the line instead), the greyed cell for a hook another row
   drives with "Drives Air pump" and for a Pin on a controller without the words, the member line. Next step: one UX review pass.
-  Also not drawn: the LinuxCNC cause of `ux-notes.md` 7.2 and 7.4 ("LinuxCNC takes no outputs yet" on Add output and on the hand
+  Also not drawn (slice 3: the same for Smoothieware and Duet, `ux-notes.md` 8.3 and 8.7, "Output 1: ... takes no outputs yet" on Send, Export and the Outputs group; the connector refuses at the press by name): the LinuxCNC cause of `ux-notes.md` 7.2 and 7.4 ("LinuxCNC takes no outputs yet" on Add output and on the hand
   controls): on a moved LinuxCNC machine an owner can add outputs that every job refuses (S2-C7). Resolution: draw the cause in
   `config_link/outputs.rs` with the greyed texts. The Kind and Target cells are button strips, not `ToggleGroup`s.
 - **Send is not greyed for an output's causes (S2-C6, `ux-notes.md` 7.9).** "Output 1: add-on air is not available (...)" and
@@ -4710,3 +4710,82 @@ then a test did not compile).
   a Curvyo job never carries them (its air is only where the laser is off); only a hand-written config could. The refusal stands at Send.
 - **The hand switch's hook failure is told from the next `Addons` push, not from the command's answer (S2-C12).** The command answers
   `sent` once the connector took the message; the cause of a failed call shows under the row from the add-on's `cause`.
+
+## What bkdk slice 3 leaves (`specs/bkdk-canonical-machine-interface`, ADR fmbs, 2026-12-27)
+
+- **Every Smoothie and Duet word is unverified against firmware.** The doubles (`virtual_smoothie`, `virtual_duet`) are
+  written from the vendor pages that ADR fmbs cites. The RRF G-code dictionary could not be fetched, so `M32`, `M24`,
+  `M25`, `M0`, `M226`, `M453` and the movement queue length stand as remembered. Resolution: a simulator in
+  `curvyo/machine-simulations` (issues 64 and 65) or a customer board, then the ADR's marks are settled.
+- **Smoothie Pause waits for the queue.** V1 has no feed hold, so a Pause takes effect only after up to 32 queued moves.
+  A Stop while moving loses the position, so Continue after it is refused. Resolution: use `!` and `~` when the
+  board reports V2 (`version`), once a V2 board is checked.
+- **The Duet's executing line is estimated.** `job.filePosition` is the reader's byte. The restart goes back
+  `Planner { blocks: 20 }` (the DDA ring of 32-bit boards), a figure the docs could not confirm. Resolution: read the queue length (`M595`) from the board,
+  or the executing line if the object model has one.
+- **`stop_only()` now also names controllers that take jobs.** The method name says less than it does: it marks a file-source
+  controller kept across a lost link and refused by the gate. Resolution: a rename by the refactorer, after bkdk.
+- **No Duet password.** A board with a password set answers "The Duet asks for a password, which Curvyo does not send
+  yet". Resolution: a `connector.toml` key, together with SBC mode and USB serial, when a customer asks.
+- **Sizes over the CLAUDE.md §5 guides, kept for now.** Files: `curvyo-connector-io/src/duet/run.rs` (512 lines, its end and Stop phases are in
+  `run/end.rs`), `curvyo-editor-wasm/src/session/output/send.rs` (612, slice 4 added the laser key matrix and the dialect refusal), `curvyo-connector-core/src/machine/event.rs` (501, one
+  enum of the machine's events, which grew by the two events of the UX 8.5 fix round) and, over 500 before this slice and grown by it,
+  `curvyo-connector-io/src/hub.rs` (724), `curvyo-connector-core/src/machine/mod.rs` (582) and
+  `curvyo-editor-wasm/src/session/machines/fields.rs` (756, the one table of the machine's fields; slice 4 added the dialect pick rows and the Max power grey). Functions: `virtual_duet/http.rs`
+  `receive` (63 lines) and `respond` (about 61: one `match` on the request line) and `smoothie/mod.rs` `command` (65, one `match` on the
+  command). Each is one table or one state machine; splitting would scatter it. Resolution: split with the next change in that file.
+- **A Duet error line is not the file's line, and its progress jumps at a start.** An `Error:` reply ends the job at the line the
+  reader had reached, not the line that failed (the double reads the file ahead: 38 of 38 at once for a short file); the
+  object model has no executing line. Resolution: with the real board's behaviour known.
+- **A busy Duet greys nothing.** Start on a Duet that runs a file started at its panel is refused at the press ("The Duet is
+  busy: processing"), not greyed beforehand (`ux-notes.md` 8.4): the link reports no board state outside a Curvyo job.
+  Resolution: poll `state.status` while idle and report it as the controller state.
+- **Add output and the hand controls are not greyed on a Smoothieware or Duet machine** ("... takes no outputs yet", UX 8.7);
+  Send and Export are not greyed with "Output 1: ... takes no outputs yet" either. The connector refuses by name at the press.
+  Resolution: draw the cause in `config_link/outputs.rs`, with the LinuxCNC one.
+- **The key-to-controller table has three copies.** `curvyo-editor-wasm/src/session/output/send.rs` (`CONTROLLERS` and the cause
+  functions) and `frontend/src/lib/machineControls.ts` repeat what `curvyo_connector_core::canonical::{dialect_keys, row}` knows;
+  an unknown name gets the GRBL or Duet words. The GRBL-family key test in `send.rs` is derived from `dialect_keys` (bkdk slice 4 fix round).
+  Resolution: build the table from the core's, with `format!` for the words; the causes then become `String`s.
+- **A configured Smoothie or Duet connector pairs through `curvyoctl` only,** which needs the operating system's credential store;
+  a computer without one (a bare VM) cannot pair it. Resolution: a `--pair` that works on a configured state folder.
+- **LinuxCNC ignores a plate or sensor change description (bkdk slice 3, `canonical/family.rs`, `refuses_measuring_change: false`).**
+  Smoothieware and the Duet refuse a job whose config describes a measuring tool change (Touch plate, sensor) with its Set up label
+  (no silent fallback for a moved machine, Frage r4q1); LinuxCNC still writes the dialect's own change and ignores the description, as
+  its Export does. It predates slice 3 and the field comment says so. Resolution: refuse it on LinuxCNC as well, with its own
+  words, in a change that also settles its Export.
+
+## What bkdk slice 4 leaves (`specs/bkdk-canonical-machine-interface`, ADR zy8h, 2026-12-27)
+
+- **Every Smoothieware, FluidNC and Marlin laser word is unverified against firmware.** The rows are written from the vendor
+  pages ADR zy8h cites; the FluidNC wiki refused the connection on 2026-12-27, so every FluidNC row is GRBL's by S4-C3's rule,
+  and the FluidNC banner reading as the GRBL family, its `$30` and its `$32` rest on third-party pages. The virtual GRBL stands
+  in for FluidNC and `virtual_smoothie` for Smoothieware; neither is firmware. Resolution: a FluidNC or Smoothie simulator in
+  `curvyo/machine-simulations` or a customer board, then the ADR's marks are settled.
+- **The fixed `S` scales are assumptions.** Smoothieware is written for `laser_module_maximum_s_value` 1.0 and Marlin for
+  `CUTTER_POWER_UNIT` PWM 0 to 255; a board set to 100, 255, `PERCENT` or `RPM` burns at another power. Neither maximum is read
+  from the board, and Max power is ignored for both. Resolution: read the value from the board (Smoothie `config-get`) when a
+  link exists, or a profile field when a customer machine needs one.
+- **Marlin's air words need `AIR_ASSIST` and its laser needs `LASER_FEATURE`.** A board built without them answers "Unknown
+  command" and goes on: the job runs without air. Marlin's `G0` may run at the last `F` (G0 = G1 unless built otherwise).
+  Resolution: none while Marlin is export only; a Marlin link reads the build's capabilities.
+- **Smoothieware does not home from a job and has no air word.** Homing jobs and air assist are refused on `laser-smoothie`
+  (`G28` homes or parks by `grbl_mode`; switch modules take configured commands). Resolution: a config field for the board's
+  mode and its air switch command, when a customer has a Smoothie laser.
+- **Smoothieware's power is dynamic only.** `laser_module_proportional_power` is the firmware's default; `M221 P1` switches it
+  off "temporarily" and is not written. A constant-power job is refused. Resolution: with a board, test `M221 P1` and lift the
+  refusal.
+- **No laser Continue job on Smoothieware.** "Not for laser jobs yet" (`FamilyRow.laser_continue`). Resolution: a laser entry
+  in the Smoothie dialect (`specs/x0k2`'s laser entry, with the row's power words).
+- **Left by the build of slice 4 (2026-12-27).** The Continue cause "Not for FluidNC yet" of ux-notes 9.6 is not built (FluidNC runs
+  as GRBL). The save dialog's type line, a browser check of the pick and of Marlin's missing footer, and the Smoothie laser
+  footer's absence of Focus and Set origin were not looked at (tester checklist 9.10). The pick order is `Dialect::ALL`
+  (GRBL, grblHAL, Smoothieware, FluidNC, Marlin). Resolution: the tester's checklist with a browser. The pick's second line (11 px, truncated at about 212 px) may cut "Untested on hardware · no constant power" before the conflict word (the tooltip and the accessible name carry the full text): look at it in steps 1 and 4 of the checklist.
+- **Slice 4 fix round 2 (architect, 2026-12-27).** (a) Closed in the final round: `machine_formats_core::laser::write` and
+  `curvyo_laser_core::job::{write, write_with_air, write_with_marks}` return a `Result` (`CannotWrite`, the dialect's name and
+  the lacks) and never turn constant power into dynamic or drop a home or air word; Export and Send still refuse first, by name.
+  (b) Past 500 lines in slice 4 with no split: `curvyo-editor-wasm/src/session/output/view_json.rs`
+  (504), `curvyo-laser-core/src/lib.rs` (502, the re-export list), `curvyo-laser-core/src/machine_profile.rs` (934 to 963, the three dialects of record 17), `curvyo-editor-wasm/src/session/machines/mod.rs` (525 to 533, the Output format pick's hidden sections), `curvyo-connector-core/src/machine/restart.rs` (503, from 484:
+  the laser Continue gate `laser_not_continuable`) and `laser/writer.rs` `write_marked` (73 lines). Resolution:
+  a `refactorer` pass the next time each is touched. (c) `curvyo-connector-core/src/virtual_smoothie/mod.rs` `Burn.target:
+  [f64; 3]` is bare millimetres in a `-core` crate, as `Executed.target` is, and `Burn.power` and `Executed.power` are bare `f64` fractions: same row as the point newtype above (a `Millimetres` and a power-fraction newtype when that row is paid).

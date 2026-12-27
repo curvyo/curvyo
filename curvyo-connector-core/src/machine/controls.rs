@@ -273,7 +273,8 @@ impl Machine {
                 | Event::Progress { .. }
                 | Event::Held
                 | Event::Resumed
-                | Event::PauseDeferred),
+                | Event::PauseDeferred
+                | Event::PauseDraining),
             ) => self.on_framing(event, out),
             (_, Event::ControllerTool(tool)) => self.tool_in_spindle = tool,
             (_, Event::CommandRefused { text }) => self.command_refused(text, out),
@@ -433,16 +434,24 @@ impl Machine {
                 self.job_ended(End::Failed, out);
             }
             Event::ChangeHeld => self.on_change_held(out),
-            Event::PauseDeferred
+            Event::PauseDeferred | Event::PauseDraining
                 if self.state == State::Running && !self.stop_pending && !self.pause_pending =>
             {
                 self.pause_pending = true;
+                self.pause_drains = event == Event::PauseDraining;
                 out.messages.push(self.status());
             }
             Event::Resumed
                 if self.state == State::Paused && !self.stop_pending && !self.tool_wait =>
             {
                 self.set(State::Running, out);
+            }
+            Event::StoppedBeforeStart if self.stop_pending => {
+                let done = State::Done {
+                    result: JobResult::Stopped,
+                };
+                self.set(done, out);
+                self.job_ended(End::Stopped, out);
             }
             Event::Stopped if self.stop_pending => {
                 self.interrupt(true);

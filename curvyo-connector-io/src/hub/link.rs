@@ -71,6 +71,10 @@ impl Hub {
         inner.service_checkpoint(at);
         self.addons_turn(inner, now);
         let Some(notice) = advance.close else {
+            if let Some(notice) = advance.reopen {
+                let _ = inner.notices.send_at(LogLevel::Warn, notice);
+                return true;
+            }
             return false;
         };
         let _ = inner.notices.send_at(LogLevel::Warn, notice);
@@ -225,6 +229,15 @@ impl Hub {
         }
     }
 
+    /// The board ended the stream of the link `port` (a read of zero bytes): true when the
+    /// controller loses nothing by it and the link is to open again at once, without a notice
+    /// and without the loss of the controller's run (the Duet's web port closes after an answer).
+    pub fn board_closed(&self, port: &str) -> bool {
+        let mut inner = self.lock();
+        inner.serial_port.as_deref() == Some(port)
+            && inner.controller.as_mut().is_some_and(|c| c.board_closed())
+    }
+
     /// The port `port` could not be opened: why, for the app (G2, G3).
     pub fn open_failed(&self, port: &str, detail: String, now: Instant) {
         let mut inner = self.lock();
@@ -268,6 +281,14 @@ impl Hub {
         let kept = inner.machine.take_list();
         let require_home = matches!(&inner.mode, HubMode::Configured(c) if c.require_home);
         inner.machine = machine_for(choice, rule, require_home);
+        if inner.machine.require_home_is_inert() {
+            // a configured safety rule is never dropped without a word
+            let name = curvyo_connector_core::canonical::row(inner.machine.family()).name;
+            let _ = inner.notices.send_at(
+                LogLevel::Warn,
+                format!("require_home: {name} reports no homed state, so the rule is not applied"),
+            );
+        }
         inner.machine.restore(kept);
         // A fresh machine knows nothing of the stored file: a newer one still holds it.
         inner.machine_config.tell(&mut inner.machine);

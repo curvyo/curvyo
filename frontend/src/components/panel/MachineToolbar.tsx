@@ -7,7 +7,7 @@ import { focusMode } from "@/hooks/useFocusPoint";
 import type { MachineControlsModel } from "@/hooks/useMachineControls";
 import { confirmKind, jobButtons } from "@/lib/connectorText";
 import { firstWaiting, listFull, startName } from "@/lib/jobList";
-import { NOT_FOR_LINUXCNC, drivesLinuxcnc, homeButton, pauseButton, pausePending, startResumeCause } from "@/lib/machineControls";
+import { homeButton, notForController, pauseButton, pausePending, startResumeCause } from "@/lib/machineControls";
 import { connector_cloud_word } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import {
   MACHINE_PANE_ID,
@@ -102,9 +102,9 @@ export function Toolbar({
           {
             key: "jog",
             name: "Jog",
-            // Opening moves nothing, but the pad has nothing to do on LinuxCNC (`specs/bkdk` UX 1.4, Proposal).
-            enabled: !drivesLinuxcnc(entry),
-            cause: drivesLinuxcnc(entry) ? NOT_FOR_LINUXCNC : null,
+            // Opening moves nothing, but the pad has nothing to do on a controller Curvyo does not move (`specs/bkdk` UX 1.4, Proposal).
+            enabled: notForController(entry) === null,
+            cause: notForController(entry),
             busy: false,
             pane: { pressed: jogShown, controls: MACHINE_PANE_ID },
             icon: <Move {...GLYPH} />,

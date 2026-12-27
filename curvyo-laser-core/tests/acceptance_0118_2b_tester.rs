@@ -101,7 +101,7 @@ fn near(a: (f64, f64), b: (f64, f64)) -> bool {
 fn texts(page: &Page, shape: FrameShape) -> (String, String) {
     let built = build_job(&page.input, &[], &mut PlanCache::default());
     let format = page.input.machine.values.output_format;
-    let job = String::from_utf8(write(format, &built.job)).unwrap();
+    let job = String::from_utf8(write(format, &built.job).unwrap()).unwrap();
     let frame = String::from_utf8(write_frame(format, &built.job, shape).unwrap()).unwrap();
     (job, frame)
 }

@@ -30,7 +30,7 @@ fn s1_c19_the_canonical_text_of_the_largest_golden_costs_what_the_report_says() 
     let format = page.input.machine.values.output_format;
     let air = job.air.as_ref();
 
-    let (dialect, t_dialect) = cpu_time_of(|| write(format, job));
+    let (dialect, t_dialect) = cpu_time_of(|| write(format, job).unwrap());
     let (program, t_build) = cpu_time_of(|| canonical_program(job, air));
     let (written, t_write) = cpu_time_of(|| canonical::write(&program));
     let (parsed, t_parse) = cpu_time_of(|| canonical::parse(&written.text).unwrap());

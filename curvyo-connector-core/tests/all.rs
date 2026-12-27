@@ -49,6 +49,8 @@ mod acceptance_bkdk_s1b_2_tester;
 mod acceptance_bkdk_s1b_3_tester;
 #[path = "acceptance_bkdk_s2_tester.rs"]
 mod acceptance_bkdk_s2_tester;
+#[path = "acceptance_bkdk_s3j_tester.rs"]
+mod acceptance_bkdk_s3j_tester;
 #[path = "acceptance_crx6_slice1_tester.rs"]
 mod acceptance_crx6_slice1_tester;
 #[path = "acceptance_crx6_slice2_tester.rs"]
@@ -99,6 +101,10 @@ mod duet_3q0n_s10c;
 mod end_reasons_yccg_d1;
 #[path = "exit_after_job_yccg_d1.rs"]
 mod exit_after_job_yccg_d1;
+#[path = "family_bkdk_s3j.rs"]
+mod family_bkdk_s3j;
+#[path = "family_bkdk_s4.rs"]
+mod family_bkdk_s4;
 #[path = "fire_3q0n_s12.rs"]
 mod fire_3q0n_s12;
 #[path = "focus_0118.rs"]
@@ -240,3 +246,10 @@ mod acceptance_bkdk_s1b_5_tester;
 mod acceptance_bkdk_s1b_6_tester;
 #[path = "acceptance_bkdk_s1b_r3_tester.rs"]
 mod acceptance_bkdk_s1b_r3_tester;
+
+#[path = "acceptance_bkdk_s4_tester.rs"]
+mod acceptance_bkdk_s4_tester;
+#[path = "bkdk_s4_fix2_continue_laser.rs"]
+mod bkdk_s4_fix2_continue_laser;
+#[path = "bkdk_s4_fix2_wire_additive.rs"]
+mod bkdk_s4_fix2_wire_additive;

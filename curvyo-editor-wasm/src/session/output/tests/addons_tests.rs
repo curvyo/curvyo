@@ -17,6 +17,10 @@ const ADDRESS: &str = "192.168.1.20:7447";
 
 /// A laser page with a square and a Cut on the maker's machine "Pump laser" with a connector,
 /// paired, and an Air pump added on the hook "air"; the machine's id.
+pub(super) fn pump_page_with_id() -> (Session, NodeId, String) {
+    pump_page()
+}
+
 fn pump_page() -> (Session, NodeId, String) {
     let (mut s, square) = laser_with_square();
     let op = cut(&mut s, &[square]);

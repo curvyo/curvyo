@@ -1,0 +1,9 @@
+; laser_home: home first
+G28
+G90
+M5
+M4 I S0
+G0 X5.000 Y5.000
+G1 X20.000 Y5.000 F6000 S128
+M5 I
+G0 X0.000 Y0.000

@@ -181,6 +181,6 @@ fn the_grbl_writer_turns_two_million_runs_into_the_file_within_250_ms() {
     assert!(runs >= 1_500_000, "a worst-case dither: {runs} runs");
     let (bytes, took) =
         cpu_time::cpu_time_of(|| write(input.machine.values.output_format, &built.job));
-    assert!(bytes.len() > runs * 10);
+    assert!(bytes.unwrap().len() > runs * 10);
     check("37 b", took, WRITER_BUDGET);
 }

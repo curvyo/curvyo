@@ -2,11 +2,13 @@
 //! (`specs/bkdk-canonical-machine-interface` slice 1, ADR 3vpj decisions 3 to 7).
 
 mod blocks;
+mod family;
 mod intake;
 
 pub use crate::assembly::sha256_hex;
 
 pub use blocks::{BLOCKS_FORMAT, Blocks};
+pub use family::{Entry, FamilyRow, row};
 pub use intake::{
     CanonicalFacts, Canonized, Held, Refused, StoredConfig, canonize, dialect_keys, formats,
 };

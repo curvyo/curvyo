@@ -6,10 +6,8 @@ use std::sync::Arc;
 use super::{Machine, Output};
 use crate::assembly::{Job, sha256_hex};
 use crate::canonical::{BLOCKS_FORMAT, Blocks, Held, Refused, StoredConfig, canonize};
-use crate::message::{Dialect, DroppedWord, JobTool, Message, RejectDetail, RejectReason};
+use crate::message::{Dialect, DroppedWord, JobMode, JobTool, Message, RejectDetail, RejectReason};
 
-/// The words of a laser job refused by `LinuxCNC` (Decision z3bf).
-pub const LINUXCNC_SPINDLE_ONLY: &str = "LinuxCNC takes spindle jobs only for now";
 /// The words of a canonical job refused while the stored machine config is of a newer format
 /// (`specs/bkdk` S1b-C6).
 pub const CONFIG_NEWER: &str = "This machine's config needs a newer connector";
@@ -85,7 +83,7 @@ impl Machine {
         let done = canonize(
             &job.text,
             &announced,
-            (job.mode, self.speaks.1),
+            (job.mode, self.controller_mode()),
             &facts,
             &held,
         )
@@ -123,18 +121,31 @@ impl Machine {
         }
     }
 
+    /// The mode the controller is known to drive; `None` for a family that takes either (the
+    /// config's keys then decide, S4-C7).
+    pub(super) fn controller_mode(&self) -> Option<JobMode> {
+        if crate::canonical::row(self.family).takes_either_mode {
+            None
+        } else {
+            self.speaks.1
+        }
+    }
+
     /// A `ModeMismatch` of a `LinuxCNC` machine says why (`specs/bkdk` S1-C28, adrs C18).
     pub(super) fn mode_words(&self, refused: Refused) -> Refused {
         if refused.reason == RejectReason::ModeMismatch
             && refused.detail.is_none()
-            && self.family == crate::canonical::Family::LinuxCnc
+            && !crate::canonical::row(self.family).laser
         {
             return Refused {
                 reason: refused.reason,
                 detail: Some(RejectDetail {
                     line: 0,
                     word: String::new(),
-                    text: LINUXCNC_SPINDLE_ONLY.to_owned(),
+                    text: format!(
+                        "{} takes spindle jobs only for now",
+                        crate::canonical::row(self.family).name
+                    ),
                 }),
             };
         }

@@ -46,7 +46,7 @@ fn s1b_c36_case_5_the_marks_job_goes_canonical_with_the_dialect_bytes_and_the_di
     assert_eq!(format, OutputFormat::Grbl, "the page's machine writes GRBL");
 
     // The dialect side: the crate's own writer and the map it reports.
-    let dialect = curvyo_laser_core::job::write_with_marks(format, job, None);
+    let dialect = curvyo_laser_core::job::write_with_marks(format, job, None).unwrap();
     let span = dialect.marks.expect("the dialect path reports the marks");
 
     // The canonical side: as the app sends it (editor-wasm `send.rs`): text, centres, lines.

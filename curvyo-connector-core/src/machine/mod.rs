@@ -151,6 +151,8 @@ pub struct Machine {
     stop_pending: bool,
     /// A pause was taken and waits for the controller's first moment to hold (`specs/0133`).
     pause_pending: bool,
+    /// The pending pause waits for the controller to drain, not for homing.
+    pause_drains: bool,
     /// The controller's laser mode is off: `SubmitJob` is refused.
     laser_off: bool,
     /// The controller's laser mode is unknown: `SubmitJob` is refused.
@@ -294,6 +296,7 @@ impl Machine {
             word: None,
             stop_pending: false,
             pause_pending: false,
+            pause_drains: false,
             laser_off: false,
             laser_unknown: false,
             waiting: Waiting::Start,
@@ -405,10 +408,26 @@ impl Machine {
         self.require_home = on;
     }
 
+    /// The controller family this machine was built for.
+    #[must_use]
+    pub fn family(&self) -> crate::canonical::Family {
+        self.family
+    }
+
+    /// Whether `require_home` is set for a controller that never reports a homed state, so the
+    /// rule cannot be met and is not applied (S3j-C1); the hub says so each time it builds the
+    /// machine (at config load and on each applied config).
+    #[must_use]
+    pub fn require_home_is_inert(&self) -> bool {
+        self.require_home && !crate::canonical::row(self.family).reports_homed
+    }
+
     /// Refuses with `HomeRequired` when the configuration asks for a homed machine and the
     /// controller has not been homed since it was identified; true when it refused.
     fn refuses_unhomed(&self, out: &mut Output) -> bool {
-        let refuse = (self.require_home || self.plan_needs_home()) && !self.homed;
+        // a controller that never reports a homed flag cannot meet the rule (S3j-C1)
+        let needs = self.require_home && crate::canonical::row(self.family).reports_homed;
+        let refuse = (needs || self.plan_needs_home()) && !self.homed;
         if refuse {
             Self::error(out, ErrorCode::HomeRequired, "Home the machine first");
         }

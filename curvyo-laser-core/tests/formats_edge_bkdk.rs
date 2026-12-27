@@ -40,6 +40,7 @@ fn s1_c3_the_crate_holds_no_writer_of_the_grbl_text() {
             "job_write_addon.rs",
             "job_write_canonical.rs",
             "job_write_frame.rs",
+            "job_write_lacks.rs",
             "job_write_program.rs",
             "job_write_ramp.rs",
             "job_write_ramp_tests.rs",

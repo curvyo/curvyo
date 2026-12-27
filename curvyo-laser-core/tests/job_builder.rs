@@ -815,12 +815,19 @@ fn the_summary_count_lines_are_checks() {
 
 #[test]
 fn an_unknown_format_is_never_guessed() {
-    // Only GRBL exists; every format is listed once and writes something for a job.
+    // Five formats since bkdk slice 4, in the pick's order; a spelling not listed is never guessed.
     assert_eq!(
         OutputFormat::ALL,
-        [OutputFormat::Grbl, OutputFormat::GrblHal]
+        [
+            OutputFormat::Grbl,
+            OutputFormat::GrblHal,
+            OutputFormat::Smoothie,
+            OutputFormat::FluidNc,
+            OutputFormat::Marlin
+        ]
     );
-    assert_eq!(OutputFormat::parse("marlin"), None);
+    assert_eq!(OutputFormat::parse("marlin"), Some(OutputFormat::Marlin));
+    assert_eq!(OutputFormat::parse("reprap"), None);
     assert_eq!(OutputFormat::parse("grbl"), Some(OutputFormat::Grbl));
 }
 

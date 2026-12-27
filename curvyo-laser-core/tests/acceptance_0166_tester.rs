@@ -155,7 +155,7 @@ fn run(page: &Page) -> Out {
     let built = build_job(&page.input, &[], &mut PlanCache::default());
     let format = page.input.machine.values.output_format;
     let bytes = write(format, &built.job);
-    let program = read(&bytes).unwrap();
+    let program = read(&bytes.unwrap()).unwrap();
     let timeline = Timeline::of(&built.job);
     let checks = gate(&page.input, &built, &timeline, &GateFacts::default());
     let issues = checks

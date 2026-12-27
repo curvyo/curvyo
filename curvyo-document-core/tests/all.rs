@@ -177,6 +177,8 @@ mod acceptance_0150_tester;
 mod acceptance_0172_tester;
 #[path = "acceptance_3q0n_s3_tester.rs"]
 mod acceptance_3q0n_s3_tester;
+#[path = "acceptance_bkdk_s4_tester.rs"]
+mod acceptance_bkdk_s4_tester;
 #[path = "acceptance_cb8k_tester.rs"]
 mod acceptance_cb8k_tester;
 #[path = "acceptance_corner_radii_tester.rs"]
@@ -353,6 +355,8 @@ mod join_split_outline_records;
 mod laser_air_pump_format;
 #[path = "laser_burn_format.rs"]
 mod laser_burn_format;
+#[path = "laser_gcode_dialects_format.rs"]
+mod laser_gcode_dialects_format;
 #[path = "laser_heads_format.rs"]
 mod laser_heads_format;
 #[path = "laser_output_format.rs"]

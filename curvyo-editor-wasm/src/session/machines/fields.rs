@@ -33,7 +33,11 @@ fn on(flag: bool) -> String {
 }
 
 /// The body of a laser machine (UX unify 4.3).
-pub(super) fn laser_fields(p: &MachineProfile, builtin: bool) -> Vec<MachineFieldView> {
+pub(super) fn laser_fields(
+    p: &MachineProfile,
+    builtin: bool,
+    outputs: bool,
+) -> Vec<MachineFieldView> {
     let v = &p.values;
     let n = FieldKind::Number;
     let s = FieldKind::Switch;
@@ -96,6 +100,14 @@ pub(super) fn laser_fields(p: &MachineProfile, builtin: bool) -> Vec<MachineFiel
         ),
         field("laser_mode", "Laser mode", on(v.laser_mode), "", s, builtin),
     ];
+    // The dialect states its own S maximum (Smoothieware 1, Marlin 255): the field shows it, greyed, and
+    // keeps the stored number for GRBL, grblHAL and `FluidNC` (ux-notes 9.3).
+    if let Some(max) = curvyo_laser_core::job::stated_max(v.output_format)
+        && let Some(f) = out.iter_mut().find(|f| f.key == "max_power")
+    {
+        f.value = max.to_string();
+        f.greyed = Some(SET_BY_DIALECT);
+    }
     for f in &mut out {
         let read = match f.key {
             "width" | "height" => ReadField::WorkArea,
@@ -122,15 +134,20 @@ pub(super) fn laser_fields(p: &MachineProfile, builtin: bool) -> Vec<MachineFiel
             builtin,
         ),
         field("air_assist", "Air assist", on(v.air_assist), "", s, builtin),
-        laser_output(v.output_format, builtin),
+        laser_output(v, builtin, outputs),
     ]);
     out
 }
 
-/// A laser's Output (`specs/qg91-machine-heads` adrs H14): a pick of GRBL and grblHAL on an own
+/// A laser's Output (`specs/qg91-machine-heads` adrs H14, `bkdk` slice 4): a pick of the five laser dialects on an own
 /// machine, "Output GRBL" on a built-in.
-fn laser_output(format: curvyo_laser_core::OutputFormat, builtin: bool) -> MachineFieldView {
+fn laser_output(
+    v: &curvyo_laser_core::ProfileValues,
+    builtin: bool,
+    outputs: bool,
+) -> MachineFieldView {
     use curvyo_laser_core::OutputFormat;
+    let format = v.output_format;
     let name = curvyo_laser_core::job::name;
     if builtin {
         return field(
@@ -153,20 +170,59 @@ fn laser_output(format: curvyo_laser_core::OutputFormat, builtin: bool) -> Machi
     pick.rows = Some(
         OutputFormat::ALL
             .iter()
-            .map(|f| super::PickRowView {
-                id: f.as_str(),
-                name: name(*f),
-                detail: "",
-                status: (!f.hardware_tested()).then_some(super::UNTESTED_ON_HARDWARE),
-                selected: *f == format,
-            })
+            .map(|f| laser_pick_row(v, *f, outputs))
             .collect(),
     );
     pick
 }
 
+/// The cause of Max power while the dialect states its own maximum.
+const SET_BY_DIALECT: &str = "Set by the dialect";
+
+/// The pick row of `format` for a machine of `v`: line 2 names the first thing the dialect cannot
+/// write of this machine, `status_full` every one (`specs/bkdk` ux-notes 9.2). The row stays pickable.
+fn laser_pick_row(
+    v: &curvyo_laser_core::ProfileValues,
+    format: curvyo_laser_core::OutputFormat,
+    outputs: bool,
+) -> super::PickRowView {
+    let lacks = curvyo_laser_core::job::format_lacks(v, format, outputs);
+    let conflicts: Vec<String> = lacks
+        .iter()
+        .map(|lack| curvyo_laser_core::job::lack_sentence(format, *lack))
+        .collect();
+    let untested = (!format.hardware_tested()).then_some(super::UNTESTED_ON_HARDWARE);
+    let status = match (untested, lacks.first()) {
+        (Some(word), Some(lack)) => Some(format!(
+            "{word} · {}",
+            curvyo_laser_core::job::lack_short(*lack)
+        )),
+        (Some(word), None) => Some(word.to_owned()),
+        (None, Some(lack)) => Some(curvyo_laser_core::job::lack_short(*lack).to_owned()),
+        (None, None) => None,
+    };
+    super::PickRowView {
+        id: format.as_str(),
+        name: curvyo_laser_core::job::name(format),
+        detail: "",
+        status,
+        status_full: (!conflicts.is_empty()).then(|| {
+            untested.map_or_else(
+                || conflicts.join(", "),
+                |word| format!("{word}, {}", conflicts.join(", ")),
+            )
+        }),
+        conflicts: if format == v.output_format {
+            conflicts
+        } else {
+            Vec::new()
+        },
+        selected: format == v.output_format,
+    }
+}
+
 /// The Focus point mode's pulse (`specs/0118` 35 a, W60 to W62), greyed while Laser mode is off;
-/// GRBL is the only laser output.
+/// the pulse is a setting of the machine, whatever its dialect.
 fn pulse_fields(v: &curvyo_laser_core::ProfileValues, builtin: bool) -> [MachineFieldView; 3] {
     let (s, n) = (FieldKind::Switch, FieldKind::Number);
     let pulse = |mut f: MachineFieldView| {
@@ -392,6 +448,8 @@ fn embroidery_output(
                 name: f.label(),
                 detail: f.maker(),
                 status: None,
+                status_full: None,
+                conflicts: Vec::new(),
                 selected: *f == format,
             })
             .collect(),
@@ -494,18 +552,26 @@ pub(super) fn cnc_fields(v: &curvyo_cnc_core::CncValues, builtin: bool) -> Vec<M
             true,
         ));
     } else if !v.output_format.uses_change_setup() {
-        let text = FieldKind::Text;
-        out.push(field(
-            "tool_change_scenarios",
-            "Tool change scenarios",
-            "Manual only, no live link".to_owned(),
-            "",
-            text,
-            true,
-        ));
+        out.push(manual_change_field(v.output_format));
     }
     // Send's connector sits in the Connection group (`0161` criterion 100), not among the fields.
     out
+}
+
+/// The tool-change line of a dialect that runs no change description: Smoothie and Duet take jobs,
+/// the job pauses, he changes the tool and Resume continues (`specs/bkdk` UX 8.2, S3j-C14); the
+/// others stay manual with no live link.
+fn manual_change_field(format: curvyo_cnc_core::OutputFormat) -> MachineFieldView {
+    let (key, label, value) = if format.can_send() {
+        ("tool_change", "Tool change", "Manual")
+    } else {
+        (
+            "tool_change_scenarios",
+            "Tool change scenarios",
+            "Manual only, no live link",
+        )
+    };
+    field(key, label, value.to_owned(), "", FieldKind::Text, true)
 }
 
 /// A CNC machine's Output format (`specs/0161` criterion 84, UX 22.1): a pick of the dialects
@@ -537,7 +603,9 @@ fn cnc_output(format: curvyo_cnc_core::OutputFormat, builtin: bool) -> MachineFi
                 id: f.key(),
                 name: f.label(),
                 detail: f.pick_detail(),
-                status: (!f.hardware_tested()).then_some(super::UNTESTED_ON_HARDWARE),
+                status: (!f.hardware_tested()).then(|| super::UNTESTED_ON_HARDWARE.to_owned()),
+                status_full: None,
+                conflicts: Vec::new(),
                 selected: *f == format,
             })
             .collect(),

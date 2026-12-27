@@ -31,9 +31,8 @@ pub(super) const POSITION_UNKNOWN: &str = "Position unknown";
 /// are machine positions, which name no place after a reset (adrs X8; `specs/3q0n` S7-C23).
 const CHANGE_NEEDS_HOME: &str = "Tool change needs a homed machine";
 
-/// The cause of a continue on `LinuxCNC` while its joints are not homed (S1-C34): the operator
-/// homes at the controller, so the answer is no `HomeRequired`.
-pub(super) const LINUXCNC_NOT_HOMED: &str = "LinuxCNC is not homed";
+/// The cause of a laser entry on a controller whose restart entry is a spindle's (S4-C12): the pair of the GRBL family only.
+const NOT_FOR_LASER: &str = "Not for laser jobs yet";
 
 /// How far below the top of the Z travel a retract without a change plan stops: the top is where
 /// the limit switch trips, and a homed GRBL stands its pull-off (`$27`, 1 mm as shipped) below it.
@@ -168,8 +167,9 @@ impl Machine {
         // retracts in work coordinates and has nothing to home.
         let homed = || {
             (mill(item) && !self.homed && !self.no_home()).then(|| {
-                if self.family == crate::canonical::Family::LinuxCnc {
-                    LINUXCNC_NOT_HOMED.to_owned()
+                let row = crate::canonical::row(self.family);
+                if row.homed_at_controller {
+                    format!("{} is not homed", row.name)
                 } else {
                     restart::NOT_HOMED.to_owned()
                 }
@@ -198,7 +198,7 @@ impl Machine {
     /// `LinuxCNC` names its Z travel from the INI; without it, and without a change plan's safe Z,
     /// the top a retract goes below is unknown (a fixed height could run X and Y into the material).
     fn z_top_unknown(&self, job_id: Uuid) -> bool {
-        self.family == crate::canonical::Family::LinuxCnc
+        crate::canonical::row(self.family).names_travel
             && !self.change_plans.contains_key(&job_id)
             && self.travel.and_then(|t| t.z).is_none()
     }
@@ -215,10 +215,20 @@ impl Machine {
             .then(|| Retract::Machine(self.retract_z(job_id)))
     }
 
+    /// Whether `item` is a laser job on a controller that has no laser restart entry (Smoothieware, Duet).
+    fn laser_not_continuable(&self, item: &Item) -> bool {
+        item.entry.shape().mode == Some(JobMode::Laser)
+            && !crate::canonical::row(self.family).laser_continue
+    }
+
     /// The first cause that refuses a continue of `item` at `line` now; `None` when it would run:
     /// why no point is released, the tool changes, the state, the controller's word, the laser
     /// mode, the position.
     fn restart_cause(&self, plan: &Plan, line: u32, item: &Item) -> Option<String> {
+        // First: the list greys Continue job on the row, as it does for any other cause (UX 9.6).
+        if self.laser_not_continuable(item) {
+            return Some(NOT_FOR_LASER.to_owned());
+        }
         let changes = || {
             self.change_plans
                 .get(&item.entry.job_id)
@@ -406,9 +416,14 @@ impl Machine {
         }
         let machine_retract = mill(item) && !self.no_home();
         if !self.homed && (self.change_plans.contains_key(&job_id) || machine_retract) {
-            if self.family == crate::canonical::Family::LinuxCnc {
-                // Curvyo does not home LinuxCNC: its operator does, at the controller.
-                Self::error(out, ErrorCode::WrongState, LINUXCNC_NOT_HOMED);
+            let row = crate::canonical::row(self.family);
+            if row.homed_at_controller {
+                // Curvyo does not home these controllers: the operator does, at the controller.
+                Self::error(
+                    out,
+                    ErrorCode::WrongState,
+                    &format!("{} is not homed", row.name),
+                );
             } else {
                 Self::error(out, ErrorCode::HomeRequired, "Home the machine first");
             }
@@ -439,6 +454,12 @@ impl Machine {
             );
             return None;
         };
+        // The restart entry of a laser job is the GRBL pair's only (S4-C12, Proposal): the entry
+        // written for the others is a spindle's, so a laser job there is refused by name.
+        if self.laser_not_continuable(item) {
+            Self::error(out, ErrorCode::NotForController, NOT_FOR_LASER);
+            return None;
+        }
         if self.options.start_rule == StartRule::OwnerConfirms && peer.role == Role::Member {
             Self::error(out, ErrorCode::OwnerRequired, "Only an owner may continue.");
             return None;

@@ -11,7 +11,6 @@ use machine_formats_core::gcode::canonical;
 use machine_formats_core::gcode::{
     AirChoice, AirFlow, AirOutput, HookId, LaserSection, MachineConfig,
 };
-use machine_formats_core::laser::Dialect;
 
 #[path = "canonical_context.rs"]
 mod canonical_context;
@@ -59,10 +58,7 @@ fn check(format: OutputFormat, job: &Job, air: Option<&AirOut>, direct: &[u8]) {
 /// no percent steps (the config's marker always does).
 fn config_of(format: OutputFormat, job: &Job, air: Option<&AirOut>) -> Option<LaserSection> {
     let context = canonical_context(job, air);
-    let mut section = LaserSection::new(match format {
-        OutputFormat::Grbl => Dialect::Grbl,
-        OutputFormat::GrblHal => Dialect::GrblHal,
-    });
+    let mut section = LaserSection::new(curvyo_laser_core::job::dialect(format));
     section.header = context.header_lines;
     section.footer = context.footer_lines;
     section.air = match air {
@@ -106,8 +102,11 @@ fn connector_takes(
         return;
     }
     let family = match format {
-        OutputFormat::Grbl => Family::Grbl,
+        OutputFormat::Grbl | OutputFormat::FluidNc => Family::Grbl,
         OutputFormat::GrblHal => Family::GrblHal,
+        OutputFormat::Smoothie => Family::Smoothie,
+        // no connector family takes Marlin's file (export only)
+        OutputFormat::Marlin => return,
     };
     let mut m = Machine::new(Options::default())
         .speaking(WireDialect::Gcode, Some(JobMode::Laser))
@@ -226,10 +225,7 @@ fn output_takes(format: OutputFormat, job: &Job, air: Option<&AirOut>, direct: &
         config: Some(&config),
         ..Setup::default()
     };
-    let key = match format {
-        OutputFormat::Grbl => "laser-grbl",
-        OutputFormat::GrblHal => "laser-grblhal",
-    };
+    let key = curvyo_laser_core::job::dialect(format).key();
     let facts = Facts {
         s_max: context.max_power,
         air: None,
@@ -248,13 +244,13 @@ pub fn write(format: OutputFormat, job: &Job) -> Vec<u8> {
 }
 
 pub fn write_with_air(format: OutputFormat, job: &Job, air: Option<&AirOut>) -> Vec<u8> {
-    let direct = curvyo_laser_core::job::write_with_air(format, job, air);
+    let direct = curvyo_laser_core::job::write_with_air(format, job, air).unwrap();
     check(format, job, air, &direct);
     direct
 }
 
 pub fn write_with_marks(format: OutputFormat, job: &Job, air: Option<&AirOut>) -> Written {
-    let direct = curvyo_laser_core::job::write_with_marks(format, job, air);
+    let direct = curvyo_laser_core::job::write_with_marks(format, job, air).unwrap();
     check(format, job, air, &direct.bytes);
     direct
 }

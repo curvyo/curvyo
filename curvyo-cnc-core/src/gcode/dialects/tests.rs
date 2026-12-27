@@ -23,7 +23,7 @@ fn c1_c7_c10_c16_c26_twelve_dialects_in_the_pick_order_with_extension_and_send()
     assert_eq!(
         send,
         [
-            true, true, true, true, false, false, true, false, false, false, false, false
+            true, true, true, true, false, false, true, false, false, true, true, false
         ]
     );
     for f in OutputFormat::ALL {

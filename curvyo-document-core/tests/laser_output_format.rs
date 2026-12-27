@@ -226,6 +226,30 @@ fn damaged_values_are_kept_as_stored_and_saved_back_unchanged() {
     assert_eq!(profile["output_format"], json!("marlin"));
 }
 
+fn unknown_format_bytes() -> Vec<u8> {
+    let d = Document::new(1);
+    laser(&d, &copy(json!({"output_format": "reprap"})));
+    pack(&d, "0.1.0").unwrap()
+}
+
+/// A spelling no build knows (a newer Curvyo's format): kept as stored and saved back unchanged,
+/// never read as GRBL. The editor's block is tested on this golden in `curvyo-editor-wasm`
+/// (`tests/unknown_output_format_golden.rs`).
+#[test]
+fn an_unknown_output_format_is_kept_as_stored_and_saved_back_unchanged() {
+    let bytes = read_or_write(
+        "laser_output_unknown_format_v110.curvyo",
+        unknown_format_bytes,
+    );
+    assert_eq!(format_of(&bytes), 110);
+    let d = open_unchanged(&bytes);
+    let pages = d.manufacturings();
+    assert_eq!(
+        pages[0].profile.as_ref().unwrap()["output_format"],
+        json!("reprap")
+    );
+}
+
 #[test]
 fn a_file_of_the_first_build_keeps_its_two_registers_untouched() {
     // The registers of PR #371's build (`start_from`, `home_first`) are unknown process registers

@@ -5,7 +5,7 @@
 use curvyo_document_core::NodeId;
 use curvyo_laser_core::job::{
     Cause, CheckText, Issue, Names, NumbersLine, RunFacts, Severity, Start, Targets, check_text,
-    duration_text, estimate_text, extension, file_type, lengths_text, machine_line, numbers_text,
+    duration_text, estimate_text, extension, lengths_text, machine_line, numbers_text,
     read_output_settings, start_text,
 };
 use curvyo_laser_core::operations::Summary;
@@ -215,8 +215,8 @@ pub struct ExportView {
     pub enabled: bool,
     /// The first block's text: the tooltip and description of the disabled button.
     pub tooltip: Option<String>,
-    /// The save dialog's file type ("GRBL G-code").
-    pub file_type: &'static str,
+    /// The save dialog's file type ("GRBL G-code", then ", untested on hardware" where it applies).
+    pub file_type: String,
     /// The extension without its dot ("gcode").
     pub extension: &'static str,
 }
@@ -339,6 +339,8 @@ impl Session {
         // A config this Curvyo cannot read greys Export beside the other checks (S1b-C23); Send
         // is the connector's and stays as it is.
         let config_cause = self.page_config_export_cause();
+        // What the dialect cannot write of this job: Export's cause beside the other checks, and Send's.
+        let dialect_cause = super::send::dialect_refusal(&job);
         let mut send = self.send_view(&job, first_block.clone());
         if view_only && let Some(send) = send.as_mut() {
             send.enabled = false;
@@ -373,14 +375,24 @@ impl Session {
                 .chain(self.head_mismatch_checks())
                 .chain(self.addon_checks())
                 .chain(config_cause.map(crate::session::machines::config_check))
+                .chain(
+                    dialect_cause
+                        .as_deref()
+                        .map(crate::session::machines::config_check),
+                )
                 .collect(),
             total: self
                 .total_view(&job, facts.summary.as_ref())
                 .map(|total| if stale { stale_total(total) } else { total }),
             export: ExportView {
-                enabled: gate.export_allowed() && !view_only && config_cause.is_none(),
-                tooltip: first_block.or_else(|| config_cause.map(str::to_owned)),
-                file_type: file_type(format),
+                enabled: gate.export_allowed()
+                    && !view_only
+                    && config_cause.is_none()
+                    && dialect_cause.is_none(),
+                tooltip: first_block
+                    .or_else(|| config_cause.map(str::to_owned))
+                    .or(dialect_cause),
+                file_type: super::export::file_type_line(format),
                 extension: extension(format),
             },
             send,

@@ -57,8 +57,9 @@ export interface StatusMessage {
   detail?: string | null;
   /** In `Done { Stopped }`: who stopped the job as `jobs.log` names it (`specs/yccg-cloud` criterion 119); absent otherwise. */
   stopped_by?: string | null;
-  /** The job waits for the controller itself (`specs/bkdk` S1-C31): `tool_change` while LinuxCNC's `M6` waits. */
-  wait?: "tool_change" | "other" | null;
+  /** The job waits for the controller itself (`specs/bkdk` S1-C31): `tool_change` while LinuxCNC's `M6` waits, `draining` while a pending Pause waits for a
+   * Smoothieware queue or a Duet rather than for homing. */
+  wait?: "tool_change" | "draining" | "other" | null;
   /** A Pause waits for the controller's first moment to hold (`specs/0133`); absent when false. */
   pause_pending?: boolean;
   /** The member whose start or resume waits for an owner (`specs/0128`); absent otherwise. */
@@ -130,6 +131,14 @@ export interface Session {
 
 /** The state line while a Pause waits for the job's homing to end (`specs/0133` UX notes H1). */
 export const PAUSE_PENDING_TEXT = "Pause after homing";
+
+/** Whether a pending Pause waits for the job's own homing (every status that does not say it
+ * drains). A pending Pause of Smoothieware (the queue drains) or the Duet (pausing, or an upload)
+ * has no cause text: the state line says "Running" until the controller is held (`specs/bkdk`
+ * UX 8.5). */
+export function pauseWaitsForHoming(status: StatusMessage | null): boolean {
+  return status?.pause_pending === true && status.wait !== "draining";
+}
 
 /** The connector refused a Pause: no job runs (the Home button's homing, `specs/0133` H8). */
 export const NO_JOB_TO_PAUSE_TEXT = "No job to pause";
@@ -572,7 +581,7 @@ export function jobStateLine(
       // A Pause or Resume the controller did not take ("No control of LinuxCNC", `specs/bkdk` UX 1.4):
       // the run goes on, the bar stays.
       if (stateFailure(status) !== null) return failure(stateFailure(status) as string);
-      if (status.pause_pending === true) return neutral(PAUSE_PENDING_TEXT);
+      if (pauseWaitsForHoming(status)) return neutral(PAUSE_PENDING_TEXT);
       // A restart from a line (`specs/0118` W73): the move first, then the job's own lines.
       if (status.job?.from_line != null) {
         const from = formatCount(status.job.from_line);
@@ -603,6 +612,8 @@ export function jobStateLine(
         case "Stopped":
           // A cutter buffers what it received and has no abort every model takes (criterion 97).
           if (unit === "commands") return neutral(CUTTER_STOPPED_TEXT);
+          // A Duet stopped before its file began (`specs/bkdk` S3j-C12) ran nothing: line 0 is no line.
+          if (line === 0) return neutral(status.stopped_by ? `Stopped by ${status.stopped_by}` : "Stopped");
           return neutral(stoppedText ? stoppedText(line, status.stopped_by ?? "") : `Stopped at line ${formatCount(line)}`);
         case "Failed":
           return failure(status.detail ?? `Failed at line ${formatCount(line)}`);

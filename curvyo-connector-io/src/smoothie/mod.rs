@@ -1,26 +1,35 @@
 //! Smoothieware as a controller kind (ADR xc9v decision 2, slice 10b): the settings are its
 //! `config` file, read over the console with `cat` and written per key with `config-set` and a
-//! `config-get` read-back; Stop is the only motion message it takes, and every other one is
-//! refused before it reaches here (S10a-C9's gate).
+//! `config-get` read-back; from `specs/bkdk` slice 3 it also takes jobs and their Pause, Resume and
+//! Stop (below), and every other motion message is refused before it reaches here (S10a-C9's gate).
 //!
 //! A write is a dialogue in steps, driven by the answers `advance` is given: read the file again
 //! and compare its hash with the sender's base (a changed file writes nothing), keep a verified
 //! backup of the bytes just read on this host, then one `config-set` and one `config-get` per
 //! changed key, stopping at the first error or mismatch, and a last read of the file. The words
 //! of the console are in `console.rs` and **unverified** until the machine simulator (issue 58).
+//!
+//! A job (`specs/bkdk` slice 3) is streamed one line at a time on the same link (`stream.rs`,
+//! `job.rs`, driven from `jobs.rs`); settings and a job are never in flight together.
 
 pub mod console;
+mod job;
+#[cfg(test)]
+mod job_tests;
+mod jobs;
+mod stream;
 #[cfg(test)]
 mod tests;
 
 use std::path::PathBuf;
 use std::time::Duration;
 
+use curvyo_connector_core::canonical::{Family, dialect_keys};
 use curvyo_connector_core::ini::{FileHash, MAX_INI_BYTES, SettingsFile};
 use curvyo_connector_core::{
-    ControllerCommand, ControllerInfo, Dialect, ErrorCode, Event, Job, JobMode, SettingKey,
-    SettingResult, SettingText, SettingWrite, SettingsSource, SettingsTable, WriteOutcome,
-    apply_for, parse_for, rows_for,
+    ControllerCommand, ControllerInfo, Dialect, ErrorCode, Event, Job, JobMode, Millimetres,
+    SettingKey, SettingResult, SettingText, SettingWrite, SettingsSource, SettingsTable,
+    WriteOutcome, apply_for, parse_for, rows_for,
 };
 
 use crate::controller::{Advance, Controller};
@@ -75,6 +84,17 @@ pub struct SmoothieController {
     link_up: bool,
     since: Duration,
     now: Duration,
+    /// The job in flight, if any (`jobs.rs`).
+    run: Option<job::Run>,
+    /// The lines the board printed, for a job.
+    lines: console::Lines,
+    /// What a halting Stop left in flight is ignored until this time.
+    quiet_until: Duration,
+    /// The board halted a job (`!!`): it is asked until it is not in `Alarm` any more.
+    alarmed: bool,
+    next_alarm_poll: Duration,
+    /// The last machine and work position a `?` report gave.
+    told_position: Option<([Millimetres; 3], [Millimetres; 3])>,
 }
 
 fn file_of(path: &str, bytes: &[u8]) -> Result<SettingsFile, FileError> {
@@ -113,6 +133,12 @@ impl SmoothieController {
             link_up: false,
             since: Duration::ZERO,
             now: Duration::ZERO,
+            run: None,
+            lines: console::Lines::default(),
+            quiet_until: Duration::ZERO,
+            alarmed: false,
+            next_alarm_poll: Duration::ZERO,
+            told_position: None,
         }
     }
 
@@ -325,7 +351,7 @@ impl SmoothieController {
 impl Controller for SmoothieController {
     fn info(&self) -> Option<ControllerInfo> {
         Some(ControllerInfo {
-            dialect_keys: None,
+            dialect_keys: Some(dialect_keys(Family::Smoothie)),
             name: "Smoothieware".to_owned(),
             firmware: String::new(),
             dialect: Dialect::Gcode,
@@ -339,12 +365,25 @@ impl Controller for SmoothieController {
     fn command(
         &mut self,
         command: &ControllerCommand,
-        _job: Option<&Job>,
+        job: Option<&Job>,
         at: Duration,
     ) -> Vec<Event> {
         self.now = at;
         let busy = !matches!(self.step, Step::Idle);
         match command {
+            ControllerCommand::Start { .. }
+            | ControllerCommand::StartAt { .. }
+            | ControllerCommand::Pause
+            | ControllerCommand::Resume => self.job_command(command, job, at),
+            ControllerCommand::ReadSettings if self.run.is_some() => {
+                vec![Event::SettingsRefused(jobs::BUSY_JOB.to_owned())]
+            }
+            ControllerCommand::WriteSettings { .. } if self.run.is_some() => {
+                vec![Self::write_failed(
+                    ErrorCode::WrongState,
+                    format!("Settings are not written now: {}.", jobs::BUSY_JOB),
+                )]
+            }
             ControllerCommand::ReadSettings if !self.link_up => {
                 vec![Self::read_failed(SOURCE.unreachable_words().to_owned())]
             }
@@ -382,13 +421,9 @@ impl Controller for SmoothieController {
                 self.step = Step::Base(rows.clone(), base.clone());
                 Vec::new()
             }
-            ControllerCommand::Stop => {
-                if self.link_up {
-                    self.out.extend_from_slice(console::STOP.as_bytes());
-                }
-                Vec::new()
-            }
-            // Every other command is refused before it reaches here (S10a-C9); none has a byte.
+            ControllerCommand::Stop => self.stop_command(at),
+            // Every other command (motion, points, the change guide) is refused before it reaches
+            // here (S10a-C9, S3j-C1); none has a byte.
             _ => Vec::new(),
         }
     }
@@ -396,7 +431,9 @@ impl Controller for SmoothieController {
     fn advance(&mut self, read: &[u8], at: Duration) -> Advance {
         self.now = at;
         let mut events = Vec::new();
-        if !matches!(self.step, Step::Idle) {
+        if matches!(self.step, Step::Idle) {
+            events = self.job_advance(read, at);
+        } else {
             match self.answers.feed(read) {
                 Ok(Some(answer)) => events = self.took(&answer),
                 Ok(None) => {
@@ -419,10 +456,20 @@ impl Controller for SmoothieController {
         self.answers.clear();
         self.out.clear();
         if up {
-            Vec::new()
+            self.link_events()
         } else {
-            self.give_up("Smoothieware was lost")
+            let mut events = self.give_up("Smoothieware was lost");
+            events.extend(self.job_lost());
+            events
         }
+    }
+
+    fn takes_jobs(&self) -> bool {
+        true
+    }
+
+    fn abort_held(&mut self, at: Duration) {
+        self.abort_held_job(at);
     }
 
     fn stop_only(&self) -> Option<&'static str> {

@@ -67,6 +67,8 @@ mod acceptance_bkdk_s1b_6_tester;
 mod acceptance_bkdk_s1b_nofallback_gaps_tester;
 #[path = "acceptance_bkdk_s2_tester.rs"]
 mod acceptance_bkdk_s2_tester;
+#[path = "acceptance_bkdk_s3j_tester.rs"]
+mod acceptance_bkdk_s3j_tester;
 #[path = "acceptance_crx6_slice1_tester.rs"]
 mod acceptance_crx6_slice1_tester;
 #[path = "acceptance_crx6_slice2_tester.rs"]
@@ -93,12 +95,16 @@ mod crx6_fixed;
 mod crx6_setup;
 #[path = "duet_3q0n_s10c.rs"]
 mod duet_3q0n_s10c;
+#[path = "duet_jobs_bkdk_s3j.rs"]
+mod duet_jobs_bkdk_s3j;
 #[path = "end_to_end.rs"]
 mod end_to_end;
 #[path = "enrol_cloud.rs"]
 mod enrol_cloud;
 #[path = "fire_3q0n_s12.rs"]
 mod fire_3q0n_s12;
+#[path = "fluidnc_virtual_bkdk_s4.rs"]
+mod fluidnc_virtual_bkdk_s4;
 #[path = "focus_hub.rs"]
 mod focus_hub;
 #[path = "frame_hub.rs"]
@@ -231,6 +237,8 @@ mod points_hub_3q0n_s4c;
 mod probe_3q0n_s16;
 #[path = "probe_modal_3q0n_s16.rs"]
 mod probe_modal_3q0n_s16;
+#[path = "require_home_notice_bkdk_s3j.rs"]
+mod require_home_notice_bkdk_s3j;
 #[path = "restart_hub.rs"]
 mod restart_hub;
 #[path = "rotation_cloud.rs"]
@@ -259,6 +267,10 @@ mod service_setup_0128;
 mod shutdown_0169;
 #[path = "smoothie_3q0n_s10b.rs"]
 mod smoothie_3q0n_s10b;
+#[path = "smoothie_jobs_bkdk_s3j.rs"]
+mod smoothie_jobs_bkdk_s3j;
+#[path = "smoothie_pty_bkdk_s3j.rs"]
+mod smoothie_pty_bkdk_s3j;
 #[path = "test_run_3q0n_s4b.rs"]
 mod test_run_3q0n_s4b;
 #[path = "tool_change_3q0n_s7.rs"]
@@ -299,3 +311,5 @@ fn every_test_file_is_in_a_test_binary() {
     }
     assert!(missing.is_empty(), "in no test binary: {missing:?}");
 }
+#[path = "acceptance_bkdk_s4_c12_tester.rs"]
+mod acceptance_bkdk_s4_c12_tester;

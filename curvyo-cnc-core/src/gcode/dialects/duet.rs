@@ -13,7 +13,7 @@ pub(super) const FACTS: Dialect = Dialect {
     file_type: "Duet / RRF G-code",
     extension: "g",
     pick_detail: ".g",
-    can_send: false,
+    can_send: true,
     manual_change: true,
     controller_changes: false,
     hardware: None,

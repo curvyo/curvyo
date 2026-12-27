@@ -132,7 +132,7 @@ fn c5_c14_c24_c29_the_v108_golden_reads_back_each_new_controller() {
             "Smoothie",
             "Smoothie G-code",
             "gcode",
-            false,
+            true,
             "\nG21 G90 G17 G94\n",
         ),
         (
@@ -140,7 +140,7 @@ fn c5_c14_c24_c29_the_v108_golden_reads_back_each_new_controller() {
             "Duet / RRF",
             "Duet / RRF G-code",
             "g",
-            false,
+            true,
             "\nM453\n",
         ),
         (

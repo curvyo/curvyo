@@ -7,9 +7,6 @@ use crate::message::{JobMode, Message, State};
 use crate::millimetres::Millimetres;
 use crate::restart;
 
-/// The cause of a `LinuxCNC` continue while the controller names no tool in the spindle.
-pub(super) const TOOL_UNKNOWN: &str = "LinuxCNC did not report the tool in the spindle";
-
 impl Machine {
     /// The restart goes to the controller: the entry lines, then the job from its line.
     pub(super) fn run_restart(&mut self, out: &mut Output) {
@@ -51,12 +48,17 @@ impl Machine {
             if let Some(cause) = self.tool_mismatch(modal) {
                 return self.give_back(Some(cause), out);
             }
-            match length {
-                _ if self.family == crate::canonical::Family::LinuxCnc => {
-                    restart::linuxcnc_entry(modal, retract)
+            match (crate::canonical::row(self.family).entry, length) {
+                (crate::canonical::Entry::LinuxCnc, _) => restart::linuxcnc_entry(modal, retract),
+                (crate::canonical::Entry::Plain(dialect), _) => {
+                    restart::plain_entry(modal, retract, dialect)
                 }
-                Some(length) => restart::sensor_entry(modal, retract, length.offset),
-                None => restart::mill_entry(modal, retract),
+                (crate::canonical::Entry::MillOrSensor, Some(length)) => {
+                    restart::sensor_entry(modal, retract, length.offset)
+                }
+                (crate::canonical::Entry::MillOrSensor, None) => {
+                    restart::mill_entry(modal, retract)
+                }
             }
         } else {
             restart::entry(modal, z_now)
@@ -81,7 +83,8 @@ impl Machine {
     /// Why a `LinuxCNC` continue cannot go on: the tool in the spindle is not the job's at the
     /// line (the entry's `G43` would take the other tool's length).
     fn tool_mismatch(&self, modal: &crate::modal::Modal) -> Option<String> {
-        if self.family != crate::canonical::Family::LinuxCnc {
+        let row = crate::canonical::row(self.family);
+        if !row.tool_from_controller {
             return None;
         }
         match (modal.tool, self.tool_in_spindle) {
@@ -90,7 +93,10 @@ impl Machine {
             )),
             // The job is at a tool and the controller has not said which one stands: `G43` would
             // take any tool's length.
-            (Some(_), None) => Some(TOOL_UNKNOWN.to_owned()),
+            (Some(_), None) => Some(format!(
+                "{} did not report the tool in the spindle",
+                row.name
+            )),
             _ => None,
         }
     }

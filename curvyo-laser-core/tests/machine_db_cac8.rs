@@ -138,16 +138,14 @@ fn the_state_rule_names_a_placeholder_an_unknown_controller_and_a_pickable_entry
     }
     assert_eq!(output_format_of("grbl"), Some(OutputFormat::Grbl));
     assert_eq!(output_format_of("grblhal"), Some(OutputFormat::GrblHal));
-    for never in [
-        "ruida",
-        "marlin",
-        "fluidnc",
-        "ezcad",
-        "mach3",
-        "smoothieware",
-        "GRBL",
-        "",
-    ] {
+    // Since bkdk slice 4 each of these three is its own format, never GRBL (S4-C9).
+    assert_eq!(output_format_of("fluidnc"), Some(OutputFormat::FluidNc));
+    assert_eq!(output_format_of("marlin"), Some(OutputFormat::Marlin));
+    assert_eq!(
+        output_format_of("smoothieware"),
+        Some(OutputFormat::Smoothie)
+    );
+    for never in ["ruida", "ezcad", "mach3", "GRBL", ""] {
         assert_eq!(
             output_format_of(never),
             None,

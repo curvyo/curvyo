@@ -353,6 +353,12 @@ impl WasmSession {
         self.session.set_send_dialect_keys(keys);
     }
 
+    /// The name the page connector reports for its controller (`ControllerInfo.name`, `specs/bkdk`
+    /// S3j-C14); `""` while unknown. Session state, never saved.
+    pub fn set_send_controller_name(&mut self, name: &str) {
+        self.session.set_send_controller_name(name);
+    }
+
     /// The canonical versions the page connector reads, joined by commas
     /// (`Welcome.formats.canonical`, `specs/bkdk` S1b-C36); `""` while unknown.
     pub fn set_send_canonical(&mut self, versions: &str) {

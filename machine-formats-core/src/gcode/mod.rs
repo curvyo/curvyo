@@ -48,7 +48,7 @@ pub use switch::{OutputWord, Switch};
 pub use text::{MAX_LINE, comment, number, written};
 
 use header::header_lines;
-use rules::{ArcWords, ChangeStyle, DrillStyle, DwellUnit, Rules};
+use rules::{ArcWords, ChangeStyle, DrillStyle, Rules};
 use writer::Writer;
 
 /// `{name}` of `line` replaced by each value: the maker's header and footer lines.

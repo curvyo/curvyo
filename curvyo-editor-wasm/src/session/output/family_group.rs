@@ -243,7 +243,7 @@ impl Session {
             export: ExportView {
                 enabled: allowed,
                 tooltip: first_block,
-                file_type,
+                file_type: file_type.to_owned(),
                 extension,
             },
             send,

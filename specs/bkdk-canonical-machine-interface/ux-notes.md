@@ -1,4 +1,4 @@
-# UX notes: Canonical machine interface (`bkdk`), slices 1, 1b and 2
+# UX notes: Canonical machine interface (`bkdk`), slices 1, 1b, 2, 3 and 4
 
 ux-engineer, 2026-12-23, fifth pass (the customer's answers of 2026-12-23 applied: Frage fssz C, hcqq B, 0wpc B,
 7c26 A, 0faj, js0z A, 2xpa B, vg4t B; Frage 9xh5 C, 2026-12-24). Sixth pass 2026-12-25: review of the step 6 build;
@@ -7,7 +7,9 @@ job..., the `NAK` lines, the wait line's number, a stop at a tool change), each 
 decision (each such place says "built 2026-12-26"), and section 5's rows are in `docs/design-system.md`. These notes cover slice 1 (S1-C1 to S1-C42) and slice 1b (S1b-C1 to S1b-C31) of
 [specification.md](specification.md) in the product owner's restated revision of 2026-12-23 (Status Ready). Eighth
 pass 2026-12-27: section 7 covers slice 2, Outputs (S2-C1 to S2-C17), before its build; sections 1 to 6 are unchanged.
-Slices 3 to 5 get notes when they are scheduled. Everything marked **(Proposal)** is vetoable at the demo. Light theme only.
+Ninth pass 2026-12-27: section 8 covers slice 3, Smoothie and Duet jobs (S3j-C1 to S3j-C16), before its build; sections 1
+to 7 are unchanged. Tenth pass 2026-12-27: section 9 covers slice 4, further G-code laser dialects (S4-C1 to S4-C15),
+before its build; sections 1 to 8 are unchanged. Slice 5 gets notes when it is scheduled. Everything marked **(Proposal)** is vetoable at the demo. Light theme only.
 
 Checked against:
 - the built code: `MachineBody.tsx` (`hasSettings`), `curvyo-editor-wasm/src/session/machines/mod.rs`
@@ -936,3 +938,452 @@ Setup from the guide's section "Hooks without hardware": the connector with `--h
 9. A member app: the rows read-only, values as text, no Add output, no Edit, no Delete.
 10. Keyboard only: Add output, Name, ..., Enter writes; Delete twice on a row removes it and the focus goes to the next
     row's Edit.
+
+## 8. Slice 3: Smoothie and Duet jobs (S3j-C1 to S3j-C16)
+
+ux-engineer, 2026-12-27, before the build. Checked against the spec's section "Slice 3: Smoothie and Duet jobs", sections
+1.2 to 1.7 and 7.2, 7.9 here, `3q0n` ux-notes 19 (the Settings tab on a file source), `x0k2` ux-notes 1, 8, 9 and 11, the
+goldens `cnc_smoothie_tool_change.gcode` and `cnc_duet_tool_change.g` (the comment `;Tool change: T2 Flat 3.175 mm` stands
+on the line before `M600` and `M226`) and the built code: `send.rs` (`send_key_cause`, `send_shape_cause`), `fields.rs`
+(the tool-change line), `machineControls.ts` (`drivesLinuxcnc`, `startResumeCause`, `toolChangeLine`, `cannotHome`),
+`manual_change.rs` (the manual pause's probe). The connector already names the controllers **Smoothieware** and **Duet**
+and refuses with "Not for {name} yet" (`hub/stop_only.rs`); these notes keep those two names everywhere. No new colour
+token, no new component kind, no new control, no new shortcut. Examples: the connector `workshop-pi`, the machines
+`Bed mill` (Smoothie) and `Router` (Duet), the file `box.gcode`.
+
+### 8.1 What changes, in one look
+
+| Who | Change |
+|---|---|
+| GRBL family, LinuxCNC | **Nothing visible.** |
+| A CNC machine whose Output is Smoothie or Duet / RRF | It gets what a LinuxCNC mill got in slice 1: the Connection group, the Machine pane toggle (Settings only, as `3q0n` 19.1), Send to machine and the Machine controls footer with jobs. Home, Jog, Frame and Unlock stay greyed. |
+| The CNC body's tool-change line on these two | "Tool change scenarios · Manual only, no live link" becomes **"Tool change · Manual"** (8.2) |
+| A tool change in a running job | the job pauses at the dialect's pause, the state line names the change, **Resume** continues (8.5) |
+
+### 8.2 Picking the machine, the body line
+
+- **No new picker.** The rows **Smoothie** (`.gcode`) and **Duet / RRF** (`.g`) of the "Output format pick" keep their
+  second line "Untested on hardware". With `can_send` true (S3j-C14) the pick shows the Connection group, as 1.2 item 3.
+- **Connector program group** (`0169`): text rows as built ("Controller Smoothieware", "Port /dev/ttyACM0" or "Host
+  192.168.1.20:23"; "Controller Duet", "Host 192.168.1.30"). No Smoothie or Duet item in the Controller pick
+  **(Proposal**, as 1.2 item 4); the customer sets the connector up with `connector.toml` and `curvyoctl apply-config`.
+- **Machine pane:** Settings only, no tab strip (`3q0n` 19.1, accepted). 1.2 item 5's rule is read by family **(Proposal)**:
+  while the connector's `dialect_keys` name `mill-linuxcnc`, `mill-smoothie` or `mill-duet` (or, from a connector that
+  names no keys, the controller name `LinuxCNC`, `Smoothieware` or `Duet`), the Set up and Jog views are absent and a
+  remembered Set up or Jog tab opens Settings.
+- **The body line (Proposal; changes the accepted `3q0n` 11.13 line for these two dialects, see "open" in the lead's
+  report).** Today a Smoothie or Duet body shows "Tool change scenarios · Manual only, no live link", which is false
+  once the link exists. It becomes **"Tool change · Manual"**: the label a GRBL machine's Set up gives the same act (the
+  job pauses, the operator changes the tool by hand, Resume continues). Not "Controller does this": on Smoothie the
+  connector holds the stream and the press of Resume in Curvyo continues; the controller changes nothing.
+- **The probe fields stay** on a Smoothie body (Probe, Plate, Distance, Probe feed; Smoothie reads GRBL's probe words,
+  `manual_change.rs`). With the probe on, the job carries the clip pauses, `G38.2` and `G10 L20 P0` as written lines; they
+  are streamed like any line (**Proposal**, permit over refuse; Smoothieware documents both words). Each clip pause is a
+  pause of 8.5 with its own comment. The Duet body has no probe fields, as today.
+
+### 8.3 Send to machine: causes
+
+**One rule for the controller's name (Proposal).** Wherever slice 1 says "LinuxCNC" in a greyed cause or a refusal, a
+Smoothie or Duet connector says **"Smoothieware"** or **"Duet"**: the name the connector sends, read from the dialect
+keys first (1.4's rule). The app holds one table, key to name: `mill-linuxcnc` LinuxCNC, `mill-smoothie` Smoothieware,
+`mill-duet` Duet.
+
+**The key cause names the connector's controller (Proposal; the spec's S3j-C14 names "This connector's controller does
+not take this dialect").** That text stays for a page and a connector of the same family that still differ (the built
+`KEY_NOT_TAKEN`). Across families the cause says what is at the other end, the pattern of 1.3; the built fallback "This
+connector drives a GRBL machine" would otherwise call a Smoothie board GRBL:
+
+| Page's Output \ connector's keys | GRBL family | LinuxCNC | Smoothieware | Duet | unknown |
+|---|---|---|---|---|---|
+| GRBL, GRBL M3, grblHAL, GRBL-STM | none (by family, 1.3) | "This connector drives a LinuxCNC machine" | **"This connector drives a Smoothieware machine"** | **"This connector drives a Duet machine"** | none |
+| LinuxCNC | "This connector drives a GRBL machine" | none | **"... a Smoothieware machine"** | **"... a Duet machine"** | none |
+| Smoothie | "This connector drives a GRBL machine" | "This connector drives a LinuxCNC machine" | none | **"... a Duet machine"** | none |
+| Duet / RRF | "This connector drives a GRBL machine" | "This connector drives a LinuxCNC machine" | **"... a Smoothieware machine"** | none | none |
+
+**Other causes**, each greyed in place (tooltip line 2, sr-only description), in 2.1's one order:
+- a laser page on a Smoothie or Duet connector: **"Smoothieware takes spindle jobs only for now"**, **"Duet takes spindle
+  jobs only for now"** (the connector's `ModeMismatch` words). As LinuxCNC's, they win over the key cause: they say more
+  exactly what is wrong.
+- a connector that names the controller Smoothieware or Duet and sends **no** dialect keys (one older than slice 3, which
+  refuses every job): **"This machine needs a newer connector"** (S1b-C36's words) **(Proposal**; without it Send would be
+  enabled and the press would end in "Not received: Not for Smoothieware yet").
+- a moved machine whose job writes an output: **"Output 1: Smoothieware takes no outputs yet"** ("Output 1: Duet takes no
+  outputs yet"), in 7.9's place.
+
+**Refusals after the press** use 1.3's rule, the connector's words after "Not received: " or "Not started: ". Examples:
+"Not received: Smoothieware takes spindle jobs only for now", "Not received: Line 41: the Touch plate change is not for
+Smoothieware yet" (8.5), "Not started: Settings are being written" (a settings write runs, S3j-C1, the GRBL words).
+
+**Export job file** is never greyed for the connector (R-SYS-002), except by 7.9's output rule: a job that uses an output on
+these dialects greys Export with "Output 1: Smoothieware takes no outputs yet" and the Output check line reads the same with
+`TriangleAlert` (S3j-C6, S2-C9).
+
+### 8.4 Machine controls footer
+
+Row "Machine controls (Operations tab) (`0118`)" and "CNC machine controls", unchanged in shape; the table of 1.4 with the
+controller's name:
+
+| Control | On Smoothieware and Duet |
+|---|---|
+| Start / Resume, Pause, Stop | enabled by the built rules. **Resume at a tool change is enabled** (8.5): the pause uses GRBL's hold form, never LinuxCNC's `wait`, so `startResumeCause` does not grey it |
+| Start while the board runs something else (Duet: a file started at its own panel) | **not greyed in slice 3** (the Duet link reports no board state outside a Curvyo job); a press is refused with **"The Duet is busy: processing"** (the Duet's `state.status` word, ADR C29) **(Proposal)**; Send holds the job as for any state other than Idle |
+| Send job... | enabled; an E1 file goes as a canonical job, any other file as dialect text (1.4) |
+| Home, the Jog toggle, the Frame button, Unlock | greyed **"Not for Smoothieware yet"**, **"Not for Duet yet"**, Tab stop kept. Also during the change pause: GRBL enables Home and the pad there (`inToolChange`), these controllers do not |
+| The Frame pick | stays enabled |
+
+**Halted (Proposal).** A Smoothie `!!` (its kill button, or a halt after an error) and a Duet `halted` (an emergency stop)
+end a running job. The job block shows one line at a time: first the job's end, "Failed at line 41: Smoothieware halted"
+("... Duet halted", 8.5, alert once); when the connector then reports the state Alarm, **"Alarm: Halted"** replaces it,
+as for any alarm after a job (built order: the state line follows the state). The interrupted row keeps "Interrupted at
+line 41". A halt outside a job shows "Alarm: Halted" alone. Unlock is greyed "Not for … yet"; the line clears by itself
+when the board reports Idle again (as 1.4's `AlarmCleared`). Stop stays. No line says how to reset the board (no tips).
+
+### 8.5 The job block
+
+The `0064` form, no new state word. The counts are the lines the connector streams (Smoothie) or the lines of the file
+the Duet runs, mapped from its file position (Duet), never canonical blocks (2.9).
+
+| State | State line | Announced |
+|---|---|---|
+| Held | "Ready: box.gcode" | as built |
+| Duet, Start pressed, upload and read-back running | **"Running"** from the press (**Proposal**, fix round 2: the connector's state machine has one Running for every controller, and the upload is a few seconds); a refusal follows as "Not started: <cause>"; Pause is busy with no cause text, and Stop ends it Stopped with no interrupted row, nothing ran (S3j-C12) | nothing (the start is said once, at Running) |
+| Running | "Running 120 / 412", elapsed time, bar | as built |
+| Paused by Pause (Smoothie hold; Duet `pausing` and `paused`) | "Paused" | as built |
+| **Paused at the tool change** (S3j-C5, S3j-C12) | **"Paused at line 41: Tool change: T2 Flat 3.175 mm"**: the built GRBL hold line (`toolChangeLine`), the comment before the pause word as the connector sends it in `Status.tool_change`. **n is the line of `M600` or `M226`** in the operator's file. A hand-written file with no comment there: **"Paused at line 41: Tool change"** (the spec's words). No guide, no chip, no measurement row | polite, once |
+| A clip pause of the probe (Smoothie, 8.2) | "Paused at line n: <its comment>", same form | polite, once |
+| Paused at the Duet's own panel | "Paused"; Resume in Curvyo sends `M24`; a resume at the panel shows Running | as built |
+| Done | "Completed, 412 lines" | as built |
+| Stopped | "Stopped at line 1,482" | alert, as built |
+| Stopped before the Duet started the file (a Stop pressed during the gate, upload or read-back) | **"Stopped"**, or "Stopped by <client>", no line (line 0 is no line: nothing ran, no interrupted row) **(Proposal)** | alert |
+| Smoothie `error:` | **"Failed at line 41: <the text after `error:`>"**, the built `failed_at` form; the row comes back as "Interrupted at line 41" | alert, as built |
+| Smoothie `!!` | **"Failed at line 41: Smoothieware halted"** **(Proposal)** | alert |
+| Duet: link lost, no answer, `cancelling`, an unknown status, the file ended early, a Stop that did not take | **"Failed at line 41: Lost the link to the Duet"**, **"... The Duet did not answer"**, **"... Cancelled at the Duet"**, **"... Duet reported <status>"**, **"... The Duet ended the job early"**, **"... The Duet did not stop"** **(Proposal**, the connector's words, as built in `duet/response.rs`, `duet/run.rs` and `duet/run/end.rs`); never Done (S3j-C12) | alert |
+| Smoothie: no answer to a line | **"Failed at line 41: Smoothieware did not answer"** (`smoothie/job.rs`) **(Proposal)** | alert |
+| Duet `halted` | **"Failed at line 41: Duet halted"** **(Proposal)** | alert |
+
+**Not started (Duet, S3j-C11)**, the footer's built failure line (`role="alert"`, until the next press or state change),
+nothing run, the job stays held:
+- **"Not started: The upload was refused (err <n>)"**;
+- **"Not started: The file read back differs from the job"** (the read-back);
+- **"Not started: Duet is not homed"** (a Continue job's start, 8.6).
+- **"Not started: Duet is halted"** (the gate found `state.status` `halted`, `duet/run.rs`) and **"Not started: The Duet is busy: <status>"** **(Proposal**, the connector's words);
+- **"Not started: The Duet did not answer"** and the other `Fail` words of `duet/response.rs` ("The Duet asks for a password", "The Duet has no free session", "The Duet ended the session", "The Duet closed the connection", "The Duet answered in a form Curvyo does not read");
+- **Smoothie words (Proposal**, the connector's, `smoothie/job.rs`, `smoothie/jobs.rs`): **"Not started: Smoothieware is halted (!!)"** (the gate found `!!`), **"Not started: Smoothieware did not answer"**, **"Not started: Controller state: <word>"** (the board is in a state that takes no job, e.g. `Run`), **"Lost the link to Smoothieware"** (after "Failed at line n: " or "Not started: "), **"Smoothieware is still stopping"** (a press while a Stop is draining) and **"Smoothieware is busy with its settings"** (a job press while a settings write runs).
+- **"Smoothieware is busy with a job"** and **"Duet is busy with a job"**: the refusal of a settings step while a run is active (`BUSY_JOB`), the connector's words.
+
+**The files on the Duet's card (ADR fmbs decision 6).** The connector writes two fixed files, `0:/gcodes/curvyo-job.g` for a job
+and `0:/gcodes/curvyo-continue.g` for a Continue job, never a name taken from the job: an operator's file is never overwritten
+and the card holds two of Curvyo's files at most. The job block shows the job's own name, not the card's.
+
+**Tool-change scenarios Curvyo's guide would run** (S3j-C5): Send job... and Send to machine answer "Not received: Line
+41: the Touch plate change is not for Smoothieware yet" ("... Tool length sensor ...", "... Plate on the workpiece ...";
+"... Duet yet"): the scenario's label as the Set up tab shows it, never a letter (built in fix round 2; the spec and C29 say the same). It arises only from a moved machine whose config holds such a description (switched
+from GRBL, or written by hand).
+
+### 8.6 Continue job
+
+The interrupted row offers **Continue job** as on GRBL and LinuxCNC (`x0k2` section 1, 1.5 here). Press count in the
+common case: 2 (Continue job, Continue from line).
+- **Greyed in the Continue bar** with "Not for Smoothieware yet" or "Not for Duet yet": the Machine step's Home and
+  Unlock, **New tool**, **Workpiece moved** (1.5's list).
+- **Smoothieware has no homed flag (Proposal).** The app treats it as a machine that cannot home (`cannotHome` true by its
+  key): no Machine step for homing; a "Position unknown" from the connector goes to the Workpiece step, whose confirm makes
+  the position the owner's word (`x0k2` criterion 21), never to a greyed Home. An "Alarm: Halted" is the Machine step's
+  Alarm and clears when the board reports Idle.
+- **Duet** reports `move.axes[].homed`. An unhomed Duet shows the Machine step "Not homed" with Home greyed "Not for
+  Duet yet"; the step follows the status and clears once the Duet reports its axes homed (the connector pushes the
+  change; homed at the board's own panel). A Start that races it reads "Not started: Duet is not homed". **Cancel**
+  always leaves the bar, so no state is reached that no press can leave.
+- **A stop at a tool change:** 1.5's rule. The Tool step reads **"Stopped at a tool change"** as a plain status with no
+  button, Start is enabled, and the entry begins at the change's pause, so the job pauses there with 8.5's line and Resume
+  continues. If the connector cannot enter there, Continue job is greyed "Not for Smoothieware yet" ("... Duet yet") on
+  that row.
+- **Causes from the job text** (`x0k2` section 9, cause 3), built words: "Retract height unknown" (Duet without an `M208`
+  Z and without a safe Z, S3j-C13), "Cannot rebuild the state before line 41: G92" (S3j-C7).
+
+### 8.7 Outputs group (7.2) and Send job... refusals (7.9)
+
+- **7.2's state table gains one row** after "Connected to LinuxCNC": **Connected to Smoothieware or Duet**: heading and
+  rows; Add output greyed **"Smoothieware takes no outputs yet"** ("Duet takes no outputs yet"); hand controls greyed, same
+  words (S3j-C6, S3j-C13).
+- **7.9's Send job... list gains:** "Not received: Line 12: Smoothieware takes no outputs yet", "Not received: Line 12: Duet
+  takes no outputs yet". Nothing is held, nothing sent, nothing uploaded.
+- **Settings tab:** unchanged (`3q0n` 19). Confirm write is greyed "A job is running" during a job (built). A Duet with no
+  `config.g` path keeps its Settings state line and takes jobs (S3j-C10).
+
+### 8.8 Keyboard, focus and screen reader
+
+- No new control, no new Tab stop, no new shortcut. Every control greyed "Not for … yet" keeps its Tab stop, two-line
+  tooltip and sr-only description; a press does nothing (1.7).
+- A cause appearing or clearing, the change pause, a halt: the focus never moves.
+- **Announced:** the change pause and a clip pause (polite, once, in `ControlsBody`'s region, as GRBL's hold); the failure
+  lines of 8.5 and "Not received: ...", "Not started: ..." (`role="alert"`). **Never announced:** an upload, a read-back that
+  matched, a resume.
+
+### 8.9 Texts of slice 3 (each at most 70 characters)
+
+| Text | Where |
+|---|---|
+| "Tool change · Manual" | CNC body line, Smoothie and Duet |
+| "This connector drives a Smoothieware machine", "This connector drives a Duet machine" | Send's key cause |
+| "Smoothieware takes spindle jobs only for now", "Duet takes spindle jobs only for now" | Send's cause, "Not received: " |
+| "This machine needs a newer connector" | Send's cause, a connector older than slice 3 |
+| "Output 1: Smoothieware takes no outputs yet", "Output 1: Duet takes no outputs yet" | Send's and Export's cause, Output check |
+| "Smoothieware takes no outputs yet", "Duet takes no outputs yet" | Add output and hand controls |
+| "Line 12: Smoothieware takes no outputs yet", "Line 12: Duet takes no outputs yet" | Send job... "Not received: " |
+| "Not for Smoothieware yet", "Not for Duet yet" | Home, Jog, Frame, Unlock, New tool, Workpiece moved, Continue job |
+| "The Duet is busy: processing" | A Start on a busy Duet, refused at the press (`WrongState`); not greyed beforehand (technical-debt.md) |
+| "Paused at line 41: Tool change: T2 Flat 3.175 mm", "Paused at line 41: Tool change" | job block |
+| "Failed at line 41: <text>", "Smoothieware halted", "Duet halted", "Lost the link to the Duet", "The Duet did not answer", "Cancelled at the Duet", "Duet reported <status>" | job block, interrupted row |
+| "Alarm: Halted" | job block |
+| "The upload was refused (err <n>)", "The file read back differs from the job", "Duet is not homed", "Duet is halted", "The Duet did not answer" | after "Not started: " |
+| "Smoothieware is halted (!!)", "Smoothieware did not answer", "Controller state: <word>" | after "Not started: " |
+| "Lost the link to Smoothieware", "Smoothieware is still stopping", "Smoothieware is busy with its settings" | after "Failed at line n: " or "Not started: ", or the refusal of a press |
+| "The Duet ended the job early", "The Duet did not stop", "Smoothieware did not answer" | after "Failed at line n: " |
+| "Smoothieware is busy with a job", "Duet is busy with a job" | a settings step refused while a run is active |
+| "Line 41: the Touch plate change is not for Smoothieware yet" (with "Not received: " and the longest label, "Plate on the workpiece", over 70: the line wraps, as 7.9's one long text) | "Not received: " |
+
+### 8.10 Design-system rows (land with the build)
+
+- **"LinuxCNC controls (`bkdk` slice 1)"** becomes **"Controllers without Curvyo motion (`bkdk` slices 1 and 3)"**:
+  LinuxCNC, Smoothieware, Duet, recognised by the key table of 8.3; "Not for <name> yet"; Settings only; the LinuxCNC `M6`
+  wait stays LinuxCNC's; the Smoothie and Duet change pause is the GRBL hold line with Resume enabled; "Alarm: Halted".
+- **"Send to machine button (`0125`)":** the key-cause matrix of 8.3, the spindle-only words, the older-connector cause.
+- **"Output format pick":** the Smoothie and Duet / RRF rows unlock the Connection group; their body line "Tool change ·
+  Manual".
+- **"Job list (`0132`)":** Continue on Smoothieware as a machine that cannot home; the Duet's Machine step.
+- **"Outputs group (`bkdk` slice 2)":** the state row of 8.7.
+
+### 8.11 Tester checklist (slice 3, `smoothie_virtual` and `duet_virtual`, no hardware; S3j-C15)
+
+Setup from the guide's section "Smoothie and Duet without hardware".
+1. Add a CNC machine, Output Smoothie: the Connection group shows, the body line reads "Tool change · Manual".
+2. Pair: Send shows; the Machine pane shows Settings only; Home, Jog, Frame are greyed "Not for Smoothieware yet".
+3. A two-part page: Send, Send. Running, then "Completed, n lines"; the double's log of moves shows the page's moves.
+4. A tool-change page: "Paused at line n: Tool change: T2 ..." with n the `M600` line, announced once; Resume is enabled
+   and continues; Home and the Jog toggle stay greyed during the pause.
+5. `--error-at-line 41`: "Failed at line 41: <text>", the row "Interrupted at line 41", Continue job, Continue from line
+   runs on without a Home step.
+6. A laser page on this connector: Send greyed "Smoothieware takes spindle jobs only for now". A GRBL page: "This connector
+   drives a Smoothieware machine". A Smoothie page on the virtual GRBL: "This connector drives a GRBL machine".
+7. Send job... with a file holding `M64 P1`: "Not received: Line n: Smoothieware takes no outputs yet", nothing held.
+8. Repeat 1 to 7 with `duet_virtual` and Output Duet / RRF ("Duet" in every text; the pause line names the `M226` line).
+   In addition: Start shows busy, then Running; an unhomed double gives the Continue bar's Machine step "Not homed" with
+   Home greyed "Not for Duet yet", and Cancel leaves the bar; a read-back mismatch the double raises gives "Not started:
+   The file read back differs from the job".
+9. Keyboard only: Tab reaches every greyed control with its tooltip; a press on it does nothing.
+
+## 9. Slice 4: Further G-code laser dialects (S4-C1 to S4-C15)
+
+ux-engineer, 2026-12-27, before the build. Checked against the spec's section "Slice 4: Further G-code laser dialects",
+sections 1.3, 2.1, 2.6, 7.9 and 8.2 to 8.11 here, `t049` ux-notes 3 and its line 23 (no "Export only" caption), `cac8`
+ux-notes 10.3 (the machine pick's rows), `qg91` ux-notes 14.4 (the air check lines), `docs/guides/format-features.md`
+(the view-only words) and the built code: `machines/fields.rs` (`laser_fields`, `laser_output`, `cnc_output`),
+`machines/mod.rs` (`PickRowView`, `UNTESTED_ON_HARDWARE`), `InlinePickList.tsx` (row `status`, `statusFull`,
+`disabled`), `output/send.rs` (`CONTROLLERS`, `drives_cause`, `spindle_only_cause`, `KEY_NOT_TAKEN`, `no_s_max`),
+`output/addon_send.rs` (`ANALOG_NEEDS_GRBLHAL`), `machineControls.ts` (`WITHOUT_MOTION`), `job_write_program.rs`
+(`constant_power = !laser_mode`: the **Laser mode** switch picks the power mode). No new colour token, no new component
+kind, no new control, no new Tab stop, no new shortcut, no hint and no success text (S4-C10). Examples: the connector
+`workshop-pi`, the laser `Diode 20`.
+
+**Names (Proposal).** The firmware names are the controllers' names as slice 3 spells them: **Smoothieware**, **FluidNC**,
+**Marlin**, in a cause, a refusal and a "Not for ... yet", and the same in the pick rows, the Machines tab's line 2, the
+machine pick's line 2 and the save dialog's type line ("Smoothieware G-code, untested on hardware"), as S4-C8's list says.
+The CNC pick's row of the same firmware is still named "Smoothieware" (slice 3); the lead may rename it later.
+
+### 9.1 What changes, in one look
+
+| Who | Change |
+|---|---|
+| GRBL and grblHAL lasers | **Nothing visible** (S4-C1, S4-C15), the save dialog's type line included ("grblHAL G-code" as before). The Output pick has three more rows. |
+| A laser whose Output is FluidNC | What a GRBL laser has: Connection group, Send to machine, the full Machine pane and footer on a GRBL connector. |
+| A laser whose Output is Smoothieware | What a Smoothieware mill got in slice 3: Connection group, Send, Settings-only Machine pane, footer with jobs; Home, Jog, Frame greyed. |
+| A laser whose Output is Marlin | Export job file only: Send, the Connection group, the Maintenance section, the Machine pane toggle and the footer are **absent**, values kept (the Maintenance tasks stay on the connector). |
+| Max power on Smoothieware and Marlin | greyed **"Set by the dialect"**, showing the dialect's maximum (9.3). |
+| A laser page on a Smoothieware connector | no longer "Smoothieware takes spindle jobs only for now": it sends when its Output is Smoothieware (9.4). |
+| What a dialect cannot write (outputs, air pump, air assist, a power mode) | refused by name: the pick's row line and the line under the pick, Export and Send greyed, the Output check line (9.2, 9.5). |
+
+### 9.2 The Output format pick (laser)
+
+- **Rows (Proposal for the order):** GRBL, grblHAL, **Smoothieware**, **FluidNC**, **Marlin**: the order of `Dialect::ALL` (and S4-C8), the
+  export-only one last. `detail` stays empty, as today's two laser rows. Line 2 "Untested on hardware" on every row but
+  GRBL (`hardware_tested`), the `t049` look.
+- **Rows stay pickable** **(Proposal**, permit over refuse; the spec's "picks no one of them without the refusal showing in
+  the pick"). A row whose dialect cannot write something this machine holds keeps `disabled` false; its line 2 names the
+  first conflict after the status, in this order: outputs, air pump, air assist, power mode:
+  - "Untested on hardware · no outputs yet" (a moved machine with outputs, slice 2);
+  - "Untested on hardware · no air pump yet" (the machine has the Air pump add-on: on Smoothieware and Marlin any Drive, on FluidNC the analog Drive only, S4-C5; a FluidNC machine with the Hook Drive keeps GRBL's hook line, 9.5);
+  - "Untested on hardware · no air assist yet" (Air assist is on and the dialect's table has no air words);
+  - "Untested on hardware · no constant power" (Laser mode off, the dialect has no constant power mode; S4-C6; no row
+    lacks the dynamic mode, so "no dynamic power" never appears).
+
+  The row's `statusFull` (tooltip and accessible name) holds every conflict as the full sentences of 9.5. Line 2 is muted
+  as today, never `--field-invalid` (the row can be picked). Build consequence: `PickRowView` gains `status_full`, and
+  `status` becomes a built string per machine (today a `&'static str`).
+- **After the pick,** under the pick button, one line per conflict in that order, 12px `--toolbar-icon` with
+  `TriangleAlert` 12px (the Notice look of W9 and 7.9's check line), the button's `aria-describedby`; not live (the focus
+  is back on the button and reads it). Example: **"Smoothieware takes no air pump yet"**. The line leaves when the
+  conflict does (the add-on deleted, Laser mode switched, the Output picked back). The switches and the add-on stay
+  editable: the operator fixes the machine where the setting is, never in the pick.
+- **Marlin:** the pick hides the Connection group, Send to machine, the Maintenance section, the Machine pane toggle and the footer, as the CNC
+  export-only rows do; **no "Export only" caption** (`t049` ux-notes line 23; the missing Send button says it). The
+  connector address and every Connection value stay in the record and come back with another row (design-system row
+  "Output format pick", "values kept"). S4-C10's "shows 'Export only'" is read as this (the specification says so since 2026-12-27).
+- **A moved machine** (the connector holds the laser section, 2.1): a pick is a `SetMachineConfig` as 1b built; a key the
+  connector does not take is refused under the pick with the connector's words, nothing changes: Marlin on any connector
+  "laser.dialect: laser-marlin is not for a GRBL controller" (S4-C9, the connector's words as built). A locked pick is the plain line, as built.
+- **Built-in machines:** plain line "Output <format>", as today.
+- **An older Curvyo** reading a profile or project that names one of the three: the `format-features.md` words with the
+  feature the architect names ("Made with a newer Curvyo (uses `<feature>`, ...)"); a moved machine's config: "This
+  machine needs a newer Curvyo" on Export (2.6, S4-C15). Never shown as GRBL. No new text.
+
+### 9.3 Machine body fields
+
+- **Max power on Smoothieware and Marlin** (spec "S scale"): greyed in place, `aria-disabled`, Tab stop kept, tooltip line 2
+  and sr-only description **"Set by the dialect"**. The field shows the **dialect's maximum** with its unit, "1 S"
+  (Smoothieware) and "255 S" (Marlin), the table's stated value **(Proposal**: the stored number would read as the power in use,
+  and it is not). The stored value is kept and shows again with GRBL, grblHAL or FluidNC; no History step for the
+  switch of display. Default power (%) stays editable (it is a share of the maximum on every dialect).
+- **FluidNC:** Max power as GRBL (the profile's value at Export, the controller's `$30` at Send, S1b-C21); "The controller
+  reports no S maximum" as built when it reports none.
+- **Laser mode, Air assist, Focus pulse, Motorised Z:** unchanged and editable on all three. The cause of a mode or air
+  conflict is the pick's (9.2), not a line under each switch.
+- **The Machines tab's line 2** of the machine row and the machine pick: "400 × 400 mm · FluidNC", "... · Smoothieware",
+  "... · Marlin".
+- **The machine pick (`cac8` 10.3):** laser entries whose controller is `fluidnc`, `smoothieware` or `marlin` leave
+  "Not supported yet (<key>)" and join the pickable run (A to Z) with line 2 "<W> × <H> mm · <format>" (S4-C9). Every
+  other unmapped key keeps "Not supported yet (<key>)".
+
+### 9.4 Send to machine: the laser key causes
+
+**One table, key to name (Proposal).** `laser-smoothie` joins `mill-smoothie` as Smoothieware in the one table
+(`send.rs` `CONTROLLERS`, `machineControls.ts` `WITHOUT_MOTION`), so Settings only and "Not for Smoothieware yet" follow
+either key. `laser-fluidnc` is not in it: a FluidNC page is on a GRBL connector, whose motion Curvyo drives.
+
+| Page's Output \ connector | GRBL family | LinuxCNC | Smoothieware | Smoothieware older than slice 4 (no `laser-smoothie` key) | Duet | unknown |
+|---|---|---|---|---|---|---|
+| GRBL, grblHAL | as built | "LinuxCNC takes spindle jobs only for now" | **"This connector drives a Smoothieware machine"** (was the spindle-only words) | "Smoothieware takes spindle jobs only for now" (as built) | "Duet takes spindle jobs only for now" | none |
+| FluidNC | none; **"This machine needs a newer connector"** when its keys lack `laser-fluidnc` | "LinuxCNC takes spindle jobs only for now" | **"This connector drives a Smoothieware machine"** | "Smoothieware takes spindle jobs only for now" | "Duet takes spindle jobs only for now" | none |
+| Smoothieware | **"This connector drives a GRBL machine"** | "LinuxCNC takes spindle jobs only for now" | none | **"This machine needs a newer connector"** **(Proposal**: the fix is the connector, not the page) | "Duet takes spindle jobs only for now" | none |
+| Marlin | Send absent (9.2) | | | | | |
+
+The two "newer connector" cells rest on one fact: from slice 4 every **GRBL** connector lists `laser-fluidnc` and
+every Smoothieware connector `laser-smoothie` (S4-C9, S4-C15); a missing key there means an older connector. **grblHAL does
+not list `laser-fluidnc`** (`canonical/intake.rs`): a FluidNC page on a current grblHAL connector reads "This connector's
+controller does not take this dialect" (`KEY_NOT_TAKEN`), not "newer connector". So the FluidNC row's GRBL cell reads as
+the GRBL column only; the grblHAL column is the GRBL one except that cell (fix round 2, 2026-12-27).
+
+**After the key causes,** in 2.1's order before the copy's causes: the refusals of 9.5 ("Smoothieware takes no air pump
+yet", ...), then "The controller reports no S maximum" (FluidNC only: a Smoothieware connector reports no settings, so the
+cause never shows there). GRBL's "Laser mode is off ($32=0)" stays GRBL's and FluidNC's; never on Smoothieware.
+
+**Refusals after the press:** 1.3's rule, the connector's words after "Not received: " ("Not received: Line 12:
+Smoothieware takes no outputs yet", "Not received: laser.dialect: laser-marlin is not for a GRBL controller").
+
+### 9.5 Export job file, Output checks and Send job...
+
+**The refusal sentences (app side, Proposal; the translator's own words, "Line n: ...", are the ADR's):**
+- "<D> takes no outputs yet" (S4-C5; slice 3's words);
+- "<D> takes no air pump yet" (the Air pump add-on, analog drive or hook marker, S4-C5);
+- "<D> has no air assist word yet" (the spec's words);
+- "<D> cannot home from a job yet" (a job that homes first; Export's tooltip and the Output check line only, the pick's
+  short form "no homing yet" never shows because the machine alone does not home);
+- "<D> has no constant power mode (Laser mode off)" (S4-C6; "has no dynamic power mode" is not reachable: no row lacks it, `Lack` has no such variant; the
+  bracket names the switch that picks the mode, as the "($32=0)" of GRBL's cause does).
+
+**Export job file** is greyed with the first of them that the page's job needs (a job with no air-using operation is not
+greyed for the air pump; the power mode greys every job with a burn), tooltip line 2 and sr-only description; the Output
+check line reads the same with `TriangleAlert` (S3j-C6, S2-C9, the 2.6 pattern). Send to machine is greyed with the same
+words (9.4's order). Nothing is written, nothing is sent; no other dialect is offered.
+
+**The `qg91` 14.4 check lines** ("Analog air flow needs grblHAL: no flow written.", "Air pump hook is not available on
+the connector: no air flow set.") **do not show on Smoothieware and Marlin**: they drop the flow, and slice 4 drops nothing.
+"<D> takes no air pump yet" stands in their place. **FluidNC** reaches the hook as GRBL does: with the Hook Drive (the
+default) it keeps the hook line and shows no refusal; only the analog Drive is refused ("FluidNC takes no air pump yet").
+They stay as built for GRBL on a machine not moved (S4-C15).
+
+**Send job...** (hand-written files): a canonical file gets the connector's refusal after "Not received: " (1.3); any other
+file is dialect text and goes as given (S4-C5). Nothing new.
+
+### 9.6 Machine controls footer and the job block
+
+- **FluidNC on a GRBL connector:** GRBL's footer and Machine pane, every control by the built GRBL rules; the Controller
+  block shows the name and firmware the board reports (whether a FluidNC banner reads as GRBL is unverified, spec "Not
+  verified"); the W9 lines and the `cac8` block show when the controller reports settings, else they have no place (`cac8`).
+- **Smoothieware laser on a Smoothieware connector:** 8.4's table. The laser-only controls Focus point and Set origin live in the
+  Jog view, which a Settings-only Machine pane has not (8.2): absent, as the Jog view. The Frame row: the Frame button
+  greyed "Not for Smoothieware yet", the Frame pick enabled (8.4). No W9 line ("Laser mode differs", "Max power differs")
+  and no "Differs from machine" block: the board reports no settings.
+- **The job block:** 8.5's lines unchanged (Running n / m, Paused, Completed, Stopped at line n, "Failed at line n:
+  <text>", "Smoothieware halted"). No tool change on a laser. A Stop writes the off word first: nothing to see.
+- **Continue job on a Smoothieware laser row:** greyed **"Not for laser jobs yet"** (S4-C12's words), Tab stop kept. **On a
+  FluidNC laser row** there is no own cause: it runs on a GRBL connector and reads as GRBL (resolved; "Not for FluidNC yet" is dropped).
+
+### 9.7 Keyboard, focus and screen reader
+
+- No new control, Tab stop or shortcut. The pick keeps its roving rows; a row's accessible name is "Smoothieware, Untested on
+  hardware, Smoothieware takes no air pump yet" (name, detail, `statusFull`), as `InlinePickList` builds it.
+- Greyed Max power and every "Not for … yet" control keep their Tab stop, two-line tooltip and sr-only description; a
+  press does nothing (1.7).
+- A conflict line appearing or leaving, a cause appearing or clearing: the focus never moves; nothing is announced (the
+  pick's lines are its description). **Announced** as built: "Not received: ...", "Not started: ...", the failure lines of
+  8.5 (`role="alert"`). **Never announced:** a pick, an export, a Done.
+
+### 9.8 Texts of slice 4 (each at most 70 characters)
+
+| Text | Where |
+|---|---|
+| "FluidNC", "Smoothieware", "Marlin"; "Smoothieware G-code, untested on hardware" (and FluidNC, Marlin) | pick rows, line 2s, save dialog |
+| "Untested on hardware · no outputs yet", "... · no air pump yet", "... · no air assist yet", "... · no constant power" ("... · no dynamic power" is not reachable, see 9.5) | pick row line 2 |
+| "Smoothieware takes no outputs yet" (FluidNC, Marlin) | under the pick, Export, Send, Output check |
+| "Smoothieware takes no air pump yet" (FluidNC, Marlin) | the same places |
+| "Marlin has no air assist word yet" (Smoothieware, FluidNC) | the same places |
+| "Smoothieware cannot home from a job yet" | Export's tooltip, the Output check line |
+| "Smoothieware has no constant power mode (Laser mode off)" ("... has no dynamic power mode" is not reachable, see 9.5) | the same places |
+| "Set by the dialect" | Max power, Smoothieware and Marlin |
+| "This connector drives a Smoothieware machine", "This connector drives a GRBL machine" | Send's key cause (9.4) |
+| "This machine needs a newer connector" | Send's key cause, an older connector |
+| "laser.dialect: laser-marlin is not for a GRBL controller" (the connector's S1b-C23 sentence, as built; S4-C9 reads as this since 2026-12-27) | under the pick, "Not received: " |
+| "Not for laser jobs yet" (the row's `restart_cause`, so the button is greyed before the press; "Not for FluidNC yet" is dropped: FluidNC runs on a GRBL connector, where `laser_continue` is true, so the open point resolved to "as GRBL") | Continue job |
+| "Not for Smoothieware yet" | Home, Jog, Frame, Unlock on a Smoothieware laser (slice 3's) |
+
+### 9.9 Design-system rows (land with the build)
+
+- **"Output format pick":** the laser rows (GRBL, grblHAL, Smoothieware, FluidNC, Marlin), line 2 with the conflict, the line
+  under the pick, Marlin's absent groups (the Maintenance section too), FluidNC and Smoothieware unlocking the Connection group.
+- **"Machine block (profile picker)":** Max power greyed "Set by the dialect" showing the dialect's maximum.
+- **"Send to machine button (`0125`)":** the laser key-cause matrix of 9.4 and 9.5's refusals in 2.1's order.
+- **"Controllers without Curvyo motion (`bkdk` slices 1 and 3)":** add slice 4: `laser-smoothie` in the key table;
+  Continue job "Not for laser jobs yet".
+- **"Machine add-ons (`qg91` slice 4)":** the two check lines do not show on Smoothieware and Marlin (the refusal
+  "<D> takes no air pump yet" instead); FluidNC keeps GRBL's hook line and refuses only the analog Drive.
+- **"Machine pick (`cac8`)":** laser entries of `fluidnc`, `smoothieware`, `marlin` are pickable.
+
+### 9.10 Tester checklist (slice 4, no hardware; S4-C14)
+
+Setup from the guide's section "Laser dialects without hardware (bkdk slice 4)": the built-in virtual GRBL,
+`smoothie_virtual`, a laser page with a cut and a raster.
+1. Machines tab, an own laser: the Output pick lists GRBL, grblHAL, Smoothieware, FluidNC, Marlin; all but GRBL read
+   "Untested on hardware". Line 2 is 11 px and truncates at about 212 px: check that the conflict word ("no constant power",
+   "no air assist yet") is not cut off; the tooltip and the accessible name carry the full text.
+2. Each of the three: Export job file gives the file equal to its golden; the save dialog says "<name> G-code, untested
+   on hardware".
+3. Smoothieware and Marlin: Max power greyed "Set by the dialect", showing "1 S" and "255 S"; back to GRBL shows the stored
+   value.
+4. Add the Air pump add-on (Hook Drive): the Smoothieware and Marlin rows read "Untested on hardware · no air pump yet"
+   (FluidNC does not; with the Controller Drive it does too); pick Smoothieware: the line
+   "Smoothieware takes no air pump yet" under the pick; a page with air: Export greyed with those words, the Output check
+   line the same; no "Analog air flow needs grblHAL" line. Line 2 of the pick is not cut before the conflict word (as step 1).
+   Delete the add-on: the lines leave, Export is enabled.
+5. Marlin: no Send button, no Connection group, no Maintenance section, no Machine pane toggle, no footer; the address comes back with GRBL.
+6. FluidNC, GRBL connector on the virtual GRBL: Send, Start: Running, then "Completed, n lines"; a virtual GRBL without
+   `$30`: Send greyed "The controller reports no S maximum".
+7. Smoothieware, Smoothieware connector on `smoothie_virtual`: Send, Start, Pause, Resume, Stop; the double's log shows the burns
+   with a fraction power; Home, Jog and the Frame button greyed "Not for Smoothieware yet"; `--error-at-line`: "Failed at
+   line n: <text>" and Continue job greyed "Not for laser jobs yet".
+8. A GRBL laser page on the Smoothieware connector: Send greyed "This connector drives a Smoothieware machine"; a Smoothieware
+   laser page on the virtual GRBL: "This connector drives a GRBL machine"; a Smoothieware laser page on `duet_virtual`:
+   "Duet takes spindle jobs only for now".
+9. The machine pick: a database laser of controller `fluidnc` is pickable with "<W> × <H> mm · FluidNC".
+10. Keyboard only: Tab reaches greyed Max power and every greyed control with its tooltip; the pick's rows read their
+    conflict.

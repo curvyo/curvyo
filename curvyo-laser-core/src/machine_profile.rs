@@ -77,8 +77,10 @@ impl OriginCorner {
 }
 
 /// The file format the machine reads (ADR 0065 §3): a closed list, GRBL in `0029`, grblHAL with
-/// record 11 and the project feature `laser.grblhal` (`specs/qg91-machine-heads` adrs H14, H23). A
-/// new value is a format change (profile record `format_version`, a project feature).
+/// record 11 and the project feature `laser.grblhal` (`specs/qg91-machine-heads` adrs H14, H23),
+/// Smoothieware, `FluidNC` and Marlin with record 17 and the feature `laser.gcode_dialects`
+/// (`specs/bkdk-canonical-machine-interface` S4-C8). A new value is a format change (profile
+/// record `format_version`, a project feature).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum OutputFormat {
     /// GRBL G-code.
@@ -86,23 +88,38 @@ pub enum OutputFormat {
     Grbl,
     /// grblHAL G-code: GRBL's, plus `M67` analog outputs.
     GrblHal,
+    /// Smoothieware G-code (a table in `machine-formats-core`, unverified against firmware).
+    Smoothie,
+    /// `FluidNC` G-code (GRBL protocol, its own table).
+    FluidNc,
+    /// Marlin-like laser G-code (export only).
+    Marlin,
 }
 
 impl OutputFormat {
     /// Every format this build writes, in the order of the Machine block's pick.
-    pub const ALL: &'static [Self] = &[Self::Grbl, Self::GrblHal];
+    pub const ALL: &'static [Self] = &[
+        Self::Grbl,
+        Self::GrblHal,
+        Self::Smoothie,
+        Self::FluidNc,
+        Self::Marlin,
+    ];
 
-    /// The stored spelling (`grbl`, `grblhal`).
+    /// The stored spelling (`grbl`, `grblhal`, `smoothie`, `fluidnc`, `marlin`).
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Grbl => "grbl",
             Self::GrblHal => "grblhal",
+            Self::Smoothie => "smoothie",
+            Self::FluidNc => "fluidnc",
+            Self::Marlin => "marlin",
         }
     }
 
     /// Whether a real machine has run this dialect's files (grblHAL's `M67` scale is unverified,
-    /// adrs H16).
+    /// adrs H16; the three dialects of record 17 are written from documentation only).
     #[must_use]
     pub const fn hardware_tested(self) -> bool {
         matches!(self, Self::Grbl)
@@ -121,6 +138,18 @@ impl OutputFormat {
             .iter()
             .copied()
             .find(|format| format.as_str() == text)
+    }
+
+    /// Whether a connector takes the format's file: every format but Marlin's (export only, S4-C10).
+    #[must_use]
+    pub const fn can_send(self) -> bool {
+        !matches!(self, Self::Marlin)
+    }
+
+    /// Whether the format is one of the three of record 17 and the feature `laser.gcode_dialects`.
+    #[must_use]
+    pub const fn is_gcode_dialect(self) -> bool {
+        matches!(self, Self::Smoothie | Self::FluidNc | Self::Marlin)
     }
 }
 

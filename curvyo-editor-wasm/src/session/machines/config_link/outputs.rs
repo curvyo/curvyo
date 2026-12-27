@@ -145,6 +145,12 @@ impl Session {
         curvyo_connector_core::machine_config::read(raw).ok()
     }
 
+    /// Whether the connector holds outputs for machine `id`: a dialect that takes none refuses them.
+    pub(in crate::session) fn config_has_outputs(&self, id: &str) -> bool {
+        self.config_whole(id)
+            .is_some_and(|config| !config.outputs.is_empty())
+    }
+
     /// The config an edit of a laser machine writes when its connector reads format 2: the air
     /// pump as an output (S2-C15).
     pub(super) fn config_air_output_whole(

@@ -12,6 +12,7 @@ mod plan;
 mod program;
 mod raster;
 mod refusal;
+mod row_refusal;
 mod setup;
 mod spindle;
 mod to_cnc;
