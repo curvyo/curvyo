@@ -31,8 +31,8 @@ enum Kind {
     Motion,
     /// `MoveJob`, `RemoveJob`, `SetRunNext`: the job list.
     List,
-    /// `MoveJob`, `RestartFromLine`, `ContinueJob`, `AddServiceTask`, `EditServiceTask`, `RemoveServiceTask`, `SetMachineConfig`, `SetOutput`: only an
-    /// owner reorders, restarts or changes the maintenance tasks or the machine config (`GetServiceTasks` and
+    /// `MoveJob`, `RestartFromLine`, `ContinueJob`, `AddServiceTask`, `EditServiceTask`, `RemoveServiceTask`, `SetMachineConfig`, `SetToolTable`, `SetOutput`: only an
+    /// owner reorders, restarts or changes the maintenance tasks or the machine config or tool table (`GetServiceTasks` and
     /// `MarkServiceDone` are any paired client's).
     OwnerList,
     OwnerCall,
@@ -44,6 +44,7 @@ enum Kind {
     Arm,
 }
 
+#[allow(clippy::too_many_lines)] // one flat table, a split would only hide a row
 fn kind(message: &Message) -> Kind {
     match message {
         Message::Hello { .. } => Kind::Hello,
@@ -74,6 +75,7 @@ fn kind(message: &Message) -> Kind {
         | Message::EditServiceTask { .. }
         | Message::RemoveServiceTask { .. }
         | Message::SetMachineConfig { .. }
+        | Message::SetToolTable { .. }
         | Message::SetOutput { .. } => Kind::OwnerList,
         Message::RemoveJob { .. } | Message::SetRunNext { .. } => Kind::List,
         Message::GetConfig
@@ -118,6 +120,8 @@ fn kind(message: &Message) -> Kind {
         | Message::GetServiceTasks { .. }
         | Message::GetMachineConfig
         | Message::MachineConfig { .. }
+        | Message::GetToolTable
+        | Message::ToolTable { .. }
         | Message::GetAddons
         | Message::Addons { .. }
         | Message::MarkServiceDone { .. }

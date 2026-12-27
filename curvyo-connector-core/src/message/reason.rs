@@ -102,7 +102,7 @@ pub enum ErrorCode {
     Maintenance,
     /// The setup window of maintenance mode is closed (A5).
     MaintenanceClosed,
-    /// `ApplyConfig` carried a configuration that breaks a rule; the message names the field.
+    /// `ApplyConfig`, `SetMachineConfig` or `SetToolTable` carried a document that breaks a rule; the message names the field.
     InvalidConfig,
     /// Only an owner may send this, or the connector is configured already (A7, A9).
     OwnerRequired,
@@ -151,8 +151,8 @@ pub enum ErrorCode {
     /// does not hold: "This machine waits for your latest change"; the app sends
     /// `KeyringEntries` and starts once more (`specs/yccg-cloud` criterion 75).
     KeyringBehind,
-    /// A `SetMachineConfig` named a `base` that is not the stored file's: another owner stored
-    /// first. Nothing was stored; the current `MachineConfig` follows (`specs/bkdk` S1b-C5).
+    /// A `SetMachineConfig` or `SetToolTable` named a `base` that is not the stored file's: another owner stored
+    /// first. Nothing was stored; the current `MachineConfig` or `ToolTable` follows (`specs/bkdk` S1b-C5, `specs/cac8` C23).
     ConfigChanged,
 }
 

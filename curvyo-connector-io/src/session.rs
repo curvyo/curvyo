@@ -15,6 +15,7 @@ mod owner;
 mod pairing;
 mod service;
 mod socket;
+mod tool_table;
 
 pub(crate) use channel::{ChannelPipe, CloudPeer, serve_channel};
 use socket::Socket;
@@ -99,6 +100,8 @@ struct Session {
     service_updates: Option<Receiver<Message>>,
     /// The config pushes of a connection that sent `GetMachineConfig`.
     config_updates: Option<Receiver<Message>>,
+    /// The tool table pushes of a connection that sent `GetToolTable`.
+    tool_table_updates: Option<Receiver<Message>>,
     /// The client asked for the units form of the maintenance tasks (MM11).
     service_units: bool,
     /// The add-ons this connection follows once it sent `GetAddons` (ADR gy9m R8).
@@ -245,6 +248,7 @@ impl Session {
             cloud_heads: Vec::new(),
             service_updates: None,
             config_updates: None,
+            tool_table_updates: None,
             service_units: false,
             addon_updates: None,
             place,
@@ -493,6 +497,7 @@ impl Session {
         }
         if !self.flush_service(socket)
             || !self.flush_machine_config(socket)
+            || !self.flush_tool_table(socket)
             || !self.flush_addons(socket)
         {
             return false;
@@ -617,6 +622,7 @@ impl Session {
         })
     }
 
+    #[allow(clippy::too_many_lines)] // one flat table of messages
     fn on_logged_in(&mut self, socket: &mut Socket, message: Message, peer: &Peer) -> bool {
         let now = Instant::now();
         if let Some(answer) = self.hub.stop_only_answer(&message, now) {
@@ -683,6 +689,9 @@ impl Session {
             | Message::MarkServiceDone { .. } => self.on_service(socket, message, peer),
             Message::GetMachineConfig | Message::SetMachineConfig { .. } => {
                 self.on_machine_config(socket, message, peer)
+            }
+            Message::GetToolTable | Message::SetToolTable { .. } => {
+                self.on_tool_table(socket, message, peer)
             }
             Message::GetAddons => self.on_get_addons(socket),
             Message::GetCloud => send(socket, self.hub.cloud()),

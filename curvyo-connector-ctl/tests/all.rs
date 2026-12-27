@@ -55,6 +55,8 @@ mod points_3q0n_s4c;
 mod settings_3q0n;
 #[path = "smoothie_3q0n_s10b.rs"]
 mod smoothie_3q0n_s10b;
+#[path = "tools_cac8.rs"]
+mod tools_cac8;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

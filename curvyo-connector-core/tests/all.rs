@@ -135,6 +135,8 @@ mod golden_meter_zxzg;
 mod golden_restart_0118;
 #[path = "golden_service_zxzg.rs"]
 mod golden_service_zxzg;
+#[path = "golden_tool_table_cac8.rs"]
+mod golden_tool_table_cac8;
 #[path = "golden_yccg_d1.rs"]
 mod golden_yccg_d1;
 #[path = "golden_yccg_d2c.rs"]
@@ -232,6 +234,8 @@ fn every_test_file_is_in_a_test_binary() {
 }
 #[path = "reference_marks_x0k2_slice7.rs"]
 mod reference_marks_x0k2_slice7;
+#[path = "tool_table_cac8.rs"]
+mod tool_table_cac8;
 #[path = "tool_x0k2_slice3.rs"]
 mod tool_x0k2_slice3;
 #[path = "two_points_x0k2_slice6.rs"]

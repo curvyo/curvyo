@@ -94,6 +94,10 @@ pub struct CncProfile {
     /// record only, never copied to a page, and kept out of `CncValues` so a page does not
     /// differ from its profile by it (`specs/cac8` MS3).
     pub travel_taken: Option<DocumentSize>,
+    /// The copy of the machine's tool table the connector last held (record format 21), kept
+    /// as the JSON object it arrived as: on the record only, never copied to a page, and read
+    /// by the editor, which knows the table's rules (`specs/cac8` MS22).
+    pub tool_table: Option<serde_json::Value>,
     /// The named fixture sets, as a laser profile holds them (`specs/0161-cnc-output` criterion
     /// 22, ADR 0060); never on a built-in.
     pub fixture_sets: Vec<curvyo_document_core::FixtureSetRecord>,

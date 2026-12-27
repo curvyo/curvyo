@@ -27,6 +27,7 @@ mod settings_read;
 mod settings_write;
 mod setup;
 mod stop_only;
+mod tool_table;
 
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
@@ -94,6 +95,8 @@ pub(crate) struct Inner {
     service: service::ServiceState,
     /// The stored machine config and the connections that follow it.
     machine_config: machine_config::ConfigState,
+    /// The stored tool table and the connections that follow it.
+    tool_table: tool_table::TableState,
     pub(crate) notices: Notices,
     /// Bytes the controller produced outside the serial thread's turn.
     pending_write: Vec<u8>,
@@ -278,6 +281,7 @@ impl Hub {
         let service = crate::service_store::load(&settings.state_dir);
         let (machine_config, config_dropped) =
             machine_config::start(&settings.state_dir, &mut machine);
+        let (tool_table, table_dropped) = tool_table::start(&settings.state_dir);
         machine.restore(loaded.restored.items.clone());
         machine.adopt_blocks(loaded.blocks.clone());
         let hub = Self {
@@ -296,6 +300,7 @@ impl Hub {
                 restart_returned: false,
                 service: service::ServiceState::new(service.list),
                 machine_config,
+                tool_table,
                 notices: Notices::new(notices),
                 pending_write: Vec::new(),
                 mode: HubMode::Foreground,
@@ -341,6 +346,7 @@ impl Hub {
         hub.log_restore(&loaded);
         hub.log_service_restore(service.dropped.as_deref());
         hub.log_machine_config_restore(config_dropped.as_deref());
+        hub.log_tool_table_restore(table_dropped.as_deref());
         {
             let mut inner = hub.lock();
             inner.stored_ids = inner

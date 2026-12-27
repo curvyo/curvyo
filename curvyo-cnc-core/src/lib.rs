@@ -214,7 +214,8 @@ pub use tool_file::{
     read_tool_record, write_tool_record,
 };
 pub use tool_runs::{
-    GROUP_BY_TOOL_FIELD, TOOL_ORDER_FIELD, ToolRun, grouped_order, run_order, tool_order, tool_runs,
+    GROUP_BY_TOOL_FIELD, TOOL_ORDER_FIELD, ToolRun, grouped_order, renumber, run_order, tool_order,
+    tool_runs,
 };
 pub use tools::{
     DEFAULT_TOOL_ID, FluteForm, MATERIAL_FIELD, TOOLS_FIELD, Tool, ToolKind, read_tools,

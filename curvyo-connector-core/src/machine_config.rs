@@ -39,7 +39,7 @@ fn refused(text: impl Into<String>) -> ConfigRefusal {
 }
 
 /// The path of a read error, `config` for the whole document.
-fn at(path: &serde_path_to_error::Path) -> String {
+pub(crate) fn at(path: &serde_path_to_error::Path) -> String {
     let text = path.to_string();
     if text == "." {
         "config".to_owned()

@@ -282,7 +282,7 @@ fn a_travel_taken_below_format_20_or_out_of_range_is_damaged() {
         read_record(&name, &wild, no_sets),
         Err(RecordError::Damaged)
     );
-    let newer = text.replacen("\"format_version\": 20", "\"format_version\": 21", 1);
+    let newer = text.replacen("\"format_version\": 20", "\"format_version\": 22", 1);
     assert_eq!(read_record(&name, &newer, no_sets), Err(RecordError::Newer));
 }
 

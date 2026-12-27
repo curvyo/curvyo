@@ -245,30 +245,30 @@ first for core logic; every wire message and the record format get goldens.
 
 ## Tasks
 Core (Rust, tests first)
-- [ ] 1. `connector-core` `tool_table/`: write first one fixture per rule of C35 (number range and repeat, name empty and
+- [x] 1. (built 2026-12-27, see "Built" below) `connector-core` `tool_table/`: write first one fixture per rule of C35 (number range and repeat, name empty and
   over 40, repeated `tool_id`, length range, feed, plunge, rpm below 1, step-down range, more than 99 rows, each expecting its
   dotted path; a number no pocket holds is valid), the unknown-format and newer-format cases, and `pockets.rs` table tests
   for `pocket_of` and the swap `pick` (first pocket of the number; swap with the row's old pocket; no changer shows "—").
   Then `ToolTable { format: 1, tools }`, `TableTool`, `load`, and the rules (MS18, MS20, MS23). In `curvyo-cnc-core/tests/`
   `the_tool_table_ranges_are_the_library_ranges` (step-down and name limit equal the library's); tech-debt entry for the
   copied limits. (C25, C26 rule, C28, C35, C41)
-- [ ] 2. `connector-core` wire: `GetToolTable`, `SetToolTable { table, base }`, `ToolTable { table, base }` as raw JSON in
+- [x] 2. (built 2026-12-27, see "Built, step 2") `connector-core` wire: `GetToolTable`, `SetToolTable { table, base }`, `ToolTable { table, base }` as raw JSON in
   `message/mod.rs`, `codec.rs`, `access.rs` (owner list and any-paired list), docs of `ConfigChanged` and `InvalidConfig`
   naming both records; goldens `get_tool_table.json`, `set_tool_table.json`, `set_tool_table_first.json`, `tool_table.json`,
   `tool_table_none.json`, round-trip and access tests (member set is `OwnerRequired`). Additive: no existing golden changes.
   (C21, C23, C28)
-- [ ] 3. `connector-io`: (a) behaviour-preserving rename `machine_config_store.rs` to `record_store.rs`, file names passed in,
+- [x] 3. (built 2026-12-27, see "Built, step 3") `connector-io`: (a) behaviour-preserving rename `machine_config_store.rs` to `record_store.rs`, file names passed in,
   config tests unchanged; (b) `hub/tool_table.rs`, `session/tool_table.rs` (flush in the pre-send chain and routing),
   `watch.rs` (`Ask::ToolTable` after the config, `ToolTable` and `ToolTableUnsupported` events), `admin_log.rs`
   (`ToolTableSet`, `ToolTableDropped`), `state_dir.rs` Reset keeps `tool-table.json`. Tests: write, restart, same table and
   `base`; two clients, the stale set gets `ConfigChanged` then the current `ToolTable`, nothing stored; push to every asking
   client; member `OwnerRequired` with no state change; damaged file moves to `.damaged`; newer format held, never rewritten;
   Reset keeps the file; one `admin.log` line names client, number and field; no wall-time sleeps. (C22, C23, C28, C36)
-- [ ] 4. `connector-ctl` `tools print` and `tools apply <file>` (`tools.rs`, `args.rs`, `--connector`), one test per verb
+- [x] 4. (built 2026-12-27, see "Built, step 4") `connector-ctl` `tools print` and `tools apply <file>` (`tools.rs`, `args.rs`, `--connector`), one test per verb
   including the refusal text on stderr and the member's "Owner required". `curvyo-app` `connector_tool_table.rs`: one
   `SetToolTable` over a fresh connection, one `GetToolTable` per connect (recording connector), watcher forwarding, an
   older-connector stub answering `UnknownType`. (C21, C22, C37)
-- [ ] 5. `cnc-core`: first the tests `renumber` (table T7 = Flat 3 mm with Flat 3 mm and Drill 2 mm gives `T7`, `T1`; blank T1
+- [x] 5. (built 2026-12-27, see "Built, step 5") `cnc-core`: first the tests `renumber` (table T7 = Flat 3 mm with Flat 3 mm and Drill 2 mm gives `T7`, `T1`; blank T1
   with one unlinked tool gives `T2`; no pairs leaves today's goldens unchanged) and the record format 21 golden
   (record-only `tool_table` kept opaque, read of a 20 record, old record unchanged); then `renumber(runs, linked, taken)` in
   `tool_runs.rs` and `profile_file.rs`. (C27, C39 rule, C41)
@@ -307,3 +307,73 @@ Docs
 Per-crate nextest after each commit (`package(curvyo-connector-core)`, `-io`, `-ctl`, `cnc-core`, `editor-wasm`, `curvyo-app`);
 wasm32 check of both core crates; the full gate once before the lead pushes; `scripts/check_docs.py`. The browser check of UX
 section 14 against the virtual GRBL is the lead's (one agent drives the browser).
+
+### Built, step 1 (2026-12-27)
+- `curvyo-connector-core/src/tool_table/mod.rs`: `ToolTable`, `TableTool`, newtypes `ToolNumber` (1 to 99, whole), `ToolLength` (0 to 500),
+  `StepDownMm` (0.1 to 25), `TableRpm` (1 to 100,000; `Rpm` has no serde, so the table's own wrapper), `FeedMmMin` from the formats crate;
+  `read`, `file_text`, `load` (`HeldTable { value, base, newer }`), `stored_newer`, `changes`, `numbers`, `TableRefusal`. `machine_config::at` is
+  `pub(crate)` and shared. `pockets.rs`: `pocket_of`, `pick` (number swap; refuses a config with no changer or a missing pocket).
+- Tests: `tests/tool_table_cac8.rs` with one fixture per rule in `tests/fixtures/tool_table/` (path and text asserted), formats, file and
+  `base`, changes, numbers, pockets; `curvyo-cnc-core/tests/tool_table_ranges_cac8.rs` keeps the ranges equal to the library's.
+- Decisions (Proposal): a name is stored trimmed; an empty `tool_id` is refused; `pick` for a number that holds no pocket overwrites the
+  pocket's old number (that number then holds no pocket); the 99-row check runs before the row checks.
+- C25 restated by the code: the criterion text still says "the owner clears it first", the build is the swap (item 1 of the list above).
+- Left for steps 2 to 8: wire messages, store and hub, ctl, app, `renumber`, record format 21, session, frontend, docs. The tech-debt entries
+  for the copied limits and the empty pocket already exist.
+
+### Built, step 2 (2026-12-27)
+- `curvyo-connector-core`: `Message::GetToolTable`, `SetToolTable { table, base }`, `ToolTable { table, base }` (raw JSON, additive) in `message/mod.rs`;
+  the three names in `codec.rs` `KNOWN_TYPES` (72 to 75); `access.rs`: `SetToolTable` in the owner list, `GetToolTable` and `ToolTable` any paired
+  client's (member set is `OwnerRequired`); docs of `ConfigChanged` and `InvalidConfig` name both records. No new error code, no existing golden changed.
+- Tests: `tests/golden_tool_table_cac8.rs` (registered in `tests/all.rs`): goldens `get_tool_table`, `set_tool_table_first`, `set_tool_table`,
+  `tool_table_none`, `tool_table` in `tests/fixtures/messages/`, a newer table in a set stays a message, access by role and mode, unknown-type for
+  an older connector, the golden table passes `tool_table::read`.
+- `connector-io` still has no handler: until step 3 a `GetToolTable` reaches its catch-all arm. `access::kind` got `#[allow(clippy::too_many_lines)]`
+  (one flat table).
+
+### Built, step 3 (2026-12-27)
+- `curvyo-connector-io`: `machine_config_store.rs` is `record_store.rs` (behaviour kept; `Record { file, damaged }`, `MACHINE_CONFIG`, `TOOL_TABLE`,
+  `KEPT`; `load` takes the record and the reader, so the two records share one generic over two concrete types; `write` takes the record).
+  `hub/tool_table.rs` (`TableState`, `subscribe_tool_table`, `tool_table`, `set_tool_table`, restore log), `session/tool_table.rs`
+  (`on_tool_table`, `flush_tool_table` in the pre-send chain, routing in `session.rs`), `AdminEvent::ToolTableSet { base, changes }` and
+  `ToolTableDropped` (`admin.log` words `tool-table-set`, `tool-table-dropped`), `state_dir.rs` Reset keeps every record of `KEPT`.
+- Tests: `tests/tool_table_cac8.rs` (store, `base`, restart, member read and `OwnerRequired`, push to asking clients only, stale `base`
+  then the current table, rule refusal with its path, damaged file aside, newer file held and never rewritten, Reset keeps the file);
+  the config tests are unchanged apart from the renamed constants.
+- `watch.rs`: `Ask::ToolTable` after the config, events `ToolTable` and `ToolTableUnsupported` (unit tests for both); `curvyo-app` `connector.rs`
+  forwards them as `WatchView::ToolTable { table }` and `ToolTableUnsupported` (the minimum for the exhaustive match; the app's own tool table
+  module, one `GetToolTable` per connect and `SetToolTable` is step 4). Not built: nothing of step 3 is open; the full gate (frontend, doc build) was not run.
+
+### Built, step 4 (2026-12-27)
+- `curvyo-connector-io` `job_send.rs`: `Connection::tool_table_call` (a `SetToolTable` answered as a `ConfigWrite`, `Stored`/`Changed` carrying the
+  `ToolTable`) and `tool_table_get` (`GetToolTable`; a refusal by code); `machine_config_call` and the table's call share one private `write_call`
+  (behaviour kept). `watch.rs` unit test: `UnknownType` after the table's ask is `ToolTableUnsupported`.
+- `curvyo-connector-ctl`: `tools.rs` (`ToolsVerb`, `tools`), `Command::Tools` with `--connector` in `args.rs`, the `tools` help text and
+  `HELP` lines. `print` writes the stored table as pretty JSON, nothing while there is none; `apply <file>` reads the file first, reads the
+  `base` itself just before the set, prints nothing on success, and answers the connector's words path first, "Owner required" and
+  "Changed by another owner. Nothing was stored." on stderr, exit 1; usage errors exit 2. Tests: `tests/tools_cac8.rs` (print and apply
+  round trip, apply over a table it has just read, rule refusal with path and nothing stored, unreadable and non-JSON file, a member prints
+  and gets "Owner required", usage), plus unit tests of the verbs and the words.
+- `curvyo-app`: `connector_tool_table.rs` (`connector_tool_table_command`, one `SetToolTable` over a fresh connection), **not yet registered in `main.rs`**: the host test
+  `every_command_the_page_invokes_is_registered_in_the_host` forbids a registered command the page never calls, so step 7 registers it with the Tools tab;
+  it answers with the config's `ConfigAnswer` (its `config` field holds the `ToolTable` message), so `connector_machine_config.rs` gained
+  `answer_of` shared by both. Tests: first store on a `null` base, stale base answers the current table, rule refusal with its path,
+  `UnknownType` is `Unsupported` and `OwnerRequired` its own word.
+- The watcher's one `GetToolTable` per connect and the push forwarding are step 3's (`watch.rs`, `connector.rs`; the `send_tracked` watcher
+  test sees the table event after the config's). Not built as a test: a "recording connector" that counts frames and an "old-connector stub"
+  over a real TLS socket; the one send is in `watch_with` and the `UnknownType` mapping is the unit test above. Nothing else of step 4 is open.
+- Full gate, frontend and wasm32 not run in this step.
+
+
+### Built, step 5 (2026-12-27)
+- `curvyo-cnc-core` `tool_runs.rs`: `renumber(runs, linked, taken)` (exported). A linked tool takes its row's number; every other tool the next
+  number, counting from 1 in order of first run, that no row (`taken`) and no linked tool uses; a tool's runs keep one number; no pairs and no rows
+  leave `tool_runs`' numbers. Tests: the T7/T1 case, blank T1 gives T2, non-ascending numbers, the unchanged case (C27).
+- `profile_file.rs`: `RECORD_FORMAT_VERSION` 20 to 21, `CncProfile.tool_table: Option<serde_json::Value>` (record only, kept opaque, a JSON object,
+  damaged below 21 or when not an object, written as 21 only when there is a copy; otherwise as before). Tests in `profile_file/tests.rs` (round trip,
+  unknown keys kept, a 20 record reads with none, below 21 damaged, newer 22). Existing "newer" literals 21 moved to 22 and the three
+  `RECORD_FORMAT_VERSION == 20` assertions to 21 (the format bump itself; no behaviour test changed). `CncProfile` literals in `builtins.rs` and
+  `editor-wasm` `cnc/commands.rs` got `tool_table: None` (C41, C27).
+- Left: no golden file of its own for record 21 (the existing record tests are inline text, as for 17 to 20); C39 (G-code equal with and without
+  table) is step 6 where the session calls `renumber`. Gate checked: fmt, clippy workspace, nextest `curvyo-cnc-core` and editor-wasm cnc/machine tests;
+  frontend, wasm32 and doc build not run.

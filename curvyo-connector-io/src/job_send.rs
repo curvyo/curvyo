@@ -33,14 +33,14 @@ pub enum SendError {
     Client(#[from] ClientError),
 }
 
-/// What a stored or refused `SetMachineConfig` came back as.
+/// What a stored or refused `SetMachineConfig` or `SetToolTable` came back as.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ConfigWrite {
-    /// Stored: the `MachineConfig` the connector holds now.
+    /// Stored: the `MachineConfig` (or `ToolTable`) the connector holds now.
     Stored(Message),
     /// A rule broke (`InvalidConfig`): the connector's words, led by the field's path.
     Invalid(String),
-    /// The `base` was stale (`ConfigChanged`): the current `MachineConfig`, when it followed.
+    /// The `base` was stale (`ConfigChanged`): the current record's message, when it followed.
     Changed(Option<Message>),
     /// Any other refusal, by its code (`OwnerRequired`; `UnknownType` from a connector that
     /// predates the config).
@@ -318,7 +318,56 @@ impl Connection {
         config: serde_json::Value,
         base: Option<String>,
     ) -> Result<ConfigWrite, ClientError> {
-        self.send(&Message::SetMachineConfig { config, base })?;
+        self.write_call(&Message::SetMachineConfig { config, base }, |m| {
+            matches!(m, Message::MachineConfig { .. })
+        })
+    }
+
+    /// Stores the machine's tool table (`SetToolTable`, an owner's) on this connection and reads
+    /// the answer as [`Self::machine_config_call`] does: the stored `ToolTable`, the refusal of a
+    /// rule with its words, or a stale `base` with the current `ToolTable` that follows it
+    /// (`specs/cac8` slice 4, C22, C23). `UnknownType` comes back as a refusal: the connector
+    /// predates the table.
+    ///
+    /// # Errors
+    /// [`ClientError::TimedOut`] when nothing answers; every refusal is a [`ConfigWrite`].
+    pub fn tool_table_call(
+        &mut self,
+        table: serde_json::Value,
+        base: Option<String>,
+    ) -> Result<ConfigWrite, ClientError> {
+        self.write_call(&Message::SetToolTable { table, base }, |m| {
+            matches!(m, Message::ToolTable { .. })
+        })
+    }
+
+    /// Asks for the tool table (`GetToolTable`; any paired client) and returns the `ToolTable`
+    /// the connector answers, or its refusal by code (`UnknownType` from a connector that
+    /// predates the table).
+    ///
+    /// # Errors
+    /// [`ClientError::TimedOut`] when nothing answers.
+    pub fn tool_table_get(&mut self) -> Result<Result<Message, ErrorCode>, ClientError> {
+        self.send(&Message::GetToolTable)?;
+        let until = Instant::now() + COMMAND_WAIT;
+        loop {
+            match self.try_recv(until)? {
+                Some(Frame::Core(Message::Error { code, .. })) => return Ok(Err(code)),
+                Some(Frame::Core(table @ Message::ToolTable { .. })) => return Ok(Ok(table)),
+                Some(_) => {}
+                None => return Err(ClientError::TimedOut),
+            }
+        }
+    }
+
+    /// Sends `set` and reads what a record store answers: `stored` marks the record's message
+    /// (config or table), which is the stored one, or the current one after a stale `base`.
+    fn write_call(
+        &mut self,
+        set: &Message,
+        stored: fn(&Message) -> bool,
+    ) -> Result<ConfigWrite, ClientError> {
+        self.send(set)?;
         let until = Instant::now() + COMMAND_WAIT;
         let mut changed = false;
         loop {
@@ -340,7 +389,7 @@ impl Connection {
                 Frame::Core(Message::Error { code, .. }) => {
                     return Ok(ConfigWrite::Refused(code));
                 }
-                Frame::Core(current @ Message::MachineConfig { .. }) => {
+                Frame::Core(current) if stored(&current) => {
                     return Ok(if changed {
                         ConfigWrite::Changed(Some(current))
                     } else {

@@ -173,6 +173,19 @@ pub enum AdminEvent {
         /// The cause.
         detail: String,
     },
+    /// An owner stored the machine's tool table (`specs/cac8` criterion 36): the new file's `base`
+    /// and what changed, `T5 length_mm`, `T3 added`, `T2 removed`.
+    ToolTableSet {
+        /// The SHA-256 of the stored file.
+        base: String,
+        /// The rows and fields that changed, in table order.
+        changes: Vec<String>,
+    },
+    /// `tool-table.json` could not be read: it is kept as `.damaged` and none is held.
+    ToolTableDropped {
+        /// The cause.
+        detail: String,
+    },
     /// A configured hook at the connector's start (ADR gy9m R7): its add-on, name, path and
     /// SHA-256, or why it cannot run.
     Hook {
@@ -488,6 +501,18 @@ impl AdminEvent {
             }
             Self::MachineConfigDropped { detail } => {
                 ("machine-config-dropped", String::new(), detail.clone())
+            }
+            Self::ToolTableSet { base, changes } => (
+                "tool-table-set",
+                String::new(),
+                if changes.is_empty() {
+                    format!("base {base}")
+                } else {
+                    format!("{}; base {base}", changes.join(", "))
+                },
+            ),
+            Self::ToolTableDropped { detail } => {
+                ("tool-table-dropped", String::new(), detail.clone())
             }
             Self::Hook { id, detail } => ("hook", id.clone(), detail.clone()),
             Self::HookFailed { id, detail } => ("hook-failed", id.clone(), detail.clone()),

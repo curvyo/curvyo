@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "tools": [
+    {
+      "number": 1,
+      "name": "Flat 3",
+      "plunge_mm_min": 0
+    }
+  ]
+}

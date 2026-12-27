@@ -237,7 +237,7 @@ fn another_family_a_damaged_and_a_newer_record_are_skipped() {
     assert_eq!(read_text(&name, &cutter), Err(RecordError::OtherFamily));
     let damaged = write_text(&user()).replace("\"grbl\"", "\"fanuc\"");
     assert_eq!(read_text(&name, &damaged), Err(RecordError::Damaged));
-    let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 21");
+    let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 22");
     assert_eq!(read_text(&name, &newer), Err(RecordError::Newer));
 }
 
@@ -253,4 +253,49 @@ fn the_newer_record_wins_a_merge() {
             loser: Some(local.clone())
         }
     );
+}
+
+#[test]
+fn cac8_c41_a_tool_table_copy_makes_a_format_21_record_kept_opaque() {
+    let name = record_file_name(ID);
+    let plain = write_text(&user());
+    assert!(!plain.contains("tool_table"), "{plain}");
+    assert!(plain.contains("\"format_version\": 14"), "{plain}");
+    assert_eq!(read_text(&name, &plain).unwrap().tool_table, None);
+
+    let table = serde_json::json!({
+        "format": 1,
+        "tools": [{ "number": 7, "tool_id": "t-7", "name": "Flat 3 mm", "future": [1, 2] }]
+    });
+    let mut profile = user();
+    profile.tool_table = Some(table.clone());
+    let text = write_text(&profile);
+    assert!(text.contains("\"format_version\": 21"), "{text}");
+    let read = read_text(&name, &text).unwrap();
+    assert_eq!(read.tool_table, Some(table));
+    assert_eq!(write_text(&read), text, "read, write, read is the identity");
+
+    // A 20 record (a travel, no table) reads with no table and stays format 20.
+    profile.tool_table = None;
+    profile.travel_taken = Some(curvyo_document_core::DocumentSize::from_mm(300.0, 400.0));
+    let twenty = write_text(&profile);
+    assert!(twenty.contains("\"format_version\": 20"), "{twenty}");
+    assert_eq!(read_text(&name, &twenty).unwrap().tool_table, None);
+}
+
+#[test]
+fn cac8_c41_a_tool_table_below_format_21_or_not_an_object_is_damaged() {
+    let name = record_file_name(ID);
+    let mut profile = user();
+    profile.tool_table = Some(serde_json::json!({ "format": 1, "tools": [] }));
+    let text = write_text(&profile);
+    let older = text.replacen("\"format_version\": 21", "\"format_version\": 20", 1);
+    assert_eq!(read_text(&name, &older), Err(RecordError::Damaged));
+    profile.tool_table = Some(serde_json::json!([1]));
+    assert_eq!(
+        read_text(&name, &write_text(&profile)),
+        Err(RecordError::Damaged)
+    );
+    let newer = text.replacen("\"format_version\": 21", "\"format_version\": 22", 1);
+    assert_eq!(read_text(&name, &newer), Err(RecordError::Newer));
 }

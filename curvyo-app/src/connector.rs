@@ -756,6 +756,12 @@ enum WatchView {
     },
     /// The connector predates the machine config (S1b-C7).
     MachineConfigUnsupported,
+    /// The machine's tool table the connector holds (`specs/cac8` slice 4 criterion 22).
+    ToolTable {
+        table: Message,
+    },
+    /// The connector predates the tool table (criterion 21).
+    ToolTableUnsupported,
     Sending {
         name: String,
     },
@@ -855,6 +861,8 @@ pub(crate) fn connector_watch(
                     WatchEvent::AddonsUnsupported => WatchView::AddonsUnsupported,
                     WatchEvent::MachineConfig(config) => WatchView::MachineConfig { config },
                     WatchEvent::MachineConfigUnsupported => WatchView::MachineConfigUnsupported,
+                    WatchEvent::ToolTable(table) => WatchView::ToolTable { table },
+                    WatchEvent::ToolTableUnsupported => WatchView::ToolTableUnsupported,
                     WatchEvent::Controller(controller) => WatchView::Controller { controller },
                     WatchEvent::Lost => WatchView::Lost,
                     WatchEvent::Failed(e) => WatchView::Failed { error: e.into() },

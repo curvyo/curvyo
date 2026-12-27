@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "tools": [
+    {
+      "number": 1,
+      "name": "Flat 3",
+      "feed_mm_min": 50001
+    }
+  ]
+}

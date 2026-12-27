@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::config_file::{CONFIG_FILE, sync_dir};
 use crate::identity::{self, IDENTITY_FILE, make_dir};
-use crate::machine_config_store::MACHINE_CONFIG_FILE;
+use crate::record_store::KEPT;
 use crate::spki::SpkiHash;
 
 /// The lock file's name.
@@ -91,7 +91,7 @@ pub fn empty(dir: &Path) -> Result<(), StateDirError> {
     };
     for entry in entries.filter_map(Result::ok) {
         let path = entry.path();
-        if entry.file_name() == LOCK_FILE || entry.file_name() == MACHINE_CONFIG_FILE {
+        if entry.file_name() == LOCK_FILE || KEPT.iter().any(|r| entry.file_name() == r.file) {
             continue;
         }
         if path.is_dir() {
@@ -137,6 +137,7 @@ pub fn fingerprint(dir: &Path) -> Result<SpkiHash, StateDirError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::record_store::{MACHINE_CONFIG, TOOL_TABLE};
 
     #[test]
     fn a21_one_lock_per_directory_and_reset_refused_while_held() {
@@ -154,13 +155,14 @@ mod tests {
     }
 
     #[test]
-    fn s1b_c28_reset_and_empty_keep_the_machine_config_and_nothing_else() {
+    fn s1b_c28_reset_and_empty_keep_the_machine_config_and_the_tool_table_and_nothing_else() {
         let dir = tempfile::tempdir().unwrap();
         for name in [
             CONFIG_FILE,
             "clients.json",
             "admin.log",
-            MACHINE_CONFIG_FILE,
+            MACHINE_CONFIG.file,
+            TOOL_TABLE.file,
         ] {
             std::fs::write(dir.path().join(name), "x").unwrap();
         }
@@ -171,7 +173,7 @@ mod tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         left.sort();
-        assert_eq!(left, [MACHINE_CONFIG_FILE]);
+        assert_eq!(left, [MACHINE_CONFIG.file, TOOL_TABLE.file]);
     }
 
     #[test]
