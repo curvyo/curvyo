@@ -217,3 +217,93 @@ the family crates' use of `connector-core`; ADR MS14 recorded; design-system row
   wasm); the vendored files stay byte-identical, `Source` has no `url` (MS10).
 - **Not applied:** the Fusion `.mch` extension in `check_docs.py` until verified on a real library; the wasm `add_*` calls
   return `""` for a refusal; no "Could not save the machine" alert (no session path fails today).
+
+# Slice 4: The machine's tool table in the connector (criteria 21 to 28 and 35 to 41)
+
+Implementer, 2026-12-27, branch `story/cac8-tool-table`. Criteria are the numbers of `specification.md` (C21 to C28, C35
+to C41); MS18 to MS25 are the notes of `adrs.md`, section 11 the notes of `ux-notes.md`, ADR
+[nht4](../../docs/adr/nht4-machine-tool-table-held-by-the-connector.md). Frage wzq1 A (meaning) and Frage fr9x A (the
+library tool's values win; the table's cutting values are read by no generator) are built. No new crate or dependency;
+`curvyo/machine-formats` is untouched (MS18). Each step is one commit that leaves the touched crates green; tests are written
+first for core logic; every wire message and the record format get goldens.
+
+## Affected crates/modules
+- `curvyo-connector-core`: new `src/tool_table/` (`mod.rs`, `pockets.rs`), `message/mod.rs`, `message/reason.rs`, `codec.rs`,
+  `access.rs`, fixtures `tests/fixtures/tool_table/` and `tests/fixtures/messages/`.
+- `curvyo-connector-io`: `machine_config_store.rs` becomes `record_store.rs`; new `hub/tool_table.rs`,
+  `session/tool_table.rs`; `session.rs`, `watch.rs`, `admin_log.rs`, `state_dir.rs`.
+- `curvyo-connector-ctl`: new `tools.rs`, `args.rs`, `main.rs`. `curvyo-app`: new `connector_tool_table.rs`, watcher
+  forwarding in `connector_machine_config.rs`' neighbours.
+- `curvyo-cnc-core`: `tool_runs.rs` (`renumber`), `profile_file.rs` (record format 20 to 21, record-only `tool_table`),
+  a test in `tests/` keeping the ranges equal to the table's.
+- `curvyo-editor-wasm`: new `session/machines/tool_table/`, `session/cnc/job.rs` and `job_run.rs` (one numbering helper),
+  a Tools view in `session/machine_pane/`, `wasm_machines.rs` bindings.
+- `frontend`: `ToolsTab.tsx` (new), `MachinePane.tsx`, `machinePaneStore.ts` (`MachineTab` gains "tools", `itemWidth` 64),
+  `docs/design-system.md`.
+- Docs: `docs/guides/connector-without-a-machine.md`, `docs/technical-debt.md`, dated amendment lines in `0161` (C72) and
+  `bkdk` (Machine config), spec Status.
+
+## Tasks
+Core (Rust, tests first)
+- [ ] 1. `connector-core` `tool_table/`: write first one fixture per rule of C35 (number range and repeat, name empty and
+  over 40, repeated `tool_id`, length range, feed, plunge, rpm below 1, step-down range, more than 99 rows, each expecting its
+  dotted path; a number no pocket holds is valid), the unknown-format and newer-format cases, and `pockets.rs` table tests
+  for `pocket_of` and the swap `pick` (first pocket of the number; swap with the row's old pocket; no changer shows "—").
+  Then `ToolTable { format: 1, tools }`, `TableTool`, `load`, and the rules (MS18, MS20, MS23). In `curvyo-cnc-core/tests/`
+  `the_tool_table_ranges_are_the_library_ranges` (step-down and name limit equal the library's); tech-debt entry for the
+  copied limits. (C25, C26 rule, C28, C35, C41)
+- [ ] 2. `connector-core` wire: `GetToolTable`, `SetToolTable { table, base }`, `ToolTable { table, base }` as raw JSON in
+  `message/mod.rs`, `codec.rs`, `access.rs` (owner list and any-paired list), docs of `ConfigChanged` and `InvalidConfig`
+  naming both records; goldens `get_tool_table.json`, `set_tool_table.json`, `set_tool_table_first.json`, `tool_table.json`,
+  `tool_table_none.json`, round-trip and access tests (member set is `OwnerRequired`). Additive: no existing golden changes.
+  (C21, C23, C28)
+- [ ] 3. `connector-io`: (a) behaviour-preserving rename `machine_config_store.rs` to `record_store.rs`, file names passed in,
+  config tests unchanged; (b) `hub/tool_table.rs`, `session/tool_table.rs` (flush in the pre-send chain and routing),
+  `watch.rs` (`Ask::ToolTable` after the config, `ToolTable` and `ToolTableUnsupported` events), `admin_log.rs`
+  (`ToolTableSet`, `ToolTableDropped`), `state_dir.rs` Reset keeps `tool-table.json`. Tests: write, restart, same table and
+  `base`; two clients, the stale set gets `ConfigChanged` then the current `ToolTable`, nothing stored; push to every asking
+  client; member `OwnerRequired` with no state change; damaged file moves to `.damaged`; newer format held, never rewritten;
+  Reset keeps the file; one `admin.log` line names client, number and field; no wall-time sleeps. (C22, C23, C28, C36)
+- [ ] 4. `connector-ctl` `tools print` and `tools apply <file>` (`tools.rs`, `args.rs`, `--connector`), one test per verb
+  including the refusal text on stderr and the member's "Owner required". `curvyo-app` `connector_tool_table.rs`: one
+  `SetToolTable` over a fresh connection, one `GetToolTable` per connect (recording connector), watcher forwarding, an
+  older-connector stub answering `UnknownType`. (C21, C22, C37)
+- [ ] 5. `cnc-core`: first the tests `renumber` (table T7 = Flat 3 mm with Flat 3 mm and Drill 2 mm gives `T7`, `T1`; blank T1
+  with one unlinked tool gives `T2`; no pairs leaves today's goldens unchanged) and the record format 21 golden
+  (record-only `tool_table` kept opaque, read of a 20 record, old record unchanged); then `renumber(runs, linked, taken)` in
+  `tool_runs.rs` and `profile_file.rs`. (C27, C39 rule, C41)
+
+Session (Rust)
+- [ ] 6. `editor-wasm`: `session/machines/tool_table/` (state per machine record id: raw table, `base`, owner, connector name,
+  unsupported, write state; take, lost, edit, outgoing, answer; values as JSON text), the copy written to the record only
+  when the content changed and never to a page, a copy that does not read counts as none, a newer-format copy refuses that
+  machine's CNC Export and Send. One numbering helper called at the three job builds (`job.rs`, `job_run.rs` x2) with the page's
+  machine only (C40), job caches keyed on `linked` and `taken`. Pocket pick as one `SetMachineConfig` with the config's `base`
+  through the config link, table file unchanged. Tools tab view JSON (states of 11.2, rows, doubtful flags, pocket list,
+  add list with "In the table as T7"). Tests: one `SetToolTable` per field commit, add and delete; pick pocket 2 for T5 gives
+  `pockets[2].tool == 5` and the table untouched; export with the connector stopped writes T5 from the copy; G-code with a
+  table equals G-code without it apart from the T number; a pushed table rebuilds the job; an old connector with a copy shows
+  the copy read-only. (C21 to C27, C38 rows, C39, C40)
+
+Frontend
+- [ ] 7. `ToolsTab.tsx`, strip with a fourth cell and a member's two-cell strip, `MachineTab` "tools", `itemWidth` 64, absent in
+  the browser build and for other families; unfolded row with eight fields, inline delete confirm, pocket list, add list,
+  failure line, texts of 11.12; the design-system rows of UX section 13 (the new row, the three amendments). One test per
+  behaviour. (C38, C41)
+
+Docs
+- [ ] 8. `connector-without-a-machine.md` section "The machine's tool table (cac8 slice 4)" with the six try-it steps; amendment
+  lines in `0161` C72 and `bkdk`; `docs/technical-debt.md` (copied limits, empty pocket needs a newer config format);
+  spec Status "Done (...; slice 4: PR pending)"; the PR names record format 21 and that `format_version` is unchanged.
+  (C41, amendments)
+
+## Where the code differs from spec, ADR or UX notes (stop-and-report list, slice 4)
+1. C25 "the owner clears it first from its own row" is replaced by the number swap (MS23, UX 18 (a)); the criterion text is the
+   product owner's to restate.
+2. C21's "none" for an older connector holds only with no copy (MS25); with a copy it is shown read-only.
+3. The Rpm rule "at least 1" is the table's, not the unit's (MS20).
+
+## Validation
+Per-crate nextest after each commit (`package(curvyo-connector-core)`, `-io`, `-ctl`, `cnc-core`, `editor-wasm`, `curvyo-app`);
+wasm32 check of both core crates; the full gate once before the lead pushes; `scripts/check_docs.py`. The browser check of UX
+section 14 against the virtual GRBL is the lead's (one agent drives the browser).

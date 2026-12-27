@@ -148,7 +148,7 @@ Under option A each install would push its own profile and the last push would w
 
 **What the config holds.** The dialect key; the tool-change strategy and its numbers (3q0n's scenario A to D with safe
 Z in machine Z, change position, spin-down, plate and sensor positions, plate thickness, probe feed and travel, route;
-the changer's pockets with their tools, drawbar word and dwell); today's air choice (format 1; the logical output map with each output's timing class
+the changer's pockets with their tools, drawbar word and dwell; *2026-12-27, cac8 slice 4: a pocket's `tool` is a T number of the machine's tool table when the connector holds one; the field is unchanged*); today's air choice (format 1; the logical output map with each output's timing class
 and safe value, point 4, is format 2 and slice 2's); the maker's header and footer lines, kept apart for laser and CNC
 jobs; the manual pause's probe fields. "Home first" stays `connector.toml`'s Require Home and no peck re-entry is in
 format 1 (the app has no field for it). The config holds

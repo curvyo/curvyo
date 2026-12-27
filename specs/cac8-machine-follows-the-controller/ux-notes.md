@@ -1,6 +1,6 @@
 # UX notes: Machine follows the controller (`cac8`)
 
-ux-engineer, 2026-12-20. Covers slices 1 and 2, which are built together as one PR (ADR notes MS6). **2026-12-22:** slice 3 in full (section 10, against criteria 17 to 20 and 29 to 34 and the architect's MS9 to MS17; amended the same day to the spec's final criteria and to MS14 and MS15, so sections 10, 12 and 14 now agree with both). Slice 4 has an outline only (section 11). Where `specification.md` and [adrs.md](adrs.md) disagree, these notes follow `adrs.md`, which was checked against the code at `77dcfad06`. Everything marked **(Proposal)** is vetoable at the demo.
+ux-engineer, 2026-12-20. Covers slices 1 and 2, which are built together as one PR (ADR notes MS6). **2026-12-22:** slice 3 in full (section 10, against criteria 17 to 20 and 29 to 34 and the architect's MS9 to MS17; amended the same day to the spec's final criteria and to MS14 and MS15, so sections 10, 12 and 14 now agree with both). **2026-12-27:** slice 4 in full (section 11, against criteria 21 to 28 and 35 to 41 of the same day; open points in section 12, items 17 to 25). Where `specification.md` and [adrs.md](adrs.md) disagree, these notes follow `adrs.md`, which was checked against the code at `77dcfad06`. Everything marked **(Proposal)** is vetoable at the demo.
 
 Checked against the built `frontend/src/components/workbench/MachinesTab.tsx` (`MachineGroup`, the page's Machine group and its state row), `MachineBody.tsx` and `MachineSizeOffer.tsx` (the `0131` offer row in the Machines tab), `MotionGroup.tsx` (Read from machine), `components/machinePane/SettingsTab.tsx`, `specs/3q0n-machine-setup-and-jog/ux-notes.md` sections 0 and 1, `specs/0131-controller-bed-size/ux-notes.md`, `specs/0174-laser-job-quality/ux-notes.md` section 2, `specs/0118-machine-control/ux-notes.md` sections 2 and 7, `docs/design-drafts/2026-11-machine-families/ux-unify.md` sections 4.1 to 4.5, and `docs/design-system.md` ("Interaction conventions", "Hidden, not disabled", rows "Machine block", "Machine size offer (`0131`)", "Controller block (`0127`)", "Read from machine (`0174`)").
 
@@ -300,14 +300,179 @@ A picked machine has no read marks and no stored travel, so its work area counts
 
 "Add machine" · "Search machines" · "Clear search" · "Machines to add" · "Machine database" · "Built in" · "Blank <kind> machine" · "Default numbers" · "<W> × <H> mm · <format>" · "New · <W> × <H> mm · <format>" · "Not supported yet (<controller>)" · "Known, not yet described" · "Cannot be read: <field>" · "No work area for this choice." · 'No machine matches "<text>".' · "<n> machines" · "1 machine" · "This choice cannot be read." (the result line when the session's answer cannot be read; a fault, `--field-invalid`, Add absent) · "Machine database <tag> · <sha7>" · "<n> of <m>" · "Cancel" · "Add" · History "Add machine", "Add laser page", "Add CNC page" · alerts "Could not save the machine. Nothing was changed." and "Could not save the machine."
 
-## 11. Slice 4 outline: the machine's tool table
+## 11. Slice 4: the machine's tool table
 
-- **Place (Proposal):** a fourth tab **Tools** in the Machine pane, after Settings, for a CNC machine with a connector, for owner and member. The strip's `itemWidth` drops to 64 so that four cells fit at 360 px. There is no new pane.
-- **Rows:** T number, pocket (from the changer, MS7; "—" without a changer), length (mm), feed, plunge, spindle speed and step-down, each an `EntryField` in a grid row. Delete is the inline delete confirm (`useDeleteArm`: the row turns `--destructive-soft`, a second press removes, no dialog). **+ Tool** is at the end of the list.
-- **A member,** or a lost connection: read-only plain text. The state line under the bar reads "Edit while connected to <connector>" when offline, and "Only an owner changes the tool table." for a member.
-- A changed `base` refuses the write with the connector's words in the failure line and shows the current table.
-- A doubtful value is flagged in the row (invalid look with the reason as description), never refused (criterion 25).
-- Full notes come when `bkdk` slice 1b is scheduled.
+ux-engineer, 2026-12-27. Checked against the built `machinePane/MachinePane.tsx` (the strip, `MachineTab`, `openingTab`), `SettingsTab.tsx` (bar, member line, failure line), `ChangerSteps.tsx` (the Set up tab's Magazine step, which names pockets "Pocket 1" from index 0), `workbench/CncToolsTab.tsx` (the library's fold rows, "Not in your library", the Feeds fields), `EntryField.tsx` (`busy`, `keep`, `flagged`, `flaggedBy`), `InlinePickList.tsx`, the merged `machine-formats` v0.1.0 `gcode/config/changer.rs` (`Pocket { tool: u32, at_mm, pick_z_mm }`, no empty pocket), `specs/bkdk-canonical-machine-interface/ux-notes.md` 2.4 to 2.7 and 7.2 to 7.11 (the Outputs group, the closest built precedent: a connector-held record edited in the Machine pane), and `docs/design-system.md` ("Inline delete confirm", "Hidden, not disabled", rows "Outputs group (`bkdk` slice 2)", "Machine pick (`cac8`)").
+
+Rules applied: no dialog, no toast, no notice after a success, no hint text; nothing moves under the pointer (`0029` P31); a list that grows on a press is not a popping section; the Outputs group's words wherever the same thing happens. No new colour token, no new component kind. All four families share the record, the messages and `curvyoctl`; the tab shows where a job has T numbers (Frage d8pk A).
+
+### 11.1 Where the table lives
+
+- **The Machine pane, a fourth tab "Tools"** after Settings: Set up, Jog, Settings, Tools for an owner; **Settings, Tools** for a member. Until now a member had one tab and no strip (the `h2` "Settings"). With two tabs the member now gets the strip too. `MachineTab` gains `"tools"`.
+- **Strip width:** `itemWidth` 64 for every cell (was 76). Four cells are 256 px. At a pane width of 360 px the header's name span ("Bed mill · GRBL 1.1h") then has about 8 px and shows its ellipsis only. That is accepted (**Proposal**): the name is in the Machines tab row the pane was opened from, and the tab's own count line (11.3) names the connector.
+- **Opening tab:** a remembered `tools` falls back to Settings where the tab is absent, as a remembered `jog` does today. An opener that asks for a tab is unchanged.
+- **Region name:** the tab's body is `role="region"` named **"Tool table"**, so a screen reader hears what the list is. The visible word is "Tools" (criterion 38); see section 12, item 17 for the clash with the panel's Tools tab.
+- **Not elsewhere:** the Machines tab's machine body, the page's Machine group and the panel's Tools tab (the library, `0161`) show nothing of the table. The panel's Tools tab stays the maker's library and does not mark which tools are in a table **(Proposal)**.
+
+### 11.2 States of the tab
+
+The first row that applies wins. "The connector" is the connector of the pane's machine, "the copy" is the table the machine's record holds (criterion 24), "connected" is a paired link that answered `Welcome`.
+
+| State | Tab | Rows | Add tool | State line under the bar |
+|---|---|---|---|---|
+| Browser build (criterion 41) | absent | | | |
+| Laser, plotter or embroidery machine (criterion 38, Frage d8pk A) | absent | | | |
+| CNC machine without a connector address | absent | | | |
+| Connected, the connector answered `UnknownType` (older connector, criterion 21) | present | **none**, also when a copy exists (the job uses no table, so a list would be false) | greyed in place **"This machine needs a newer connector"** (the Outputs words) | none |
+| Connected, the connector holds a table of a newer format than the app reads (criterion 36) | present | none | absent | `Info` 12 px + **"Needs a newer Curvyo to edit"** (bkdk 2.6's words) |
+| Connected member (criterion 23) | present | read-only (11.7) | absent | **"Only an owner changes the tool table."** |
+| Connected owner, the connector holds none (`null`) | present | none, and no empty text (the `qg91` 14.1 rule) | enabled | none |
+| Connected owner, rows | present | 11.3 to 11.5 | enabled; greyed **"99 tools at most"** at 99 rows (criterion 35) | none |
+| Not connected (out of reach, link lost, never connected), with a copy | present | the copy, read-only (11.7) | absent | **"Edit while connected to workshop-pi"** (criterion 24; the connector's name as the Connection group shows it) |
+| Not connected, no copy | present | none | absent | the same line |
+
+- **Connecting:** from the link's start until the `GetToolTable` answer, the tab shows the not-connected row (the copy, read-only, with its line). The answer then replaces it in one frame. Nothing flashes "empty" in between.
+- **The role is known only from a live link** (`linkJson`: `owner` is `session.role !== "Member"`, and offline there is no session). So the member row applies while connected only. Offline, owner and member see the same row and the same line, "Edit while connected to workshop-pi". For a member that line is true as far as the app can know, and once connected the member line replaces it.
+- **The state lines** are 12 px `--panel-muted-fg`, in the Settings tab's member-line place (under the bar, `px-3 pt-2`), not live. Each names a state, not a tip, as the Settings member line does.
+- **Absent versus greyed:** Add tool is absent where the maker has no right or no link (member, offline: the line says why), and greyed where the maker has the right and the machine cannot take it (older connector, the limit), as in the Outputs group.
+
+### 11.3 The bar and the list
+
+```
+[+ Tool]                        workshop-pi · 3     bar, 44 px (the Settings bar)
+Not saved: Changed by another owner …               failure line, only after a failure
+┌───────────────────────────────────────────┐
+│ T1   Flat 6 mm                       [🗑] │       row, 40 px, folded
+│      Pocket 1 · Length 42.5 mm            │
+│ T7   Flat 3 mm                       [🗑] │       row, unfolded (11.4)
+│      Pocket 3 · Length 38 mm              │
+│ ▏ Library tool: Flat 3 mm                 │
+│ ▏ [T 7      ] [Pocket 3            ▾]     │
+│ ▏ [Name  Flat 3 mm                    ]   │
+│ ▏ [Length      38 mm]                     │
+│ ▏ Cutting values                          │
+│ ▏ [Feed  1,200 mm/min] [Plunge  300 mm/min]│
+│ ▏ [Spindle 18,000 rpm] [Step-down  1 mm]  │
+│ T2   Tool 2                          [🗑] │
+│      No pocket · No length                │
+└───────────────────────────────────────────┘
+```
+
+- **Bar:** the Settings tab's 44 px bar. At the left the bar `Button` **"+ Tool"** (`Plus` 16 px, text "Tool", accessible name **"Add tool"**, criterion 22), owner only. At the right, 11 px `--panel-muted-fg`: **"workshop-pi · 3"** (connector name, number of rows), as the Outputs heading's count. It is plain text, no Tab stop.
+- **Order (Proposal):** the stored order. A new row goes at the end. A number change does **not** re-sort, so a commit never moves a row under the pointer or the focus (P31). The job does not depend on the order (criterion 27). A push from another client shows that client's stored order.
+- **Row** (40 px, 44 coarse; the library row of `CncToolsTab` and the Outputs row):
+  - **Line 1:** the number "T7", 14 px `--toolbar-icon` tabular in a 32 px column, then the name, 14 px `--toolbar-icon`, one line, ellipsis.
+  - **Line 2,** 12 px `--panel-muted-fg`, from the 32 px column, `·` separated:
+    - the pocket, **only when the machine's config at the connector has a changer** (criterion 25): "Pocket 3", or **"No pocket"** when no pocket holds the row's number;
+    - the length: "Length 38 mm", or **"No length"**;
+    - **"Not in your library"** when the row's link names a tool the library no longer has (criterion 26; the library tab's word, section 12 item 21).
+  - Under 440 px of pane width line 2 ellipsises at its end, and the full text is the row's description.
+  - **The row is one button** (the fold, `aria-expanded`), as the library rows: a press or Enter or Space unfolds it, and a press on the unfolded row's line folds it. One row is unfolded at a time **(Proposal)**, as in the library tab.
+  - **Delete,** owner only, at the right: the Inline delete confirm (`useDeleteArm`): a 24 px `Trash2`, not a Tab stop, named **"Delete T7 Flat 3 mm"**, armed **"Press again to delete T7 Flat 3 mm."**, the row `--destructive-soft`. `Delete` on the focused row button arms, `Delete` or `Enter` on the armed row removes. The second press sends one `SetToolTable` without the row (11.6). The row stays, the trash busy, until the answer.
+- **Why the confirm, though nothing is lost for good:** a table write is **no History step** (Frage 0wpc B of `bkdk`, 2.4: a connector write is not undone by Ctrl+Z, which passes over it). So the delete is not reversible by Undo, and the Inline delete confirm applies.
+- **Deleting a row whose number a pocket holds** leaves the pocket as it is (criterion 25). Nothing in the tab says so. The job check "T7 is in no pocket" names it at Send, as today.
+
+### 11.4 The unfolded row
+
+The fold body is the library's: a 2 px `--editor-accent` line at the left, 12 px inset, fields in a `flex-wrap`, 4 px apart. Fields are `EntryField`s with the label as prefix and the unit as suffix, the library's look. Widths: **160 px** each (two per line at 336 px of body), Name at the full width. Lines, top to bottom:
+
+1. **The link line,** 12 px `--panel-muted-fg`, not a Tab stop. It reads **"Library tool: Flat 3 mm"** for a linked row, with the library tool's current name, which may differ from the row's copy. It reads **"Not in your library"** when the link is broken. A blank row has no line.
+2. **Number** (prefix "T", whole 1 to 99, right-aligned, named "Tool number") and **Pocket** (11.5; only with a changer at the connector, as line 2).
+3. **Name** (text, 1 to 40 characters, named "Tool name").
+4. **Length** ("mm", 0 to 500, up to 3 decimals, may be empty, named "Length, mm").
+5. The heading **"Cutting values"** (the library's 24 px `h4` look), then **Feed** ("mm/min"), **Plunge** ("mm/min"), **Spindle** ("rpm") and **Step-down** ("mm"). Each may be empty. The labels and units are the library Default row's (`CncToolsTab` `TOOL_FIELDS`). Every kind shows all four, because the table row has no kind **(Proposal)**.
+
+- **One commit, one write** (criterion 38): Enter, Tab or blur commits a field. Escape reverts it (the `EntryField` rule). Each commit sends one `SetToolTable` with the whole table and the table's `base`.
+- **Doubtful values (criterion 38, Proposal):** a value within criterion 35's range but beyond what this machine's record says it can do. It is stored as typed. The field is `flagged`, and its `flaggedBy` line under it (12 px `--field-invalid`) names the state:
+  - Feed above the record's X or Y max rate: **"Above the machine's max rate 5,000 mm/min"**.
+  - Plunge above the record's Z max rate: **"Above the machine's Z max rate 1,000 mm/min"**.
+  - Spindle above or below the record's spindle range: **"Above the spindle's 24,000 rpm"**, **"Below the spindle's 8,000 rpm"**.
+
+  Nothing else is doubtful. A number that no pocket holds is line 2's "No pocket", not a flag (criterion 35). The check is a Rust function of the view, with no I/O. Because no job reads the table's cutting values (Frage fr9x A), the mark only informs.
+- **A member and every read-only state** show the same lines as plain label and value text ("Feed 1,200 mm/min"), with no frame and no Tab stop. A value left empty is not shown.
+
+### 11.5 Pocket (criterion 25)
+
+The merged changer has no empty pocket: every `Pocket` holds a `tool` number (`u32`, required). So "free" can only mean a pocket whose number **no other row of the table** uses.
+
+- **Shown as "Pocket <i + 1>"**, the Set up tab's Magazine word (`ChangerSteps.tsx`: index 0 is "Pocket 1"). The dotted path `spindle.changer.pockets.<i>` appears only in a refusal's words (section 12, item 19).
+- **The control:** an `InlinePickList` trigger, 160 px, label "Pocket 3" or "No pocket", named "Pocket". It opens under itself and pushes what follows down (the inline list rule). Rows, in pocket order, one line each:
+  - a pocket that holds this row's number: "Pocket 3", selected (the List row selected look);
+  - a pocket whose number no other row uses: "Pocket 4", line 2 "Holds T12" when that number is not this row's, pickable;
+  - a pocket whose number another row uses: "Pocket 1", line 2 **"T1 Flat 6 mm"**, **unavailable** (the slice 3 `unavailable` row: listed with its reason, muted, reached by the arrows, a press does nothing). This follows "a pocket that holds another tool is not offered" and stays visible, so the positions do not skip (the slice 3 exception to "Hidden, not disabled", section 13).
+  - There is no "None" row: no pocket can be emptied.
+- **A pick** writes the **config**: one `SetMachineConfig` with the config's `base`, setting that pocket's `tool` to the row's number. Position and pick height stay as they are. The table's file is not touched. The trigger is busy until the answer, and then shows the stored pocket. When the row already sat in another pocket, see section 12, item 18: today that pocket keeps the row's number too, so two pockets hold it.
+- **Failure:** a stale config `base` is refused with `ConfigChanged`. The trigger shows the stored pocket, and the tab's failure line reads "Changed by another owner. Nothing was stored." Any other refusal reads "Not saved: <the connector's words>" there.
+- **Every pocket holds another row's number:** the list shows them all unavailable. The row stays "No pocket".
+- **A number change** of a row that sits in a pocket writes the table only (criterion 25: only the pocket pick writes the config). The pocket keeps the old number, so line 2 then reads "No pocket" (section 12, item 18).
+- **Offline and for a member:** the pocket reads from the record's copy of the config (bkdk 2.5), as plain text.
+
+### 11.6 Add a tool (criteria 22 and 26)
+
+- **"+ Tool"** opens an `InlinePickList` under the bar, the button `aria-expanded`. It is the Machine pick's list look (10.2) without the search field and the release line, at most 320 px with its own scroll. Two captions:
+  - **"From library"**: the maker's library tools in the library tab's order (built-ins, then own tools), each two lines: the name, and the library row's line 2 ("Ø 3 mm · 2 flutes"). The glyph of its kind is shown before the name, as in the library. A tool already in the table is listed **unavailable** with **"In the table as T7"** (criterion 26: at most once), reached by the arrows, a press does nothing.
+  - **"Blank"**: one row "Blank tool", line 2 "No library link".
+- **A pick** sends one `SetToolTable` with the new row at the end: the number is the lowest from 1 that no row uses (criterion 22), and it holds a copy of the library tool's name and Default row (criterion 26). A blank row is named **"Tool <n>"** with its number, and its other fields are empty **(Proposal**; a name may not be empty, criterion 35). The list closes at the press, "+ Tool" is busy, and the row appears on the answer, unfolded, with the focus in its **Number** field and the text selected **(Proposal)**: the number is what the maker sets to match the magazine.
+- **Escape** or Tab out closes the list, and the focus returns to "+ Tool".
+- **The library's empty case:** with no own tools, the four built-ins still fill "From library".
+
+### 11.7 Read-only rows (member, offline, the copy)
+
+- Rows as 11.3 without Delete. The fold works, and the unfolded body shows plain lines (11.4). The row button stays a Tab stop, because folding changes nothing.
+- The pocket, length and cutting values are the copy's or the connector's. The copy is the last table seen (criterion 24).
+- **Export job file** works from the copy in every state (criterion 24). Nothing in the tab says so: Export has never been greyed for being offline (R-SYS-002).
+
+### 11.8 Writes, pushes, failures
+
+All of `bkdk` 2.4, applied to the table:
+- **Writing:** the committed field is `busy` and `keep` (`aria-readonly`, `aria-busy`, the typed text kept) until the answer, and then shows the stored value. Delete's trash and "+ Tool" are busy the same way. No History step (11.3).
+- **`InvalidConfig`** (criterion 35): the field the path names takes the refusal look (`--field-invalid`, `aria-invalid`, the connector's words under it, path first: **"tools[1].number: 5 is used by tools[0]"**), and the focus stays. A path that names no field on screen (a hand-written table through `curvyoctl`) goes to the failure line, words as sent.
+- **`ConfigChanged`** (criterion 22): the field keeps the typed text, shows the alert **"Changed by another owner"** under itself (`role="alert"`, 3 s), and every other row shows the current table from the pushed `ToolTable`. A second commit writes on the new `base`. For an add or a delete, the tab's failure line reads **"Changed by another owner. Nothing was stored."**, and the rows show the current table.
+- **`OwnerRequired`** cannot come from this tab, because a member has no editable control. If it comes anyway (rights changed mid-session), the failure line reads "Not saved: Owner required", and the tab turns to the member row of 11.2.
+- **Connection lost** before the answer: the field shows the copy's value. The failure line reads **"Not saved: Connection lost"** (an add or field) or **"Not deleted: Connection lost"**, and the tab turns to the offline row.
+- **Failure line:** one `AlertLine` under the bar (`role="alert"`, 12 px `--destructive`, `CircleAlert` 14 px), the Settings tab's place. It stays until the next write from this tab or a tab switch.
+- **A push** (another client, `curvyoctl tools apply`): rows take the new table silently, with no dot, sound or notice. A focused field keeps its uncommitted text, and its commit then meets `ConfigChanged` as above, so a push never overwrites typing unseen. The unfolded row stays unfolded while a row with its link or number exists. If it was deleted elsewhere, the body goes, and a focus inside it moves to the tab's region.
+
+### 11.9 Keyboard, focus and screen reader
+
+- **Tab order:** the strip, "+ Tool", the open add list (one Tab stop, roving), then per row the row button, then the unfolded row's fields (Number, Pocket, Name, Length, Feed, Plunge, Spindle, Step-down). The trash is not a Tab stop (Inline delete confirm). The count, line 2, the link line and plain read-only text are no Tab stops.
+- **Row button:** Enter or Space folds or unfolds. Delete arms. Up and Down do nothing special (Tab moves), as in the library tab.
+- **Pocket list and add list:** Up and Down, Home and End move; Enter or Space picks; unavailable rows are reached and do nothing; Escape closes the list and returns the focus to its trigger.
+- **Escape order:** an open list, then a field's revert, then the pane closes (`3q0n` 0.6, unchanged).
+- **Focus after:**
+  - an add: the new row's Number field;
+  - a delete: the next row's button, else the previous row's, else "+ Tool";
+  - a pocket pick: the Pocket trigger;
+  - a state change that removes the focused control (connection lost, member, a row deleted elsewhere): the tab's region.
+- **Names:** the row button "T7, Flat 3 mm" with the description "Pocket 3, Length 38 mm". The list is `ul` named "Tool table". Fields are named by label and unit ("Feed, mm/min"). The add list is `role="listbox"` named "Tools to add", and the pocket list "Pockets".
+- **Announced:** only failure lines and field refusals (`role="alert"`, `aria-invalid` with the words as description). **Never announced:** a write done, a push, a state change of the tab, a doubtful mark (it is the field's description, read on focus).
+- **No new shortcut.**
+
+### 11.10 Jobs (criteria 27, 39, 40)
+
+Nothing new is drawn. A job tool linked to a table row shows the table's number wherever a number shows today: the Toolpath view, the Operations panel, the canonical job, the file and the tool-change comment. Any other tool takes the next number no row uses. There is no mark saying a number comes from the table: the number itself is the result, and a mark would be a hint. On a page whose machine is not the connected one, the numbers are per job, as today.
+
+### 11.11 `curvyoctl tools` (criterion 37)
+
+- `curvyoctl tools print`: the stored table as JSON on stdout, nothing when none, exit 0.
+- `curvyoctl tools apply <file>`: on success, no output and exit 0 (no notice after a success). A refusal is printed on stderr in the connector's words, path first ("tools[1].number: 5 is used by tools[0]"), exit 1. A member gets **"Owner required"**. A `ConfigChanged` in the race between its own read and its set gets **"Changed by another owner. Nothing was stored."**
+
+### 11.12 Texts of slice 4 (each at most 70 characters)
+
+| Text | Where |
+|---|---|
+| "Tools"; region "Tool table" | strip cell, tab region |
+| "+ Tool" / "Add tool"; "workshop-pi · 3" | bar button (text / name), count |
+| "This machine needs a newer connector"; "99 tools at most" | Add tool's causes |
+| "Only an owner changes the tool table."; "Edit while connected to workshop-pi"; "Needs a newer Curvyo to edit" | state lines |
+| "T7"; "Pocket 3"; "No pocket"; "Length 38 mm"; "No length"; "Not in your library" | row lines |
+| "Library tool: Flat 3 mm"; "Cutting values"; "Tool number", "Pocket", "Tool name", "Length", "Feed", "Plunge", "Spindle", "Step-down" | unfolded row |
+| "Holds T12"; "T1 Flat 6 mm" | pocket list line 2 |
+| "From library"; "Blank"; "Blank tool"; "No library link"; "In the table as T7"; "Tool <n>"; "Tools to add" | add list, new blank row |
+| "Delete T7 Flat 3 mm"; "Press again to delete T7 Flat 3 mm." | trash |
+| "Above the machine's max rate 5,000 mm/min"; "Above the machine's Z max rate 1,000 mm/min"; "Above the spindle's 24,000 rpm"; "Below the spindle's 8,000 rpm" | doubtful marks |
+| "Changed by another owner"; "Changed by another owner. Nothing was stored."; "Not saved: <words>"; "Not deleted: <words>"; "Not saved: Connection lost"; "Not saved: Owner required" | failures |
+| "Owner required" | `curvyoctl` stderr |
 
 ## 12. For the product owner and the architect
 
@@ -329,6 +494,20 @@ A picked machine has no read marks and no stored travel, so its work area counts
 
 16. **Slice 3, criterion 33 "the same pick" (2026-12-23, for the PO).** Both places render the one component and list the same database run with the same rows, captions, release line, search and variant box. They differ by place only in what sits beside the run: the Machines tab adds "Built in" and Blank; the Add page group has none, because its Machine list holds the own machines (10.5, Proposal). Criterion 17 holds in both (every database entry listed). If "the same pick" is meant to include the built-ins, the Add page group needs a built-in path through `add_page_with_database_machine`'s one step.
 
+**Slice 4 (2026-12-27):**
+
+17. **The tab's word "Tools" (for the PO).** The CNC page's panel already has a **Tools** tab, the maker's library (`CncToolsTab`), and the Machines tab body has a "Tools" group for some families. A second "Tools" in the Machine pane holds a different list. These notes keep the word that criterion 38 fixes, and name the region "Tool table". **Recommendation:** the tab text **"Tool table"**. With per-cell widths (Set up 56, Jog 40, Settings 68, Tool table 80, 244 px in all) it fits at 360 px. If the PO agrees, criterion 38's "**Tools**" and 11.1 change together.
+18. **The pocket has no empty state (for the architect and the PO, criterion 25).** `Pocket.tool` is a required `u32` (`machine-formats` v0.1.0 `changer.rs`), so no pocket can be emptied. Criterion 25's "a pocket ... that holds another tool is not offered (the owner clears it first from its own row)" has no operation behind "clears". These notes define "free" as a pocket whose number no other row uses (11.5). Two consequences need a rule:
+    - **(a) Moving a row** from pocket 2 to free pocket 4 sets pocket 4 to the row's number, and pocket 2 keeps it. Two pockets then hold one number (the spec's "Not verified" point). **Recommendation:** the pick swaps: pocket 4 takes the row's number, and pocket 2 takes pocket 4's old number, in the same `SetMachineConfig`. No number is doubled or lost, and positions and pick heights stay. That needs one sentence in criterion 25.
+    - **(b) A number change** of a row that sits in a pocket leaves the pocket on the old number, and the row then reads "No pocket" (11.5). **Recommendation:** keep that, since only the pocket pick writes the config, and the row shows the result at once. The alternative is a second write of the config on a number commit (two `base`s, two failure paths).
+19. **Pocket numbering (for the PO).** The UI says "Pocket 1" for index 0, as the Set up tab's Magazine step does. Criterion 25's test "pick pocket 2 ..., `pockets[2].tool == 5`" reads 0-based. It should say which one is meant; these notes read "the second pocket" as "Pocket 2" = `pockets[1]`.
+20. **Criteria 21 and 24 disagree on the older connector (for the PO).** 21: `UnknownType` means "no table, no row". 24: "the connection is lost (or the connector is an older one) ... shows its copy". These notes follow 21 (11.2): with an older connector, the tab shows no rows and a greyed "+ Tool" with "This machine needs a newer connector", and jobs are numbered per job. A copy shown there would list numbers the job does not use. "(or the connector is an older one)" in 24 should go.
+21. **"Not in the library" (for the PO, criterion 26).** The library tab already says **"Not in your library"** for a copy the library lacks. These notes use that word for a broken link, so one state has one word. Criterion 26's quoted "not in the library" should read the same.
+22. **Criterion 25's "—" (for the PO).** A machine without a changer at the connector shows **no** pocket part in line 2 and no Pocket field, rather than "—" on every row. Only a machine with a changer shows "Pocket 3" or "No pocket" (11.3). Criterion 25 could read "shows no pocket".
+23. **Try-it step 3, a stale file (for the PO).** Criterion 37 has `tools apply` read the `base` itself just before the set, so a stale **file** cannot give `ConfigChanged`. Only a race between two writers can. The demo step "with `curvyoctl tools apply` and a stale file see the `ConfigChanged` refusal" should become "edit in the app between `print` and `apply`: `apply` stores over it with the base it read" or be dropped. The stale-base case is shown by two app windows (step 3's first half).
+24. **The doubtful marks (11.4)** compare with the machine's record (max rates, spindle range), not with the controller's live values. They are a Rust function of the view. If the PO finds them more than criterion 38 asks for, the smallest form is spindle only.
+25. **Criterion 38's "one row per tool ... each an entry field" (for the PO and the tester).** Eight fields do not fit one row at 360 px, so a row folds (11.3, 11.4): folded, it shows line 1 (number and name) and line 2 as the readout (pocket, length). Unfolded, one row at a time, it holds the eight entry fields. Criterion 38 could read: "one row per tool showing its T number, name, pocket and length; the unfolded row holds T number, name, pocket, length, feed, plunge, spindle speed and step-down, each an entry field that stores on commit". The tester unfolds a row before looking for its fields.
+
 ## 13. Design-system rows (land with the build)
 
 - **New row "Machine differences (`cac8`)":** sections 2 to 8 in short.
@@ -337,6 +516,10 @@ A picked machine has no read marks and no stored travel, so its work area counts
 - **"Controller block (`0127`)":** "a differing Travel is offered in the Machine block" now points to the new row; the warning-line sentence stays.
 - **"Read from machine (`0174`)" section:** removed. In "Hidden, not disabled", drop the `0174` Read from machine exception.
 - **Slice 3:** new row "Machine pick (`cac8`)" (written 2026-12-22, after "Machine differences (`cac8`)"). With the build: "Machines tab" (Add machine opens `MachinePick`; two-line rows; database run before the built-ins), "Add page group (`0098`)" (Add machine under the Machine list; the "New" row) and "Hidden, not disabled" (add the exception: unavailable database rows are listed with their reason, criterion 17).
+- **Slice 4:** a new row **"Tool table (`cac8`)"** after "Outputs group (`bkdk` slice 2)", sections 11.1 to 11.9 in short (place, states, row, fold body, pocket pick, add list, writes). Amend:
+  - **"Machine pane":** wherever the strip is described, the fourth cell, `itemWidth` 64, and a member's two-cell strip;
+  - **"Hidden, not disabled":** extend the slice 3 exception to the add list's "In the table as T7" rows and the pocket list's taken pockets;
+  - **"Inline delete confirm"**, "Used by": add the tool table's rows, because a connector write is no History step.
 
 ## 14. Implementer and tester checklist
 
@@ -359,3 +542,17 @@ A picked machine has no read marks and no stored travel, so its work area counts
   4. Pick the entry with variants and press Cancel. The list returns with the focus on that row. Pick it again and change one axis. The result line changes. Press Add.
   5. Pages, Add page, CNC, Add machine, pick a CNC entry. The "New" row is selected. Press Add. The new page has the entry's work area, with one History step "Add CNC page". Ctrl+Z removes both the page and the machine.
   6. On the virtual GRBL with `$130=300`, set the new machine's connector. The Machine group shows "Work area <entry> → 300 × <entry> mm". For an entry with `[settings]`, the Settings tab now shows its vendor rows as changed rows.
+
+**Slice 4:**
+- The tab's state (11.2), the row lines, the link line, the doubtful marks, the pocket list with its free and taken rows, and the add list with its unavailable rows come from Rust as view JSON. TS only lays out, folds and arms.
+- One write per commit: a test counts one `SetToolTable` per field commit, add and delete, and one `SetMachineConfig` per pocket pick with the table's file unchanged.
+- **Fields live in the unfolded row** (section 12, item 25): unfold a row before looking for its eight entry fields.
+- **Browser check** (the spec's six try-it steps, virtual GRBL as a router, `--state-dir /tmp/curvyo-connector-sim`):
+  1. Open a CNC page's Machine pane. The strip reads Set up, Jog, Settings, Tools. Tools shows the bar "+ Tool" and "<connector> · 0", with no rows and no text.
+  2. "+ Tool", pick a library tool. The row appears unfolded as T1, with the focus in Number and its copy of the Default values. Pick the same tool again: it is listed "In the table as T1" and does nothing. Add "Blank tool": it becomes "T2 Tool 2". Edit T1's Length to 42.5: line 2 reads "Length 42.5 mm". Delete T2: the row turns soft red, and the second press removes it. Ctrl+Z does not bring it back.
+  3. Type Spindle 30000 on a machine whose spindle maximum is 24,000: the field is flagged with "Above the spindle's 24,000 rpm", and the value is stored.
+  4. Restart the connector with the same state dir: the same rows. With a second app window as owner, edit in one: the other shows it silently. Commit a field in the second window that the first changed: "Changed by another owner" under the field, and a second commit stores.
+  5. Pair the second window as a member: strip Settings and Tools, the rows as plain text, "Only an owner changes the tool table.", no "+ Tool" and no trash.
+  6. Stop the connector: the copy, read-only, with "Edit while connected to <connector>". Export the job with the T1 tool: its `T` is 1 (with T7 typed: `T7`, and the job's other tool `T1`).
+  7. With a config that has a changer: line 2 shows "Pocket <n>" or "No pocket". Pick a free pocket: the Set up tab's Magazine shows the row's number in that pocket. A pocket of another row is listed with its row's number and name, and does nothing.
+  8. An older connector (a build before this slice): no rows, "+ Tool" greyed "This machine needs a newer connector", jobs numbered as before.
