@@ -30,6 +30,7 @@ mod connector_link;
 mod connector_local;
 mod connector_local_run;
 mod connector_machine_config;
+mod connector_output;
 mod connector_plan;
 mod connector_point;
 mod connector_points;
@@ -274,6 +275,7 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector::connector_list_command,
         connector_rotate::connector_rotate,
         connector_machine_config::connector_machine_config_command,
+        connector_output::connector_set_output,
         connector_service::connector_service_command,
         connector_setup::connector_setup_read,
         connector_setup::connector_setup_apply,

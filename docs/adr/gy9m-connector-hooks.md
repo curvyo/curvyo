@@ -2,7 +2,8 @@
 
 **Status:** Accepted 2026-12-11 (customer: Frage f7gq answered A, executable hooks; architect
 draft 2026-12-10); refined 2026-12-12 for the build (section "As built / refined", decision
-unchanged). It was `needs-customer`: an extension interface on the connector host
+unchanged). Amended 2026-12-27 by [57jb](57jb-logical-outputs-in-the-machine-config.md): add-on kind
+`switch`, the safe value after `end`, the hand switch `SetOutput` and `Addons.value`. It was `needs-customer`: an extension interface on the connector host
 (`CLAUDE.md` §3: plugins; ADR 0005 is the editor's plugin model, this is a second, host-side one)
 and code that runs with the connector's rights. Nothing is built from it before slice 4 starts;
 slice 4 builds option A. Asked by `specs/qg91-machine-heads` slice 4 (add-ons) and the

@@ -12,8 +12,10 @@ pub const MAX_HOOK_ARGS: usize = 4;
 pub const MAX_HOOK_ARG: u64 = 1_000_000;
 /// The longest add-on id and hook name, in bytes.
 const MAX_NAME: usize = 32;
-/// The only kind today.
+/// The kind of a PWM or flow driven add-on.
 const KIND_AIR_PUMP: &str = "air-pump";
+/// The kind of an on/off add-on: a relay or a light (`specs/bkdk` S2-C13).
+pub const KIND_SWITCH: &str = "switch";
 
 /// One enabled add-on. The values are checked by [`check_addons`], so a refusal names its field
 /// (`addons[1].hook`) instead of failing to decode.
@@ -22,9 +24,9 @@ const KIND_AIR_PUMP: &str = "air-pump";
 pub struct AddonConfig {
     /// `[a-z0-9-]{1,32}`: the id the job's markers name.
     pub id: String,
-    /// `air-pump`.
+    /// `air-pump` or `switch`.
     pub kind: String,
-    /// Percent steps; `false`: only 0 and 100.
+    /// Percent steps; `false`: only 0 and 100. A `switch` is always `false`.
     pub flow: bool,
     /// An installed hook's file name, `[a-z0-9-]{1,32}` (no `/`, no `.`).
     pub hook: String,
@@ -60,6 +62,12 @@ fn fault(index: usize, key: &str, reason: String) -> ConfigError {
     }
 }
 
+/// Whether any add-on is a `switch`: the file needs format 11.
+#[must_use]
+pub fn has_switch(addons: &[AddonConfig]) -> bool {
+    addons.iter().any(|a| a.kind == KIND_SWITCH)
+}
+
 /// Checks every `[[addons]]` rule except "installed", which the connector checks in its folders.
 ///
 /// # Errors
@@ -82,11 +90,18 @@ pub fn check_addons(addons: &[AddonConfig]) -> Result<(), ConfigError> {
         if addons[..index].iter().any(|other| other.id == addon.id) {
             return Err(fault(index, "id", format!("{} is used twice", addon.id)));
         }
-        if addon.kind != KIND_AIR_PUMP {
+        if addon.kind != KIND_AIR_PUMP && addon.kind != KIND_SWITCH {
             return Err(fault(
                 index,
                 "kind",
-                format!("{:?} is not air-pump", addon.kind),
+                format!("{:?} is not air-pump or switch", addon.kind),
+            ));
+        }
+        if addon.kind == KIND_SWITCH && addon.flow {
+            return Err(fault(
+                index,
+                "flow",
+                "a switch takes no flow steps (set flow = false)".to_owned(),
             ));
         }
         if !is_hook_name(&addon.hook) {

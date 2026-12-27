@@ -87,6 +87,27 @@ impl WasmSession {
         self.session.machine_config_keep(id, millis(now_ms))
     }
 
+    /// The config versions machine `id`'s connector reads (`Welcome.formats.config` as a JSON
+    /// array; empty for format 1 only).
+    pub fn machine_config_formats(&mut self, id: &str, answer: &str) {
+        self.session.machine_config_formats(id, answer);
+    }
+
+    /// The Outputs group of machine `id` as JSON (`null` while it is not shown); `addons` is the
+    /// connection's `Addons` answer and `job_state` the machine's state word.
+    pub fn machine_outputs_json(&self, id: &str, addons: &str, job_state: &str) -> String {
+        self.session.machine_outputs_json(id, addons, job_state)
+    }
+
+    /// An edit of the outputs of machine `id` (`{"op":"add"|"edit"|"delete", ...}`); the write
+    /// waits in `machine_config_outgoing_json`. The empty string when made, else the words.
+    pub fn machine_outputs_edit(&mut self, id: &str, command: &str) -> String {
+        self.session
+            .machine_outputs_edit(id, command)
+            .err()
+            .unwrap_or_default()
+    }
+
     /// The edit of a row that waits to go to the connector, once, as JSON; empty when none waits.
     pub fn machine_config_outgoing_json(&mut self) -> String {
         self.session.machine_config_outgoing_json()

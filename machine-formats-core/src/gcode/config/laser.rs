@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::key;
 use super::lines;
+use super::outputs::OutputNo;
 use crate::laser::Dialect;
 
 /// An analog output number, 0 to 15 (grblHAL's `M67 E<n>`).
@@ -117,7 +118,7 @@ impl From<HookId> for String {
     }
 }
 
-/// Today's air choice of a laser (format 1): how the air pump's flow is set.
+/// The air choice of a laser: how the air pump's flow is set (`Output` is format 2).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum AirChoice {
@@ -135,6 +136,13 @@ pub enum AirChoice {
     Marker {
         /// The add-on.
         hook: HookId,
+        /// The flow of an operation without its own.
+        default_flow_pct: AirFlow,
+    },
+    /// An analog logical output of the config's `outputs` (format 2).
+    Output {
+        /// The output's number; an analog entry of `outputs` holds it.
+        output: OutputNo,
         /// The flow of an operation without its own.
         default_flow_pct: AirFlow,
     },

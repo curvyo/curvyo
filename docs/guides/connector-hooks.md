@@ -30,14 +30,15 @@ format = 4
 
 [[addons]]            # at most 2 entries
 id = "air"            # [a-z0-9-]{1,32}: the id the app picks and the job's markers name
-kind = "air-pump"     # the only kind today
+kind = "air-pump"     # or "switch": a relay or a light, on/off only (needs flow = false)
 flow = true           # percent steps; false: only on/off (0 and 100)
 hook = "pwm-sysfs"    # an installed hook's file name, [a-z0-9-]{1,32}, no "/"
 args = [0, 0, 40000]  # at most 4 integers 0 to 1,000,000 (here: chip, channel, period in ns)
 ```
 
-A file with `[[addons]]` needs configuration format 4; a connector before it refuses the file
-("written by a newer version"). A hook that is not installed or not safe is refused with
+A file with `[[addons]]` needs configuration format 4, and 11 when an add-on has kind `switch`
+(`specs/bkdk` slice 2); a connector before it refuses the file ("written by a newer version", or
+the `kind` by its key). A hook that is not installed or not safe is refused with
 `InvalidConfig` naming the field (`addons[0].hook`). The app shows the announced add-ons in the
 Machines tab's Connection group, read-only.
 
@@ -63,7 +64,10 @@ No string from a project, a job, a file name or a client name ever reaches a hoo
   connector waits for the dwell's `ok`, runs `set`, and never sends the marker to the
   controller); `end` after the job ended, with its result. A Restart from line first sets each
   add-on's last value before the restart line. A Pause runs no event. At every connector start
-  each add-on gets `end stopped` once, so a pump left on by a crash is turned off.
+  each add-on gets `end stopped` once, so a pump left on by a crash is turned off. An add-on whose
+  output has a safe value above 0 then gets `start` and `set <safe>` after every `end` the connector
+  makes (job end, alarm, lost link, its own start), never a `set` without that `start`. A job's `start` is then not sent again: an add-on is started once between two `end`s, so `start` and `end` stay paired. A hand switch
+  (`SetOutput`) runs `start` first when the add-on has had none since its last `end`.
 - **Exit codes.** 0 is success; anything else is a failure.
 - **Time limit.** 5 seconds per call (one constant, no option); a hook still running then is killed
   and counts as failed ("timed out"). A hook must not leave processes behind.

@@ -80,6 +80,7 @@ impl Machine {
             tools,
             travel: self.travel.as_ref(),
             addons: &self.addons,
+            unavailable: &self.unavailable,
         };
         let done = canonize(
             &job.text,
@@ -164,6 +165,12 @@ impl Machine {
         self.addons = addons;
     }
 
+    /// Tells the machine which add-ons cannot run their hook and why (the cause words of
+    /// `Addons`): a job with a hook output on one is refused before its first byte is sent.
+    pub fn set_unavailable(&mut self, unavailable: Vec<(String, String)>) {
+        self.unavailable = unavailable;
+    }
+
     /// Why a canonical job is refused whatever its text, when the stored config is of a newer
     /// format or cannot be read.
     fn config_refusal(&self) -> Option<&'static str> {
@@ -181,6 +188,12 @@ impl Machine {
     /// taken, and a job already held keeps the translation it got (`specs/bkdk` S1b-C29).
     pub fn set_machine_config(&mut self, stored: Option<StoredConfig>) {
         self.config_held = stored;
+    }
+
+    /// The config the connector holds, when it holds a readable one.
+    #[must_use]
+    pub fn machine_config(&self) -> Option<&machine_formats_core::gcode::MachineConfig> {
+        self.config_held.as_ref().map(|stored| &stored.config)
     }
 
     /// Whether the stored config is of a newer format than this machine reads.

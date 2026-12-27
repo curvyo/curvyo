@@ -3,10 +3,10 @@
 //! flow marker, a sweep a raster line (E5).
 
 use super::super::program::{LaserBlock, LaserMove, LaserProgram, MoveKind, SweepRun, Um};
-use super::AIR_PUMP_ADDON;
+use super::{AIR_PUMP_ADDON, AirWord};
 use crate::gcode::canonical::{
-    Axes, Coolant, Feed, Head, Instruction, JobMode, Length, PerMille, Program, RasterRun,
-    clean_comment, head_after, raster_is_line,
+    Axes, Coolant, Feed, Head, Instruction, JobMode, Length, Level, OutputWord, PerMille, Program,
+    RasterRun, clean_comment, head_after, raster_is_line,
 };
 
 /// The instructions so far and where the head stands after them.
@@ -22,12 +22,12 @@ impl Build {
     }
 }
 
-/// The canonical program of `program`: `air_pump` is whether the machine has an air pump, so the
-/// blocks' flow is an output change. Also the indexes in the program's body of the instruction of
+/// The canonical program of `program`: `air` is how the machine's air pump takes its flow, so the
+/// blocks' flow is an add-on marker or an output change. Also the indexes in the program's body of the instruction of
 /// the job's first move and of its last reference mark, `None` for a job without marks: a client
 /// names the marks' span by the lines they start on (`SubmitJobMap.marks`).
 #[must_use]
-pub fn from_laser_program(program: &LaserProgram, air_pump: bool) -> (Program, Option<[usize; 2]>) {
+pub fn from_laser_program(program: &LaserProgram, air: AirWord) -> (Program, Option<[usize; 2]>) {
     let mut out = Program::new(JobMode::Laser);
     out.relative = program.relative;
     out.home_first = program.homes;
@@ -67,7 +67,7 @@ pub fn from_laser_program(program: &LaserProgram, air_pump: bool) -> (Program, O
         };
         if block != Some(m.block) {
             block = Some(m.block);
-            block_start(&mut b, blk, air_pump, &mut air_on);
+            block_start(&mut b, blk, air, &mut air_on);
         }
         if index == 0 {
             first_move = Some(b.body.len());
@@ -134,12 +134,25 @@ fn burn(to: Axes, feed: u32, tenths: u16) -> Instruction {
 }
 
 /// The air assist and the pump's flow a block starts with.
-fn block_start(b: &mut Build, block: &LaserBlock, air_pump: bool, air_on: &mut bool) {
-    if air_pump && let Some(flow) = block.flow {
-        b.push(Instruction::Addon {
-            id: AIR_PUMP_ADDON.to_owned(),
-            value: flow,
-        });
+fn block_start(b: &mut Build, block: &LaserBlock, air: AirWord, air_on: &mut bool) {
+    if let Some(flow) = block.flow {
+        match air {
+            AirWord::None => {}
+            AirWord::Marker => b.push(Instruction::Addon {
+                id: AIR_PUMP_ADDON.to_owned(),
+                value: flow,
+            }),
+            // a pin sets its level with the motion (`M67`, laser off), a hook at a standstill (`M68`)
+            AirWord::Output { output, on_hook } => b.push(Instruction::Output {
+                word: if on_hook {
+                    OutputWord::Analog
+                } else {
+                    OutputWord::AnalogWithMotion
+                },
+                index: output.get(),
+                level: Some(Level(i64::from(flow) * 1000)),
+            }),
+        }
     }
     if block.air != *air_on {
         *air_on = block.air;
@@ -216,6 +229,7 @@ mod tests {
                 name: "b".to_owned(),
                 air: false,
                 flow: None,
+                switches: Vec::new(),
             }],
             moves: vec![
                 mv(at(1000, 0), MoveKind::Travel, 7),
@@ -225,9 +239,10 @@ mod tests {
             marks: Some([at(1000, 0), at(2000, 0)]),
             sweeps: Vec::new(),
             notes: None,
+            end_switches: Vec::new(),
             origins: Vec::new(),
         };
-        let (out, marks) = from_laser_program(&program, false);
+        let (out, marks) = from_laser_program(&program, AirWord::None);
         // LaserArm, then the block-less travel (the first move), then the mark
         assert_eq!(marks, Some([1, 2]));
         assert!(matches!(out.body[1], Instruction::Traverse(_)));

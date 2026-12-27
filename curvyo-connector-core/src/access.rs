@@ -31,7 +31,7 @@ enum Kind {
     Motion,
     /// `MoveJob`, `RemoveJob`, `SetRunNext`: the job list.
     List,
-    /// `MoveJob`, `RestartFromLine`, `ContinueJob`, `AddServiceTask`, `EditServiceTask`, `RemoveServiceTask`, `SetMachineConfig`: only an
+    /// `MoveJob`, `RestartFromLine`, `ContinueJob`, `AddServiceTask`, `EditServiceTask`, `RemoveServiceTask`, `SetMachineConfig`, `SetOutput`: only an
     /// owner reorders, restarts or changes the maintenance tasks or the machine config (`GetServiceTasks` and
     /// `MarkServiceDone` are any paired client's).
     OwnerList,
@@ -73,7 +73,8 @@ fn kind(message: &Message) -> Kind {
         | Message::AddServiceTask { .. }
         | Message::EditServiceTask { .. }
         | Message::RemoveServiceTask { .. }
-        | Message::SetMachineConfig { .. } => Kind::OwnerList,
+        | Message::SetMachineConfig { .. }
+        | Message::SetOutput { .. } => Kind::OwnerList,
         Message::RemoveJob { .. } | Message::SetRunNext { .. } => Kind::List,
         Message::GetConfig
         | Message::IssueCode { .. }
@@ -372,6 +373,13 @@ mod tests {
                     role: Role::Member,
                 },
             ),
+            (
+                "SetOutput",
+                Message::SetOutput {
+                    output: 2,
+                    value: 100,
+                },
+            ),
             ("ListClients", Message::ListClients),
             ("RevokeClient", Message::RevokeClient { name: "c".into() }),
             (
@@ -458,6 +466,7 @@ mod tests {
             "GetSettingsLocks: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",
             "GetConfig: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired OwnerRequired",
             "IssueCode: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired OwnerRequired",
+            "SetOutput: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "ListClients: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired OwnerRequired",
             "RevokeClient: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired OwnerRequired",
             "GetLog: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired OwnerRequired",

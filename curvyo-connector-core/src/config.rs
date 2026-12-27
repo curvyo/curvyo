@@ -17,9 +17,10 @@ use crate::settings_table::SettingKey;
 /// `specs/3q0n` slice 6 (`[[inputs]]`, ADR 2sak), 8 since `specs/3q0n` slice 10a (the kind
 /// `linuxcnc-rsh`, an `ini:` lock key, ADR rgmg), 9 since `specs/3q0n` slices 10b and 10c (the
 /// kinds `smoothie-serial`, `smoothie-tcp` and `duet-http`, a `smoothie:` or `duet:` lock key,
-/// ADR xc9v), 10 since `specs/crx6` slice 2 (`fixed = true`, ADR crx6 C8; only a file that carries it).
+/// ADR xc9v), 10 since `specs/crx6` slice 2 (`fixed = true`, ADR crx6 C8; only a file that carries it), 11 since `specs/bkdk` slice 2 (an add-on of kind
+/// `switch`, S2-C13).
 /// A writer sets a file's format with [`ConnectorConfig::with_needed_format`], not to this.
-pub const CONFIG_FORMAT: u32 = 10;
+pub const CONFIG_FORMAT: u32 = 11;
 /// Where Smoothieware keeps its config on the SD card, as its console names it (ADR xc9v,
 /// **unverified**: a board may call it `/sd/config.txt`).
 pub const DEFAULT_SMOOTHIE_CONFIG: &str = "/sd/config";
@@ -440,7 +441,7 @@ impl ConnectorConfig {
     }
 
     /// The lowest format that holds every key and kind this configuration uses (`specs/0173`
-    /// adrs NT4): 10 for `fixed`, 7 for `[[inputs]]`, 5 for `[locks]`, 4 for `[[addons]]`, 3 for `grbl-tcp` or `advertise = false`, 2 for the cutter kinds, else 1. An older connector refuses a newer key anyway; the format makes its
+    /// adrs NT4): 11 for an add-on of kind `switch`, 10 for `fixed`, 7 for `[[inputs]]`, 5 for `[locks]`, 4 for `[[addons]]`, 3 for `grbl-tcp` or `advertise = false`, 2 for the cutter kinds, else 1. An older connector refuses a newer key anyway; the format makes its
     /// refusal read "written by a newer version".
     #[must_use]
     pub fn needed_format(&self) -> u32 {
@@ -454,7 +455,13 @@ impl ConnectorConfig {
             _ => 1,
         };
         let by_keys = if self.advertise { 1 } else { 3 };
-        let by_addons = if self.addons.is_empty() { 1 } else { 4 };
+        let by_addons = if crate::addon::has_switch(&self.addons) {
+            11
+        } else if self.addons.is_empty() {
+            1
+        } else {
+            4
+        };
         let by_locks = if self.locks.keys().any(|k| {
             matches!(
                 k.kind(),
@@ -1000,10 +1007,10 @@ mod tests {
         assert_eq!(usb_ids("0b4d:1137"), Some((0x0b4d, 0x1137)));
         assert_eq!(usb_ids("0b4d-1137"), None);
         let mut newer = config;
-        newer.format = 11;
+        newer.format = 12;
         assert_eq!(
             newer.validate().unwrap_err().to_string(),
-            "format: 11 was written by a newer version (this one reads 1 to 10)"
+            "format: 12 was written by a newer version (this one reads 1 to 11)"
         );
     }
 

@@ -9,6 +9,8 @@ export interface AddonEntry {
   flow: boolean;
   usable: boolean;
   cause?: string;
+  /** What the connector last set it to, 0 to 100; left out while unknown (`specs/bkdk` S2-C12). */
+  value?: number;
 }
 
 /** `Addons` as the connector pushes it. */
@@ -62,16 +64,36 @@ export function causeText(cause: string): string {
 /** The right side of an announced add-on's line: "Air pump, flow", "Air pump, on/off", the kind as
  * sent for one the app does not know. */
 export function kindText(entry: AddonEntry): string {
+  if (entry.kind === "switch") return "Switch, on/off";
   const kind = entry.kind === "air-pump" ? "Air pump" : entry.kind;
   return `${kind}, ${entry.flow ? "flow" : "on/off"}`;
 }
 
-/** The state line of a job paused for a hook: "Paused: Air pump hook failed (exit 1)" or
- * "Paused: Air pump hook timed out". */
-export function pauseText(failure: { id: string; cause: string }): string {
-  return failure.cause === "timed out"
-    ? "Paused: Air pump hook timed out"
-    : `Paused: Air pump hook failed (${failure.cause})`;
+/** What the pause and end-failure words call the add-on: its id for a switch ("relay"), else
+ * "Air pump" (`specs/bkdk` ux-notes 7.8, 7.9). */
+export function addonName(id: string, list: readonly AddonEntry[] | null = null): string {
+  return list?.find((a) => a.id === id)?.kind === "switch" ? id : "Air pump";
+}
+
+/** The state line of a job paused for a hook: "Paused: Air pump hook failed (exit 1)",
+ * "Paused: Air pump hook timed out", "Paused: relay hook failed (exit 1)" for a switch. */
+export function pauseText(failure: { id: string; cause: string }, list: readonly AddonEntry[] | null = null): string {
+  const name = addonName(failure.id, list);
+  return failure.cause === "timed out" ? `Paused: ${name} hook timed out` : `Paused: ${name} hook failed (${failure.cause})`;
+}
+
+/** The end-failure line of an add-on: "Air pump hook failed at job end: check the pump", for a
+ * switch "relay hook failed at job end" (no hint, ux-notes 7.8). */
+export function endFailedText(id: string, list: readonly AddonEntry[] | null = null): string {
+  const name = addonName(id, list);
+  return name === "Air pump" ? `${name} hook failed at job end: check the pump` : `${name} hook failed at job end`;
+}
+
+/** The button that resumes a job paused for a hook without it: "Resume without the air pump",
+ * "Resume without relay". */
+export function resumeWithoutLabel(id: string, list: readonly AddonEntry[] | null = null): string {
+  const name = addonName(id, list);
+  return name === "Air pump" ? "Resume without the air pump" : `Resume without ${name}`;
 }
 
 /** The ids of the air pumps a connector announced, for the Hook strip. */

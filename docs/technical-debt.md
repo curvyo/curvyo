@@ -4672,3 +4672,41 @@ then a test did not compile).
   of work") takes its start time after the typing returned, and `acceptance_0045_restyle_tester_browser` ("a press inside
   400 ms does not delete") needs two clicks inside 400 ms. Both failed on a slow runner (231 of 233); in the branch's run a third, `0088 B1 B2 B3 B5`, failed instead. Next step: take the
   times in the page, not in the test driver.
+
+## What bkdk slice 2 leaves (`specs/bkdk-canonical-machine-interface`, ADR 57jb, 2026-12-27)
+
+- **Pin words per board are not verified.** grblHAL lists `M62` to `M68` "if driver or plugins support them"; the
+  dialect column `pin_outputs` is true for `mill-grblhal` and `laser-grblhal` on the wiki's word, and a board without the
+  driver answers an error mid-job. The `Q` range 0 to 100 for a pin is assumed, not read from the board. Resolution: a
+  board report (or a `$` setting) the connector reads, when a customer machine has one.
+- **What a pin does on alarm or reset is the controller's.** The connector sets safe values for hooks only. Resolution:
+  none planned; a pin's safe state is the board's configuration.
+- **LinuxCNC takes no outputs.** Its "wait until motion is complete" for a hook is not verified, and `M62` to `M65` are
+  native there but not mapped. Resolution: a LinuxCNC machine that needs a relay brings its wait and its pin column.
+- **A restart after any pin word is refused** (the modal reader's word refusal, `M67` of the air included, as before
+  slice 2). Resolution: the modal reader learns the pin words, or bkdk's canonical interpreter replaces `modal`.
+- **The io hub's add-on part reads the machine config** (`hub/addons/outputs.rs` takes the safe values from
+  `inner.machine.machine_config()`, the stored config the hub's machine holds): two parts of the hub that were apart now share it. Accepted while one
+  connector serves one machine; 0177's machine key splits both.
+- **`Switch` carries bare percent.** `Switch::Pin.level`, `Switch::Hook.value` and `BlockChange::Flow(u8)` (`laser/program.rs`) are `u8` and `HookUse.output` is `OutputNo`
+  but a `Switch::Pin` analog word has no required level in the type (`lines()` reads a missing `Q` as 0; the resolver always gives
+  one). Resolution: a `Percent` type with the analog pin word holding it, before tag `v0.1.0` of `curvyo/machine-formats`.
+- **`Instruction::Output.index` is a bare `u16`** in the public canonical program, beside the config's `OutputNo`
+  (CLAUDE.md §5). Joins the bare-numbers entry of slice 1; paid before tag `v0.1.0`.
+
+- **The Outputs group is a thin view (bkdk slice 2, P7).** It has the rows, the On/Off strip and the level field, the add and edit line
+  and the inline delete, the group's failure lines and the causes of `ux-notes.md` 7.4. It does not yet have: `EntryField` and
+  `ToggleGroup` for the line's fields (plain inputs and button strips instead), the keyboard order and the focus moves of 7.10, the
+  press's busy cell until the push (the cell is busy until the command answers), "Unknown" as a state word beyond `aria-description`,
+  the invalid-field look for each path of 7.5 (one failure line under the line instead), the greyed cell for a hook another row
+  drives with "Drives Air pump" and for a Pin on a controller without the words, the member line. Next step: one UX review pass.
+  Also not drawn: the LinuxCNC cause of `ux-notes.md` 7.2 and 7.4 ("LinuxCNC takes no outputs yet" on Add output and on the hand
+  controls): on a moved LinuxCNC machine an owner can add outputs that every job refuses (S2-C7). Resolution: draw the cause in
+  `config_link/outputs.rs` with the greyed texts. The Kind and Target cells are button strips, not `ToggleGroup`s.
+- **Send is not greyed for an output's causes (S2-C6, `ux-notes.md` 7.9).** "Output 1: add-on air is not available (...)" and
+  "Output 1 is a pin and this controller has no M67" come from the connector's refusal at Send, not before the press. Next step: the
+  session reads `Addons` for the machine's air output the way it reads them for the marker.
+- **No new Output check line for a pin the dialect has no word for, or for a hook change where the machine cannot stop (S2-C7 export).** Export of
+  a Curvyo job never carries them (its air is only where the laser is off); only a hand-written config could. The refusal stands at Send.
+- **The hand switch's hook failure is told from the next `Addons` push, not from the command's answer (S2-C12).** The command answers
+  `sent` once the connector took the message; the cause of a failed call shows under the row from the add-on's `cause`.

@@ -299,6 +299,11 @@ fn run_test(
                 .formats
                 .as_ref()
                 .map(|formats| formats.canonical.clone()),
+            config_formats: connection
+                .greeting
+                .formats
+                .as_ref()
+                .map(curvyo_connector_core::Formats::config_versions),
         },
         Err(e) => TestAnswer::Failed { error: e.into() },
     }

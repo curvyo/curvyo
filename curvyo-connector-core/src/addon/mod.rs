@@ -4,13 +4,16 @@
 mod config;
 mod event;
 mod failure;
+mod hand;
 mod marker;
 mod wire;
 
 pub use config::{
-    AddonConfig, MAX_ADDONS, MAX_HOOK_ARG, MAX_HOOK_ARGS, check_addons, is_addon_id, is_hook_name,
+    AddonConfig, KIND_SWITCH, MAX_ADDONS, MAX_HOOK_ARG, MAX_HOOK_ARGS, check_addons, has_switch,
+    is_addon_id, is_hook_name,
 };
 pub use event::{EndResult, HOOK_PATH, HOOK_PROTOCOL, HookEvent, environment};
-pub use failure::{FailureAction, HookCause, on_failure};
+pub use failure::{FailureAction, HookCause, cause_phrase, on_failure};
+pub use hand::{HandRefusal, HandSwitch, hand_switch, hook_safe_values, job_blocks_hand_switch};
 pub use marker::{MAX_MARKER_BYTES, MarkerRead, read_marker, values_before};
 pub use wire::{AddonEntry, AddonFailure, KIND_AIR_PUMP, with_failure};

@@ -23,6 +23,27 @@ impl Session {
         })
     }
 
+    /// How the config the connector holds for laser machine `id` carries the air pump's flow
+    /// (S2-C8); `None` while it holds no readable laser section.
+    pub(in crate::session) fn config_air_word(
+        &self,
+        id: &str,
+    ) -> Option<machine_formats_core::laser::AirWord> {
+        match self.config_held(id, Mode::Laser)? {
+            Held::Config(config) => curvyo_laser_core::air_word(&config),
+            _ => None,
+        }
+    }
+
+    /// Whether the config the connector holds for laser machine `id` names an air output it has no
+    /// entry for: it cannot carry a job, Send refuses it (no fallback to another word).
+    pub(in crate::session) fn config_air_entry_missing(&self, id: &str) -> bool {
+        matches!(
+            self.config_held(id, Mode::Laser),
+            Some(Held::Config(config)) if curvyo_laser_core::air_word(&config).is_none()
+        )
+    }
+
     /// The dialect key the connector's section of `mode` names, as the connector wrote it.
     pub(in crate::session) fn config_section_key(&self, id: &str, mode: Mode) -> Option<String> {
         self.config_links

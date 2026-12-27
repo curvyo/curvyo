@@ -832,3 +832,87 @@ different Starts would share one config value.
   after its invariant comment, the crate's pattern. `pub use c::JobData as CanonicalData` (removed in the closing round, the type is `JobData`) gives one type two names
   (`curvyo-cnc-core/src/gcode/canonical.rs:8`); one name is enough. `plan.md` (the round-2 notes, "to know whether the
   job falls back") still describes the fallback as current.
+
+## C28 (2026-12-27): slice 2, outputs (ADR 57jb)
+
+Read on the branch at 65d5b85b6. ADR [57jb](../../docs/adr/57jb-logical-outputs-in-the-machine-config.md) holds the
+decisions; it amends x7wr decisions 1 and 7, gy9m (Accepted, not edited) and e7py. C4 stands; where 57jb says more,
+57jb decides. Each item is **(Proposal)** unless it names the customer.
+
+**Placement.**
+
+| Part | Where | What |
+|---|---|---|
+| Config types and rules | `machine-formats-core/src/gcode/config/outputs.rs` (new); `config/laser.rs` | `OutputEntry`, `OutputNo` (1 to 999), `OutputName`, `OutputKind`, `OutputTarget::{Pin { number: PinNo }, Hook { id, safe: AirFlow }}`; `AirChoice::Output`; `FORMAT_NEWEST` 2; the list rules with dotted paths in the type |
+| Resolve and check | `machine-formats-core/src/gcode/canonical/outputs.rs` (new) | `Output` and marker to `Switch`; word/kind, `Q` range, cannot-stop rule; `Translation.hooks` |
+| `Switch` | `machine-formats-core/src/gcode/switch.rs` (new) | `Pin` or `Hook`, and its lines |
+| Dialect column | CNC dialect tables (`dialects/*.rs`), `laser::Dialect` | `pin_outputs`: `mill-grblhal` and `laser-grblhal` only |
+| Typed programs | `gcode/program.rs`, `laser/program.rs`, `laser/grbl.rs`, `gcode/writer.rs` | `Extra::Switch`; `LaserBlock.switches`, `LaserProgram.end_switches` (both `BlockChange`: an output `Switch` or the air flow) |
+| App writer | `laser/canonical/from_laser.rs` | `AirWord` in place of `air_pump: bool` |
+| Lossless pair | `curvyo-laser-core/src/machine_config.rs` | the air's section field and its one `outputs` entry; other rows untouched |
+| Connector intake | `curvyo-connector-core/src/canonical/intake.rs` | LinuxCNC refusal; `HookUse` against announced add-ons (`Held.unavailable`) |
+| Add-on config, env, wire | `curvyo-connector-core/src/addon/{config,event,wire}.rs`, `config.rs` | kind `switch`; `CONFIG_FORMAT` 11; 0/100 for a non-flow `set`; `AddonEntry.value` |
+| Message, access | `curvyo-connector-core/src/message/mod.rs`, `message/controller.rs`, `access.rs` | `SetOutput`; `Formats.config`; owner row |
+| Safe value, hand switch | `curvyo-connector-io/src/hub/addons/outputs.rs` (new) | after `end`, `set <safe>`; `SetOutput`; the last value |
+| Machine pane | `curvyo-editor-wasm/src/session/machines/config_link/outputs.rs` (new) | view and edits of the rows, `SetOutput`, the grey causes |
+| Hand switch rules | `curvyo-connector-core/src/addon/hand.rs` (new) | `hand_switch`, `job_blocks_hand_switch`: which refusal a `SetOutput` gets |
+
+**Decisions the code forced (each changes a criterion's text; for the product owner).**
+1. **S2-C7 contradicts S2-C8 and S2-C17 for a laser.** `curvyo-laser-core/tests/fixtures/output/addons/air_pump_hook.gcode`
+   lines 16 and 17 write `G4 P0` and the marker straight after a burning `G1`: "the nearest motion before is a burn"
+   would refuse the golden that S2-C8 keeps. At a laser's stop the beam is off (dark under `M4`, `M5` first under
+   `M3`), so a laser job is never refused by S2-C7. A spindle job refuses a hook change only when the nearest motion
+   before **and** after are both feed, arc or drill (a cut in progress); a rapid on one side allows it. The product
+   owner restates S2-C7.
+2. **S2-C15's number rule.** "The grblHAL output for a pin" gives the common `M67 E0` air no legal number (S2-C1:
+   1 to 999). One rule: the lowest unused number from 1 for a pin and a hook alike, kept once written. Bytes are
+   equal anyway, because the translator writes the pin's own number. The product owner restates S2-C15.
+3. **S2-C11 has no air exception.** The GRBL modal reader (`connector-core/src/modal.rs`, `m`) refuses every `M6x`,
+   `M67` of the air included: a restart after a pin word is refused today with its word ("Cannot rebuild the state
+   before line n: M67"). Slice 2 keeps that, for every pin word, and builds no "Output k" words. Hook outputs are
+   rebuilt by `values_before`, unchanged. The product owner restates S2-C11.
+4. **S2-C13 "an older app never receives the new field".** `Addons` has no `deny_unknown_fields`; an older app
+   ignores `value` (e7py) and shows a `switch` by its raw kind, outside its air pump pick
+   (`frontend/src/lib/addonsView.ts`). No ask flag is built. Restated as "an older app ignores it".
+5. **The grey "This machine needs a newer connector" (S2-C1, S2-C14)** needs a signal before a press: the new
+   `Welcome.formats.config` (`[1, 2]`; absent is `[1]`). Without 2 the app writes format 1 on Move as slice 1b and greys
+   the Outputs group; `SetOutput` is never sent. Text: `ux-notes.md`.
+6. **S2-C4's words** name the dialect, not the controller: the translator sees the key (g7d3), and `mill-grbl` on a
+   grblHAL controller has no `M64` either: "Line n: output 2 is a pin and mill-grbl writes no M64".
+7. **S2-C6 refuses a missing or unsafe hook, not a failed last call.** A failed call sets `usable: false` until the next
+   success; refusing on it would block every job until a hand switch succeeds. The job's `start` retries and
+   criterion 51's pause applies.
+8. **`outputs` is top-level.** Every app `SetMachineConfig` carries the connector's current `outputs` with only the
+   air's entry changed; the profile pair holds only that entry; the S1b-C19 and C22 copy checks compare the air's
+   entry and ignore the other rows, which have no profile field.
+9. **Markers anywhere** (S2-C3, S2-C8): a hand-written marker becomes a hook switch in a spindle job too; the translator
+   writes `G4 P0` before a marker that has none. `(curvyo addon air <v>)` stays the section's air pump in a laser job
+   whose section has an air choice, so a slice-1b app's job still runs on a format-2 config.
+10. **S2-C12 after a hand switch.** An add-on switched by hand with no job is owed `end` and its safe value at the
+    link's loss and an alarm, as a job's is.
+    `SetOutput` runs `start` when the add-on has had none since its last `end` (S2-C12 says "once since the
+    connector's start"; a job's `end` closes the hook, so a later hand `set` needs a new `start`).
+11. **A format-1 air choice beside `outputs`.** An owner may add a relay row while the air is still `Marker` or
+    `Analog`; the config is then format 2 with the old variant. The type refuses an entry on that hook or analog pin,
+    so one device never has two paths (S2-C2 gains the rule; S2-C15 is unchanged).
+
+**Not touched.** The sync server; the project `format_version`; canonical version 1; the hook protocol 1; the limit of
+2 add-ons.
+
+**C18, more rows (C28):**
+
+| Case | Code or reason | Connector text | Shown |
+|---|---|---|---|
+| a repeated output number | `InvalidConfig` | "outputs[1].output: 3 is also outputs[0]" | under the row |
+| two entries on one hook | `InvalidConfig` | "outputs[2].target.hook: air is already driven by outputs[0]" | under the row |
+| two entries of one kind on one pin | `InvalidConfig` | "outputs[2].target.pin: 3 is already driven by outputs[0]" | under the row |
+| air output missing or digital | `InvalidConfig` | "laser.air.output: 4 is no output", "laser.air.output: 2 is digital" | under the Drive strip |
+| more than 16 | `InvalidConfig` | "outputs[16]: at most 16 outputs" | under the group |
+| an entry on the format-1 air's hook or pin | `InvalidConfig` | "outputs[1].target.hook: air is the laser's air pump" | under the row |
+| pin on a dialect without pin words | `NotCanonical` | "Line n: output 2 is a pin and mill-grbl writes no M64" | the same words |
+| `Q` out of range | `NotCanonical` | "Line n: Q 130 is outside 0 to 100" | the same words |
+| word not of the entry's kind | `NotCanonical` | "Line n: output 2 is digital and M67 sets an analog output" | the same words |
+| a cut in progress (spindle) | `NotCanonical` | "Line n: output 2 is on a hook and the machine cannot stop here" | the same words |
+| any output on LinuxCNC | `NotCanonical` | "Line n: LinuxCNC takes no outputs yet" | the same words |
+| hook add-on missing or unsafe | `NotCanonical` | "Line n: output 2: add-on relay is not available (missing)" | the same words |
+| `switch` with `flow = true` | `connector.toml` | "addons[1].flow: a switch is on or off (flow = false)" | `curvyoctl` |

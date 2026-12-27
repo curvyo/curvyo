@@ -1222,9 +1222,11 @@ fn final_status(r: &Rig) -> Message {
 
 /// The goldens protocol 1 re-cut (`specs/0159` criterion 94): jobs and controllers carry their
 /// dialect and mode, the close names protocol 1, `connector.toml` format 2 is valid.
-const PROTOCOL_ONE_RECUTS: [&str; 10] = [
+const PROTOCOL_ONE_RECUTS: [&str; 11] = [
     "launch_0169/bad_serial_port.issue.txt",
     "config_failures.txt",
+    // bkdk slice 2 (S2-C5): the kind refusal reads "is not air-pump or switch".
+    "config_failures_addons.txt",
     "messages/submit_job.json",
     "messages/submit_job_frame.json",
     "messages/submit_frame.json",

@@ -144,6 +144,7 @@ impl Hub {
         let inner = &mut *inner;
         inner.machine_config.held = Some(held);
         inner.machine_config.tell(&mut inner.machine);
+        Self::config_stored(inner);
         let answer = inner.machine_config.message();
         inner
             .machine_config

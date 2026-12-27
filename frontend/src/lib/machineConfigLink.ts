@@ -7,6 +7,7 @@ import type { LinkEntry } from "@/lib/connectorLink";
 export interface ConfigSession {
   machine_config_take(id: string, answer: string, owner: boolean, connector: string, nowMs: number): boolean;
   machine_config_lost(id: string, nowMs: number): void;
+  machine_config_formats(id: string, answer: string): void;
   machine_config_outgoing_json(): string;
   machine_config_answer(id: string, answer: string, nowMs: number): void;
 }
@@ -25,6 +26,7 @@ export function takeConfigs(
   let changed = false;
   for (const id of ids) {
     const entry = entryOf(id);
+    session.machine_config_formats(id, JSON.stringify(entry.configFormats ?? []));
     const word = entry.machineConfig;
     if (given.get(id) === word) continue;
     given.set(id, word);

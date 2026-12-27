@@ -141,22 +141,27 @@ impl Writer {
     }
 
     /// The word of `extra`; `running` is the speed the spindle runs at, `None` when it is off.
-    pub(super) fn extra(&mut self, extra: Extra, running: &mut Option<Rpm>) {
+    pub(super) fn extra(&mut self, extra: &Extra, running: &mut Option<Rpm>) {
         match extra {
-            Extra::Dwell(seconds) => self.dwell(seconds),
+            Extra::Dwell(seconds) => self.dwell(*seconds),
             Extra::Pause => self.line(self.rules.pause()),
             Extra::SpindleOff => {
                 self.line("M5");
                 *running = None;
             }
             Extra::SpindleOn { reverse, rpm } => {
-                let word = if reverse { "M4" } else { "M3" };
+                let word = if *reverse { "M4" } else { "M3" };
                 self.line(&format!("{word} S{}", rpm.get()));
-                *running = Some(rpm);
+                *running = Some(*rpm);
             }
             Extra::Coolant(Coolant::Mist) => self.line("M7"),
             Extra::Coolant(Coolant::Flood) => self.line("M8"),
             Extra::Coolant(Coolant::Off) => self.line("M9"),
+            Extra::Switch(switch) => {
+                for line in switch.lines() {
+                    self.line(&line);
+                }
+            }
         }
     }
 

@@ -5,7 +5,7 @@
 use std::fmt::Write as _;
 
 use super::addon::{AirDrive, FlowState};
-use super::program::{LaserMove, LaserProgram, MoveKind, SweepRun, Um, mm_of_um};
+use super::program::{BlockChange, LaserMove, LaserProgram, MoveKind, SweepRun, Um, mm_of_um};
 use crate::gcode::fill;
 
 /// The longest comment line, in characters (Proposal).
@@ -75,13 +75,26 @@ pub fn write_grbl_marked(program: &LaserProgram, air: Option<&AirDrive>) -> Writ
         });
     out.line("M5");
     out.laser_on = false;
+    // the changes before the closing travel stand before the end, never dropped with it
+    if let Some(block) = last.and_then(|m| job.blocks.get(m.block).map(|b| (m.block, b)))
+        && out.block != Some(block.0)
+    {
+        out.block = Some(block.0);
+        out.flow_lines(block.1.flow);
+        out.switch_lines(&block.1.switches);
+    }
     if let Some(air) = air
         && out.flow.wrote()
     {
-        for line in air.end_lines() {
-            out.line(&line);
+        let closing = air.end_lines();
+        for line in &closing {
+            out.line(line);
+        }
+        if !closing.is_empty() {
+            out.flow.closed(air, 0);
         }
     }
+    out.switch_lines(&job.end_switches);
     if out.air_on {
         out.line("M9");
     }
@@ -301,6 +314,25 @@ impl<'a> Writer<'a> {
             return;
         };
         let lines = self.flow.before(air, flow);
+        self.dark_lines(&lines);
+    }
+
+    /// The output changes of `switches`, laser off.
+    fn switch_lines(&mut self, switches: &[BlockChange]) {
+        let mut lines: Vec<String> = Vec::new();
+        for change in switches {
+            match (change, self.air) {
+                (BlockChange::Flow(flow), Some(air)) => lines.extend(self.flow.before(air, *flow)),
+                // invariant: the translation makes a flow only for a machine with an air drive
+                (BlockChange::Flow(_), None) => {}
+                (BlockChange::Output(switch), _) => lines.extend(switch.lines()),
+            }
+        }
+        self.dark_lines(&lines);
+    }
+
+    /// `lines` with the laser off (`M5` first under M3); nothing for no lines.
+    fn dark_lines(&mut self, lines: &[String]) {
         if lines.is_empty() {
             return;
         }
@@ -309,7 +341,7 @@ impl<'a> Writer<'a> {
             self.laser_on = false;
         }
         for line in lines {
-            self.line(&line);
+            self.line(line);
         }
     }
 
@@ -354,6 +386,7 @@ impl<'a> Writer<'a> {
         if self.block != Some(m.block) {
             self.block = Some(m.block);
             self.flow_lines(block.flow);
+            self.switch_lines(&block.switches);
         }
         // M9 before the first move of a block without air while the air is on.
         self.air_wanted = block.air;

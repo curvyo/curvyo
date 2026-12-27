@@ -420,6 +420,7 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   connector_send_job: () => notInTheBrowser("connector_send_job"),
   connector_command: () => notInTheBrowser("connector_command"),
   connector_machine_config_command: () => notInTheBrowser("connector_machine_config_command"),
+  connector_set_output: () => notInTheBrowser("connector_set_output"),
   connector_read_settings: () => notInTheBrowser("connector_read_settings"),
   connector_write_settings: () => notInTheBrowser("connector_write_settings"),
   connector_jog_hold: () => notInTheBrowser("connector_jog_hold"),

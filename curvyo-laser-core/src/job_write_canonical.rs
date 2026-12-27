@@ -4,7 +4,8 @@
 
 use machine_formats_core::gcode::canonical::{Program, Unsupported};
 use machine_formats_core::laser::{
-    LaserContext, Written, from_laser_program, mm_of_um, to_laser_program, write as write_program,
+    AirWord, LaserContext, Written, from_laser_program, mm_of_um, to_laser_program,
+    write as write_program,
 };
 
 use crate::job_moves::Job;
@@ -14,10 +15,17 @@ use crate::job_write_program::program_of;
 use crate::machine_profile::OutputFormat;
 
 /// The canonical program of `job`; the flow of its blocks is an air add-on marker when the machine
-/// has an air pump (`air`). A job that homes first carries E8.
+/// has an air pump (`air`), the format-1 air choice. A job that homes first carries E8.
 #[must_use]
 pub fn canonical_program(job: &Job, air: Option<&AirOut>) -> Program {
-    from_laser_program(&program_of(job), air.is_some()).0
+    canonical_program_with(job, AirWord::marker_if(air.is_some()))
+}
+
+/// The canonical program of `job` with the air pump's flow carried as `air` says (S2-C8): the
+/// marker, or `M68 E<n> Q<flow>` for a hook output and `M67 E<n> Q<flow>` for a pin output.
+#[must_use]
+pub fn canonical_program_with(job: &Job, air: AirWord) -> Program {
+    from_laser_program(&program_of(job), air).0
 }
 
 /// The canonical version `job`'s text needs (the program's own rule: 2 for a job that homes
@@ -50,8 +58,14 @@ pub struct CanonicalMarks {
 /// The canonical text of `job` and its marks (`specs/bkdk` S1b-C20, S1b-C36).
 #[must_use]
 pub fn canonical_job(job: &Job, air: Option<&AirOut>) -> CanonicalJob {
+    canonical_job_with(job, AirWord::marker_if(air.is_some()))
+}
+
+/// [`canonical_job`] with the air pump's flow carried as `air` says (S2-C8).
+#[must_use]
+pub fn canonical_job_with(job: &Job, air: AirWord) -> CanonicalJob {
     let program = program_of(job);
-    let (built, marks) = from_laser_program(&program, air.is_some());
+    let (built, marks) = from_laser_program(&program, air);
     let written = machine_formats_core::gcode::canonical::write(&built);
     // invariant: `from_laser_program` names instructions of `built`, and `write` gives every
     // instruction a line, so a mark's index is in `written.lines`

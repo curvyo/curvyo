@@ -41,6 +41,7 @@ fn s1b_c36_an_older_connector_refuses_a_version_two_job_on_line_1_and_holds_no_b
         c.greeting.formats = Some(Formats {
             version: announced.version.clone(),
             canonical: vec![1],
+            config: Vec::new(),
         });
         let got = c.send_file_text("raised.ngc", RAISED, Instant::now() + WAIT);
         match got {

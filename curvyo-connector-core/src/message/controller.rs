@@ -82,6 +82,22 @@ pub struct Formats {
     pub version: String,
     /// The versions of the canonical text the connector reads (the `<v>` of the E1 line).
     pub canonical: Vec<u32>,
+    /// The versions of the machine config the connector reads and stores (`specs/bkdk` S2-C13);
+    /// absent from a connector before slice 2, which reads format 1 only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub config: Vec<u32>,
+}
+
+impl Formats {
+    /// The machine config formats the connector reads: absent is `[1]`.
+    #[must_use]
+    pub fn config_versions(&self) -> Vec<u32> {
+        if self.config.is_empty() {
+            vec![1]
+        } else {
+            self.config.clone()
+        }
+    }
 }
 
 /// What the controller reported of its settings (GRBL `$$`); `None` for a value it did not report.

@@ -1,6 +1,7 @@
 //! Routes the edit of a row of `ux-notes.md` 2.1 on a moved machine to the connector as a
 //! `SetMachineConfig` (S1b-C14, S1b-C27), or refuses it where the rows are read-only.
 
+use super::outputs::AirWhole;
 use super::rows::is_row_key;
 use super::section::{Held, Values};
 use super::{Outgoing, Queued, Write, WriteState};
@@ -57,15 +58,25 @@ impl Session {
             Ok(done) => done,
             Err(message) => return Some(Err(message)),
         };
-        let section = next.section();
-        if section == subject.values.section() {
-            // Nothing the connector holds changes (an air pump added with no add-on, a hook's
-            // output): the record takes the edit as today.
-            return None;
-        }
         let link = self.config_links.links.get(id)?;
-        let mut whole = link.raw.clone()?;
-        whole[subject.values.mode().key()] = section;
+        let raw = link.raw.clone()?;
+        let whole = match self.config_air_output_whole(id, &raw, &subject.values, &next) {
+            // A laser machine whose connector reads format 2: the air goes as an output (S2-C15).
+            AirWhole::Write(whole) => whole,
+            AirWhole::Unchanged => return None,
+            AirWhole::NotApplicable => {
+                let section = next.section();
+                if section == subject.values.section() {
+                    // Nothing the connector holds changes (an air pump added with no add-on, a
+                    // hook's output): the record takes the edit as today.
+                    return None;
+                }
+                let mut whole = raw;
+                whole[subject.values.mode().key()] = section;
+                whole
+            }
+        };
+        let link = self.config_links.links.get(id)?;
         self.config_links.outgoing = Some(Outgoing {
             id: id.to_owned(),
             config: whole,

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use common::service::CTL;
 use curvyo_connector_core::{
-    CONFIG_FORMAT, ClientKind, ConnectorConfig, ControllerConfig, ErrorCode, LogLevel, Peer, Role,
+    ClientKind, ConnectorConfig, ControllerConfig, ErrorCode, LogLevel, Peer, Role,
 };
 use curvyo_connector_io::config_file;
 use curvyo_connector_io::hub::{ControllerChoice, FakeSettings, Hub, HubMode, HubSettings, Origin};
@@ -155,7 +155,10 @@ fn crx6_15_a_non_identity_row_applies_and_holds_after_a_restart_with_the_mark_st
     let reloaded = config_file::load(dir.path()).unwrap().unwrap();
     assert_eq!(reloaded, wanted.with_needed_format());
     assert!(reloaded.fixed);
-    assert_eq!(reloaded.format, CONFIG_FORMAT);
+    assert_eq!(
+        reloaded.format, 10,
+        "the file keeps the format its keys need"
+    );
     // The baud rate is refused for the same owner, in the same connector.
     let mut baud = reloaded.clone();
     serial(&mut baud, |_, b, _, _| *b = 9_600);
@@ -264,7 +267,7 @@ fn crx6_16_the_file_has_the_mark_only_when_it_is_set_and_older_files_load_unchan
         }
     }
     // A connector that does not know format 10 reads a newer number as "written by a newer version".
-    let newer = "format = 11\nname = \"a\"\n[controller]\nkind = \"fake\"\n";
+    let newer = "format = 12\nname = \"a\"\n[controller]\nkind = \"fake\"\n";
     let error = config_file::parse(newer).unwrap_err().to_string();
     assert!(error.contains("newer version"), "{error}");
 }

@@ -821,3 +821,260 @@ Tasks (each names its criteria; two commits: the formats and connector side, the
   (S1b-C32 to S1b-C36).
 - [x] **N10** `docs/guides` and `docs/technical-debt.md`: the config fields, and the debt rows the fallback left are gone.
 - [x] **N11** The gate: fmt, clippy for the touched crates and wasm, nextest for the touched crates, the frontend checks.
+
+## Slice 2: Outputs (S2-C1 to S2-C17; ADR 57jb; adrs.md C28; `ux-notes.md` section 7)
+
+Written 2026-12-27. Criteria are read with the architect's defaults of C28 items 1 to 11 until the product owner restates
+S2-C7, S2-C11, S2-C13 and S2-C15 (laser never refused by S2-C7; spindle refused only between two cutting moves; lowest unused
+number from 1 for pins and hooks; no "Output k" restart words; "an older app ignores `value`"). No new crate, no trait, no
+project record or `format_version` change, canonical stays version 1, hook protocol stays 1. Each step is one commit that leaves
+the crates it touches green (fmt, clippy, nextest of those crates); the full gate runs once in step 7. Core logic: the failing
+test or golden first.
+
+Affected: `machine-formats-core` (config, canonical, writers, dialect tables), `curvyo-laser-core`, `curvyo-connector-core`,
+`curvyo-connector-io`, `curvyo-editor-wasm`, `frontend` (thin), `docs/guides`.
+
+- [x] **P1** Config format 2 (S2-C1, S2-C2; C28 placement and item 11). `machine-formats-core` `gcode/config/outputs.rs`: `OutputNo`
+  (1 to 999), `OutputName`, `OutputKind`, `PinNo`, `OutputTarget::{Pin, Hook { id, safe }}`, `OutputEntry`, the list type with every
+  rule and its dotted path in the type (repeat, pin above 15, hook id, two entries on one hook, `safe` on a pin or above 100,
+  analog air that no entry holds, more than 16, an entry on the hook or pin of a format-1 air choice); `AirChoice::Output`;
+  `FORMAT_NEWEST` 2; the lowest format that holds the config is written; "format: 2 was written by a newer version" kept for a
+  reader of 1. Tests first: `config_bkdk.rs` per refusal path. Goldens `tests/fixtures/config/config_v2.json` and
+  `config_v2_outputs_only.json` round trip; every format-1 golden keeps its bytes.
+  *P1 as built (2026-12-27, implementer):* `outputs.rs` holds the types and every rule; entries are read from a plain stored form
+  (`StoredEntry`) so each refusal carries its dotted path, then checked as a list (more than 16 first, then per entry, then repeats,
+  hooks, pins, the format-1 air's device, the air output). `Percent` is `AirFlow` (same 0 to 100). `MachineConfig.outputs` is a new
+  field: every literal got `outputs: Vec::new()` (compile fix only; the connector's per-mode `check_section` copy keeps the list).
+  The connector's `refusal_of` passes a list or air-output refusal through without a `config:` prefix. Goldens `config_v2.json`,
+  `config_v2_outputs_only.json`; format-1 goldens unchanged. Tests that used format 2 as "a newer format" (`acceptance_bkdk_s1b_1_tester`,
+  `acceptance_bkdk_s1b_2_tester`, `machine_config_bkdk` in connector-core and -io) now use 3 and "reads 1 to 2": the only edit to
+  tester files, forced by `FORMAT_NEWEST` 2 (S2-C1). **Interim until P3/P4:** an `AirChoice::Output` writes no air in the translator
+  (`air_of`) and leaves the profile alone in `profile_with_config`; nothing writes format 2 before P7, and P3 replaces the first.
+- [x] **P2** The switch and the writers (S2-C3, S2-C4, S2-C8 bytes). `gcode/switch.rs` (`Pin` or `Hook`, its lines), the dialect column
+  `pin_outputs` (true for `mill-grblhal`, `laser-grblhal` only), `Extra::Switch`, `LaserBlock.switches`, `LaserProgram.end_switches`,
+  `laser/grbl.rs` and `gcode/writer.rs` write them; the air stays in `LaserBlock.flow`. Goldens first: pin words per word and
+  dialect (`M64 P3`, `M67 E1 Q50`), hook as `G4 P0` plus marker on every dialect; the existing air goldens do not change.
+  *P2 as built (2026-12-27, implementer):* `gcode/switch.rs` holds `OutputWord` (M62 to M65, M67, M68) and `Switch::{Pin { word, pin, level },
+  Hook { id, value }}` with `lines()` (one line for a pin; `G4 P0` and the marker for a hook, the same on every dialect, literal `G4 P0`
+  also on Smoothie and Duet because the connector, not the controller, reads it). `Words.pin_outputs` is the dialect column (true for
+  `mill-grblhal` only; `Dialect::pin_outputs()`); `laser::Dialect::pin_outputs()` is true for `laser-grblhal` only. Nothing reads the
+  column yet: P3 refuses a pin word on a dialect without it. `Extra` lost `Copy` (its `Switch` holds a hook id); `Extra::Switch` is
+  written by `Writer::extra`. `LaserBlock.switches` come after the block's air lines before its first move with the laser off (`M5`
+  first under M3); `LaserProgram.end_switches` after the air pump's closing lines. Goldens `tests/fixtures/switch/` (spindle grbl and
+  grblhal with all six words and a hook; laser M3 on both dialects, M4, air plus switch); `switch_bkdk.rs` also checks that every
+  dialect writes the lines in order. The air goldens and the translated air bytes are unchanged; every other producer fills
+  `switches: Vec::new()`. **Left:** nobody builds a `Switch` yet (P3 resolves the canonical word, P4 the app writer).
+- [x] **P3** Canonical to switch (S2-C3 to S2-C5, S2-C7, S2-C8). `canonical/outputs.rs`: resolve `Instruction::Output` and the marker
+  against the config's `outputs`; word/kind, `Q` 0 to 100 with its line, not mapped, "output 2 is a pin and mill-grbl writes no M64",
+  the cannot-stop rule as C28 item 1 (laser never; spindle only between two cutting moves), a marker in a spindle job, `G4 P0` put
+  before a marker that has none, `Translation.hooks`. Tests first: one golden per refusal in `tests/fixtures/` (`refuse/`), the
+  accepted ones next to them; `air_pump_hook.gcode` still passes S2-C7.
+  *P3 as built (2026-12-27, implementer):* `canonical/outputs.rs` resolves the body before the writers run (`resolve` over a `Route`:
+  mode, dialect key, `pins`, the config's `outputs`, the laser's air output and drive) into `Resolved` (an `Action` per instruction
+  index, the `G4 P0` lines it absorbs, `hooks`, and the first failure). `to_spindle_job_with` and `to_laser_program_with` (crate-private;
+  the public functions pass `Resolved::none()` and keep today's behaviour) write a spindle `Extra::Switch` or a laser block's
+  `switches` (before the next block's first move) and `end_switches`; the earlier refusal in the file wins (`Resolved::first`).
+  Refusals, all `Line n:`: "output k is not mapped on this machine", "output k is digital and M67 sets an analog output" (word and
+  kind), "Q 130 is outside 0 to 100" (rounded to whole percent inside), "output k is a pin and mill-grbl writes no M64" (the key and
+  the word), "output k is on a hook and the machine cannot stop here" and "add-on id is on a hook ..." (C28 item 1: laser never, spindle
+  only between two cutting moves, a rapid on either side or a job's start and end allows it). A marker is a hook switch in a spindle
+  job and in a laser job, except `(curvyo addon air <v>)`, which stays the section's air pump and is still refused where the machine
+  has none (**Proposal**: `air` is reserved, slice 1 text kept). A `G4 P0` right before a hook switch is absorbed, so the switch writes
+  its own. The section's air `output` is the pin's `AirDrive::Analog` (laser-grblhal only) or the hook's `AirDrive::Marker`, and an
+  `M67`/`M68` on that output sets the block's flow: the bytes equal the format-1 choice (tests `s2_c8_*`). `Translation.hooks` is
+  `Vec<HookUse { id, line, output }>` in file order, the air pump's flow included. Goldens `tests/fixtures/outputs/` (spindle, laser,
+  air through hook and pin) and `outputs/refuse/` (one .ngc and .txt per row; not in `fixtures/refuse/`, which the slice 1b tester
+  runs with parse only). `air_pump_hook.gcode` and every slice 1 to 1b golden unchanged. **Left:** an output word before the spindle
+  start or right after a tool change in a spindle job is refused as "an output change before the spindle start cannot be translated
+  yet" (the writer's extra rule, as for `M7`); a fractional `Q` rounds to whole percent; LinuxCNC's refusal and `HookUse` against
+  the announced add-ons are P5; `curvyo-editor-wasm` was not touched, so its wasm32 clippy and the frontend gate are not run here.
+- [x] **P4** The app writer and the lossless pair (S2-C8, S2-C15, S2-C17). `curvyo-laser-core` `laser/canonical/from_laser.rs`
+  (`AirWord` in place of `air_pump: bool`: `M68 E<n> Q<flow>` for a hook output, `M67` for a pin), `machine_config.rs` pair: the air's
+  section field and its one `outputs` entry, other rows untouched, the lowest unused number from 1, kept once written; a profile
+  with no air pump or nothing changed stays at format 1. Test first: the translated bytes of each drive equal today's goldens
+  (the oracle), pair round trips with a foreign row present.
+  *P4 as built (2026-12-27, implementer):* the app writer is `machine-formats-core/src/laser/canonical/from_laser.rs` (the plan's
+  `curvyo-laser-core` path was wrong): `AirWord::{None, Marker, Output { output: OutputNo, on_hook }}` replaces `air_pump: bool`
+  (`AirWord::marker_if` for the bool callers); a block's flow is `M68 E<n> Q<flow>` (hook, at a standstill) or `M67 E<n> Q<flow>`
+  (pin, with the motion). `curvyo-laser-core`: `canonical_program_with` and `canonical_job_with` take an `AirWord`; `canonical_program`
+  and `canonical_job` stay as the format-1 (marker) forms. `machine_config.rs`: `config_with_air_output(values, current)` is the owner's
+  edit for a connector that reads format 2 (the number `current` gave the air, else the lowest unused from 1; its row's name and a hook's
+  `safe` kept; other rows untouched; a pump `current` already holds, or no pump and no rows, gives `config_from_profile`'s format 1 back);
+  `profile_with_config` reads an air output through its entry (a missing or digital entry leaves the pump); `air_word(config)` is what the
+  job carries. The interim "air output leaves the profile alone" is gone. Oracle: `tests/support/round_trip.rs` `output_takes` translates every
+  permanent-round-trip job with an air pump (hook and pin) as an output on a format-2 config and compares with today's bytes; pair tests in
+  `tests/air_output_bkdk.rs`. **Left:** nothing calls `config_with_air_output` or `air_word` yet (P7 wires the send and the Drive edit, gated on
+  `Welcome.formats.config`); a row of `current` on the pump's own hook or pin, or a 17th row, makes a config the type refuses on its path
+  (not pre-checked); `curvyo-editor-wasm` untouched, so no wasm32 clippy or frontend gate here.
+
+- [x] **P5** Connector core and wire (S2-C5, S2-C6, S2-C7 LinuxCNC, S2-C12, S2-C13). `canonical/intake.rs`: every output refused on
+  LinuxCNC ("LinuxCNC takes no outputs yet"), `HookUse` against the announced add-ons (missing or not safe refused with its line
+  and cause, a failed last call is not); `addon/config.rs`: kind `switch` (`flow = false`, 0 or 100 for `set`), `CONFIG_FORMAT` 11;
+  messages `SetOutput { output, value }` (owner only; pin or unknown output `NotForController` or `InvalidConfig` naming `output`;
+  `Busy` while a job runs or is held), `AddonEntry.value`, `Welcome.formats.config` (`[1, 2]`, absent is `[1]`); `access.rs` row.
+  Tests first plus wire goldens for each additive item; a pre-slice reader ignores `value`; no new error code.
+  *P5 as built (2026-12-27, implementer):* `curvyo-connector-core`: `canonical/intake.rs` refuses the first output word on LinuxCNC
+  ("Line n: LinuxCNC takes no outputs yet", before translation, with or without a config) and checks `Translation.hooks` against
+  `Held.addons` plus the new `Held.unavailable` (`Machine::set_unavailable(id, cause)`): an output on a hook that is not announced
+  or whose hook cannot run is refused "Line n: output k: add-on <id> is not available (Hook missing)" (also "Hook not owned by
+  root", "Hook writable by others", "Hook not executable", "Not configured on this connector"); a failed last call is not listed,
+  so it is not refused; a hand-written marker (`output: None`) is not checked (qg91 criterion 42 as before). `addon/config.rs`
+  kind `switch` (`flow = false` else `addons[i].flow`), `CONFIG_FORMAT` 11 only for a file with a switch; `addon/hand.rs`
+  `hand_switch(config, addons, output, value, busy)` and `job_blocks_hand_switch(state)` are the pure rules of `SetOutput`
+  (a pin `NotForController`; unknown output, add-on missing, value out of range or not 0/100 on an on/off output `InvalidConfig`
+  naming `output` or `value`; `Busy` last; **(Proposal)** Ready, Idle and Done do not block, Running, Paused and every controller move do);
+  `Message::SetOutput { output: u16, value: u8 }` (owner only, `access.rs` row, codec list), `AddonEntry.value: Option<u8>`,
+  `Formats.config` (`[1, 2]`, absent reads as `[1]` through `Formats::config_versions`). Goldens: `messages/set_output.json`,
+  `addons_switch.json`, `welcome_formats_config.json`, `config_switch/connector_switch.json`; an old-reader struct ignores `value`;
+  no error code added. `curvyo-connector-io` `hub/addons.rs` tells the machine the unavailable add-ons (all "missing" while no hook
+  folders are set) and sends `value: None` for now. Tests of other slices needed the format bump: "newer" examples 11 became 12
+  (crx6, 3q0n, 0128 goldens), the `kind` refusal words ("is not air-pump or switch"), crx6_fixed's reloaded format is 10, and the S1b-C23
+  newer-config example in `curvyo-editor-wasm` is format 3 (format 2 has been readable since P1). **Left:** nothing dispatches `SetOutput`
+  yet (the hub's session answers it as it does any message it does not handle: P6 wires the call, `value` in `Addons`, `start` once, the
+  `Busy` check with `job_blocks_hand_switch`); the S2-C6 check does not yet look at an analog output on an add-on without flow steps;
+  the editor and frontend are untouched (P7), so no frontend gate here; wasm32 clippy of `curvyo-editor-wasm` is clean.
+- [x] **P6** Connector io (S2-C10, S2-C11, S2-C12). `hub/addons/outputs.rs`: after the hook's `end`, `set <safe>` when above 0 at job end
+  (done, stopped, failed), alarm or reset, link loss and the connector's start; `SetOutput` runs `start` when the add-on has had none
+  since its last `end`, then `set`, then pushes `Addons` with `value`; hand-switched add-ons are owed `end` and safe at alarm and link
+  loss; hook failures are log lines, never a blocked job end; Continue and Restart set each hook output's last value first (the
+  modal reader keeps refusing every pin word, no new words). Tests first with a recording hook: order `end`, `set v` in each of the
+  five cases. `hub/addons.rs` stays under 500 lines.
+  *P6 as built (2026-12-27, implementer):* `curvyo-connector-io` `hub/addons/outputs.rs` (a child module of `hub/addons.rs`, which is 484
+  lines now): after a job's `end` calls `set <safe>` follows for every hook output with a safe value above 0 (`addon::hook_safe_values`
+  in core), in each case that ends a job (done, stopped, failed, alarm or reset, link lost: `job_ended` now also runs for a lost link,
+  `turn` calls `addons_turn` with no controller and after dropping it) and once after the connector's start `end`; these calls live in
+  their own queue, run after the job's own calls, and a failure is an `admin.log` `hook-failed` line, a notice and the add-on's cause,
+  never a pause or a blocked end. `SetOutput` is answered in `handle_message` (`Hub::set_output`: owner only, `hand_switch` with
+  `job_blocks_hand_switch` or an active job as `busy`, an add-on that cannot run is `InvalidConfig` "output k: add-on <id> is not
+  available (<cause>)" **(Proposal)**); it queues `start` once per add-on since its last `end`, then `set`, and the success pushes
+  `Addons` with `value` (also set by a job's `set`, `end` makes it 0, a failure leaves it). A hand-switched add-on gets `end` (failed)
+  and its safe value when the state turns to Alarm or NoController. `Machine::machine_config()` is new. Continue and Restart already set
+  every marker id's last value (`values_before`), the relay's as well; the S2-C11 test shows it, no new words. Tests
+  `tests/hub_outputs_bkdk.rs` (recording hook, virtual GRBL): `s2_c10_*` (start, done, stopped, failed, alarm, lost link, failing hook),
+  `s2_c11_*`, `s2_c12_*`. **Left:** the pin rule of S2-C11 ("Output k: a pin's state cannot be rebuilt") is the modal reader's existing
+  word refusal, not retested here; a hand switch beside a hook-output job that has not started is allowed (Ready, Idle, Done); two
+  tests (`acceptance_0118_tester::golden_old_fixtures_are_unchanged_since_main_and_round_trip`, `acceptance_0133_tester::golden_status_pause_pending_and_old_messages_byte_identical`)
+  fail because P5 changed `curvyo-connector-core/tests/fixtures/config_failures_addons.txt` (the "is not air-pump or switch" words) and
+  they compare fixtures with `main`: they need that file on their allowed-change list (lead or tester), the frontend and
+  `curvyo-editor-wasm` are untouched (P7).
+- [x] **P7** The app, the guide and the gate (S2-C9, S2-C14, S2-C16, S2-C17; `ux-notes.md` section 7). `curvyo-editor-wasm`
+  `session/machines/outputs.rs` (rows, add, edit, inline delete, one `SetMachineConfig` carrying the connector's `outputs` with only
+  the air's entry changed, the grey causes in the notes' order, hand switch, "Not switched: <cause>", member read-only), format 2 on
+  Move only when `formats.config` has 2, the export warning for each hook output, `frontend` kind `switch` ("Switch, on/off") and
+  the thin group view; `docs/guides/connector-without-a-machine.md` section "Hooks without hardware" with the two fixture hooks; one
+  end-to-end test of S2-C16 on the virtual GRBL; `docs/technical-debt.md` rows kept; then the full gate of CLAUDE.md section 7 once.
+  *P7 as built (2026-12-27, implementer):* **Session** `config_link/outputs.rs`: `machine_config_formats(id, json)` (what the app tells of
+  `Welcome.formats.config`, default format 1), `machine_outputs_json(id, addons, job_state)` (rows with target, timing, safe, the control
+  `switch` / `level` / `none`, the connector's `value`, the grey causes of 7.4 in the notes' order except LinuxCNC, the failure of a hook
+  call, `add_greyed`, free hooks, the write's state), `machine_outputs_edit(id, command)` (add, edit, delete: one `SetMachineConfig` of the
+  whole config with the changed `outputs`, format 2, checked first with `machine_config::read` so the refusal names its path; no History
+  step; an air row keeps its number, kind and target and changes Name and Safe only, its delete is refused; a member or a format-1
+  connector refused), `config_air_output_whole` (S2-C15: when the connector reads format 2, every edit of a laser machine and Move go
+  through `config_with_air_output`, so the air is an output and a header edit no longer turns an air output back into a marker),
+  `held_section` hands the `outputs` to the reader (an air output names its entry there). Send: a moved machine whose held air is an
+  output carries it as `M68`/`M67` (`canonical_job_with`); the export check line "Output n runs on a connector hook: ..." replaces the two
+  qg91 lines for such a machine (S2-C9). **Host:** `Connection::set_output_call`, the Tauri command `connector_set_output`
+  (`curvyo-app/src/connector_output.rs`), `Welcome.formats.config` carried as `configFormats`. **Frontend:** `lib/outputsView.ts`,
+  `components/machinePane/OutputsGroup.tsx` after Program, "Switch, on/off" in the Connection group, `AddonEntry.value`. **Proof:**
+  `hub_outputs_bkdk.rs` `s2_c16_*` (the Curvyo laser job with air, the `M64 P2` / `M65 P2` file, the relay by hand and a stopped job, all on
+  the GRBL simulator with the recording hook: `G4 P0` and no marker, no `M64`, no `M67`), `config_link/outputs_tests.rs`, the front-end
+  test `acceptance_bkdk_s2_outputs.test.ts`. Guide: "Hooks without hardware" in `connector-without-a-machine.md`. **Left (also in
+  `docs/technical-debt.md`):** the UX polish of 7.5 and 7.10 (EntryField and ToggleGroup, focus moves, the invalid-field look per path,
+  "Drives Air pump" and the Pin cause on the strips, member line, busy until the push); Send is not greyed before the press for an
+  output's cause (the connector's refusal is shown instead); no browser check was run, so the group was not seen in a window; a member's
+  hand control is plain text from the session's `owner`, untested in a window; the LinuxCNC cause of 7.2 is not drawn.
+
+### Validation (slice 2)
+
+Wire goldens and config goldens in `tests/fixtures/`; the dialect goldens of today are the oracle for the air (S2-C8, S2-C17); the
+connector's hook order by a recording hook; the end-to-end test of S2-C16 with the fixture hooks and the virtual GRBL's log (`G4 P0`,
+no marker, no `M64`, no `M67`). No timing test is added. Not verified without hardware: pin state on alarm, pin words per board.
+
+### Open for the product owner (blocks the tester, not the build)
+
+S2-C7, S2-C15, S2-C11, S2-C13 as restated in `adrs.md` C28; S2-C14 "A job is ready to start" beside "A job is running"; the connector
+pushing `Addons` after every safe value and at job end (to be added to S2-C12).
+
+### Slice 2, fix round 1 (implementer, 2026-12-27)
+
+Closes the tester's D1 to D3 and the architect's and UX reviewer's findings. **Writer:** the air pump's flow now keeps its place among
+the output changes of one stop (`Switch::Flow`, written through the machine's air drive), a trailing change is written with the end
+(`LaserProgram.end_switches`) and the changes of the closing travel's block are written before the end, so no change is dropped
+(D1, D2, D3: `Translation.hooks` and the text agree). A switch before `M3` or right after a tool change is written, not refused
+(architect 3). **Intake:** every `HookUse` is checked, also a hand-written marker, and LinuxCNC refuses a marker like an output word
+(architect 1); an air output on a hook gets the flow check of the marker (4). **Hook contract (architect 2):** the connector's safe
+value after an `end` is `start` then `set <safe>` (ADR 57jb decision 4, the hooks guide); `OutputState.parked` is the add-ons it
+started that way, so a hand switch does not start them again and an alarm owes them nothing; every successful call is answered by an
+`Addons` push (10). **Types (5):** `HookUse.id` is `HookId`, `.output` `OutputNo`; `Switch` levels stay `u8` (debt row). **Invariants (6).**
+**UX:** words for every refused edit, the control by kind, the pause and end words by add-on, the Outputs group (button, tooltips, level
+field, air row, keys, line stays open until the answer), the design-system rows.
+
+**Sizes justified (7):** `config_link/mod.rs` 518 (the session's config-link state and its one dispatch; the Outputs part is already in
+`outputs.rs`), `canonical/to_cnc.rs` (one reverse pass, as in slice 1; this round removed lines), `hub.rs`, `message/mod.rs`,
+`machine/mod.rs` (the wire types and the one message route grew by a variant each, additive); `resolve_output` ~70 lines (one linear
+resolution of one word: lookup, kind check, level, target).
+
+**For the lead / product owner (not decided here):** (a) S2-C12/S2-C10 "the safe value at the connector's own start": the tester's real
+run saw no `set 30` at the start, only after a job; the hub test `s2_c10_start_ends_then_sets_the_safe_values` shows `end stopped`, then
+`start` and `set <safe>` at the start, so the cause of the tester's run is not found here (a guess: a config the connector holds
+without a section of the job mode, or a hook that was not usable then); to be re-run by the tester on this round. (b) S2-C7 "dwells and
+pauses between cuts": the built rule looks at the nearest motion, so a hook change between two cuts with only a `G4` between is
+refused. (c) Spec text of S2-C4, S2-C7, S2-C11, S2-C12, S2-C13, S2-C15 and the Status line still need the product owner's restatement
+(adrs.md C28 items 1, 2, 3, 4, 6, 10).
+
+### Slice 2, fix round 2 (implementer, 2026-12-27)
+
+**Hook contract (architect MUST 1):** a job's gate sends no `start` to an add-on already started or parked since its last `end`, so `start` and `end`
+stay paired (`hub/addons.rs`, the guide and ADR 57jb say so). **No silent state (MUST 2):** `gcode::Switch` is Pin | Hook again; the laser's flow
+rides in `laser::BlockChange { Output(Switch), Flow(u8) }` (`LaserBlock.switches`, `end_switches`); `Action::Flow` stays the canonical
+resolver's step. **Permit over refuse (MUST 3):** a dwell (not the switch's own `G4 P0`) or a pause on either side of a spindle hook change is a
+stop (`may_stop`); golden `hook_between_cuts_dwell`. **Safe at first store (tester F3):** a config stored while the connector runs sets the safe values
+of add-ons that are neither started nor parked. **S2-C11 (F1):** the generic refusal "Cannot rebuild the state before line n: M64" is the rule, spec
+restated (Proposal), retested in `modal/tests.rs`. **Spec and ADR sync (F4, SHOULD 4):** S2-C4, C7, C11, C12, C15 and the Status line carry the built words;
+57jb decision 2 and 4 describe the flow change, the closing block and `Held.unavailable`. **One rule in one place (SHOULD 6):** a rule message names its
+own path when it starts with a dotted path and `: ` (no list of prefixes); the hook cause words come from `addon::cause_phrase` for the refusal and the
+pane. **Nits:** `hub/addons/outputs.rs` is a real submodule file; `Words::ALL`, `HookUse.line` docs and the format comment fixed. **F5:** the tool-change
+order is proved by `s2_c3_a_switch_right_after_a_tool_change_is_written_after_it` (a first change, which is translated). **UX 1 to 9:** see the
+Outputs group (fixed lines from the row, word cells, tooltips, the armed row, a 128 px hand-control slot, Escape reverts a field first, 88 px fields,
+`aria-disabled` while writing, 14 px failure icon, no prefix on "Changed by another owner", no hint after a switch's end failure); LinuxCNC cause is a debt row.
+**Not decided here:** the air row's number stays the lowest unused one (ADR 57jb decision 3). `Switch::Pin.level`/`Hook.value` stay `u8` (debt row).
+
+**Sizes named (SHOULD 5):** `machine_outputs_edit` (~93 lines, one linear apply of the three commands: add, edit, delete, with the format rule), `write_grbl_marked`
+(70, one writer pass over header, blocks and end), `spindle()` (69, one section's lines in order) and `curvyo-connector-core/src/config.rs` (1040,
+the one config type with its rules; slices 1 and 2 only added fields) grew this slice; each is one linear sequence, justified in the PR, split in a chore when the
+machine-formats crate is cut out (bkdk step 5).
+
+### Slice 2, fix round 3 (implementer, 2026-12-27)
+
+**Architect:** MUST 1, a switch add-on gets 0 or 100 in every `set` (`addon::environment`: a level above 0 is 100), proved at the hub for a marker
+in a job (`s2_c12_a_switch_add_on_gets_only_zero_or_one_hundred`, with an analog entry whose safe 50 gives `relay set 100`). SHOULD 2, a config stored
+while the connector runs reaches the parked add-ons: a changed level is set again, safe 0 or a deleted hook row gives `end stopped`
+(`parked_follow_config`; test `s2_c12_a_config_stored_while_running_reaches_the_parked_add_ons`); S2-C12 stands as restated. SHOULD 3, `set_output` takes
+the role through `Hub::role_of` (foreground has no roles); the tester's member test stays green because the hub is also called without the table.
+SHOULD 4, spec S2-C10 and `connector-without-a-machine.md` say `end`, `start`, `set v`. SHOULD 5, `air_word` returns `Option` and Send refuses with
+"The connector's config names an air output it does not list" (no fallback); `air_word` test with a hand-built config. NIT 6, `BlockChange::Flow(u8)` is in the
+debt row "Switch carries bare percent". NIT 7, the list below.
+**UX:** Hook strip keeps the row's own hook (`hookStrip`); the row's failure sits last (`order-last`) so Edit and Delete keep their columns; tooltips and
+`aria-description` are per focusable cell with name and cause on two lines (`greyedTip`); Add, Edit and Delete grey with the causes of their refusals
+(`edit_greyed` in the group view, test `s2_c14_add_edit_and_delete_are_greyed_with_the_causes_of_their_refusals`); the line's changed and lost failures are
+`--destructive` with `CircleAlert`, only the path refusal is `--field-invalid`; a cancelled line takes its failure with it (`dismissed`); "Not deleted" has its icon;
+a member's readout is muted only for "Unknown"; the design-system row now says "Not saved: Connection lost" stands in the group's place (code kept, row changed).
+**Tester coverage:** no seam added. C9 (export lines equal Send lines) has the in-crate tests only: no public builder of a laser page exists in `tests/`. C14 (the
+component) has the pure-lib vitest and the wasm tests; no component test, no browser check. C11's pin-word refusal is the modal reader's own test. C17 is the gate.
+The tester files naming format 2 as "newer than known" were not touched here (tester's files).
+
+### Known for the PR (Slice 2: Outputs)
+
+**Over-size files** (CLAUDE.md section 5; all grew by small additive steps, each justified): `curvyo-connector-core/src/config.rs` 1040 (the one config type with
+its rules; slices 1 and 2 added fields), `curvyo-connector-core/src/message/mod.rs` 885 and `machine/mod.rs` 570 (wire types and the one route, one variant each),
+`curvyo-connector-io/src/hub.rs` 718 (the hub's one dispatch), `machine-formats-core/src/gcode/canonical/to_cnc.rs` 557 (one reverse pass),
+`curvyo-editor-wasm/src/session/machines/config_link/mod.rs` 518 (the config-link state and its one dispatch; the Outputs part is in `outputs.rs`),
+tests `curvyo-connector-io/tests/hub_outputs_bkdk.rs` 842 and the tester files (one rig, one scenario each). **Over-size functions** (one linear sequence each):
+`resolve_output` ~70, `machine_outputs_edit` ~93, `machine_outputs` ~87 (the view's greyed causes and rows in one read of the link), `write_grbl_marked` 70, `spindle()` 69. Split in a chore when the machine-formats crate is cut out (bkdk step 5).
+**Proposals / changed accepted behaviour for the PR text:** S2-C4, C7, C10 to C12, C15 restated (permit over refuse for a dwell next to a hook change; the generic
+pin-word restart refusal; order `end`, `start`, `set v`; the air row's number is the lowest unused one, ADR 57jb decision 3); a switch add-on gets 0 or 100
+only; a config stored while running now also changes parked add-ons; Send is refused for a config whose air output has no entry; Add, Edit and Delete grey
+in place with their refusal words. **Debt rows added or extended:** bare percent (`Switch`, `BlockChange::Flow`), the Outputs group's thin view, LinuxCNC cause.
+**Not checked:** no browser check of the Outputs group (one agent drives the browser, none was asked); no component test for `OutputsGroup.tsx`; C9 and C11's pin
+refusal have no tester test; Windows and macOS runs are nightly; wasm size not measured; the virtual GRBL ends a stopped job in Alarm (`end failed`), not a
+slice 2 defect. `format_version` unchanged; the wire change is additive (`edit_greyed` is a new optional field of the pane's view, not of the wire).

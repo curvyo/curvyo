@@ -291,11 +291,11 @@ fn c6_a_newer_format_is_refused_with_the_reads_text() {
     let s = service();
     let (mut owner, _) = s.setup(20);
     let mut cfg = golden(FULL);
-    cfg["format"] = json!(2);
+    cfg["format"] = json!(3);
     let answer = ask_set(&mut owner, &cfg, None);
     assert!(refused(&answer, "InvalidConfig"), "{answer}");
     assert!(said(&answer, "written by a newer version"), "{answer}");
-    assert!(said(&answer, "reads 1 to 1"), "{answer}");
+    assert!(said(&answer, "reads 1 to 2"), "{answer}");
     assert!(stored(&s).is_none(), "nothing stored");
 }
 
@@ -352,7 +352,7 @@ fn c6_a_newer_stored_file_is_left_untouched_and_never_rewritten() {
     let s = service();
     let (_owner, token) = s.setup(20);
     let mut newer = golden(FULL);
-    newer["format"] = json!(2);
+    newer["format"] = json!(3);
     let bytes = (serde_json::to_string_pretty(&newer).unwrap() + "\n").into_bytes();
     std::fs::write(stored_path(&s), &bytes).unwrap();
     let Service { server, dir, .. } = s;

@@ -81,13 +81,16 @@ pub(crate) struct Words {
     pub reverse: bool,
     /// `M7`, `M8` and `M9`.
     pub coolant: bool,
+    /// `M62` to `M68` with the controller's own pin numbers (grblHAL only).
+    pub pin_outputs: bool,
 }
 
 impl Words {
-    /// Every word.
+    /// Every word a dialect other than grblHAL has; the pin words are grblHAL's alone.
     pub const ALL: Self = Self {
         reverse: true,
         coolant: true,
+        pin_outputs: false,
     };
 }
 

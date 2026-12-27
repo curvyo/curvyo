@@ -206,8 +206,8 @@ fn s1b_c1_a_newer_format_is_refused_with_the_newer_version_words() {
         "worded as a newer version: {text}"
     );
     assert!(
-        text.contains("1 to 1"),
-        "names the formats read (1 to 1 while 1 is the only one): {text}"
+        text.contains("1 to 2"),
+        "names the formats read (1 to 2 since slice 2, S2-C1): {text}"
     );
     assert!(text.contains('3'), "names the format it refused: {text}");
 }

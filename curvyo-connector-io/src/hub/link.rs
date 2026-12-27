@@ -42,6 +42,8 @@ impl Hub {
     pub(super) fn turn(&self, inner: &mut Inner, read: &[u8], now: Instant) -> bool {
         let at = self.at(now);
         let Some(controller) = inner.controller.as_mut() else {
+            // a lost link still owes the hooks their `end` and safe value
+            self.addons_turn(inner, now);
             return false;
         };
         let advance = controller.advance(read, at);
@@ -73,6 +75,7 @@ impl Hub {
         };
         let _ = inner.notices.send_at(LogLevel::Warn, notice);
         self.drop_controller(inner, now);
+        self.addons_turn(inner, now);
         true
     }
 

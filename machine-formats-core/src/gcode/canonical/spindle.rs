@@ -4,12 +4,13 @@
 
 use std::collections::BTreeMap;
 
+use super::outputs::{Route, resolve};
 use super::parse::Parsed;
 use super::plan::{JobFacts, PlanError, plan};
 use super::program::{Coolant, Instruction, Program};
 use super::refusal::{Reason, Refusal};
 use super::setup::Setup;
-use super::to_cnc::{SpindleJob, to_spindle_job};
+use super::to_cnc::{SpindleJob, to_spindle_job_with};
 use super::translate::{Translation, line_for, line_of};
 use super::units::{Length, spell};
 use super::unsupported::Unsupported;
@@ -206,8 +207,18 @@ pub(super) fn spindle(
     let safe = safe_height(program).map_err(|u| refuse(&u))?;
     let missing = missing_word(parsed, dialect);
     // the first refusal in the file wins: the dialect's missing word or what the writer cannot say
-    let translated = tools_of(program, setup)
-        .and_then(|tools| to_spindle_job(program, &tools, safe).map(|job| (tools, job)));
+    let route = Route {
+        mode: program.mode,
+        key: dialect.key(),
+        pins: dialect.pin_outputs(),
+        outputs: setup.config.map_or(&[], |c| c.outputs.as_slice()),
+        air_output: None,
+        air: None,
+    };
+    let resolved = resolve(parsed, &route);
+    let translated = resolved.first(tools_of(program, setup).and_then(|tools| {
+        to_spindle_job_with(program, &tools, safe, &resolved).map(|job| (tools, job))
+    }));
     let (tools, job) = match (translated, missing) {
         (Err(u), Some((index, r))) => return Err(if u.index < index { refuse(&u) } else { r }),
         (Err(u), None) => return Err(refuse(&u)),
@@ -252,5 +263,6 @@ pub(super) fn spindle(
         line_map,
         holds: written.holds,
         warnings: parsed.warnings.clone(),
+        hooks: resolved.hooks,
     })
 }

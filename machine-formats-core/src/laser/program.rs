@@ -3,6 +3,8 @@
 //! their air, the raster sweeps and the header's facts. The laser generator makes it; nothing in
 //! it names a dialect.
 
+use crate::gcode::Switch;
+
 /// A point in machine micrometres.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Um {
@@ -105,6 +107,16 @@ pub struct LaserMove {
     pub block: usize,
 }
 
+/// One change a laser block or the job's end carries, in the order the file has them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BlockChange {
+    /// An output change written as it stands.
+    Output(Switch),
+    /// The air pump's flow in percent: the writer writes it as the machine's air drive says (a
+    /// marker, or `M67`), so it keeps its place among the other changes.
+    Flow(u8),
+}
+
 /// One operation block as the writer reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaserBlock {
@@ -114,6 +126,8 @@ pub struct LaserBlock {
     pub air: bool,
     /// The Air pump's flow in percent; `None` without an Air pump.
     pub flow: Option<u8>,
+    /// The output changes written before the block's first move, laser off, after its air lines.
+    pub switches: Vec<BlockChange>,
 }
 
 /// The typed program of a laser job.
@@ -148,6 +162,8 @@ pub struct LaserProgram {
     /// The header's comment lines when the program brings them (a canonical job's comments);
     /// `None` writes the title, the machine's name and the blocks' names as the generator's.
     pub notes: Option<Vec<String>>,
+    /// The output changes written after the last block, after the air pump's closing lines.
+    pub end_switches: Vec<BlockChange>,
     /// Per move, the 1-based index of the canonical instruction it came from; empty for a
     /// generator's program.
     pub origins: Vec<u32>,

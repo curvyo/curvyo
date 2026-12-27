@@ -193,6 +193,9 @@ export type TestAnswer =
       /** `Welcome.formats.canonical`: the canonical versions the connector reads (`specs/bkdk`
        * S1b-C36); absent from an older connector and from one whose controller takes none. */
       canonical?: number[] | null;
+      /** `Welcome.formats.config`: the machine config versions the connector reads (`specs/bkdk`
+       * S2-C13); absent for format 1 only. */
+      configFormats?: number[] | null;
     }
   /** A connector in maintenance mode, reached without a pairing (`specs/0128` UX notes 8.4). */
   | { kind: "maintenance"; protocol: number; version: string; fingerprint: string; closesInS: number; ports: string[] }

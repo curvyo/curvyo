@@ -4,6 +4,7 @@ import type { EditorSession } from "@/hooks/useEditorSession";
 import type { TestCutView } from "@/components/TestCutBar";
 import { storeExtensions } from "@/lib/extensionsFile";
 import { flushCncToolWrites } from "@/lib/cncToolsFile";
+import type { OutputsView } from "@/lib/outputsView";
 import { type ConfigView, type ConfigWrite, flushConfigWrite, moveConfig, takeConfigs, type Given } from "@/lib/machineConfigLink";
 import { linkStore, connectorHost } from "@/hooks/useLinkEntry";
 import { flushMachineWrites } from "@/lib/machineProfilesFile";
@@ -347,6 +348,22 @@ export function useWorkbenches(editor: EditorSession) {
       view: machinesView,
       /** The config link of `id` (Setup row, block), `null` while the connector is out of reach. */
       configView: (id: string) => JSON.parse(getSession()?.machine_config_view_json(id) ?? "null") as ConfigView | null,
+      /** The Outputs group of `id` (`specs/bkdk` slice 2), `null` while it is not shown. */
+      outputsView: (id: string, addons: string, jobState: string) =>
+        JSON.parse(getSession()?.machine_outputs_json(id, addons, jobState) ?? "null") as OutputsView | null,
+      /** One edit of `id`'s outputs: the empty string when made, else the words. */
+      outputsEdit: (id: string, command: object) => run((session) => session.machine_outputs_edit(id, JSON.stringify(command))) ?? "",
+      /** The hand switch of output `output` of `id`'s connector: "" when sent, else the refusal. */
+      setOutput: async (id: string, output: number, value: number) => {
+        let answer: { kind: string; message?: string; error?: { message?: string } };
+        try {
+          answer = await connectorHost.invoke("connector_set_output", { profileId: id, address: addressOfRef.current(id), output, value });
+        } catch {
+          return "Connection lost";
+        }
+        if (answer.kind === "sent") return "";
+        return answer.message ?? answer.error?.message ?? "Connection lost";
+      },
       /** The last write of `id`'s config, which outlives the link: its failure stays told. */
       configWrite: (id: string) => JSON.parse(getSession()?.machine_config_write_json(id) ?? "null") as ConfigWrite | null,
       /** Move the copy's setup to the connector: `null` on success, else the cause. */

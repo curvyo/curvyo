@@ -179,7 +179,7 @@ pub struct ToolRun {
 
 /// A word of a canonical program that the typed moves do not carry: written before the move
 /// `before` (the moves' count: after the last), in the dialect's spelling.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Extra {
     /// `G4`: a dwell of this many seconds.
     Dwell(f64),
@@ -196,6 +196,8 @@ pub enum Extra {
     },
     /// `M7`, `M8` or `M9`.
     Coolant(super::canonical::Coolant),
+    /// An output change: a pin word with the pin's number, or a hook's dwell and marker.
+    Switch(super::switch::Switch),
 }
 
 /// Where each line of a written program comes from: the 1-based index of the canonical

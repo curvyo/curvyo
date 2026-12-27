@@ -148,6 +148,7 @@ fn c57_the_addon_messages_match_their_goldens() {
                         flow: true,
                         usable: true,
                         cause: None,
+                        value: None,
                     },
                     AddonEntry {
                         id: "fan".to_owned(),
@@ -155,6 +156,7 @@ fn c57_the_addon_messages_match_their_goldens() {
                         flow: false,
                         usable: false,
                         cause: Some("missing".to_owned()),
+                        value: None,
                     },
                 ],
                 end_failed: None,
@@ -169,6 +171,7 @@ fn c57_the_addon_messages_match_their_goldens() {
                     flow: true,
                     usable: true,
                     cause: None,
+                    value: None,
                 }],
                 end_failed: Some(failure.clone()),
             },

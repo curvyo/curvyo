@@ -75,6 +75,7 @@ fn s1b_c36_case_5_the_marks_job_goes_canonical_with_the_dialect_bytes_and_the_di
         config: MachineConfig {
             spindle: None,
             laser: Some(section),
+            outputs: Vec::new(),
         },
         base: "base".to_owned(),
     }));

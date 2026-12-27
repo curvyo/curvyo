@@ -91,7 +91,7 @@ export interface CloudGreeting {
   controllerInfo: TestAnswer extends { controllerInfo: infer C } ? C : null;
   /** `Welcome.formats` (`specs/bkdk` S1-C38): the canonical versions the connector reads; absent
    * from an older connector and from one whose controller takes no canonical job. */
-  formats?: { version: string; canonical: number[] } | null;
+  formats?: { version: string; canonical: number[]; config?: number[] } | null;
   status: StatusMessage;
   /** `Welcome.log_heads` (criterion 81): `null` from a connector before slice d. */
   logHeads?: { admin?: { n: number; hash: string } | null; jobs?: { n: number; hash: string } | null } | null;
@@ -301,6 +301,7 @@ export function createCloudTransport(profileId: string, channel: CloudChannel, d
       clientName: opened.clientName,
       ownerLabel: opened.ownerLabel,
       canonical: opened.formats?.canonical ?? null,
+      configFormats: opened.formats?.config ?? null,
     } as TestAnswer;
   };
 

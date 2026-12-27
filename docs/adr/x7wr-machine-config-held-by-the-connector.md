@@ -8,7 +8,8 @@ the page copies keep their copy and "Update n pages" is offered, so his answer F
 hcqq B); setup edits on the connector are not undoable (Frage 0wpc B); the controller's `$30`
 scales a laser's `S` (Frage 7c26 A). Frage 9xh5 C (2026-12-24): only Move and Keep are built, no Use mine
 and no `curvyoctl` verbs. Frage r4q1 (2026-12-26): no fallback to dialect text for a moved machine,
-extensions instead (decisions 9 to 12). Every other part is
+extensions instead (decisions 9 to 12). Format 2, the logical outputs, is ADR
+[57jb](57jb-logical-outputs-in-the-machine-config.md) (2026-12-27). Every other part is
 **(Proposal)**.
 Spec [`bkdk`](../../specs/bkdk-canonical-machine-interface/specification.md) slice 1b ("Machine
 config", "Versions"), feature notes C7 and C15 to C17 in its `adrs.md`. This ADR touches:
@@ -77,6 +78,8 @@ Options for the copy that the app keeps:
 
    The logical output map with its timing class and safe value is slice 2. It goes into format 2,
    which reads format 1's air choice as output 1.
+   (Note 2026-12-27: replaced by ADR [57jb](57jb-logical-outputs-in-the-machine-config.md) decision 1: format 2
+   adds `outputs` and `AirChoice::Output`; a format-1 air choice is read as it is, never converted.)
 2. **Format rules.** These are `connector.toml`'s rules, applied in the crate:
    - A reader reads formats 1 to N.
    - A writer writes the lowest format that holds the content.

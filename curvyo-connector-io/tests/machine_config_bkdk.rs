@@ -363,7 +363,7 @@ fn s1b_c06_a_newer_format_in_a_set_is_invalid_config_with_the_numbers() {
     assert_eq!(code, ErrorCode::InvalidConfig);
     assert_eq!(
         message,
-        "format: 3 was written by a newer version (this one reads 1 to 1)"
+        "format: 3 was written by a newer version (this one reads 1 to 2)"
     );
     assert!(!s.dir.path().join(FILE).exists());
 }
@@ -371,7 +371,7 @@ fn s1b_c06_a_newer_format_in_a_set_is_invalid_config_with_the_numbers() {
 #[test]
 fn s1b_c06_a_stored_file_of_a_newer_format_is_answered_as_it_is_and_never_rewritten() {
     let dir = tempfile::tempdir().unwrap();
-    let future = "{\"format\":2,\"outputs\":[{\"id\":1}]}";
+    let future = "{\"format\":3,\"outputs\":[{\"id\":1}]}";
     std::fs::write(dir.path().join(FILE), future).unwrap();
     let s = service_in(dir, Duration::from_mins(30));
     let (mut owner, _) = s.setup(20);
@@ -384,7 +384,7 @@ fn s1b_c06_a_stored_file_of_a_newer_format_is_answered_as_it_is_and_never_rewrit
             panic!();
         };
         assert_eq!(code, ErrorCode::InvalidConfig);
-        assert!(message.contains("format 2"), "{message}");
+        assert!(message.contains("format 3"), "{message}");
     }
     assert_eq!(s.file(FILE), future);
 }

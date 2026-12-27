@@ -1,0 +1,13 @@
+(curvyo canonical 1 spindle)
+(relay_hook: the relay on output 2 switches on between two rapids and off at the end)
+G21 G90 G17 G94
+M3 S12000
+G0 Z5
+G0 X10 Y10
+M64 P2
+G1 Z-1 F300
+G1 X30 Y10 F600
+G0 Z5
+M65 P2
+M5
+M2

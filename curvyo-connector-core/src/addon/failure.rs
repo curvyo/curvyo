@@ -40,3 +40,18 @@ pub const fn on_failure(during_job: bool) -> FailureAction {
         FailureAction::Notice
     }
 }
+
+/// The words of a hook's cause as a predicate ("missing", "not owned by root"), the one table the
+/// refusal of a job ("Hook not owned by root") and the Machine pane ("Not owned by root") both
+/// read; `None` for a cause the connector sent that is not one of these.
+#[must_use]
+pub fn cause_phrase(cause: &str) -> Option<&'static str> {
+    match cause {
+        "missing" => Some("missing"),
+        "not-root-owned" => Some("not owned by root"),
+        "writable" => Some("writable by others"),
+        "not-executable" => Some("not executable"),
+        "timed out" => Some("timed out"),
+        _ => None,
+    }
+}

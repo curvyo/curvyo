@@ -14,6 +14,8 @@ use crate::frames::Frame;
 
 /// How long the connector gets to answer a job command.
 const COMMAND_WAIT: Duration = Duration::from_millis(600);
+/// How long a refusal of `SetOutput` is waited for (it is answered at once, never later).
+const SET_OUTPUT_WAIT: Duration = Duration::from_millis(400);
 /// How long to look for an immediate rejection after the announcement.
 const REJECTION_WAIT: Duration = Duration::from_millis(60);
 
@@ -346,6 +348,31 @@ impl Connection {
                     });
                 }
                 _ => {}
+            }
+        }
+    }
+
+    /// Switches the hook output `output` to `value` (`SetOutput`, `specs/bkdk` S2-C12). The
+    /// connector answers nothing on success (the switched value follows in `Addons`); a refusal is
+    /// its `Error`. `Ok(None)` when none came within the short wait.
+    ///
+    /// # Errors
+    /// [`ClientError::Protocol`] only when the link fails.
+    pub fn set_output_call(
+        &mut self,
+        output: u16,
+        value: u8,
+    ) -> Result<Option<(ErrorCode, String)>, ClientError> {
+        self.send(&Message::SetOutput { output, value })?;
+        let until = Instant::now() + SET_OUTPUT_WAIT;
+        loop {
+            match self.try_recv(until) {
+                Ok(Some(Frame::Core(Message::Error { code, message }))) => {
+                    return Ok(Some((code, message)));
+                }
+                Ok(Some(_)) => {}
+                Ok(None) => return Ok(None),
+                Err(e) => return Err(e),
             }
         }
     }

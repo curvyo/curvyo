@@ -5,7 +5,7 @@ use machine_formats_core::gcode::canonical::{
     self as canonical, Facts, Family, Instruction, Reader, Refusal, Setup, ToolEntry, ToolNo,
     default_key, parse, write_dialect,
 };
-use machine_formats_core::gcode::{AirChoice, Coord, MachineConfig};
+use machine_formats_core::gcode::{AirChoice, Coord, HookId, MachineConfig, OutputTarget};
 
 use super::blocks::{BLOCKS_FORMAT, Blocks};
 use crate::job_send::canonical_lead;
@@ -36,6 +36,9 @@ pub struct Held<'a> {
     /// The connector's own add-ons: id and whether it takes flow steps (a laser job's air marker
     /// must name one that does, S1b-C10).
     pub addons: &'a [(String, bool)],
+    /// The add-ons whose hook cannot run, with the cause word `Addons` gives; a hook output on
+    /// one is refused (S2-C6).
+    pub unavailable: &'a [(String, String)],
 }
 
 /// What the connector knows of its controller that a translation needs.
@@ -70,6 +73,10 @@ pub fn dialect_keys(family: Family) -> Vec<String> {
     keys.iter().map(|k| (*k).to_owned()).collect()
 }
 
+/// The versions of the machine config this connector reads (`MachineConfig.format`): 2 adds the
+/// logical outputs (`specs/bkdk` slice 2).
+pub const CONFIG_VERSIONS: [u32; 2] = [1, 2];
+
 /// The `formats` of every `Welcome`: the connector's own capability (ADR 3vpj decision 2), the
 /// crate's version and the canonical versions read, with or without a controller attached.
 #[must_use]
@@ -77,6 +84,7 @@ pub fn formats() -> crate::message::Formats {
     crate::message::Formats {
         version: machine_formats_core::VERSION.to_owned(),
         canonical: super::CANONICAL_VERSIONS.to_vec(),
+        config: CONFIG_VERSIONS.to_vec(),
     }
 }
 
@@ -177,10 +185,12 @@ fn check_section(
         canonical::JobMode::Spindle => MachineConfig {
             spindle: config.spindle.clone(),
             laser: None,
+            outputs: config.outputs.clone(),
         },
         canonical::JobMode::Laser => MachineConfig {
             spindle: None,
             laser: config.laser.clone(),
+            outputs: config.outputs.clone(),
         },
     };
     let keys = dialect_keys(family);
@@ -226,18 +236,35 @@ fn change_lines(parsed: &canonical::Parsed) -> Vec<u32> {
         .collect()
 }
 
-/// A laser job's air marker names an add-on this connector has and that takes flow steps: the
+/// The add-on a laser's air pump flow goes to, when the air choice is a marker or an output on a
+/// hook (not a pin).
+fn air_hook(config: &MachineConfig, air: &AirChoice) -> Option<HookId> {
+    match air {
+        AirChoice::Marker { hook, .. } => Some(hook.clone()),
+        AirChoice::Output { output, .. } => config
+            .outputs
+            .iter()
+            .find(|e| e.output == *output)
+            .and_then(|e| match &e.target {
+                OutputTarget::Hook { id, .. } => Some(id.clone()),
+                OutputTarget::Pin { .. } => None,
+            }),
+        AirChoice::None | AirChoice::Analog { .. } => None,
+    }
+}
+
+/// A laser job's air pump names an add-on this connector has and that takes flow steps: the
 /// translation writes percent steps, and a marker no add-on answers is only a comment, so the
-/// laser would run without air (S1b-C10).
+/// laser would run without air (S1b-C10); an air output on a hook is held to the same (a switch
+/// add-on would turn the job's 40 % into 100).
 fn check_air(
     config: Option<&MachineConfig>,
     mode: canonical::JobMode,
     addons: &[(String, bool)],
 ) -> Result<(), Refused> {
-    let Some(AirChoice::Marker { hook, .. }) = config
+    let Some(hook) = config
         .filter(|_| mode == canonical::JobMode::Laser)
-        .and_then(|c| c.laser.as_ref())
-        .map(|l| &l.air)
+        .and_then(|c| air_hook(c, &c.laser.as_ref()?.air))
     else {
         return Ok(());
     };
@@ -260,6 +287,92 @@ fn check_air(
             text: words,
         }),
     })
+}
+
+/// A refusal at `line` with the sentence `words` (which starts with `Line n:`).
+fn refused_at(line: u32, words: String) -> Refused {
+    Refused {
+        reason: RejectReason::NotCanonical,
+        detail: Some(RejectDetail {
+            line,
+            word: String::new(),
+            text: words,
+        }),
+    }
+}
+
+/// `LinuxCNC` takes no output word and no add-on marker yet: the first one is refused with its
+/// line (S2-C7, the sharper words of S1-C10, and no marker becomes a comment there, Frage r4q1).
+fn check_linuxcnc_outputs(parsed: &canonical::Parsed, family: Family) -> Result<(), Refused> {
+    if family != Family::LinuxCnc {
+        return Ok(());
+    }
+    let first = parsed
+        .program
+        .body
+        .iter()
+        .zip(&parsed.lines)
+        .find(|(instruction, _)| {
+            matches!(
+                instruction,
+                Instruction::Output { .. } | Instruction::Addon { .. }
+            )
+        });
+    let (what, word, line) = match first {
+        Some((Instruction::Output { word, .. }, &line)) => {
+            ("outputs", format!("M{}", word.code()), line)
+        }
+        Some((Instruction::Addon { id, .. }, &line)) => {
+            ("add-on switches", format!("(curvyo addon {id})"), line)
+        }
+        _ => return Ok(()),
+    };
+    let mut refused = refused_at(line, format!("Line {line}: LinuxCNC takes no {what} yet"));
+    if let Some(detail) = refused.detail.as_mut() {
+        detail.word = word;
+    }
+    Err(refused)
+}
+
+/// The words of a hook's cause as the refusal gives them.
+fn cause_words(cause: &str) -> String {
+    format!(
+        "Hook {}",
+        crate::addon::cause_phrase(cause).unwrap_or(cause)
+    )
+}
+
+/// Every hook a job switches, through an output or a hand-written marker, names an add-on this
+/// connector has and whose hook can run: the first that does not refuses the job at its line,
+/// before any byte is sent (S2-C6, Frage r4q1: no silent fallback, a marker no add-on answers
+/// would only be a comment). A failed last call does not count: the add-on is listed unusable
+/// only for what its hook is, not for what happened to it.
+fn check_hooks(hooks: &[canonical::HookUse], held: &Held<'_>) -> Result<(), Refused> {
+    for hook in hooks {
+        let cause = if !held.addons.iter().any(|(id, _)| id == hook.id.as_str()) {
+            "Not configured on this connector".to_owned()
+        } else if let Some((_, cause)) = held
+            .unavailable
+            .iter()
+            .find(|(id, _)| id == hook.id.as_str())
+        {
+            cause_words(cause)
+        } else {
+            continue;
+        };
+        let named = hook
+            .output
+            .map_or_else(String::new, |output| format!("output {}: ", output.get()));
+        return Err(refused_at(
+            hook.line,
+            format!(
+                "Line {}: {named}add-on {} is not available ({cause})",
+                hook.line,
+                hook.id.as_str()
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// The mode the E1 line names, when it names one of the two.
@@ -326,6 +439,7 @@ pub fn canonize(
     if announced.is_some_and(|m| m != mode) || controller != Some(mode) {
         return Err(Refused::mode());
     }
+    check_linuxcnc_outputs(&parsed, facts.family)?;
     let config = held.stored.map(|s| &s.config);
     let section_key = config.and_then(|c| match parsed.program.mode {
         canonical::JobMode::Spindle => c.spindle.as_ref().map(|s| s.dialect.key()),
@@ -350,6 +464,7 @@ pub fn canonize(
         z_travel: held.travel.and_then(z_travel),
     };
     let translated = write_dialect(&parsed, key, &formats, &setup).map_err(|r| Refused::of(&r))?;
+    check_hooks(&translated.hooks, held)?;
     let changes = change_lines(&parsed);
     let warnings = translated
         .warnings

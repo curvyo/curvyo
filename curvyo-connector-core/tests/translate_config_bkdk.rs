@@ -116,6 +116,7 @@ fn spindle_config(section: SpindleSection) -> MachineConfig {
     MachineConfig {
         spindle: Some(section),
         laser: None,
+        outputs: Vec::new(),
     }
 }
 
@@ -199,6 +200,7 @@ fn s1b_c11_a_config_with_the_other_modes_section_only_leaves_a_job_at_the_defaul
     let laser_only = MachineConfig {
         spindle: None,
         laser: Some(LaserSection::new(LaserDialect::Grbl)),
+        outputs: Vec::new(),
     };
     let mut m = mill(Some(laser_only));
     assert!(accepted(&upload(
@@ -358,6 +360,7 @@ fn s1b_c09_every_dialect_writes_the_lines_and_nothing_else() {
             let config = MachineConfig {
                 spindle: None,
                 laser: Some(section),
+                outputs: Vec::new(),
             };
             let mut m = machine(family, JobMode::Laser, 1000, Some(config));
             let told = upload(&mut m, &fixture("raster_grey_m4.ngc"), Vec::new());
@@ -378,6 +381,7 @@ fn s1b_c09_a_laser_s_maximum_is_the_controllers_in_a_header_line() {
     let config = MachineConfig {
         spindle: None,
         laser: Some(section),
+        outputs: Vec::new(),
     };
     let mut m = machine(Family::Grbl, JobMode::Laser, 255, Some(config));
     let told = upload(&mut m, &fixture("raster_grey_m4.ngc"), Vec::new());
@@ -404,6 +408,7 @@ fn s1b_c21_a_laser_s_is_scaled_with_the_controllers_maximum_for_1000_and_255() {
         let config = MachineConfig {
             spindle: None,
             laser: Some(LaserSection::new(LaserDialect::Grbl)),
+            outputs: Vec::new(),
         };
         let mut m = machine(Family::Grbl, JobMode::Laser, s_max, Some(config));
         let told = upload(&mut m, &fixture("raster_grey_m4.ngc"), Vec::new());
@@ -417,6 +422,7 @@ fn s1b_c21_a_controller_without_a_maximum_gets_no_laser_job_even_with_a_config()
     let config = MachineConfig {
         spindle: None,
         laser: Some(LaserSection::new(LaserDialect::Grbl)),
+        outputs: Vec::new(),
     };
     let mut m = machine(Family::Grbl, JobMode::Laser, 0, Some(config));
     let (reason, _, text) = refusal(&upload(&mut m, &fixture("raster_grey_m4.ngc"), Vec::new()));
@@ -434,6 +440,7 @@ fn air_job(
     let config = MachineConfig {
         spindle: None,
         laser: Some(section),
+        outputs: Vec::new(),
     };
     let mut m = machine(family, JobMode::Laser, 1000, Some(config));
     m.set_addons(vec![("air-pump".to_owned(), true)]);
@@ -883,6 +890,7 @@ fn s1b_c10_an_air_marker_the_connector_has_no_add_on_for_is_refused() {
     let config = MachineConfig {
         spindle: None,
         laser: Some(section),
+        outputs: Vec::new(),
     };
     let mut m = machine(Family::Grbl, JobMode::Laser, 1000, Some(config));
     let (reason, _, text) = refusal(&upload(&mut m, &fixture("air_pump.ngc"), Vec::new()));

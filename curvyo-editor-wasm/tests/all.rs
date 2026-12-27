@@ -783,3 +783,6 @@ mod acceptance_bkdk_s1b_4_tester;
 
 #[path = "acceptance_bkdk_s1b_5_tester.rs"]
 mod acceptance_bkdk_s1b_5_tester;
+
+#[path = "acceptance_bkdk_s2_c9_tester.rs"]
+mod acceptance_bkdk_s2_c9_tester;

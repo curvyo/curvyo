@@ -410,6 +410,9 @@ impl Hub {
         {
             return answer;
         }
+        if let Message::SetOutput { output, value } = message {
+            return Self::set_output(&mut inner, output, value, peer);
+        }
         if let Message::SubmitJob { name, .. } = &message
             && inner.machine.exits_after_job()
         {
