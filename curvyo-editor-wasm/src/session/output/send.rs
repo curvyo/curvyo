@@ -517,7 +517,9 @@ impl Session {
             (
                 written.bytes,
                 SendShape::LASER,
-                written.marks.map(|m| (m.centres, m.lines)),
+                written
+                    .marks
+                    .map(|m| (m.centres.map(|c| c.map(|v| v.0)), m.lines)),
             )
         };
         // Only now is the send pending: a write that fails leaves no token taken.

@@ -19,6 +19,12 @@ Relation to earlier ADRs:
   [ADR 0071](0071-connector-api-ctl-and-maintenance-mode.md) unchanged: the wire `Dialect` and the
   `connector.toml` kinds stay closed.
 
+
+Note 2026-12-27 ([ADR myjw](myjw-plotter-and-embroidery-formats-in-machine-formats-core.md), bkdk slice 5): the embroidery
+`FileFormat` table keeps its stored key and product columns. Its `write` and `read` columns become one
+`format: machine_formats_core::embroidery::Format`, whose `write` and `read` are one `match` each in the formats crate.
+Recipe C of `adding-a-machine-type.md` follows with the build.
+
 ## Context
 
 The measurement of 2026-12-06 (guide section 1) counted the code files that name the newest member

@@ -183,3 +183,8 @@ Options:
   `WorkXy`, `HookId`, `AirFlow`, `AirOutput`, `AirChoice`, the two sections, `PauseProbe`,
   `ConfigHeader`, `FormatError` and the unit `ProbeDistance`. `gcode::MachineConfig` is now the stored
   config the connector holds, no longer slice 1's writer input.
+- **2026-12-27, bkdk slice 5 ([ADR myjw](myjw-plotter-and-embroidery-formats-in-machine-formats-core.md)).** The crate
+  holds four families: `gcode`, `laser`, `plotter` (HPGL, GP-GL, CutcutGo, DXF, Design Space SVG) and `embroidery` (DST,
+  JEF, EXP, PES, VP3, XXX, U01, readers included). Ruida, Epilog and xTool are `1n95` slices H to J, not built. Decision 4
+  gains two edges: `curvyo-cutter-core` and `curvyo-embroidery-core` to `machine-formats-core`. Decision 6's
+  `filter-repo` paths gain the moved files that myjw decision 7 lists.

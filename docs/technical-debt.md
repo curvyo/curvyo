@@ -4598,10 +4598,6 @@ reasons are logged (`curvyo-connector-core/tests/end_reasons_yccg_d1.rs`), and t
   that writes the first move's axes in full, which changes the goldens that start that way. Trigger: before the connector
   sends a foreign canonical job to a machine. **2026-12-25 (architect, bkdk `adrs.md` C24):** it blocks the bkdk slice PR
   and is fixed on that branch (S1-C43), not in a `fix/` PR, because the writer moved there. This entry goes with that commit.
-- **Bare numbers in the public shape of `machine-formats-core` (bkdk slice 1, CLAUDE.md §5, 2026-12-25).** `Program`, `Step`
-  and the laser program carry bare `f64`, `&'static str` and integers, moved unchanged from the generators, and `units.rs`
-  moved whole, generator-only units included. Accepted while the crate is a workspace member. Next step: newtype them and
-  trim `units.rs` to what the writers read before the cut tags `v0.1.0` (bkdk `adrs.md` C9, C24). Trigger: the cut PR.
 - **Continue on GRBL may go back over a tool change it already passed (found by the bkdk architect review, 2026-12-25).**
   `restart::restart_line` (`curvyo-connector-core/src/restart/mod.rs:26`) goes back `blocks` motion lines from the
   acknowledged line and stops only at `run_from`. GRBL drains its planner before it answers an `M0` or a spindle
@@ -4641,10 +4637,10 @@ reasons are logged (`curvyo-connector-core/tests/end_reasons_yccg_d1.rs`), and t
   four places, over the 60 the architect allowed). Until then a connector of another formats version can show guide lines that
   are off by the lines its other cut writes. Trigger: the first release that ships a connector and an app with different
   formats versions, or the cut of `curvyo/machine-formats`.
-- **Bare millimetres in two public shapes (bkdk slice 1b, architect 2026-12-26).** `curvyo-laser-core`'s
-  `CanonicalMarks.centres: [[f64; 2]; 2]` mirrors `machine-formats-core`'s `MarkSpan.centres` (`machine-formats-core/src/laser/writer.rs`), both bare mm
-  (CLAUDE.md section 5). No mm point newtype is at hand in either crate. Next step: one point newtype with the move of
-  `units.rs` before tag `v0.1.0` of `curvyo/machine-formats`.
+- **Bare millimetres in `CanonicalMarks` (bkdk slice 1b, architect 2026-12-26).** `curvyo-laser-core`'s
+  `CanonicalMarks.centres: [[f64; 2]; 2]` holds bare mm (CLAUDE.md section 5); the formats crate's `MarkSpan.centres` is
+  `[[Mm; 2]; 2]` since C32 (b3). The type is not published. Next step: `Mm` from `machine_formats_core::units` here, when
+  `CanonicalMarks` is next touched.
 
 ## Nightly: tests skipped on macOS, and two browser tests that assume a fast runner (2026-12-26)
 
@@ -4690,9 +4686,7 @@ then a test did not compile).
   connector serves one machine; 0177's machine key splits both.
 - **`Switch` carries bare percent.** `Switch::Pin.level`, `Switch::Hook.value` and `BlockChange::Flow(u8)` (`laser/program.rs`) are `u8` and `HookUse.output` is `OutputNo`
   but a `Switch::Pin` analog word has no required level in the type (`lines()` reads a missing `Q` as 0; the resolver always gives
-  one). Resolution: a `Percent` type with the analog pin word holding it, before tag `v0.1.0` of `curvyo/machine-formats`.
-- **`Instruction::Output.index` is a bare `u16`** in the public canonical program, beside the config's `OutputNo`
-  (CLAUDE.md §5). Joins the bare-numbers entry of slice 1; paid before tag `v0.1.0`.
+  one). Resolution: a `Percent` type with the analog pin word holding it: the "Percent stays `u8`" item under "Before the cut" (a 0.x minor release in `curvyo/machine-formats`).
 
 - **The Outputs group is a thin view (bkdk slice 2, P7).** It has the rows, the On/Off strip and the level field, the add and edit line
   and the inline delete, the group's failure lines and the causes of `ux-notes.md` 7.4. It does not yet have: `EntryField` and
@@ -4789,3 +4783,37 @@ then a test did not compile).
   the laser Continue gate `laser_not_continuable`) and `laser/writer.rs` `write_marked` (73 lines). Resolution:
   a `refactorer` pass the next time each is touched. (c) `curvyo-connector-core/src/virtual_smoothie/mod.rs` `Burn.target:
   [f64; 3]` is bare millimetres in a `-core` crate, as `Executed.target` is, and `Burn.power` and `Executed.power` are bare `f64` fractions: same row as the point newtype above (a `Millimetres` and a power-fraction newtype when that row is paid).
+
+## What bkdk slice 5 leaves (`specs/bkdk-canonical-machine-interface`, ADR myjw, 2026-12-27)
+
+- **No GP-GL fake cutter.** HPGL has the `hpgl_fake` example and CutcutGo the virtual GRBL, but a GP-GL send is shown only by
+  `curvyo-connector-io` `gpgl/controller.rs`'s tests and by Export's bytes. Resolution: a GP-GL fake next to `hpgl_fake` (or in
+  `curvyo/machine-simulations`) when a customer GP-GL cutter needs an end-to-end check.
+- **Before the cut (g155 decision 6).** What the `chore/` cut PR still has to do (the list S5-C9 asks for; the API debts of
+  C32 are closed in the workspace before it):
+  - the licence field moves from `AGPL-3.0-or-later` to `MIT OR Apache-2.0` (g155 decision 5);
+  - **after C32 the cut moves two rows into `curvyo/machine-formats`'s own debt list, worded for that repository**:
+    - *Percent stays `u8`.* The laser `flow` and `BlockChange::Flow`, and the `Switch` `level`/`value`, are bare whole
+      percent. Next step: one `Percent` newtype in `units.rs` across the laser program and `Switch`, in a 0.x minor
+      release. It reshapes slice 2's `Switch` and the connector's hook values, which is why C32 left it; no golden moves.
+    - *Public-API follow-ups* (doc and type polish, no byte moves): the consts `CHORD_TOLERANCE`, `PECK_CLEAR_MM`,
+      `PECK_REENTRY_MM`, `DEFAULT_CHANGE_HEIGHT_MM` and `DEFAULT_SPIN_UP_S` are bare `f64` (use `Mm`/`Seconds`);
+      `embroidery::Extents` has four bare `i32` tenths although `TenthMm` exists; `Length` (`gpgl_step_um`) and
+      `MmPerMin` (`z_feed`) accept zero or negative values the old integers refused, and `units_of` floors the step at 1
+      (document it or add a range note); `gcode/canonical/to_cnc.rs` (558) and `block.rs` (506) are over 500 lines (justified in slice 1's `plan.md`).
+    - *Doc comments point at private Curvyo material* (about 200: `specs/` paths, ADR and question ids, criterion
+      numbers, "the app's Export", "Curvyo writes the moves", the crate doc and `Cargo.toml` `description`). Next step:
+      qualify them as Curvyo's (repository link plus path) or strip them. Do not touch `SET_Z_AGAIN`, `REMOVE_CLIP`
+      (written bytes) or the `(curvyo ...)` markers (wire grammar).
+    - *16 functions over 60 lines.* Among them `laser/writer.rs` `write_marked` (73), `gcode/mod.rs` `write` (105),
+      `gcode/canonical/parse.rs` `parse` (100) and `laser/canonical/to_laser.rs` `instruction` (100), measured at 7301954b1;
+      most are one match over the instruction kinds. Next step: a behaviour-preserving split when each is next touched.
+      It is no API change, so it costs the same after 0.1.0; Curvyo's goldens check each bump of the pin;
+  - `git filter-repo` gets one `--path` per moved plotter and embroidery file (myjw decision 7);
+  - the README (`machine-formats-core/README.md`, written in slice 5) is checked against the repository's public form;
+  - the pyembroidery MIT notices of the moved embroidery files are in `NOTICE.md` already (split by file in slice 5); their SPDX
+    headers become `(MIT OR Apache-2.0) AND MIT` (myjw decision 7).
+
+  Trigger: the cut PR.
+- **Each plotter export copies the job's points once** (the conversion to `PlotterJob`). Accepted while
+  `family_effect_budgets` and `plotter_send_budget` pass. Resolution if one fails: the conversion borrows the pieces.

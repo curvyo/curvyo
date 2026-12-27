@@ -13,7 +13,7 @@ use machine_formats_core::laser::{
     AirDrive, BlockChange, Dialect as LaserDialect, LaserBlock, LaserMove, LaserProgram, MoveKind,
     Um, write as write_laser,
 };
-use machine_formats_core::units::Rpm;
+use machine_formats_core::units::{MmPerMin, PerMille, Rpm};
 
 fn golden(name: &str, text: &str) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -159,8 +159,8 @@ fn laser_program(constant_power: bool, blocks: Vec<LaserBlock>, end: Vec<Switch>
         .map(|(b, x)| LaserMove {
             to: Um::new(1000 * x, 0),
             kind: MoveKind::Burn {
-                feed: 600,
-                tenths: 500,
+                feed: MmPerMin(600),
+                power: PerMille(500),
             },
             block: b,
         })

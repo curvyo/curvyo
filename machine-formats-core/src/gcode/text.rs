@@ -8,17 +8,11 @@ use super::rules::CommentStyle;
 /// The longest line written (the connector's check, `0127`).
 pub const MAX_LINE: usize = 79;
 
-/// `value` in mm on the written micrometre grid (3 decimals), half away from zero.
-pub(super) fn micrometres(value: f64) -> i64 {
-    // invariant: machine coordinates in µm are far below 2^53
-    #[allow(clippy::cast_possible_truncation)]
-    let um = (value * 1000.0).round() as i64;
-    um
-}
+pub(crate) use crate::units::micrometres;
 
 /// Appends `um` micrometres as mm with at most 3 decimals, no trailing zeros, no exponent and
 /// `0` for zero: without a float formatter, as a file holds hundreds of thousands of numbers.
-pub(super) fn push_micrometres(out: &mut String, um: i64) {
+pub(crate) fn push_micrometres(out: &mut String, um: i64) {
     if um < 0 {
         out.push('-');
     }

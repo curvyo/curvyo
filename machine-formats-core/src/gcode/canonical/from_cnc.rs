@@ -11,15 +11,7 @@ use super::program::{Axes, DrillHole, Head, Instruction, JobMode, Program, head_
 use super::units::{Feed, Length, Speed, ToolNo};
 use super::write::clean_comment;
 use crate::gcode::{self as g, DrillCycle, Mm, Move, MoveKind, Program as Typed};
-use crate::units::{FeedMmMin, Rpm};
-
-/// `mm` in whole micrometres, half away from zero.
-fn um(mm: f64) -> i64 {
-    // invariant: machine coordinates in µm are far below 2^53
-    #[allow(clippy::cast_possible_truncation)]
-    let v = (mm * 1000.0).round() as i64;
-    v
-}
+use crate::units::{FeedMmMin, Rpm, micrometres as um};
 
 fn feed_of(feed: Option<FeedMmMin>) -> Option<Feed> {
     feed.map(|f| Feed(um(f.get())))

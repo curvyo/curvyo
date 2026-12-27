@@ -6,30 +6,10 @@ use crate::operation::ThreadColour;
 use crate::profile::DST_MAX_STITCH;
 use crate::sewing_order::TrimAfter;
 use crate::stitch::{Stitch, StitchKind, StitchPoint, TenthMm};
+pub(crate) use machine_formats_core::embroidery::split;
 
 /// A travel between two blocks of one colour longer than this is a trim (Proposal: 5 mm).
 pub const TRIM_ABOVE: TenthMm = TenthMm::new(50);
-
-/// The points that split the step `from` to `to` into equal parts no longer than `max` in X or
-/// Y, each rounded to whole tenths, `to` last (EM3: the parts sum exactly).
-pub(crate) fn split(from: StitchPoint, to: StitchPoint, max: TenthMm) -> Vec<StitchPoint> {
-    let (dx, dy) = (to.x.get() - from.x.get(), to.y.get() - from.y.get());
-    let longest = dx.unsigned_abs().max(dy.unsigned_abs());
-    let max = max.get().unsigned_abs().max(1);
-    let parts = longest.div_ceil(max).max(1);
-    (1..=parts)
-        .map(|k| {
-            let at = |a: i32, d: i32| {
-                let t = f64::from(k) / f64::from(parts);
-                TenthMm::of_mm((f64::from(a) + f64::from(d) * t) / 10.0)
-            };
-            StitchPoint {
-                x: at(from.x.get(), dx),
-                y: at(from.y.get(), dy),
-            }
-        })
-        .collect()
-}
 
 /// Builds the stitch list block by block.
 pub(crate) struct Emitter {

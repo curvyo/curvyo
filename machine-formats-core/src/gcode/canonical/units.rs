@@ -5,9 +5,7 @@
 
 use std::fmt::Write as _;
 
-/// A length in whole micrometres.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct Length(pub i64);
+pub use crate::units::{Length, PerMille};
 
 /// A feed in thousandths of a millimetre per minute.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -24,10 +22,6 @@ pub struct Level(pub i64);
 /// A spindle speed in whole revolutions per minute.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Speed(pub u32);
-
-/// A laser power in whole per mille of the machine's maximum.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct PerMille(pub u16);
 
 /// A tool number, 1 to 9999.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

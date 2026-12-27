@@ -23,7 +23,7 @@ use std::time::Duration;
 use curvyo_cutter_core::{
     BROTHER_SCANNCUT_SDX, CRICUT_MAKER_3, CRICUT_MAKER_CUTCUTGO, CutterSettings, Hundredths,
     ItemOutline, JobItem, JobOperation, OpKind, PathOptions, SILHOUETTE_CAMEO_4, build_job,
-    write_cutcutgo, write_dxf, write_gpgl,
+    plotter_job, plotter_machine,
 };
 use curvyo_document_core::{
     AnchorId, Document, NewAnchor, NewOperation, NodeId, Page, Point, pack, unpack,
@@ -862,7 +862,10 @@ fn p75_the_gpgl_file_of_a_thousand_knife_paths() {
     };
     let (text, took) = cpu_time::cpu_time_of(|| {
         let job = build_job(std::slice::from_ref(&cut));
-        write_gpgl(&job, page, &values)
+        machine_formats_core::plotter::write_gpgl(
+            &plotter_job(&job, &values, page, "page"),
+            &plotter_machine(&values),
+        )
     });
     assert!(text.matches('M').count() > 1_000, "every path written");
     check(
@@ -905,7 +908,7 @@ fn p83_the_dxf_of_a_thousand_cut_items() {
     };
     let (text, took) = cpu_time::cpu_time_of(|| {
         let job = build_job(std::slice::from_ref(&cut));
-        write_dxf(&job, page)
+        machine_formats_core::plotter::write_dxf(&plotter_job(&job, &values, page, "page"))
     });
     assert_eq!(
         text.matches("POLYLINE").count(),
@@ -953,7 +956,10 @@ fn p91_the_cutcutgo_file_of_a_thousand_cut_items_and_the_goldens_on_the_virtual_
     };
     let (text, took) = cpu_time::cpu_time_of(|| {
         let job = build_job(std::slice::from_ref(&cut));
-        write_cutcutgo(&job, "Budget", &values)
+        machine_formats_core::plotter::write_cutcutgo(
+            &plotter_job(&job, &values, values.page_size(), "Budget"),
+            &plotter_machine(&values),
+        )
     });
     assert!(
         text.matches("G1 Z-10").count() >= 1_000,

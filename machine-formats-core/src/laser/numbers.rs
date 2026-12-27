@@ -3,11 +3,12 @@
 use std::fmt::Write as _;
 
 use super::dialects::Scale;
+use crate::units::PerMille;
 
-/// GRBL's S of a power in tenths of a percent: `round(power × S-max / 100)` in integers.
+/// GRBL's S of a power: `round(power × S-max / 1000)` in integers.
 #[must_use]
-pub fn s_value(power_tenths: u16, max_power: u16) -> u32 {
-    (u32::from(power_tenths) * u32::from(max_power) + 500) / 1000
+pub fn s_value(power: PerMille, max_power: u16) -> u32 {
+    (u32::from(power.0) * u32::from(max_power) + 500) / 1000
 }
 
 /// Appends the `S` value `s` as the scale writes it: an integer, or a fraction of three decimals for a per mille.

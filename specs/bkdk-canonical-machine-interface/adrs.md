@@ -857,7 +857,7 @@ decisions; it amends x7wr decisions 1 and 7, gy9m (Accepted, not edited) and e7p
 | Machine pane | `curvyo-editor-wasm/src/session/machines/config_link/outputs.rs` (new) | view and edits of the rows, `SetOutput`, the grey causes |
 | Hand switch rules | `curvyo-connector-core/src/addon/hand.rs` (new) | `hand_switch`, `job_blocks_hand_switch`: which refusal a `SetOutput` gets |
 
-**Decisions the code forced (each changes a criterion's text; for the product owner).**
+**Decisions the code forced (each changes a criterion's text; restated in the specification, fix round 2).**
 1. **S2-C7 contradicts S2-C8 and S2-C17 for a laser.** `curvyo-laser-core/tests/fixtures/output/addons/air_pump_hook.gcode`
    lines 16 and 17 write `G4 P0` and the marker straight after a burning `G1`: "the nearest motion before is a burn"
    would refuse the golden that S2-C8 keeps. At a laser's stop the beam is off (dark under `M4`, `M5` first under
@@ -1091,3 +1091,228 @@ row and golden; the `laser-grbl` and `laser-grblhal` bytes; the feature `laser.g
 | homing job on Smoothieware | `NotCanonical` | "Line n: Smoothieware cannot home from a job yet" | the same words |
 | `laser-marlin` or `laser-fluidnc` at a controller not listing it | `InvalidConfig` | "This controller does not take laser-marlin" | under the Output pick |
 | Continue of a Smoothie laser job | `NotForController` | "Not for laser jobs yet" | the same words |
+
+## C31 (2026-12-27): slice 5, the other families' writers (ADR myjw)
+
+Read on the branch at dfe368107. ADR [myjw](../../docs/adr/myjw-plotter-and-embroidery-formats-in-machine-formats-core.md)
+holds the decisions, including the section "Embroidery writers" that S5-C8 asks for (decision 4). It amends g155, 0097
+decision 2, 0064 option B and g7d3. A reader's note is added to each of g155, 0097 and 0064. Each item is **(Proposal)**.
+
+**Placement.**
+
+| Part | Where | What |
+|---|---|---|
+| Job type | `machine-formats-core/src/plotter/{mod,job}.rs` (new) | `PlotterJob`, `PlotterOperation` (resolved speed, GP-GL level, force, passes, carriage, clamp, cut through, Design Space tool, material and depth words, worded by the caller), `PlotterPath`, `PointUm`, `Size`/`Mm`, `Kind`, `PlotterMachine` (name, origin, GP-GL step, CutcutGo Z and margin) |
+| Writers | `plotter/{hpgl,gpgl,cutcutgo,dxf,design_space}.rs`, `git mv` of `curvyo-cutter-core/src/write_{hpgl,gpgl,cutcutgo,dxf,svg}.rs` | edges rewritten, bodies kept; `String` out, no refusal |
+| Text rule | `gcode/text.rs` (`push_micrometres` becomes `pub(crate)`) | the CutcutGo writer's numbers and comments; `curvyo-cutter-core/src/gcode_text.rs` deleted |
+| Conversion | `curvyo-cutter-core/src/plotter_job.rs` (new) | `plotter_job`, `plotter_machine`; force and level from the profile's `force_of` and `speed_level`, carriage from `carriage_of`, clamp from `Clamp::cutcutgo`, the label's tool, material and depth words |
+| Sheet | `curvyo-cutter-core/src/sheet.rs` (new, from `write_svg.rs`) | `design_space_sheet`, `page_to_sheet`, `SHEET_MARGIN_MM` |
+| Callers | `curvyo-editor-wasm/src/session/plotter/export.rs`; `tests/family_effect_budgets.rs` | convert, then call the crate's writer; `UNITS_PER_MM` from the crate |
+| Plotter goldens | stay in `curvyo-cutter-core/tests/fixtures` with their tests; new `machine-formats-core/tests/{plotter_goldens.rs,fixtures/plotter/}` | end-to-end through the crate; the crate's own from a hand-written `PlotterJob` |
+| Embroidery | `machine-formats-core/src/embroidery/`, `git mv` of `curvyo-embroidery-core/src/{formats/*,read/mod.rs,thread_charts.rs,thread_match.rs,stitch_steps.rs,stitch.rs}` and `ThreadColour` | `StitchJob<'a>`, `Format::{write, read}`; the stitch types re-exported by `curvyo-embroidery-core` |
+| Embroidery table | `curvyo-embroidery-core/src/formats/mod.rs` (kept, slimmed) and `job_file.rs` | stored key and product columns; `write` and `read` become `format: embroidery::Format` |
+| Guards | `curvyo-cutter-core/tests/writer_text_guard.rs`, `curvyo-embroidery-core/tests/format_guard.rs` (new, in `tests/all.rs`) | no writer text or format magic left in the family crates |
+| Edges | `curvyo-cutter-core/Cargo.toml`, `curvyo-embroidery-core/Cargo.toml` | path dependency on `machine-formats-core` |
+| Guide | `docs/guides/connector-without-a-machine.md` | "Plotters without hardware (bkdk slice 5)", written with the build (S5-C11) |
+
+**Decisions the code forced (each changes a criterion's text; for the product owner).**
+1. **S5-C1: the goldens do not move.** Every `cutter_*` golden test builds its job through the builder: knife path, dashes,
+   test cut cells and weeding. The crate may not even dev-depend on a Curvyo crate (g155 decision 1), and g155 decisions 2
+   and 8 keep the family crates' end-to-end fixtures where they are, written through the crate. So the 23 fixtures and
+   their tests stay in `curvyo-cutter-core`, byte for byte, with only the writer call lines changed. The crate gets goldens
+   of its own instead (myjw decision 3). "Each file is a pure rename" becomes "each file is unchanged".
+2. **S5-C2: the machine part is smaller.** `PlotterMachine` does not hold the force range or the GP-GL speed levels.
+   - The view reads `force_of` and `speed_level` too, so they keep one home in the profile.
+   - Each operation instead carries its resolved `force` and `level`.
+   - The guard "fails when the crate names a Curvyo type" is the existing `dependency-edges` CI step. Without the
+     dependency such a name does not compile, so no new test.
+3. **S5-C4.** No test reads a golden across crates: the CutcutGo line check and the virtual GRBL run stay unchanged in
+   `curvyo-cutter-core`. The guard's word list gains `PD`.
+4. **S5-C8: move, readers too.** The reasons are in ADR myjw decision 4.
+   - DST's reader imports the writer's layout, bits, `Extents` and `DstError`.
+   - JEF and PEC share their thread charts.
+   - So the readers go with the writers. The guard has no "readers excepted".
+   - The `FileFormat` table's `write` column becomes `format`, which also gives the reader.
+   - The import goldens stay in `curvyo-embroidery-core` and read through the crate.
+5. **S5-C7.** The embroidery goldens stay in `curvyo-embroidery-core` (stitch-plan end to end). The crate gets
+   `tests/fixtures/embroidery/`: one hand-written stitch list in all seven formats, each read back.
+6. **S5-C3.** The staying goldens cover it. The tester adds main's bytes for what no fixture reaches:
+   - a CutcutGo Cut through;
+   - a Design Space sheet whose size has more than three decimals in mm (the header's `{:.3}` and inch check);
+   - a GP-GL page on the Graphtec with two operations.
+7. **S5-C9.** g155 has no "Debts before the cut" list. The list is the row "Before the cut" in `docs/technical-debt.md`
+   ("What bkdk slice 5 leaves"), and g155 decision 6 stays the recipe. ADR 0064 gets its note on option B (its laser text
+   is unchanged).
+8. **S5-C10 (fix round 2).** The crate names no product: `PlotterJob::title` holds the whole header line of the CutcutGo file and
+   `StitchJob::producer` the VP3 producer text, both worded by the caller (`plotter_job.rs`, `job_file.rs`), as the G-code and laser
+   writers take their title. The bytes stay equal; the S1-C4 guard's allow list is back to its slice 1 form. The µm to mm rule
+   moved from `gcode/text.rs` and `laser` into `units.rs` for all three families.
+
+**For UX:** nothing. No word, field or file type changes.
+
+**Not touched.**
+- the sync server;
+- the project `format_version`, the cutter and embroidery profile records, the machine config format 2 and
+  `connector.toml` format 11;
+- the wire: `Dialect` keeps `gcode | hpgl | gpgl | rs274ngc`, and the connector does not read `PlotterJob` or
+  `StitchJob`;
+- the external dependencies, except one wasm32 dev-dependency of `machine-formats-core`: `wasm-bindgen-test 0.3` (MIT OR
+  Apache-2.0, already in the lock file), which runs the embroidery goldens in the wasm build (ADR myjw);
+- every CNC and laser byte;
+- the builders' rules.
+
+An older connector receives byte-equal text.
+
+**Out of scope (restated).** Ruida, Epilog and xTool have no code. They are `1n95` slices H to J and are written in
+`curvyo/machine-formats` from the start. The connector taking a job by format name is `1n95` slice E.
+
+## C32 (2026-12-27): before the cut, the API debts closed in the workspace (g155 decision 6, myjw decision 7)
+
+Read on the branch at 7301954b1. These are the code items of the "Before the cut" row in `docs/technical-debt.md`, plus the
+slice 1 row it points to. They are closed on `story/bkdk-slices-2-to-5` before `machine-formats-core` leaves the
+workspace, because the family crates' end-to-end goldens still guard every byte here. The licence, SPDX, LICENSE, README,
+`filter-repo` and CI items stay with the lead's cut. Each item is **(Proposal)**.
+
+**Rule: no byte moves.**
+- Each new or lifted type is a plain wrapper. It has a `pub` field of the inner type the field has today (f64 stays f64,
+  i64 stays i64, u16 stays u16), and no constructor that rounds or checks. So `x.0` is the old number.
+  - One widening: CutcutGo's `z_feed` goes from u16 to u32. `F{}` spells the same digits.
+- The ranged `mm_unit!` types (`ChangeHeightMm`, `SpinDownS`, `DrawbarDwellS`, ...) are not used in program fields. Their
+  `new` rounds and refuses, and a foreign canonical `G4` or `G53` can fall outside their ranges.
+- Integer inners keep the `Eq` derives of `LaserProgram`, `Cutcutgo` and `PlotterMachine`.
+- Every golden, FNV pin and CPU-time test passes untouched. Stored formats, the wire and `format_version` do not change.
+  No dependency is added.
+
+**(a) The micrometre rule, one copy.**
+- `gcode/canonical/from_cnc.rs` `um()` and `spindle.rs` `mm_um` become `units::micrometres`.
+- So does `spindle.rs` `um_mm`, which becomes `Coord::new(units::mm_of_um(um))`.
+- All three compute exactly what `units` computes (`(mm * 1000.0).round() as i64`, `um as f64 / 1000.0`), so no
+  number changes.
+- `gcode/text.rs` already re-exports `units::micrometres`; it is no third copy.
+
+**(b1) `units.rs` holds what the crate reads, and nothing else.**
+- Stays in `machine-formats-core/src/units.rs`:
+  - `micrometres`, `mm_of_um`;
+  - `Depth`, `Peck`, `FeedMmMin`, `PlateMm`, `ProbeFeedMmMin`, `SpinDownS`, `SpinUpS`, `ChangeHeightMm`,
+    `ProbeDistance`, `DrawbarDwellS`, `Rpm`, with `mm_unit!` and `within`;
+  - the new and lifted types below.
+- Goes back to `curvyo-cnc-core/src/generator_units.rs` (new):
+  - `ToolDiameter`, `StepDown`, `AccelMmS2`, `TabWidth`, `TabHeight`, `TipMm`, `LeaveMm`, `ChamferWidth`,
+    `PocketOffset`, `CuttingLength`;
+  - `AngleDeg`, `TabCount`, `StepOverPct`, `EngagementPct`, `SpacingPct`, `Flutes`, `CuttingSpeed`, `FeedPerTooth`,
+    `Span`, `SafeRange`;
+  - `pct_unit!`, and a private copy of `mm_unit!` and `within`;
+  - their part of the units test.
+- How the copy is kept:
+  - The serde impls stay identical, so profile and material records read and write the same bytes.
+  - The macro is copied, not `#[macro_export]`ed, because an exported macro would become public API of the published
+    crate for a Curvyo-only need.
+- Why a new file name: C24's `--path` list names `curvyo-cnc-core/src/units.rs`. A new AGPL file under that path would
+  ride along into the MIT history. `generator_units.rs` is in no `--path`.
+- `curvyo-cnc-core/src/lib.rs`'s inline `mod units` changes from `pub use machine_formats_core::units::*` to a list of
+  the kept names, plus the moved units from `generator_units`.
+  - The list is explicit so that the new `Mm`, `Length`, `Seconds`, `MmPerMin` and `PerMille` do not glob into cnc-core
+    next to its own `probe_cycle::Mm`.
+  - cnc-core's files import `crate::units::{..}` by name; none globs it, checked at 7301954b1.
+  - The public names `curvyo_cnc_core::{ToolDiameter, ...}` do not change, so no other crate notices.
+
+**(b2) The types, all in `units.rs`, none generic (CLAUDE.md §5).**
+
+| Type | What | Replaces |
+|---|---|---|
+| `Mm(pub f64)` | a length or position in mm | the two identical `Mm` of `gcode/program.rs` and `plotter/job.rs` (re-exported at `gcode::Mm`, `plotter::Mm`, so their callers do not change) |
+| `Seconds(pub f64)` | a dwell in seconds | bare dwell `f64` |
+| `MmPerMin(pub u32)` | a feed in whole mm/min, written as an integer `F` | laser `feed: u32`, CutcutGo `z_feed: u16` |
+| `Length(pub i64)` (lifted) | a length in whole micrometres | moved from `gcode/canonical/units.rs`, re-exported there unchanged; plotter and laser µm integers |
+| `PerMille(pub u16)` (lifted) | laser power in per mille, which is the same number as tenths of a percent | moved from `gcode/canonical/units.rs`, re-exported there; laser `tenths: u16` |
+
+Rejected alternatives:
+- `FeedMmMin` for the laser feeds: it is a ranged, µm-rounded f64, and the laser writer prints a whole number.
+- canonical `Feed`: it is thousandths, so every value would be scaled.
+- A new `Micrometres`: it would duplicate canonical `Length`, as the two `Mm` duplicate each other today.
+
+**(b3) Slice 1's program: what is newtyped.**
+- `gcode` `Extra::Dwell(Seconds)`, `Step::Dwell(Seconds)`, `Step::DrawbarClose { dwell: Seconds }`.
+- `Step::DrawbarOpen { word: DrawbarWord, dwell: Seconds }`:
+  - `word` is the crate's `gcode::config::DrawbarWord` (`M7`, `M8`) instead of `&'static str`;
+  - that enum gains `const fn word(self) -> &'static str`, the match that `canonical/plan.rs` has today, and the writer
+    writes `word.word()`;
+  - `curvyo-cnc-core` maps its own stored `DrawbarWord` onto it in `gcode/plan.rs` (`Mist` to `M7`, `Flood` to `M8`).
+    Both enums have the same two words, so nothing is lost.
+- `Step::MachineXy(Mm, Mm)`, `MachineZ(Mm)`, `WorkXy(Mm, Mm)`, `Probe { travel: Mm, .. }`.
+- `laser` `MoveKind::{Burn, Sweep, Mark, RunOut, Z}.feed: MmPerMin`.
+  - `Burn.tenths`, `Mark.tenths` and `SweepRun.tenths` become `power: PerMille`. The type now carries the unit, so the
+    field is renamed.
+  - `MoveKind::Z { z: Length, .. }`.
+  - `run_power(level: u8, set: PerMille, lowest: PerMille) -> PerMille` and `s_value(power: PerMille, max_power: u16)`.
+  - `from_laser`'s and `to_laser`'s tenths/`PerMille` conversions disappear.
+- `laser::MarkSpan.centres: [[Mm; 2]; 2]`. This is the crate half of the slice 1b row "Bare millimetres in two public
+  shapes".
+  - `curvyo-laser-core`'s `CanonicalMarks` keeps bare mm. It is not published, so that row narrows to it and stays a
+    Curvyo debt.
+
+**(b4) What stays bare, with the reason.**
+- T numbers, output numbers (`Instruction::Output.index`), operation, pass, move, block and sweep indexes, line numbers, `Origins`, `Written::{move_lines,
+  line_origins, spans}`: identifiers and counts, not quantities with a unit.
+- `WorkPoint`, `laser::Um`, `plotter::PointUm`: already point newtypes, in three frames (work mm, machine µm, page µm
+  with Y down).
+  - `WorkPoint`'s accessors and `arc_length`/`length_from` return f64 mm, as the point type's API.
+  - `laser::coordinate(i64)` reads a `Um` field.
+- `LaserProgram::max_power` and `CanonicalContext::max_power: u16`: the controller's `S` scale (`$30`), a count copied
+  into `S` words.
+- Laser `flow` and `BlockChange::Flow(u8)`: percent, typed like slice 2's `Switch` `level`/`value: u8`.
+  - One `Percent` across them would reshape slice 2's `Switch` and the connector's hook values, which is beyond slice
+    1's program.
+  - Kept as a debt row worded for `curvyo/machine-formats`. It is cheap to pay in a 0.x minor, and no golden moves.
+- Titles, names, descriptions, header and footer lines: caller-worded text.
+
+**(b5) The plotter job.**
+- `Cutcutgo { tool_up_um: Length, tool_down_um: Length, z_feed: MmPerMin, left_margin_um: Length, through_um: Length }`.
+- `PlotterMachine::gpgl_step_um: Length`.
+- The field names stay. At crate level `Length` does not say micrometres, and the `_um` suffix matches `PointUm` and
+  `laser::Um`. The laser's `MoveKind::Z { z }` keeps its name too, with its µm doc.
+- `curvyo-cutter-core`'s stored `Cutcutgo` profile type is unchanged. Only `plotter_job.rs` wraps the values.
+
+**(c) The embroidery write error.**
+- `machine_formats_core::embroidery::WriteError` with one variant, `StepTooLong`:
+  - defined next to `Format` in `embroidery/mod.rs`;
+  - `#[error("a step is longer than 12.1 mm")]`, the same text, because `JobError` is `transparent` and its words can
+    reach the page;
+  - returned by `Format::write`, `write_dst` and `encode_step`.
+- `DstError` keeps its name and only `Damaged`:
+  - it moves to `formats/dst/read.rs`, still re-exported at `embroidery::DstError`;
+  - it is the strict `read_dst`'s error;
+  - `read_dst(...).unwrap()` callers do not change.
+
+**(d) The five moved writer bodies over 60 lines.** Each is split into private functions in its own file, calling them in
+the same order with the same buffer, so the written order is unchanged:
+- `write_dxf`: header and tables, then entities, one polyline per piece;
+- `write_gpgl`: page set-up, the operation's tool commands, one piece's `M`/`D` commands;
+- `write_vp3`: file header, then design block around the colour blocks;
+- `colour_block`: thread header, then the stitch records;
+- `write_xxx`: header, then records, then the colour table.
+
+The other functions over 60 lines stay. The crate holds 16 more, measured at 7301954b1, among them `laser/writer.rs`
+`write_marked` (73), `gcode/mod.rs` `write` (105), `canonical/parse.rs` `parse` (100) and `laser/canonical/to_laser.rs`
+`instruction` (100); most are one match over the instruction kinds. Why they stay:
+- A split is no API change, so it costs the same after 0.1.0.
+- Curvyo's goldens check every bump of the pin.
+- They become a debt row worded for `curvyo/machine-formats` (a `refactorer` pass when each is next touched).
+
+**Callers.**
+
+| Crate | Edge files | What follows |
+|---|---|---|
+| `curvyo-cnc-core` | `lib.rs` (`mod units`), `generator_units.rs` (new), `gcode/plan.rs` | the moved units; `Step` values wrapped in `Mm`/`Seconds`; the `DrawbarWord` map. `job.rs`, `tool_change.rs` and `gcode/mod.rs` keep `gcode::Mm` (same type) |
+| `curvyo-laser-core` | `job_write_program.rs`, `job_write_canonical.rs`, `job_raster_rows.rs` tests, `lib.rs` re-exports | `MmPerMin`, `PerMille`, `Length` at the program edge; `run_power`'s test values wrapped; `MarkSpan` read through `.0` |
+| `curvyo-cutter-core` | `plotter_job.rs` | `Length(..)`, `MmPerMin(u32::from(..))` |
+| `curvyo-embroidery-core` | `job_file.rs`, `lib.rs` | `JobError::Write(#[from] WriteError)`; `lib.rs` re-exports `WriteError` and still `DstError` (the error of the `read_dst` it re-exports) |
+| `curvyo-connector-core` | none in `src` | compiles unchanged: its tests import only kept units; `virtual_smoothie` `Burn` stays its own debt (slice 4 row (c)) |
+| `curvyo-editor-wasm` | none expected | reads `curvyo-cnc-core`, `-cutter-core`, `-embroidery-core` names that keep their paths; `read_dst` tests unchanged |
+| `machine-formats-core` tests | `plotter_goldens.rs`, `acceptance_bkdk_s5_r3_tester.rs`, `laser_dialects.rs`, `switch_bkdk.rs`, `config_bkdk.rs` | wrap the literals; no expected byte or pin changes |
+
+**Commits** (Proposal), each `-s`:
+1. `refactor(machine-formats-core)` for (a) and (d).
+2. `refactor(machine-formats-core)` for (b) and (c), with the callers.
+
+The debt rows that close here are removed in the same commit as the code that closes them.

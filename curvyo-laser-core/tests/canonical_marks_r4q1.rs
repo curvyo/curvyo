@@ -57,7 +57,8 @@ fn s1b_c36_case_5_the_marks_job_goes_canonical_with_the_dialect_bytes_and_the_di
         &canonical.text[..canonical.text.len().min(80)]
     );
     let marks = canonical.marks.expect("the canonical job names its marks");
-    assert_eq!(marks.centres, span.centres, "the centres are the dialect's");
+    let bare = span.centres.map(|c| c.map(|m| m.0));
+    assert_eq!(marks.centres, bare, "the centres are the dialect's");
 
     // The connector holds the page's laser section and translates.
     let mut m = Machine::new(Options::default())
@@ -143,7 +144,7 @@ fn s1b_c36_case_5_the_marks_job_goes_canonical_with_the_dialect_bytes_and_the_di
     assert_eq!(map.marks, Some(span.lines), "the lines of the marks");
     assert_eq!(
         map.references,
-        Some(span.centres.map(|c| c.map(Millimetres))),
+        Some(bare.map(|c| c.map(Millimetres))),
         "the centres of the marks"
     );
     assert!(map.operations.is_empty(), "a laser map has no operations");

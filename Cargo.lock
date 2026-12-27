@@ -1240,6 +1240,7 @@ dependencies = [
  "curvyo-extension-core",
  "curvyo-geometry-core",
  "curvyo-library-core",
+ "machine-formats-core",
  "serde",
  "serde_json",
  "thiserror 2.0.24",
@@ -1330,6 +1331,7 @@ dependencies = [
  "curvyo-library-core",
  "curvyo-text-core",
  "kurbo",
+ "machine-formats-core",
  "serde",
  "serde_json",
  "thiserror 2.0.24",
@@ -4028,6 +4030,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.24",
+ "wasm-bindgen-test",
 ]
 
 [[package]]

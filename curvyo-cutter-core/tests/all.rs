@@ -5,6 +5,12 @@
 //! A helper module (`support`, `cpu_time`) is loaded by each file that uses it.
 #![allow(clippy::duplicate_mod)]
 
+#[path = "acceptance_bkdk_s5_r2_tester.rs"]
+mod acceptance_bkdk_s5_r2_tester;
+#[path = "acceptance_bkdk_s5_r4_tester.rs"]
+mod acceptance_bkdk_s5_r4_tester;
+#[path = "acceptance_bkdk_s5_tester.rs"]
+mod acceptance_bkdk_s5_tester;
 #[path = "cutcutgo_goldens.rs"]
 mod cutcutgo_goldens;
 #[path = "dxf_goldens.rs"]
@@ -13,10 +19,14 @@ mod dxf_goldens;
 mod gpgl_goldens;
 #[path = "material_records.rs"]
 mod material_records;
+#[path = "plotter_machine_pages.rs"]
+mod plotter_machine_pages;
 #[path = "weeding_goldens.rs"]
 mod weeding_goldens;
 #[path = "writer_goldens.rs"]
 mod writer_goldens;
+#[path = "writer_text_guard.rs"]
+mod writer_text_guard;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

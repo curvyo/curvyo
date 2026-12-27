@@ -1,6 +1,6 @@
 //! The embroidery extension (ADR 0097 §2, `specs/0160-embroidery`): its manifest, profiles,
-//! operations, fabrics, the stitch plan with its summary, the job file writers and the readers of
-//! the seven stitch file formats. It receives document data as arguments and never writes.
+//! operations, fabrics, the stitch plan with its summary, the job file (its writers and readers are
+//! `machine-formats-core`'s `embroidery` module). It receives document data as arguments and never writes.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(
@@ -49,15 +49,12 @@ mod stations;
 mod stitch;
 mod stitch_font_sew;
 mod stitch_order;
-mod stitch_steps;
 mod summary;
-mod thread_charts;
-mod thread_match;
 mod zigzag_stitch;
 
-/// This crate's notice: the pyembroidery functions and tables transliterated into it, its pin and
-/// its MIT licence text (`NOTICE.md`), compiled in for the app's Licences view
-/// (`specs/0160-embroidery` criterion 124, `adrs.md` EM36).
+/// This crate's notice: what remains here of pyembroidery's files (the import fixtures); the
+/// ported functions, the pin and the MIT text are `machine_formats_core::embroidery::NOTICE`.
+/// Compiled in for the app's Licences view (`specs/0160-embroidery` criterion 124, `adrs.md` EM36).
 pub const NOTICE: &str = include_str!("../NOTICE.md");
 
 pub use builtins::{BUILTINS, Builtin, DEFAULT_BUILTIN, W6_EU7, builtin};
@@ -78,13 +75,13 @@ pub use field::outside_field;
 pub use file_frame::{file_to_page, page_to_file};
 pub use fill_area::{area_bounds, circular_centre};
 pub use formats::OutputFormat;
-pub use formats::dst::write::{DstError, Extents, extents, write_dst};
-pub use formats::jef::write::jef_colours;
-pub use formats::pes::pec_write::pec_colours;
 pub use guide_lines::{GuideChecks, assign_guides, is_guide};
 pub use item_direction::{AutoSide, ClosedStart, closed_start, outline_points};
 pub use job_file::{JobError, block_names, block_threads, write_job};
 pub use lettering_outline::{LETTERING_MAX_WIDTH_MM, split_letter};
+pub use machine_formats_core::embroidery::{
+    DstError, Extents, WriteError, extents, jef_colours, pec_colours, write_dst,
+};
 pub use manifest::{ADD_PAGE_COMMIT_LABEL, PROCESS_ID, WORD, manifest};
 pub use op_patterns::{
     FillPattern, KEY_FILL_PATTERN, KEY_MOTIF, KEY_SETT, OpPatterns, PatternMode, SettStripe,

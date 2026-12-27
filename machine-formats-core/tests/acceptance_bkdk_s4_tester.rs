@@ -8,6 +8,7 @@
 use machine_formats_core::gcode::MachineConfig;
 use machine_formats_core::gcode::canonical::{Facts, Reader, Reason, Setup, parse, write_dialect};
 use machine_formats_core::laser::Dialect;
+use machine_formats_core::units::{MmPerMin, PerMille};
 
 fn translate(
     job: &str,
@@ -499,8 +500,8 @@ fn s4_c6_write_refuses_in_whole_words_through_the_public_writer() {
         moves: vec![LaserMove {
             to: Um::new(5000, 0),
             kind: MoveKind::Burn {
-                feed: 600,
-                tenths: 500,
+                feed: MmPerMin(600),
+                power: PerMille(500),
             },
             block: 0,
         }],

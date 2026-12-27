@@ -296,16 +296,8 @@ fn g_c_every_format_is_listed_once_and_round_trips() {
             .filter(|o| o.key() == f.key())
             .count();
         assert_eq!(again, 1, "the key of {f:?} is not unique");
-        if f.can_read() {
-            let name = format!("a.{}", f.extension().to_uppercase());
-            assert_eq!(FileFormat::of_file_name(&name), Some(f), "{f:?}");
-        } else {
-            assert_eq!(
-                FileFormat::of_file_name(&format!("a.{}", f.key())),
-                None,
-                "{f:?}"
-            );
-        }
+        let name = format!("a.{}", f.extension().to_uppercase());
+        assert_eq!(FileFormat::of_file_name(&name), Some(f), "{f:?}");
     }
     assert_eq!(FileFormat::ALL.len(), format_index(FileFormat::U01) + 1);
 }
@@ -317,19 +309,17 @@ fn g_c_every_format_has_its_goldens_and_reads_its_own_file() {
         let written = dir.join(format!("embroidery_mvp_two_colours.{}", f.key()));
         let bytes = std::fs::read(&written)
             .unwrap_or_else(|_| panic!("{f:?} has no golden {}", written.display()));
-        if f.can_read() {
-            let shift = dir.join(format!("embroidery_import/pyembroidery_shift.{}", f.key()));
-            assert!(
-                shift.is_file(),
-                "{f:?} has no import golden {}",
-                shift.display()
-            );
-            let file = curvyo_embroidery_core::read(f, &bytes);
-            assert!(
-                !file.stitches.is_empty(),
-                "{f:?} reads nothing of its own golden"
-            );
-        }
+        let shift = dir.join(format!("embroidery_import/pyembroidery_shift.{}", f.key()));
+        assert!(
+            shift.is_file(),
+            "{f:?} has no import golden {}",
+            shift.display()
+        );
+        let file = curvyo_embroidery_core::read(f, &bytes);
+        assert!(
+            !file.stitches.is_empty(),
+            "{f:?} reads nothing of its own golden"
+        );
     }
 }
 
@@ -338,11 +328,11 @@ fn g_c_every_ported_format_is_in_the_notice() {
     for f in FileFormat::ALL {
         let key = f.key();
         for file in [
-            format!("src/formats/{key}/write.rs"),
-            format!("src/formats/{key}/read.rs"),
+            format!("src/embroidery/formats/{key}/write.rs"),
+            format!("src/embroidery/formats/{key}/read.rs"),
         ] {
             assert!(
-                curvyo_embroidery_core::NOTICE.contains(&file),
+                machine_formats_core::embroidery::NOTICE.contains(&file),
                 "NOTICE.md does not name {file} (licence provenance of {f:?})"
             );
         }
@@ -363,7 +353,6 @@ fn quoted_list(text: &str) -> Vec<String> {
 fn readable_keys() -> Vec<String> {
     let mut keys: Vec<String> = FileFormat::ALL
         .into_iter()
-        .filter(|f| f.can_read())
         .map(|f| f.key().to_owned())
         .collect();
     keys.sort();

@@ -4,6 +4,7 @@
 //! it names a dialect.
 
 use crate::gcode::Switch;
+use crate::units::{Length, MmPerMin, PerMille};
 
 /// A point in machine micrometres.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -22,76 +23,71 @@ impl Um {
     }
 }
 
-/// `um` micrometres in millimetres.
-#[must_use]
-pub fn mm_of_um(um: i64) -> f64 {
-    #[allow(clippy::cast_precision_loss)] // invariant: coordinates are far below 2^53 µm
-    let mm = um as f64 / 1000.0;
-    mm
-}
+pub use crate::units::mm_of_um;
 
-/// One run of a raster sweep: where it ends and its power in tenths of a percent (0 for laser
+/// One run of a raster sweep: where it ends and its power in per mille (0 for laser
 /// off). The generator resolves the image level to a power with [`run_power`]; the canonical
 /// program (E5) carries the power, so no level is lost on the way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SweepRun {
     /// Where the run ends, in machine micrometres.
     pub to: Um,
-    /// Its power in tenths of a percent.
-    pub tenths: u16,
+    /// Its power.
+    pub power: PerMille,
 }
 
 /// The power of a run of level `level` between the lowest and the set power:
 /// `lowest + (set − lowest) · level / 255` rounded half up with `lowest` capped at `set`
 /// (Proposal), so a binary level 255 burns at the set's power.
 #[must_use]
-pub fn run_power(level: u8, set_tenths: u16, lowest_tenths: u16) -> u16 {
+pub fn run_power(level: u8, set: PerMille, lowest: PerMille) -> PerMille {
     if level == 0 {
-        return 0;
+        return PerMille(0);
     }
+    let set_tenths = set.0;
     let set = u32::from(set_tenths);
-    let lowest = u32::from(lowest_tenths).min(set);
+    let lowest = u32::from(lowest.0).min(set);
     let power = lowest + ((set - lowest) * u32::from(level) * 2 + 255) / 510;
-    u16::try_from(power).unwrap_or(set_tenths)
+    PerMille(u16::try_from(power).unwrap_or(set_tenths))
 }
 
 /// What a move does on the way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MoveKind {
-    /// Laser on along a path at `feed` and the power `tenths`.
+    /// Laser on along a path at `feed` and the power `power`.
     Burn {
-        /// The burn feed, mm/min.
-        feed: u32,
-        /// The power in tenths of a percent.
-        tenths: u16,
+        /// The burn feed.
+        feed: MmPerMin,
+        /// The power.
+        power: PerMille,
     },
     /// One raster sweep: the head runs along the sweep's runs at their power.
     Sweep {
         /// The sweep's index in [`LaserProgram::sweeps`].
         sweep: usize,
-        /// The burn feed, mm/min.
-        feed: u32,
+        /// The burn feed.
+        feed: MmPerMin,
     },
     /// Laser on along an arm of a reference cross, at the block's main numbers.
     Mark {
-        /// The burn feed, mm/min.
-        feed: u32,
-        /// The power in tenths of a percent.
-        tenths: u16,
+        /// The burn feed.
+        feed: MmPerMin,
+        /// The power.
+        power: PerMille,
     },
     /// Laser off at the machine's maximum feed.
     Travel,
     /// Laser off at the burn feed: an overscan or a joined gap.
     RunOut {
-        /// The burn feed, mm/min.
-        feed: u32,
+        /// The burn feed.
+        feed: MmPerMin,
     },
     /// Laser off to the height `z` µm (absolute), at `feed`; X and Y stay.
     Z {
         /// The height in µm.
-        z: i64,
-        /// The block's main feed, mm/min.
-        feed: u32,
+        z: Length,
+        /// The block's main feed.
+        feed: MmPerMin,
     },
 }
 

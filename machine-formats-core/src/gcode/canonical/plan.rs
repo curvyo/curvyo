@@ -9,10 +9,10 @@
 use std::collections::BTreeMap;
 
 use crate::gcode::{
-    Block, ChangeDescription, ChangePlan, Changer, ChangerPath, Coord, Dialect, DrawbarWord,
-    HoldKind, HoldText, Measure, Pocket, SpindleSection, Step, ToolRun, Xy,
+    Block, ChangeDescription, ChangePlan, Changer, ChangerPath, Coord, Dialect, HoldKind, HoldText,
+    Measure, Pocket, SpindleSection, Step, ToolRun, Xy,
 };
-use crate::units::ProbeFeedMmMin;
+use crate::units::{Mm, ProbeFeedMmMin, Seconds};
 
 /// Why a plan cannot be made: the run (by index in the job's runs) that needs it, and the words.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,12 +24,12 @@ pub(super) struct PlanError {
 }
 
 fn xy(p: Xy) -> Step {
-    Step::MachineXy(p.x.get(), p.y.get())
+    Step::MachineXy(Mm(p.x.get()), Mm(p.y.get()))
 }
 
 fn probe(travel: Coord, feed: ProbeFeedMmMin) -> Option<Step> {
     (travel.get() > 0.0).then(|| Step::Probe {
-        travel: travel.get(),
+        travel: Mm(travel.get()),
         feed,
     })
 }
@@ -113,16 +113,16 @@ fn described_block(
                                config or the job's stock centre"
                             .to_owned(),
                     })?;
-                steps.push(Step::WorkXy(at[0].get(), at[1].get()));
+                steps.push(Step::WorkXy(Mm(at[0].get()), Mm(at[1].get())));
             }
         }
         Ok(())
     };
     if reference {
-        steps.push(Step::MachineZ(safe));
+        steps.push(Step::MachineZ(Mm(safe)));
         approach(&mut steps)?;
         steps.extend(travel);
-        steps.push(Step::MachineZ(safe));
+        steps.push(Step::MachineZ(Mm(safe)));
         steps.push(Step::Hold {
             kind: HoldKind::Reference,
             text: HoldText::SetZAgain,
@@ -137,8 +137,8 @@ fn described_block(
         Measure::None | Measure::Sensor { .. } => (false, None),
     };
     steps.push(Step::SpindleOff);
-    steps.push(Step::Dwell(change.spin_down_s.get()));
-    steps.push(Step::MachineZ(safe));
+    steps.push(Step::Dwell(Seconds(change.spin_down_s.get())));
+    steps.push(Step::MachineZ(Mm(safe)));
     if let Some(at) = change.change_at_mm {
         steps.push(xy(at));
     }
@@ -151,7 +151,7 @@ fn described_block(
         approach(&mut steps)?;
         steps.extend(travel);
         steps.extend(plate.map(Step::SetWorkZ));
-        steps.push(Step::MachineZ(safe));
+        steps.push(Step::MachineZ(Mm(safe)));
         steps.push(Step::Hold {
             kind: HoldKind::Measure,
             text: if matches!(change.measure, Measure::Sensor { .. }) {
@@ -279,11 +279,8 @@ fn raise(changer: &Changer, z: Coord) -> Changer {
 /// measured on the sensor).
 fn changer_block(changer: &Changer, old: &ToolRun, run: &ToolRun) -> Block {
     let safe = changer.safe_z_mm.get();
-    let word = match changer.drawbar.word {
-        DrawbarWord::M7 => "M7",
-        DrawbarWord::M8 => "M8",
-    };
-    let dwell = changer.drawbar.dwell_s.get();
+    let word = changer.drawbar.word;
+    let dwell = Seconds(changer.drawbar.dwell_s.get());
     // invariant: the caller found a pocket for every run
     let (Some(from), Some(to)) = (
         pocket_of(changer, old.number),
@@ -293,26 +290,26 @@ fn changer_block(changer: &Changer, old: &ToolRun, run: &ToolRun) -> Block {
     };
     let mut steps = vec![
         Step::SpindleOff,
-        Step::Dwell(changer.spin_down_s.get()),
-        Step::MachineZ(safe),
+        Step::Dwell(Seconds(changer.spin_down_s.get())),
+        Step::MachineZ(Mm(safe)),
         xy(from.at_mm),
-        Step::MachineZ(from.pick_z_mm.get()),
+        Step::MachineZ(Mm(from.pick_z_mm.get())),
         Step::DrawbarOpen { word, dwell },
         Step::Hold {
             kind: HoldKind::ToolOut,
             text: HoldText::ToolOut,
             measuring: false,
         },
-        Step::MachineZ(safe),
+        Step::MachineZ(Mm(safe)),
         xy(to.at_mm),
-        Step::MachineZ(to.pick_z_mm.get()),
+        Step::MachineZ(Mm(to.pick_z_mm.get())),
         Step::DrawbarClose { dwell },
         Step::Hold {
             kind: HoldKind::ToolIn,
             text: HoldText::ToolIn,
             measuring: false,
         },
-        Step::MachineZ(safe),
+        Step::MachineZ(Mm(safe)),
     ];
     steps.extend(changer.route_mm.iter().copied().map(xy));
     steps.push(xy(changer.sensor.at_mm));
@@ -320,7 +317,7 @@ fn changer_block(changer: &Changer, old: &ToolRun, run: &ToolRun) -> Block {
         changer.max_probe_travel_mm,
         changer.probe_feed_mm_min,
     ));
-    steps.push(Step::MachineZ(safe));
+    steps.push(Step::MachineZ(Mm(safe)));
     steps.push(Step::Hold {
         kind: HoldKind::Measure,
         text: HoldText::SetZAgain,

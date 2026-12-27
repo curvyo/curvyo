@@ -10,6 +10,7 @@ use super::dialects::{LaserRules, PowerWords, Scale};
 use super::numbers::{coordinate, push_coordinate, push_s, s_value};
 use super::program::{BlockChange, LaserMove, LaserProgram, MoveKind, SweepRun, Um, mm_of_um};
 use crate::gcode::fill;
+use crate::units::{Mm, PerMille};
 
 /// The longest comment line, in characters (Proposal).
 const MAX_COMMENT: usize = 80;
@@ -20,7 +21,7 @@ pub struct MarkSpan {
     /// The first and the last line of the crosses, counted from 1 as `str::lines` does.
     pub lines: [u32; 2],
     /// The centres of the crosses in the file's own coordinates, in mm.
-    pub centres: [[f64; 2]; 2],
+    pub centres: [[Mm; 2]; 2],
 }
 
 /// What [`write`](super::write) gives: the bytes and where the marks are in them.
@@ -71,7 +72,7 @@ pub(super) fn write_marked(
         .filter(|_| mark_end.is_some())
         .map(|centres| MarkSpan {
             lines: [first, final_line],
-            centres: centres.map(|c| [mm_of_um(c.x), mm_of_um(c.y)]),
+            centres: centres.map(|c| [Mm(mm_of_um(c.x)), Mm(mm_of_um(c.y))]),
         });
     if let Some(end) = out.row.power.end() {
         out.line(end);
@@ -395,7 +396,7 @@ impl<'a> Writer<'a> {
     fn sweep(&mut self, sweep: &[SweepRun], feed: u32) {
         let mut pending: Option<(Um, u32)> = None;
         for run in sweep {
-            let s = self.s_of(run.tenths);
+            let s = self.s_of(run.power);
             match pending {
                 Some((_, held)) if held == s => pending = Some((run.to, s)),
                 Some((to, held)) => {
@@ -420,12 +421,12 @@ impl<'a> Writer<'a> {
         }
     }
 
-    /// The row's integer `S` of a power in tenths of a percent.
-    fn s_of(&self, tenths: u16) -> u32 {
+    /// The row's integer `S` of a power.
+    fn s_of(&self, power: PerMille) -> u32 {
         match self.row.scale {
-            Scale::Controller => s_value(tenths, self.job.max_power),
-            Scale::Fixed(max) => s_value(tenths, max),
-            Scale::Fraction => u32::from(tenths),
+            Scale::Controller => s_value(power, self.job.max_power),
+            Scale::Fixed(max) => s_value(power, max),
+            Scale::Fraction => u32::from(power.0),
         }
     }
 
@@ -448,22 +449,23 @@ impl<'a> Writer<'a> {
         }
         match m.kind {
             MoveKind::Travel => self.travel(m.to),
-            MoveKind::Burn { feed, tenths } | MoveKind::Mark { feed, tenths } => {
-                let s = self.s_of(tenths);
-                self.burn(m.to, feed, s);
+            MoveKind::Burn { feed, power } | MoveKind::Mark { feed, power } => {
+                let s = self.s_of(power);
+                self.burn(m.to, feed.0, s);
             }
             MoveKind::Sweep { sweep, feed } => {
                 if let Some(runs) = self.job.sweeps.get(sweep) {
-                    self.sweep(runs, feed);
+                    self.sweep(runs, feed.0);
                 }
             }
             MoveKind::RunOut { feed } => {
-                self.motion("G1", m.to, Some(feed), Some(0));
+                self.motion("G1", m.to, Some(feed.0), Some(0));
             }
             MoveKind::Z { z, feed } => {
+                let z = z.0;
                 let shown = if self.relative { z - self.z } else { z };
                 self.z = z;
-                let f = self.feed_word(feed, true);
+                let f = self.feed_word(feed.0, true);
                 let sw = self.s_word(0);
                 self.line(&format!("G1 Z{}{f}{sw}", coordinate(shown)));
             }
@@ -485,9 +487,13 @@ mod tests {
 
     #[test]
     fn s_is_the_rounded_share_of_s_max() {
-        assert_eq!(s_value(1000, 1000), 1000);
-        assert_eq!(s_value(355, 1000), 355);
-        assert_eq!(s_value(355, 255), 91, "35.5 % of 255 = 90.5, rounds up");
-        assert_eq!(s_value(10, 1), 0);
+        assert_eq!(s_value(PerMille(1000), 1000), 1000);
+        assert_eq!(s_value(PerMille(355), 1000), 355);
+        assert_eq!(
+            s_value(PerMille(355), 255),
+            91,
+            "35.5 % of 255 = 90.5, rounds up"
+        );
+        assert_eq!(s_value(PerMille(10), 1), 0);
     }
 }

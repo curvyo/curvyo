@@ -9,10 +9,12 @@
 #[path = "support/gpgl_read.rs"]
 mod gpgl_read;
 
+#[path = "support/writers.rs"]
+mod writers;
+
 use curvyo_cutter_core::{
     Carriage, CutterJob, CutterSettings, CutterValues, GRAPHTEC_CE6000_60_PLUS, Hundredths,
     ItemOutline, JobItem, JobOperation, OpKind, PathOptions, SILHOUETTE_CAMEO_4, build_job,
-    write_gpgl,
 };
 use curvyo_document_core::{Point, Vec2};
 use gpgl_read::{ReadOperation, read_gpgl};
@@ -114,7 +116,7 @@ fn c70_gpgl_of_a_50_mm_square_at_the_origin() {
     let values = SILHOUETTE_CAMEO_4.profile().values;
     let job = build_job(&[operation(&values, OpKind::Cut, square(0.0, 0.0, 50.0))]);
     let page = values.page_size();
-    let gpgl = write_gpgl(&job, page, &values);
+    let gpgl = writers::gpgl(&job, page, &values);
     check(
         "cutter_gpgl_square.gpgl",
         include_str!("fixtures/cutter_gpgl_square.gpgl"),
@@ -131,7 +133,7 @@ fn c70_gpgl_of_a_50_mm_square_at_the_origin() {
         "{gpgl:?}"
     );
     assert!(gpgl.ends_with("M0,0\u{3}"));
-    assert_eq!(write_gpgl(&job, page, &values), gpgl, "byte-identical");
+    assert_eq!(writers::gpgl(&job, page, &values), gpgl, "byte-identical");
     let read = reads_back(&gpgl, &job, &values);
     assert!(read[0].compensation_off, "FC0 on every operation");
 }
@@ -146,7 +148,7 @@ fn the_feed_coordinate_comes_first() {
         OpKind::Cut,
         stroke(&[(10.0, 40.0), (20.0, 40.0)]),
     )]);
-    let gpgl = write_gpgl(&job, values.page_size(), &values);
+    let gpgl = writers::gpgl(&job, values.page_size(), &values);
     assert!(gpgl.contains("M800,200\u{3}D800,400\u{3}"), "{gpgl:?}");
 }
 
@@ -162,7 +164,7 @@ fn c71_gpgl_of_a_draw_in_tool_2_and_a_cut_in_tool_1() {
     draw.settings.pressure = curvyo_cutter_core::PressurePct::new(10).unwrap();
     let cut = operation(&values, OpKind::Cut, square(30.0, 30.0, 60.0));
     let job = build_job(&[draw, cut]);
-    let gpgl = write_gpgl(&job, values.page_size(), &values);
+    let gpgl = writers::gpgl(&job, values.page_size(), &values);
     check(
         "cutter_gpgl_two_carriages.gpgl",
         include_str!("fixtures/cutter_gpgl_two_carriages.gpgl"),
@@ -182,7 +184,7 @@ fn c71_gpgl_of_a_draw_in_tool_2_and_a_cut_in_tool_1() {
         stroke(&[(0.0, 0.0), (5.0, 0.0)]),
     )];
     ops[0].options.carriage = Some(Carriage::Tool1);
-    let gpgl = write_gpgl(&build_job(&ops), values.page_size(), &values);
+    let gpgl = writers::gpgl(&build_job(&ops), values.page_size(), &values);
     assert!(
         gpgl.contains("\u{3}J1\u{3}!7,1\u{3}FX14,1\u{3}FC0,1,1\u{3}"),
         "{gpgl:?}"
@@ -198,7 +200,7 @@ fn c71_gpgl_of_a_square_with_blade_offset_and_overcut() {
     cut.options.knife.blade_offset = Hundredths::new(25);
     cut.options.knife.overcut = Hundredths::new(100);
     let job = build_job(&[cut]);
-    let gpgl = write_gpgl(&job, values.page_size(), &values);
+    let gpgl = writers::gpgl(&job, values.page_size(), &values);
     check(
         "cutter_gpgl_blade_offset.gpgl",
         include_str!("fixtures/cutter_gpgl_blade_offset.gpgl"),
@@ -220,7 +222,7 @@ fn c71_graphtec_gpgl_of_a_50_mm_square() {
         operation(&values, OpKind::Cut, square(0.0, 0.0, 50.0)),
         draw,
     ]);
-    let gpgl = write_gpgl(&job, values.page_size(), &values);
+    let gpgl = writers::gpgl(&job, values.page_size(), &values);
     check(
         "cutter_graphtec_square.gpgl",
         include_str!("fixtures/cutter_graphtec_square.gpgl"),
@@ -233,4 +235,27 @@ fn c71_graphtec_gpgl_of_a_50_mm_square() {
     assert!(gpgl.contains("D0,500,500,500,500,0,0,0\u{3}"), "{gpgl:?}");
     let read = reads_back(&gpgl, &job, &values);
     assert_eq!(read[1].tool, 1, "one carriage: a pick is not written");
+}
+
+/// Slice 5 (bkdk) S5-C3, pinned from main before the writer moves: two Cuts of different force,
+/// speed and passes on the Graphtec's single carriage.
+#[test]
+fn c71_graphtec_gpgl_of_two_cuts_with_their_own_force_speed_and_passes() {
+    let values = GRAPHTEC_CE6000_60_PLUS.profile().values;
+    let mut first = operation(&values, OpKind::Cut, square(0.0, 0.0, 30.0));
+    first.name = "Cut 1".to_owned();
+    let mut second = operation(&values, OpKind::Cut, square(40.0, 0.0, 20.0));
+    second.name = "Cut 2".to_owned();
+    second.settings.pressure = curvyo_cutter_core::PressurePct::new(70).unwrap();
+    second.settings.speed = curvyo_cutter_core::SpeedMmS::new(100).unwrap();
+    second.settings.passes = curvyo_cutter_core::Passes::new(2).unwrap();
+    let job = build_job(&[first, second]);
+    let gpgl = writers::gpgl(&job, values.page_size(), &values);
+    check(
+        "cutter_graphtec_two_cuts.gpgl",
+        include_str!("fixtures/cutter_graphtec_two_cuts.gpgl"),
+        &gpgl,
+    );
+    let read = reads_back(&gpgl, &job, &values);
+    assert_eq!(read.len(), 2);
 }

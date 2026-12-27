@@ -1629,3 +1629,175 @@ S4-C10 "Export only" as built; "Not for FluidNC yet" Continue cause dropped (Flu
 the guide's literal commands are not run by a test (the connector binary against the virtual GRBL and `smoothie_virtual` were run by the tester,
 `sim_S4_run.log`); the no-`$30` refusal on the virtual GRBL (covered at connector core); every firmware word of the three tables is from documentation,
 neither double is firmware; Windows and macOS runs are nightly; wasm size not measured. `format_version` (110) unchanged; the wire change is additive.
+
+## Slice 5: The other families' writers (S5-C1 to S5-C11; ADR myjw; adrs.md C31; `ux-notes.md` section 10)
+
+Written 2026-12-27, not built. Read with adrs.md C31 (where C31 and the spec text differ, C31 wins until the product owner restates:
+the plotter goldens stay in the cutter crate, S5-C1; `PlotterMachine` is smaller, S5-C2; embroidery readers move too, S5-C8). No Frage.
+No new crate, trait or dependency, no wire, `Dialect`, config, record, `connector.toml` or `format_version` (110) change; an older
+connector receives byte-equal text. Each step is one commit (`git commit -s`, scope = crate) that leaves the crates it touches green
+(fmt, clippy `--all-targets`, `cargo nextest run --workspace -E 'package(<crate>)' --status-level fail`, `wasm32` build for
+`machine-formats-core`); the full gate runs once in step 6. The oracle for "nothing moves" (S5-C1, S5-C5, S5-C7, S5-C10) is every existing
+`cutter_*` and `embroidery_*` golden and import golden, run with unchanged fixtures and assertions after every step; only writer call lines change.
+Affected: `machine-formats-core`, `curvyo-cutter-core`, `curvyo-embroidery-core`, `curvyo-editor-wasm` (`session/plotter/export.rs`,
+`licences.rs`, `tests/family_effect_budgets.rs`), `docs/guides`, `docs/technical-debt.md`. Connector crates and frontend are not touched
+(`git diff <before> -- frontend/src` stays empty, ux-notes 10.3).
+
+- [x] **W1** Pin main's bytes first (S5-C3, S5-C7; tests only, writers untouched, so green). `curvyo-cutter-core/tests`: goldens taken
+  from today's writers for what no fixture reaches: a CutcutGo Cut through, a Design Space sheet whose size has more than three decimals in
+  mm (header `{:.3}` and the inch check), a GP-GL page on the Graphtec with two operations (`cutter_*` names, added to the existing
+  goldens tests). `curvyo-embroidery-core/tests`: one literal stitch list written in all seven formats and compared with
+  `tests/fixtures/embroidery/literal.<ext>` (bytes from main, reviewed once; step 5 moves this test and its fixtures into the formats crate
+  with `git mv`, where each file is also read back). These are the before-and-after oracle for the moves.
+  Built: `cutter_cutcutgo_cut_through.nc`, `cutter_sheet_decimals.svg` (304.80001 x 100.12345 mm: `12in` and `100.123mm`),
+  `cutter_graphtec_two_cuts.gpgl` (two Cuts, own force, speed, passes); `curvyo-embroidery-core/tests/literal_goldens.rs` with
+  `tests/fixtures/embroidery/literal.{dst,jef,exp,pes,vp3,xxx,u01}` from a typed-out stitch list. Left: the cut-through file is not run on
+  the virtual GRBL (its $132 Z travel of 10 stops short of the 0.5 mm deeper Z-10.5; main behaves so today, a finding for the lead,
+  not changed by a move). The read-back per format comes in W5.
+- [x] **W2** The job types, HPGL and GP-GL (S5-C2, S5-C3, S5-C5 for these two, S5-C6 unchanged). Tests first, in `machine-formats-core`:
+  `tests/plotter_goldens.rs` with `tests/fixtures/plotter/` from a hand-written `PlotterJob` (HPGL both origins and passes, GP-GL one and
+  two carriages, a dashed path); they fail first (no module). Then `plotter/{mod,job}.rs`: `PlotterJob`, `PlotterOperation`,
+  `PlotterPath`, `PointUm`, `Size`/`Mm`, `Kind`, `Speed`, `SpeedLevel`, `Force`, `Passes`, `Carriage`, `Clamp`, `PlotterMachine` (name, origin,
+  GP-GL step, CutcutGo Z and margin; no bare `f64` except `Mm`); `git mv` of `write_hpgl.rs` and `write_gpgl.rs` to `plotter/{hpgl,gpgl}.rs`
+  with edges rewritten and bodies kept; `gcode::text::micrometres` becomes `pub(crate)`. `curvyo-cutter-core`: new `plotter_job.rs`
+  (`plotter_job`, `plotter_machine`; force from `force_of`, level from `speed_level`, carriage from `carriage_of`), `Cargo.toml` path
+  dependency on `machine-formats-core`, the two modules and their re-exports removed, golden tests call the crate; `editor-wasm` `export.rs`
+  and `family_effect_budgets.rs` (`UNITS_PER_MM`) switch for these two. Oracle: HPGL and GP-GL goldens and the W1 case byte-equal;
+  `plotter_send_budget` and `family_effect_budgets` still pass (else the conversion borrows the pieces: debt row).
+  Built: `machine-formats-core/src/plotter/{mod,job,hpgl,gpgl}.rs` (`git mv` of the two writers, bodies kept, edges rewritten),
+  `tests/plotter_goldens.rs` with `tests/fixtures/plotter/` (HPGL both origins, repeated passes, dashed path, dropped duplicate points,
+  GP-GL with both carriages and a 100 um step; numbers worked out by hand); `curvyo-cutter-core/src/plotter_job.rs`; the cutter golden
+  tests call the crate through `tests/support/writers.rs`; `export.rs` and `family_effect_budgets.rs` switched; `gcode::text` is
+  `pub(crate) mod` (the `micrometres` rule). All 9,329 tests of the three crates pass with unchanged fixtures (W1 cases included);
+  `family_effect_budgets` and `plotter_send_budget` pass through the conversion. Left (Proposal): `PlotterOperation.tool` and `.material`
+  are added in W4 with the label words, since only the Design Space writer reads them (no field is filled with a guess before then);
+  `name` and `cut_through`, `clamp` are already filled for W3/W4.
+- [x] **W3** CutcutGo and the text rule (S5-C3, S5-C4, S5-C5). Test first: the crate's CutcutGo golden (clamp B, cut through, margin) from
+  a hand-written job. `git mv write_cutcutgo.rs` to `plotter/cutcutgo.rs`; it calls `gcode::text::push_micrometres` (`pub(crate)`) and
+  `comment(Parens, ..)`; `curvyo-cutter-core/src/gcode_text.rs` deleted, `MAX_LINE` re-export gone and its test reads
+  `gcode::MAX_LINE`; `Clamp::cutcutgo` and the tool words stay and enter through `plotter_job`; `cutcutgo_point` exported by the crate.
+  The line check and the virtual GRBL run stay in `curvyo-cutter-core` (dev-dependency on the connector), reading the golden there.
+  Oracle: every `cutter_cutcutgo_*.nc` byte-equal, so the two text rules gave equal bytes; if one golden byte moves the copy stays with the
+  reason in the ADR (S5-C4's escape).
+  Built: `plotter/cutcutgo.rs` (`write_cutcutgo(&PlotterJob, &PlotterMachine)`, `cutcutgo_point`), crate golden
+  `cutcutgo_draw_and_cut_through.nc` from a hand-written job; `gcode_text.rs` and its `MAX_LINE` re-export deleted (tests read
+  `gcode::MAX_LINE`); the cutter goldens (`cutter_cutcutgo_*.nc`, incl. the cut-through one) pass byte-equal, so the two text rules
+  gave equal bytes and no copy stays. Added `Cutcutgo.through_um` (Proposal: the 0.5 mm Cut-through depth is a resolved number
+  filled from `THROUGH_Z_UM`, not a constant in the writer). The line check and virtual GRBL run stay in `curvyo-cutter-core`.
+- [x] **W4** DXF, Design Space and the guard (S5-C3, S5-C4, S5-C5, S5-C10). Test first: crate goldens for DXF (layers, `MAX_LAYER_CHARS`)
+  and the Design Space SVG (tool and material label, `CUT_COLOURS`), and `curvyo-cutter-core/tests/writer_text_guard.rs` in `tests/all.rs`
+  (no `IN;`, `PU`, `PD`, `\u{3}`, `POLYLINE`, `<svg` in `src/` literals; it fails while any writer text remains). New
+  `curvyo-cutter-core/src/sheet.rs` (`design_space_sheet`, `page_to_sheet`, `SHEET_MARGIN_MM`, split out of `write_svg.rs` before its
+  `git mv` to `plotter/design_space.rs`); `write_dxf.rs` to `plotter/dxf.rs`; the label's tool words ("Debossing tip", `Blade::tool_name`,
+  foil size) move from `label_of` into `plotter_job`, the writer reads `tool` and `material` text only (ux-notes 10.1: the formats
+  crate holds no second copy of a UI label). `curvyo-cutter-core` no longer exports any moved item; `export.rs` is final. Oracle: all 23
+  fixtures unchanged, editor-wasm `plotter_page_format*`, `acceptance_0171_tester`, `gpgl_tests`, `send_tests` unchanged, connector tests of
+  the three links unchanged (S5-C6, not edited, only run).
+  Built: `plotter/{dxf,design_space}.rs` (`git mv` of `write_dxf.rs` and `write_svg.rs`; `write_dxf(&PlotterJob)`,
+  `write_design_space(&PlotterJob)`, page or sheet size read from `job.size`), `PlotterOperation.tool` and `.material`
+  (`Option<String>`, filled by `plotter_job`'s `tool_of`; the writer joins name, tool, material and "Cut through" only);
+  `curvyo-cutter-core/src/sheet.rs`; crate goldens `tests/fixtures/plotter/{dxf_layers.dxf,design_space.svg}` from a hand-written
+  job (generated once with `UPDATE_GOLDEN=1`, then read through by hand: layer names, colours 1/6/7, closed flag, Y up, labels,
+  ids, `CUT_COLOURS`); `curvyo-cutter-core/tests/writer_text_guard.rs` (string literals in `src/` only). The 23 cutter fixtures are
+  unchanged and pass through the conversion; `curvyo-editor-wasm` (8,871 tests, incl. `family_effect_budgets` DXF budget), crate
+  tests, clippy (native and wasm32 for editor-wasm and the formats crate) are green. Left: the full gate and the connector-crate
+  run come in W6; the guard checks literals line by line (a literal split over lines escapes it).
+- [x] **W5** Embroidery moves, readers with writers (S5-C7, S5-C8; ux-notes 10.2). Tests first: move the W1 literal-list test into
+  `machine-formats-core/tests/embroidery_goldens.rs` with its fixtures (`git mv`), adding a read-back per format; it fails first.
+  Then `git mv` into `machine-formats-core/src/embroidery/`: `formats/*`, `read/mod.rs`, `thread_charts.rs`, `thread_match.rs`,
+  `stitch_steps.rs`, `stitch.rs`, `ThreadColour`; `StitchJob<'a>` (today's `WriteInput`, public), `Format::{Dst, Jef, Exp, Pes, Vp3, Xxx,
+  U01}` with `write` and `read` as one `match` each; `read_dst`, `DstRead`, `Extents`, `DstError` keep their names. `curvyo-embroidery-core`
+  re-exports every moved item under its current path (callers unchanged), the `FileFormat` table keeps key and product columns and its
+  `write`/`read` columns become `format: embroidery::Format` (g7d3), `job_file.rs` builds the `StitchJob`, `tests/format_guard.rs` in
+  `tests/all.rs` (no `LA:`, `#PES`, `#PEC`, `%vsm%` in `src/` literals, no "readers excepted"). Licences, one pyembroidery entry
+  (MIT, same source, commit, copyright): the 20 ported-file bullets and the MIT text move into `machine-formats-core/NOTICE.md` with the
+  new paths (`pub const NOTICE`), `curvyo-embroidery-core/NOTICE.md` keeps its remaining bullet (`tests/fixtures/embroidery_import/`);
+  `editor-wasm/src/licences.rs` lists the files of both notices in one entry, shows both notices, and its criterion 124 test
+  reads both (it fails first if only the old notice is read). SPDX headers stay as they are until the cut (debt row "Before the cut").
+  Oracle: every `embroidery_*` and import golden and round trip unchanged; embroidery tests in `curvyo-embroidery-core`,
+  `curvyo-editor-wasm` and `curvyo-document-core` pass; wasm32 builds.
+  Built: `machine-formats-core/src/embroidery/` (`git mv` of `formats/*`, `read/mod.rs`, `thread_charts.rs`, `thread_match.rs`,
+  `stitch_steps.rs`, `stitch.rs`; new `mod.rs` with `StitchJob`, `Format::{write, read}` as one `match` each, `thread_colour.rs` with
+  `ThreadColour`, `split` public from `stitch_steps`); the per-format `FACTS` rows are gone from the moved `mod.rs` files.
+  `tests/embroidery_goldens.rs` (moved from `curvyo-embroidery-core/tests/literal_goldens.rs`, fixtures `git mv`, bytes unchanged) now
+  also reads each golden back (two colour blocks, same points, End, not truncated). `curvyo-embroidery-core`: `formats.rs` is the
+  table (`FileFormat.format: Format`), `stitch.rs`, `read.rs` and `operation.rs` re-export the moved items under their old paths,
+  `job_file.rs` builds the `StitchJob`, `tests/format_guard.rs` (no `LA:`, `#PES`, `#PEC`, `%vsm%` literal in `src/`, readers included).
+  Licences: 20 bullets and the MIT text in `machine-formats-core/NOTICE.md` (new paths, `embroidery::NOTICE`),
+  `curvyo-embroidery-core/NOTICE.md` keeps the import-fixtures bullet; `licences.rs` lists both in the one pyembroidery entry and its
+  criterion 124 test reads both. (Proposal) `JobError::NoWriter` and `OutputFormat::can_read` are deleted, since every format has a
+  writer and a reader now (the `Option` columns were the only reason for them); the guard test in `extension_points_guard.rs` reads
+  the new notice and paths. Left: the full gate and frontend run come in W6; SPDX headers unchanged until the cut.
+
+- [x] **W6** Docs, the guide's commands and the gate (S5-C9, S5-C10, S5-C11). `docs/guides/connector-without-a-machine.md`: section
+  "Plotters without hardware (bkdk slice 5)" (Export of each of the five formats, an HPGL page to `hpgl_fake --record`, a CutcutGo page
+  to the virtual GRBL; says there is no GP-GL fake, embroidery has no link, no simulator is Graphtec, Silhouette, Cricut or Brother);
+  its commands are run and the output checked against the goldens. `docs/guides/adding-a-machine-type.md` recipe C and the family list in
+  `docs/guides/rust-workspace-blueprint.md` name the new paths; the crate README lists `gcode`, `laser`, `plotter`, `embroidery` and names
+  Ruida, Epilog and xTool as `1n95` H to J, not built; `docs/technical-debt.md` rows updated to what is built; spec `Status:` line and
+  this plan's boxes. Full gate once (CLAUDE.md section 7) into a file, then search it; tester checklist 10.3 (type lines and extensions,
+  Design Space group labels, the Licences pyembroidery entry lists every file, empty `frontend/src` diff against the commit before W2).
+
+  Built: `connector-without-a-machine.md` section "Plotters without hardware (bkdk slice 5)" (Export of the five formats against the
+  goldens, `hpgl_fake --record`, CutcutGo on the virtual GRBL, no GP-GL fake, embroidery without a link); recipe C of
+  `adding-a-machine-type.md` rewritten for the crate's paths (`embroidery/formats/<key>/`, `Format::{write, read}`, `NOTICE.md`,
+  `format_guard.rs`); new `machine-formats-core/README.md` (four families, Ruida, Epilog, xTool named as `1n95` H to J, not built);
+  the debt row "Before the cut" carries the list S5-C9 asks for; spec `Status:`. The blueprint and ADR g155 already named the
+  four families (ADR step). Run: the three guide test commands (`p100_every_hpgl_golden`, `p100_every_gpgl_golden`,
+  `p87_the_cutcutgo_goldens`: 4 passed) and the full gate green (fmt, clippy, nextest 28313 passed, doc, wasm32 clippy, frontend
+  build:wasm, tsc, vitest, oxlint). The gate found two slice 1 guards red from W3 and W5: the manifest comment named a crate
+  (reworded) and two producer words (`Curvyo CutcutGo job:`, the VP3 `PRODUCER`) were first declared markers in the guard's list (reverted in
+  round 2: the caller words the title and the producer, the allow list is back to its slice 1 form; bytes unchanged); a laser-core rustdoc ambiguity (`write`) fixed. `git diff 41f5fc014 -- frontend/src` is empty.
+  Left: the app steps and the real `hpgl_fake` plus connector run of guide step 2 were not driven by hand, and the browser tester
+  checklist 10.3 (type lines, Design Space labels, Licences entry) is for the tester; the tester runs it.
+
+**Out of scope.** Ruida, Epilog and xTool: no code exists, slices H to J of `specs/1n95-open-machine-connector`, not built here. The connector
+taking a job by format name (1n95 slice E), a GP-GL fake cutter, any change to a language, unit, margin, force or builder rule, trimming
+the crate's units, the cut itself, relabelling SPDX headers (the cut PR).
+
+**Decisions (Proposal):** six steps; W1 pins bytes from main before any move, so every later golden is compared to what main wrote; three
+plotter commits so no commit leaves the cutter crate half-moved; the notice splits by file (moved bullets go with their files) and the
+Licences view reads both, which keeps one entry; no hint text, no success notice, no editor change.
+**Risks:** W5 is large but mechanical (about 3,600 lines by `git mv`; if clippy or rustdoc finds dead code after the move, it is deleted in
+the same step); `family_effect_budgets` may miss through the conversion's copy (resolution in the debt row).
+
+### Known for the PR (Slice 5: The other families' writers)
+
+**Over-size files** (CLAUDE.md section 5; debt rows in `docs/technical-debt.md`, "What bkdk slice 5 leaves"): `machine-formats-core/src/units.rs` 522
+(trimmed to 190 lines by C32 (b1)), `curvyo-editor-wasm/tests/family_effect_budgets.rs` 2547 (one guard file of
+slices 1 to 5, only its `UNITS_PER_MM` edge changed), and the tester file `curvyo-cutter-core/tests/acceptance_bkdk_s5_r2_tester.rs` 508 (the pins
+of main's bytes, one table). **Over-size functions:** the moved writer bodies (`write_dxf` 80, `write_vp3` 75, `write_xxx` 65, `colour_block` 64, `write_gpgl` 62) are
+split before the cut (C32 (d), same bytes); the 16 others stay a debt row for `curvyo/machine-formats`.
+
+**Closing round (architect, ux, tester findings):**
+(1) `PlotterJob::name` deleted (no writer read it; `plotter_job` keeps its `name` argument for `title`). (2) The " - Cut through" label part is
+caller-worded: `PlotterOperation::depth: Option<String>`, filled from `Depth::Through.label()` in `plotter_job`; the writer joins tool, material and depth;
+bytes unchanged (the 23 fixtures and `plotter_goldens` pass untouched); `cut_through` stays for the CutcutGo Z. Tests:
+`the_design_space_depth_word_is_the_callers`, `the_depth_word_is_the_panels_label`. (3) ADR myjw names `units::{micrometres, mm_of_um}`, the PlotterJob
+header and the `depth` row; the two private copies of slice 1 in `gcode/canonical` call `units` since C32 (a). (4) `units.rs` module doc says what the file holds.
+(5) `wasm-bindgen-test 0.3` recorded in adrs.md C31 and ADR myjw. (6) The debt row says one thing: the plotter job's bare integers are a debt for the cut.
+(7) `writer_text_guard` also scans `'...'` literals. (8) The W6 note restated. UX: `machine-formats-core/NOTICE.md` no longer promises the relicensing
+(the licence wording is rewritten by the cut step; no SPDX header relabelled here); the fixtures bullet of `curvyo-embroidery-core/NOTICE.md` is relative
+to its crate. Tester gap S5-C3/S5-C5: new `curvyo-cutter-core/tests/plotter_machine_pages.rs` pins the whole-page export of each of the eight built-in machines
+(FNV-1a; Cameo 4 equals the `cutter_gpgl_square.gpgl` pin). No new seam was needed.
+
+**C32 before the cut (built on this branch):** (a) one micrometre rule in `gcode/canonical`; (b) `units.rs` keeps the 11 units the writers read
+and gains `Mm`, `Seconds`, `MmPerMin`, `Length`, `PerMille` as plain wrappers (`.0` is the old number, no byte moves); the 20 generator-only units
+are `curvyo-cnc-core/src/generator_units.rs`; `Step`, `Extra`, the laser program (`power: PerMille`, `feed: MmPerMin`, `z: Length`), `MarkSpan.centres` and the
+plotter job's integers are newtyped; `DrawbarOpen.word` is `DrawbarWord`; (c) `embroidery::WriteError`, `DstError` is the reader's; (d) the five long writer
+bodies are split. Callers touched beyond the table: `curvyo-editor-wasm/src/session/output/send.rs` (the marks' centres read through `.0`) and the tester files
+of `curvyo-laser-core` (literals wrapped, expectations unchanged).
+
+**Proposals (vetoable at the demo):** `Cutcutgo::through_um` as a field of the formats crate's job type; `JobError::NoWriter` and `OutputFormat::can_read`
+deleted (every format has both a writer and a reader); `PlotterJob::title` and `StitchJob::producer` worded by the caller; the micrometre rule in
+`units.rs` for all three families; `PlotterOperation::depth`; the notice of the embroidery module split by file with the Licences view reading both (one entry).
+**Changed accepted behaviour for the PR text:** none in any written byte. The shipped Notice sentence about a future licence is gone. The formats crate's public
+API changes (`PlotterJob::name` never shipped; `NoWriter`, `can_read` removed).
+**Dependency change for the PR review guide:** `machine-formats-core` dev-dependency `wasm-bindgen-test 0.3` on wasm32 only, MIT OR Apache-2.0, already in
+`Cargo.lock` through the laser's tests; reason: CI compares the moved embroidery goldens in the wasm build. `Cargo.lock` gains the entry for the crate.
+**Observation, not changed (lead decision 5):** CutcutGo Cut through writes Z -10.5 mm (Tool down -10 plus 0.5), while the virtual GRBL has `$132=10`; the
+virtual GRBL still ran the job to Done (20 of 20 lines, no faults). No profile or limit change in this slice; the product owner decides whether one is due.
+**Not checked:** browser checklist 10.3 (type lines and extensions, Design Space labels, the pyembroidery entry in Licences); the wasm32 Node run of the moved
+embroidery goldens (CI); the app steps and a hand-driven `hpgl_fake` plus connector session of the guide; GP-GL has no fake cutter (its send rests on
+`p100_every_gpgl_golden`); the embroidery `literal.*` goldens were written by the same code, the independent checks are the 71 pins of main's bytes and the
+independent DST and EXP decoders. Not built: Ruida, Epilog, xTool, a GP-GL fake cutter, the cut itself. `format_version` unchanged; the wire is unchanged.

@@ -53,16 +53,16 @@ pub(super) fn write_block(
     for step in &block.steps {
         match step {
             Step::SpindleOff => w.line("M5"),
-            Step::Dwell(s) => w.dwell(*s),
-            Step::MachineXy(x, y) => g53(w, Some((*x, *y)), None),
-            Step::MachineZ(z) => g53(w, None, Some(*z)),
+            Step::Dwell(s) => w.dwell(s.0),
+            Step::MachineXy(x, y) => g53(w, Some((x.0, y.0)), None),
+            Step::MachineZ(z) => g53(w, None, Some(z.0)),
             Step::DrawbarOpen { word, dwell } => {
-                w.line(word);
-                w.dwell(*dwell);
+                w.line(word.word());
+                w.dwell(dwell.0);
             }
             Step::DrawbarClose { dwell } => {
                 w.line("M9");
-                w.dwell(*dwell);
+                w.dwell(dwell.0);
             }
             Step::Hold {
                 kind,
@@ -87,13 +87,13 @@ pub(super) fn write_block(
             Step::WorkXy(x, y) => {
                 w.at[0] = None;
                 w.at[1] = None;
-                w.motion(true, [Some(*x), Some(*y), None], None);
+                w.motion(true, [Some(x.0), Some(y.0), None], None);
             }
             Step::Probe { travel, feed } => {
                 let feed = feed.get();
                 w.line(&format!(
                     "G91 G38.2 Z-{} F{}",
-                    number(*travel),
+                    number(travel.0),
                     number(feed)
                 ));
                 w.line("G90");

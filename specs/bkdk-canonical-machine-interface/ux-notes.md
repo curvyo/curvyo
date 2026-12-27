@@ -1,4 +1,4 @@
-# UX notes: Canonical machine interface (`bkdk`), slices 1, 1b, 2, 3 and 4
+# UX notes: Canonical machine interface (`bkdk`), slices 1, 1b, 2, 3, 4 and 5
 
 ux-engineer, 2026-12-23, fifth pass (the customer's answers of 2026-12-23 applied: Frage fssz C, hcqq B, 0wpc B,
 7c26 A, 0faj, js0z A, 2xpa B, vg4t B; Frage 9xh5 C, 2026-12-24). Sixth pass 2026-12-25: review of the step 6 build;
@@ -9,7 +9,8 @@ decision (each such place says "built 2026-12-26"), and section 5's rows are in 
 pass 2026-12-27: section 7 covers slice 2, Outputs (S2-C1 to S2-C17), before its build; sections 1 to 6 are unchanged.
 Ninth pass 2026-12-27: section 8 covers slice 3, Smoothie and Duet jobs (S3j-C1 to S3j-C16), before its build; sections 1
 to 7 are unchanged. Tenth pass 2026-12-27: section 9 covers slice 4, further G-code laser dialects (S4-C1 to S4-C15),
-before its build; sections 1 to 8 are unchanged. Slice 5 gets notes when it is scheduled. Everything marked **(Proposal)** is vetoable at the demo. Light theme only.
+before its build; sections 1 to 8 are unchanged. Eleventh pass 2026-12-27: section 10 covers slice 5, the other families'
+writers (S5-C1 to S5-C11), before its build: no change in the editor, one condition for the Licences view; sections 1 to 9 are unchanged. Everything marked **(Proposal)** is vetoable at the demo. Light theme only.
 
 Checked against:
 - the built code: `MachineBody.tsx` (`hasSettings`), `curvyo-editor-wasm/src/session/machines/mod.rs`
@@ -1387,3 +1388,52 @@ Setup from the guide's section "Laser dialects without hardware (bkdk slice 4)":
 9. The machine pick: a database laser of controller `fluidnc` is pickable with "<W> × <H> mm · FluidNC".
 10. Keyboard only: Tab reaches greyed Max power and every greyed control with its tooltip; the pick's rows read their
     conflict.
+
+## 10. Slice 5: The other families' writers (S5-C1 to S5-C11)
+
+ux-engineer, 2026-12-27, before the build and before the architect's section "Embroidery writers" (S5-C8); written to hold
+either way. Checked against the spec's section "Slice 5: The other families' writers", the design-system rows "Output format
+pick", "Send to machine button (`0125`)" and "Licences view", and the built code: `session/plotter/export.rs` (`file_type`,
+the refusal while an item lies outside the cut area or nothing runs), `curvyo-cutter-core/src/write_svg.rs` (`label_of`),
+`write_cutcutgo.rs` (the comments), `write_dxf.rs` (layer names), `session/embroidery/export.rs` (`write_job(...).ok()?`),
+`curvyo-editor-wasm/src/licences.rs`, `LicencesPane.tsx` and `curvyo-embroidery-core/NOTICE.md`.
+
+**Nothing changes in the editor.** The product owner's "no UX notes" holds for every panel, bar and pane but one condition
+(10.2). Unchanged, by name: the plotter Output pick's five rows and the embroidery pick's seven; the save dialog's type lines
+as built ("Design Space SVG", "HPGL", "Silhouette GPGL" or "Graphtec GPGL", "DXF R12", "CutcutGo G-code", the embroidery
+labels) and every extension (S5-C5, S5-C7); Export job file greyed while an item lies outside the cut area or nothing runs, in
+the builder's words (S5-C5); the plotter Send causes and "Not received: ..." words of HPGL, GP-GL and CutcutGo (S5-C6); an
+embroidery write failure stays silent as built. The moved writers return text or bytes and bring no word of their own into
+the UI. No new text, control, Tab stop, shortcut, announcement, hint or success notice; no design-system row changes.
+
+### 10.1 Words the files carry (Proposal)
+
+The operator reads some Curvyo words in another program: the Design Space group labels ("<operation> - <tool> -
+<material setting> - Cut through", the tool words "Scoring wheel", "Debossing tip", "Engraving tip", "Wavy blade", "Foil
+<size>" and the blade names are the panel's labels), the CutcutGo comments ("Curvyo CutcutGo job: <page>", the machine's
+name, the operation names), the DXF layer names (ScanNCut) and the embroidery label and VP3 thread names. S5-C3 holds these
+bytes today. **One spelling:** `PlotterJob` (and `StitchJob`) take these words as text from the one conversion, so the panel
+and the file read the same source; the formats crate holds no second copy of a UI label, which a later rename in the panel
+would leave behind in Design Space. The machine's name the CutcutGo writer comments is text the operator typed: it goes in
+the job as text too (the spec's `PlotterMachine` lists numbers only). Where the words live is the architect's.
+
+### 10.2 Licences view, if embroidery's writers move (S5-C8)
+
+The pane's pyembroidery entry lists its "Ported files" from the bullets of `curvyo-embroidery-core/NOTICE.md`. If the
+writers move, that notice would name files that are gone, or a new notice in the formats crate would go unread and the
+writer rows would drop out of the pane while criterion 124's test still passes (it reads the one notice). **The outcome:**
+still **one** pyembroidery entry, MIT, the same source, commit and copyright; its Ported files list every transliterated
+writer and reader at its path after the move, and its Notice shows what each crate's notice says. No second pyembroidery
+entry, no entry for the formats crate in this slice (it stays Curvyo's own code until the cut). How the notice is split is
+the architect's. The pane's list, radiogroup row, focus and reading order are as built. If S5-C8 falls **stay**, nothing
+changes.
+
+### 10.3 Tester checklist (slice 5, no hardware; S5-C11)
+
+1. Each built-in plotter (Generic HPGL cutter, Silhouette Cameo 4, Cricut Maker (CutcutGo), Brother ScanNCut SDX, Cricut
+   Maker 3) and each of the seven embroidery formats: the Output pick, the save dialog's type line and the extension read as
+   on the commit before the move.
+2. A Design Space export with a Score, a Foil, a linked material and Cut through: the group labels equal the commit before
+   the move, the tool words equal the panel's.
+3. Licences, pyembroidery: one entry; every file its notice names is listed (after a move, the writers at their new paths).
+4. Nothing else differs from slice 4: `git diff <commit before the move> -- frontend/src` is empty.

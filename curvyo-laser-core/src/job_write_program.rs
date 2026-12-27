@@ -6,6 +6,8 @@ use machine_formats_core::laser::{
     LaserBlock, LaserMove, LaserProgram, MoveKind, SweepRun, Um, run_power,
 };
 
+use machine_formats_core::units::{Length, MmPerMin, PerMille};
+
 use crate::job_input::PointUm;
 use crate::job_moves::{Job, Move, MoveKind as Kind};
 use crate::machine_profile_addons::FlowPercent;
@@ -72,22 +74,22 @@ fn move_of(job: &Job, m: &Move, sweeps: &mut Vec<Vec<SweepRun>>) -> Option<Laser
         Kind::Burn { role, .. } => {
             let numbers = block.of(role);
             MoveKind::Burn {
-                feed: numbers.feed.get(),
-                tenths: numbers.power.tenths(),
+                feed: MmPerMin(numbers.feed.get()),
+                power: PerMille(numbers.power.tenths()),
             }
         }
         Kind::Mark => {
             let numbers = block.of(Role::Main);
             MoveKind::Mark {
-                feed: numbers.feed.get(),
-                tenths: numbers.power.tenths(),
+                feed: MmPerMin(numbers.feed.get()),
+                power: PerMille(numbers.power.tenths()),
             }
         }
         Kind::Sweep { role, sweep, .. } => {
             let numbers = block.of(role);
             let (set, lowest) = (
-                numbers.power.tenths(),
-                block.numbers.options.image.lowest_power_tenths,
+                PerMille(numbers.power.tenths()),
+                PerMille(block.numbers.options.image.lowest_power_tenths),
             );
             // each sweep move gets its own runs, so the power of a run is resolved once
             // invariant: a sweep index of a built job fits a usize
@@ -98,21 +100,21 @@ fn move_of(job: &Job, m: &Move, sweeps: &mut Vec<Vec<SweepRun>>) -> Option<Laser
                     .flat_map(|sweep| sweep.runs())
                     .map(|run| SweepRun {
                         to: um(job.machine_point(run.to)),
-                        tenths: run_power(run.level, set, lowest),
+                        power: run_power(run.level, set, lowest),
                     })
                     .collect(),
             );
             MoveKind::Sweep {
                 sweep: sweeps.len() - 1,
-                feed: numbers.feed.get(),
+                feed: MmPerMin(numbers.feed.get()),
             }
         }
         Kind::RunOut(role) => MoveKind::RunOut {
-            feed: block.of(role).feed.get(),
+            feed: MmPerMin(block.of(role).feed.get()),
         },
         Kind::Z(z) => MoveKind::Z {
-            z,
-            feed: block.of(Role::Main).feed.get(),
+            z: Length(z),
+            feed: MmPerMin(block.of(Role::Main).feed.get()),
         },
     };
     Some(LaserMove {

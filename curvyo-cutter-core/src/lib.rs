@@ -1,5 +1,5 @@
 //! The cutting plotter extension (ADR 0097 §2, `specs/0159-cutting-plotter`): its manifest,
-//! profiles, operations, job and writers (Design Space SVG, HPGL, GPGL, DXF, `CutcutGo`). It
+//! profiles, operations and job; its writers live in `machine-formats-core`. It
 //! receives document data as arguments and never writes.
 
 #![forbid(unsafe_code)]
@@ -13,7 +13,6 @@ mod clamps;
 mod cut_area;
 mod cut_depth;
 mod cutcutgo;
-mod gcode_text;
 mod job;
 mod job_assemble;
 mod knife_path;
@@ -28,18 +27,15 @@ mod option_range;
 mod perforate;
 mod picks;
 mod play;
+mod plotter_job;
 mod profile;
 mod profile_copy;
 mod profile_file;
+mod sheet;
 mod test_cut;
 mod tools;
 mod weeding;
 mod weeding_options;
-mod write_cutcutgo;
-mod write_dxf;
-mod write_gpgl;
-mod write_hpgl;
-mod write_svg;
 
 pub use builtins::{
     BROTHER_SCANNCUT_SDX, BUILTINS, Builtin, CRICUT_MAKER_3, CRICUT_MAKER_CUTCUTGO,
@@ -50,7 +46,6 @@ pub use clamps::{Clamp, ClampTool, ToolChange, ToolPlan};
 pub use curvyo_library_core::{NamedArea, WorkArea};
 pub use cut_area::{CUT_AREA_TOLERANCE_MM, Rect, outside_cut_area};
 pub use cut_depth::{CutDepth, Depth, KEY_DEPTH, KEY_THROUGH_PRESSURE, THROUGH_Z_UM};
-pub use gcode_text::MAX_LINE;
 pub use job::{
     CutterJob, FLATTEN_MM, ItemOutline, ItemPath, JobItem, JobMove, JobOperation, Lengths,
     MoveKind, OperationRun, PathOperation, RunPath, build_job, item_paths, order_job,
@@ -79,6 +74,7 @@ pub use operation_options::{
 pub use perforate::dashes;
 pub use picks::{Blade, Carriage, FoilSize, KEY_BLADE, KEY_CARRIAGE, KEY_SIZE};
 pub use play::PlayAxis;
+pub use plotter_job::{plotter_job, plotter_machine};
 pub use profile::{
     CutcutgoSettings, CutterProfile, CutterValues, ForceRange, GpglSettings, MAX_NAME_CHARS,
     OriginCorner, OutputFormat,
@@ -88,6 +84,7 @@ pub use profile_file::{
     MAX_RECORD_BYTES, RECORD_FORMAT_VERSION, RecordError, merge_cutter_record, read_record,
     write_record,
 };
+pub use sheet::{SHEET_MARGIN_MM, design_space_sheet, page_to_sheet};
 pub use test_cut::{
     CELL_GAP_MM, CELL_MM, TEST_CUT_KIND, TRIANGLE_MM, TestCutFields, TestMark, cell_operations,
     cell_shapes, test_cut_size,
@@ -98,11 +95,6 @@ pub use weeding_options::{
     KEY_WEEDING_BOX, KEY_WEEDING_DIRECTION, KEY_WEEDING_GAP, KEY_WEEDING_LINES, KEY_WEEDING_MARGIN,
     KEY_WEEDING_SPACING, WEEDING_GAP, WEEDING_MARGIN, WEEDING_SPACING, WeedDirection, Weeding,
 };
-pub use write_cutcutgo::{cutcutgo_point, write_cutcutgo};
-pub use write_dxf::{MAX_LAYER_CHARS, write_dxf};
-pub use write_gpgl::{ETX, write_gpgl};
-pub use write_hpgl::{PlotterUnit, UNITS_PER_MM, plotter_units, units_of, write_hpgl};
-pub use write_svg::{CUT_COLOURS, SHEET_MARGIN_MM, design_space_sheet, page_to_sheet, write_svg};
 
 use curvyo_extension_core::{Extension, Manifest};
 

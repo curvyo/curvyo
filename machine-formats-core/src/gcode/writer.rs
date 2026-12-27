@@ -143,7 +143,7 @@ impl Writer {
     /// The word of `extra`; `running` is the speed the spindle runs at, `None` when it is off.
     pub(super) fn extra(&mut self, extra: &Extra, running: &mut Option<Rpm>) {
         match extra {
-            Extra::Dwell(seconds) => self.dwell(*seconds),
+            Extra::Dwell(seconds) => self.dwell(seconds.0),
             Extra::Pause => self.line(self.rules.pause()),
             Extra::SpindleOff => {
                 self.line("M5");

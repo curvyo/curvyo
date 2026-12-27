@@ -14,10 +14,12 @@
 
 #[path = "support/dxf_read.rs"]
 mod dxf_read;
+#[path = "support/writers.rs"]
+mod writers;
 
 use curvyo_cutter_core::{
     BROTHER_SCANNCUT_SDX, CutterJob, CutterSettings, CutterValues, ItemOutline, JobItem,
-    JobOperation, OpKind, PathOptions, build_job, write_dxf,
+    JobOperation, OpKind, PathOptions, build_job,
 };
 use curvyo_document_core::{Point, Vec2};
 use dxf_read::read_dxf;
@@ -147,13 +149,17 @@ fn c79_dxf_of_a_draw_and_a_cut_with_a_circle_and_single_line_text() {
         operation("Draw 1", OpKind::Draw, single_line_text(30.0, 30.0)),
         operation("Cut 1", OpKind::Cut, vec![circle(150.0, 150.0, 40.0)]),
     ]);
-    let dxf = write_dxf(&job, values.page_size());
+    let dxf = writers::dxf(&job, values.page_size(), &values);
     check(
         "cutter_scanncut_cut_draw.dxf",
         include_str!("fixtures/cutter_scanncut_cut_draw.dxf"),
         &dxf,
     );
-    assert_eq!(write_dxf(&job, values.page_size()), dxf, "byte-identical");
+    assert_eq!(
+        writers::dxf(&job, values.page_size(), &values),
+        dxf,
+        "byte-identical"
+    );
     let read = reads_back(&dxf, &job, &values);
     assert_eq!(
         read.layers,
@@ -177,7 +183,7 @@ fn c79_dxf_of_a_perforated_square() {
         OpKind::Perforate,
         vec![square(20.0, 20.0, 40.0)],
     )]);
-    let dxf = write_dxf(&job, values.page_size());
+    let dxf = writers::dxf(&job, values.page_size(), &values);
     check(
         "cutter_scanncut_perforate.dxf",
         include_str!("fixtures/cutter_scanncut_perforate.dxf"),

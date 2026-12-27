@@ -11,7 +11,7 @@ use super::unsupported::Unsupported;
 use crate::gcode::{
     ArcTo, DrillCycle, Extra, JobTool, Mm, Move, MoveKind, Program as Typed, ToolRun, WorkPoint,
 };
-use crate::units::{Depth, FeedMmMin, Peck, Rpm};
+use crate::units::{Depth, FeedMmMin, Peck, Rpm, Seconds};
 
 /// A spindle job as the dialect writers read it: its typed program and the speed it starts at.
 #[derive(Debug, Clone, PartialEq)]
@@ -224,7 +224,7 @@ impl Reverse<'_> {
             Instruction::Dwell(d) => {
                 self.guard_extra(index, instruction)?;
                 #[allow(clippy::cast_precision_loss)] // invariant: milliseconds far below 2^53
-                self.extra(Extra::Dwell(d.0 as f64 / 1000.0));
+                self.extra(Extra::Dwell(Seconds(d.0 as f64 / 1000.0)));
             }
             Instruction::Pause => {
                 self.guard_extra(index, instruction)?;

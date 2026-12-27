@@ -16,13 +16,23 @@ use curvyo_connector_core::gcode_line::{prepare, strip};
 use curvyo_connector_core::virtual_grbl::{GrblSettings, VirtualGrbl};
 use curvyo_cutter_core::{
     CRICUT_MAKER_CUTCUTGO, CutterJob, CutterSettings, CutterValues, Hundredths, ItemOutline,
-    JobItem, JobOperation, MAX_LINE, MoveKind, OpKind, PathOptions, build_job, cutcutgo_point,
-    write_cutcutgo,
+    JobItem, JobOperation, MoveKind, OpKind, PathOptions, build_job, plotter_job, plotter_machine,
 };
 use curvyo_document_core::{Point, Vec2};
+use machine_formats_core::gcode::MAX_LINE;
+use machine_formats_core::plotter::{PointUm, cutcutgo_point, write_cutcutgo as write};
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
+
+/// The file of `job` written as the app does, through the builder's conversion.
+fn write_cutcutgo(job: &CutterJob, name: &str, values: &CutterValues) -> String {
+    let size = values.page_size();
+    write(
+        &plotter_job(job, values, size, name),
+        &plotter_machine(values),
+    )
+}
 
 fn stroke(points: &[(f64, f64)]) -> ItemOutline {
     ItemOutline {
@@ -146,7 +156,13 @@ fn runs_on_the_virtual_grbl(text: &str, job: &CutterJob, values: &CutterValues) 
         if m.kind == MoveKind::Travel && m.from == m.to {
             continue;
         }
-        let (x, y) = cutcutgo_point(m.to, values);
+        let (x, y) = cutcutgo_point(
+            PointUm {
+                x: m.to.x,
+                y: m.to.y,
+            },
+            &plotter_machine(values),
+        );
         let p = (x as f64 / 1000.0, y as f64 / 1000.0);
         if want.last() != Some(&p) {
             want.push(p);
@@ -226,4 +242,28 @@ fn c87_cutcutgo_of_a_perforated_line() {
     assert!(nc.lines().any(|l| l == "T1"));
     assert!(nc.contains("G1 Z-10 F600\n") && nc.contains("G0 X50 Y-20\n"));
     runs_on_the_virtual_grbl(&nc, &job, &values);
+}
+
+/// Slice 5 (bkdk) S5-C3, pinned from main before the writer moves: a Cut through lowers Tool down
+/// Z by 0.5 mm (criterion 108), written next to a Kiss cut of the same job.
+#[test]
+fn c108_cutcutgo_of_a_cut_through() {
+    let values = CRICUT_MAKER_CUTCUTGO.profile().values;
+    let mut through = operation(OpKind::Cut, square(30.0, 30.0, 40.0));
+    through.options.depth = through
+        .options
+        .depth
+        .edit(curvyo_cutter_core::KEY_DEPTH, "through")
+        .unwrap()
+        .unwrap();
+    let job = build_job(&[through, operation(OpKind::Cut, square(80.0, 30.0, 40.0))]);
+    let nc = write_cutcutgo(&job, "cut through", &values);
+    check(
+        "cutter_cutcutgo_cut_through.nc",
+        include_str!("fixtures/cutter_cutcutgo_cut_through.nc"),
+        &nc,
+    );
+    assert!(nc.lines().any(|l| l == "G1 Z-10.5 F10"), "{nc}");
+    // Not run on the virtual GRBL: its Z travel ($132 = 10) stops short of the 0.5 mm deeper
+    // cut, as main behaves today (noted in the plan, not changed by a move).
 }
