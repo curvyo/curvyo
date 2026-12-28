@@ -4668,10 +4668,25 @@ then a test did not compile).
   the written bytes differ. They are `ignore`d or skipped on macOS; Linux still compares them. The code under test is not
   known to differ. Next step: build those inputs from literals (or the `libm` crate), then drop the skips.
 - **`hook_arm_3q0n_s6` runs on Linux only**: its rig finds the hook's programs in `/proc`.
-- **Windows: the tests of the nightly have not run yet.** The run of 2026-12-26 on the fix branch stopped at a compile error
-  (`curvyo-connector-io/tests/hardening_yccg_d1.rs` used Unix file modes; `d1_secret_files_are_0600_and_hold_no_token` is
-  `#[cfg(unix)]` now, so on Windows nothing checks that the secret files hold no token). The `ListPorts` tests of `curvyo-app`
-  (`connector_setup_tests.rs`) are not adapted to Windows, where the connector names COM ports and ignores the folder.
+- **Windows: the tests ran for the first time on 2026-12-27 (41 of 27,128 failed) and are not confirmed green.** Fixed
+  from the log, without a Windows machine: a read that waits longer than the poll time no longer fails a TLS or WebSocket
+  handshake of the connector, its client and its cloud link (`curvyo-connector-io/src/poll_stream.rs`: Windows reports an
+  idle read as `TimedOut`, `tungstenite` continues only after `WouldBlock`); the keyword generator writes LF on every
+  system; the rest were test assumptions (paths in TOML basic strings, `/` in expected paths, `/dev` port names, reading
+  the lock file the running connector holds). Still open on Windows:
+  - `d1_secret_files_are_0600_and_hold_no_token` is `#[cfg(unix)]`, so nothing checks there that the secret files hold no
+    token.
+  - `d1_100_idle_sockets_from_one_address_leave_room_for_the_owner` is ignored: a `listen` on `[::]` takes IPv6 only on
+    Windows (the system's default), so a connector set to `[::]` is not reachable over IPv4 there. Next step: decide
+    whether the connector sets the socket to both families, then drop the `ignore`.
+  - `svg_export_golden` (`struct-use-03-t`) and `curvyo-stitchfonts-ctl` `catalogue_e15` (`curvyo-catalogue.json`) differ
+    from their goldens; the cause is not known. Both now print the first differing line.
+  - `shutdown_0169::a_member_a_stranger_and_maintenance_mode_cannot_shut_down` and
+    `send_to_machine::s19_a_transfer_that_was_cut_commits_nothing_and_the_retry_commits_once` failed at opening a second
+    connection; the handshake fix is the likely cure, not confirmed.
+- **Two single failures of the same run, fixed in the tests:** on macOS `locks_3q0n_s2::s2_c12` read a status request's
+  `?` byte as part of the next line (the TCP double now takes it out, as a controller does); on Ubuntu
+  `acceptance_yccg_a0_probe_tester::c128` read a file the running server had replaced since the listing.
 - **`acceptance_3q0n_s7_tester::s7_c09_a_probe_already_closed_alarm_4_never_resumes_and_stop_ends_the_job` failed once on the
   pull-request gate** (2026-12-26): the written lines ended with an extra `M5`, `M9` when the assertion read them. It passes
   locally; cause not found.
