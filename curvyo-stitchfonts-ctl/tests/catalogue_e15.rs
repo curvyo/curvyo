@@ -114,7 +114,18 @@ fn c171_c180_the_fixture_catalogue_matches_its_goldens_twice() {
         expected.keys().collect::<Vec<_>>()
     );
     for (path, bytes) in &out {
-        assert!(&expected[path] == bytes, "{path} differs from its golden");
+        let (got, want) = (
+            String::from_utf8_lossy(bytes),
+            String::from_utf8_lossy(&expected[path]),
+        );
+        let differing = got
+            .lines()
+            .zip(want.lines())
+            .find(|(got, want)| got != want);
+        assert!(
+            &expected[path] == bytes,
+            "{path} differs from its golden, first at {differing:?}"
+        );
     }
 }
 

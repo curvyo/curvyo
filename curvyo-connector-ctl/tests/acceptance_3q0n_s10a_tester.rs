@@ -120,7 +120,7 @@ fn rig() -> Rig {
     std::fs::write(
         &marc.config,
         format!(
-            "format = 8\nname = \"workshop-mill\"\nowner = \"Marc\"\n\n[controller]\nkind = \"linuxcnc-rsh\"\nport = {}\nini = \"{}\"\n",
+            "format = 8\nname = \"workshop-mill\"\nowner = \"Marc\"\n\n[controller]\nkind = \"linuxcnc-rsh\"\nport = {}\nini = '{}'\n",
             rsh.port,
             ini.display()
         ),

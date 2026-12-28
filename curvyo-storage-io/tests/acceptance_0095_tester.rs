@@ -54,7 +54,7 @@ fn snapshot(root: &Path) -> BTreeMap<String, Vec<u8>> {
                 .strip_prefix(root)
                 .unwrap()
                 .to_string_lossy()
-                .into_owned();
+                .replace('\\', "/"); // Windows separators
             if entry.file_type().unwrap().is_dir() {
                 out.insert(format!("{rel}/"), Vec::new());
                 stack.push(path);

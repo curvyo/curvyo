@@ -100,7 +100,15 @@ fn golden(path: &Path, text: &str) {
     }
     let want = std::fs::read_to_string(path)
         .unwrap_or_else(|_| panic!("{} exists (CURVYO_UPDATE_GOLDEN=1)", path.display()));
-    assert!(text == want, "{} differs from its golden", path.display());
+    let differing = text
+        .lines()
+        .zip(want.lines())
+        .find(|(got, want)| got != want);
+    assert!(
+        text == want,
+        "{} differs from its golden, first at {differing:?}",
+        path.display()
+    );
 }
 
 /// Every import fixture of the real-file folders.

@@ -31,7 +31,9 @@ fn a23_a34_identify_ports_and_apply_config_with_the_fingerprint() {
     assert!(!marc.dir().join(KNOWN_FILE).exists());
     let ports = marc.ok(&["ports", "--insecure", &address]);
     assert!(
-        ports == "No serial ports\n" || ports.starts_with("/dev/"),
+        ports == "No serial ports\n"
+            || ports.starts_with("/dev/")
+            || (cfg!(windows) && ports.starts_with("COM")),
         "{ports}"
     );
     // A fingerprint that differs refuses before anything is sent.

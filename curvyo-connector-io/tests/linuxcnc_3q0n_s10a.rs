@@ -391,7 +391,14 @@ fn s10a_c06_a_locked_key_a_range_and_the_machine_state_refuse_the_row_and_a_writ
     let l = taken[0];
     assert!(l.contains("ini:TRAJ.MAX_LINEAR_VELOCITY") && l.contains("50 -> 60"));
     assert!(
-        l.contains("mill.ini") && l.contains("backups/Test_mill/mill.ini."),
+        l.contains("mill.ini")
+            && l.contains(
+                &std::path::Path::new("backups")
+                    .join("Test_mill")
+                    .join("mill.ini.")
+                    .to_string_lossy()
+                    .into_owned()
+            ),
         "{l}"
     );
 }

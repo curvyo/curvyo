@@ -37,7 +37,12 @@ fn tree(dir: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
                 out.insert(rel, None);
                 walk(root, &path, out);
             } else {
-                out.insert(rel, Some(std::fs::read(&path).unwrap()));
+                match std::fs::read(&path) {
+                    Ok(bytes) => out.insert(rel, Some(bytes)),
+                    // A file the running server replaced between the listing and the read.
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(e) => panic!("{}: {e}", path.display()),
+                };
             }
         }
     }

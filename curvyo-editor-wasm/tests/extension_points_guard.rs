@@ -51,6 +51,7 @@ fn production_lines(crate_dir: &str) -> Vec<(String, usize, String)> {
             .strip_prefix(root())
             .unwrap_or(&file)
             .to_string_lossy()
+            .replace('\\', "/") // Windows separators
             .replace("/../", "/")
             .trim_start_matches("..")
             .trim_start_matches('/')

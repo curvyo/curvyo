@@ -81,6 +81,7 @@ fn s14_c01_one_function_is_called_by_every_kind_and_nothing_else_computes() {
                 && !name.contains("tests")
                 && !path
                     .to_string_lossy()
+                    .replace('\\', "/") // Windows separators
                     .contains("curvyo-library-core/src/correction")
             {
                 let text = std::fs::read_to_string(&path).unwrap_or_default();

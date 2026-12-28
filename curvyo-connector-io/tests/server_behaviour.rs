@@ -184,7 +184,12 @@ fn q9_the_state_directory_holds_a_hash_of_the_token_and_never_the_token() {
     assert!(clients.contains(&record.token.sha256_hex()));
     assert!(!clients.contains(record.token.to_hex().as_str()));
     for entry in std::fs::read_dir(rig.dir.path()).unwrap() {
-        let text = std::fs::read(entry.unwrap().path()).unwrap();
+        let entry = entry.unwrap();
+        // Windows refuses to read the lock file the running connector holds; it is empty.
+        if cfg!(windows) && entry.file_name() == "lock" {
+            continue;
+        }
+        let text = std::fs::read(entry.path()).unwrap();
         let hex = record.token.to_hex();
         assert!(!text.windows(64).any(|w| w == hex.as_bytes()));
     }
