@@ -66,7 +66,7 @@ pub fn list_ports(dev: &Path) -> Vec<String> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))] // the folders are Unix ones; Windows asks the system
 mod tests {
     use super::*;
 
@@ -121,7 +121,6 @@ mod tests {
         );
     }
 
-    #[cfg(not(windows))]
     #[test]
     fn the_host_os_picks_its_branch_and_never_fails() {
         let dev = tempfile::tempdir().unwrap();

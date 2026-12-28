@@ -38,6 +38,7 @@ use tungstenite::protocol::WebSocketConfig;
 use crate::frames::{self, Frame, PATH, RefusalReason, SOCKET_LIMIT};
 use crate::hub::{Hub, Origin};
 use crate::maintenance::is_local;
+use crate::poll_stream::PollStream;
 use crate::spake::SessionKey;
 use crate::status_limit::StatusLimiter;
 
@@ -180,7 +181,7 @@ pub(crate) fn serve_in(
             cut.min(Instant::now() + FIRST_FRAME)
         });
     let mut attempt = tungstenite::accept_hdr_with_config(
-        StreamOwned::new(connection, stream),
+        StreamOwned::new(connection, PollStream(stream)),
         accept_path,
         Some(config),
     );

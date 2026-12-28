@@ -2,16 +2,16 @@
 //! channel through the cloud, whose Noise state the cloud link holds (`specs/yccg-cloud` adrs.md
 //! §d.2.5: two variants, no trait).
 
-use std::net::TcpStream;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
 
 use rustls::{ServerConnection, StreamOwned};
 use tungstenite::WebSocket;
 
 use super::POLL;
+use crate::poll_stream::PollStream;
 
 /// A LAN client's WebSocket over TLS.
-pub(super) type TlsSocket = WebSocket<StreamOwned<ServerConnection, TcpStream>>;
+pub(super) type TlsSocket = WebSocket<StreamOwned<ServerConnection, PollStream>>;
 
 /// The two queues between a channel's session and the cloud link: whole frames in, whole frames
 /// out.
