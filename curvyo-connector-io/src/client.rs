@@ -17,6 +17,7 @@ use tungstenite::{HandshakeError, WebSocket};
 
 use crate::frames::{self, Frame, PATH, SOCKET_LIMIT};
 use crate::pin_verifier::{PinMode, PinVerifier};
+use crate::poll_stream::PollStream;
 use crate::spki::SpkiHash;
 use crate::token::Token;
 
@@ -99,7 +100,7 @@ pub struct Greeting {
 
 /// One open connection, after `Hello` and `Welcome`.
 pub struct Connection {
-    socket: WebSocket<StreamOwned<ClientConnection, TcpStream>>,
+    socket: WebSocket<StreamOwned<ClientConnection, PollStream>>,
     /// What the connector said about itself.
     pub greeting: Greeting,
     /// Hash of the key it presented.
@@ -260,7 +261,7 @@ pub fn connect_on_as(
     let mut attempt: Result<_, HandshakeError<ClientHandshake<_>>> =
         tungstenite::client::client_with_config(
             request,
-            StreamOwned::new(tls, stream),
+            StreamOwned::new(tls, PollStream(stream)),
             Some(websocket),
         );
     let socket = loop {

@@ -14,6 +14,8 @@ use tungstenite::client::IntoClientRequest as _;
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{HandshakeError, WebSocket};
 
+use crate::poll_stream::idle_as_would_block;
+
 /// The largest relay message the link takes (a relay frame is at most 1 MiB plus its header).
 const CLOUD_MESSAGE_MAX: usize = 2 * 1024 * 1024;
 /// How long the TCP, TLS and WebSocket handshakes may take together.
@@ -47,8 +49,8 @@ impl CloudStream {
 impl Read for CloudStream {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         match self {
-            Self::Tls(stream) => stream.read(buf),
-            Self::Loopback(stream) => stream.read(buf),
+            Self::Tls(stream) => idle_as_would_block(stream.read(buf)),
+            Self::Loopback(stream) => idle_as_would_block(stream.read(buf)),
         }
     }
 }

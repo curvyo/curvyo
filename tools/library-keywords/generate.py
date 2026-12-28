@@ -388,9 +388,9 @@ def main() -> int:
     before = previous_words(target)
     opts.out.mkdir(parents=True, exist_ok=True)
     target.write_bytes(packed)
-    (opts.out / "keywords-LICENSES.txt").write_text(licences_text(sources, opts.upstream), encoding="utf-8")
+    (opts.out / "keywords-LICENSES.txt").write_text(licences_text(sources, opts.upstream), encoding="utf-8", newline="\n")
     opts.related.parent.mkdir(parents=True, exist_ok=True)
-    opts.related.write_text(related_text(related, opts.pins), encoding="utf-8")
+    opts.related.write_text(related_text(related, opts.pins), encoding="utf-8", newline="\n")
     for s in sources:
         print(f"{s['prefix']}: {len(s['icons'])} icons with keywords ({s['package']} {s['version']})")
     pairs = sum(len(w) for w in related.values())
