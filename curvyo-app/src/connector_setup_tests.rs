@@ -117,6 +117,16 @@ fn deadline() -> Instant {
     Instant::now() + CONNECT_TIMEOUT
 }
 
+/// The ports the form shows are the connector's own: its folder on Linux and macOS, not `/dev`;
+/// on Windows the system's COM ports, where no folder is read.
+fn assert_ports(rig: &Rig, ports: &[String]) {
+    if cfg!(windows) {
+        assert!(ports.iter().all(|p| p.starts_with("COM")), "{ports:?}");
+    } else {
+        assert_eq!(ports, [rig.port_path()], "the connector's folder, not /dev");
+    }
+}
+
 #[test]
 fn crx6_6_a_first_setup_makes_the_app_the_owner_and_closes_the_window() {
     let rig = Rig::new();
@@ -168,11 +178,7 @@ fn crx6_1_2_the_form_reads_the_setup_and_the_ports_of_the_connectors_computer() 
     let before = std::fs::read(rig.file()).unwrap();
     let mut owner = rig.owner(&record);
     let (settings, ports) = form_of(read(&mut owner));
-    assert_eq!(
-        ports,
-        vec![rig.port_path()],
-        "the connector's folder, not /dev"
-    );
+    assert_ports(&rig, &ports);
     assert!(settings.spindle);
     assert_eq!(settings.baud, 250_000);
     assert!(settings.require_home);
@@ -493,7 +499,7 @@ fn crx6_6_the_whole_first_setup_stores_the_owner_and_shows_the_connectors_form()
     let answer = first_setup(&deps, &rig.address(), &serial(&rig), "x");
     let (settings, ports) = form_of(answer);
     assert_eq!(settings.name.as_deref(), Some("Pi laser"));
-    assert_eq!(ports, vec![rig.port_path()]);
+    assert_ports(&rig, &ports);
     assert_eq!(
         saved.borrow().clone(),
         Some((rig.server.spki(), "Pi laser".to_owned()))

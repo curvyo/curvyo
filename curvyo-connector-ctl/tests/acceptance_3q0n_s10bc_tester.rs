@@ -211,7 +211,7 @@ fn rig(kind: Kind) -> Rig {
             std::fs::write(&cfg, text).unwrap();
             let dev = Dev::start(None);
             let c = format!(
-                "kind = \"duet-http\"\nhost = \"127.0.0.1\"\nport = {}\nconfig_g = \"{}\"\n",
+                "kind = \"duet-http\"\nhost = \"127.0.0.1\"\nport = {}\nconfig_g = '{}'\n",
                 dev.port,
                 cfg.display()
             );

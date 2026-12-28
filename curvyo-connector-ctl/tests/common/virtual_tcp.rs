@@ -79,12 +79,13 @@ impl VirtualTcp {
         String::from_utf8_lossy(&self.received.lock().unwrap()).into_owned()
     }
 
-    /// The lines that set a value (`$n=v`), in order.
+    /// The lines that set a value (`$n=v`), in order. A status request is the single byte `?`
+    /// with no line end, so it can stand before a line; a controller takes it out of the stream.
     pub fn writes(&self) -> Vec<String> {
         self.sent()
             .lines()
             .filter(|l| l.contains('='))
-            .map(str::to_owned)
+            .map(|l| l.trim_start_matches('?').to_owned())
             .collect()
     }
 }

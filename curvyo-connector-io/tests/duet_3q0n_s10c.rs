@@ -270,7 +270,13 @@ fn s10c_c05_a_held_row_a_range_the_owner_rule_and_the_log() {
         line.contains("duet:M92.Y")
             && line.contains("80.00 -> 81")
             && line.contains("config.g")
-            && line.contains("backups/Test_router/config.g."),
+            && line.contains(
+                &std::path::Path::new("backups")
+                    .join("Test_router")
+                    .join("config.g.")
+                    .to_string_lossy()
+                    .into_owned()
+            ),
         "{line}"
     );
     let write_message = Message::WriteSettings {
@@ -427,7 +433,8 @@ fn s10c_c04_a_file_that_reads_back_different_is_a_failure_with_the_backups_name(
         format!(
             "config.g was replaced, but it reads back different from what was sent. The original is in the backup {}",
             dir.path()
-                .join("backups/config.g.20261215T100000Z.bak")
+                .join("backups")
+                .join("config.g.20261215T100000Z.bak")
                 .display()
         )
     );

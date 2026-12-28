@@ -38,7 +38,8 @@ fn a1_a2_a_fresh_connector_is_in_maintenance_mode_and_answers_three_messages() {
     let Message::Ports { paths } = ports else {
         panic!("{ports:?}");
     };
-    assert!(paths.iter().all(|p| p.starts_with("/dev/")), "{paths:?}");
+    let prefix = if cfg!(windows) { "COM" } else { "/dev/" };
+    assert!(paths.iter().all(|p| p.starts_with(prefix)), "{paths:?}");
     // Nothing was written but the key, the lock and the one `advertise-unavailable` line of a
     // loopback listen (`specs/0173` criterion 28, `specs/crx6` C16).
     let mut names: Vec<_> = std::fs::read_dir(s.dir.path())

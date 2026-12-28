@@ -411,8 +411,13 @@ fn q5_q9_only_the_hash_of_the_token_is_on_disk() {
     let token = record.token.to_hex().to_string();
     let mut files = 0;
     for entry in std::fs::read_dir(dir.path()).unwrap() {
-        let bytes = std::fs::read(entry.unwrap().path()).unwrap();
+        let entry = entry.unwrap();
         files += 1;
+        // Windows refuses to read the lock file the running connector holds; it is empty.
+        if cfg!(windows) && entry.file_name() == "lock" {
+            continue;
+        }
+        let bytes = std::fs::read(entry.path()).unwrap();
         assert!(
             !String::from_utf8_lossy(&bytes).contains(&token),
             "the plain token is on disk"

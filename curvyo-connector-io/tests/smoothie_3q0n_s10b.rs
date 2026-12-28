@@ -474,7 +474,13 @@ fn s10b_c04_locks_ranges_pins_the_owner_rule_and_the_log() {
         line.contains("smoothie:alpha_steps_per_mm")
             && line.contains("80 -> 82")
             && line.contains("/sd/config")
-            && line.contains("backups/Test_laser/config."),
+            && line.contains(
+                &std::path::Path::new("backups")
+                    .join("Test_laser")
+                    .join("config.")
+                    .to_string_lossy()
+                    .into_owned()
+            ),
         "{line}"
     );
     // Only an owner writes.
