@@ -396,8 +396,9 @@ jobs:
       - name: cargo nextest
         shell: bash
         # Pull requests and pushes run the default profile; the nightly run adds the slow tests
-        # (`.config/nextest.toml`, docs/guides/test-suite.md).
-        run: cargo nextest run --workspace ${{ matrix.os != 'ubuntu-latest' && '--exclude curvyo-sync-server' || '' }} ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--profile nightly' || '' }} --status-level fail --no-fail-fast
+        # (`.config/nextest.toml`, docs/guides/test-suite.md). Windows leaves out the `budget`
+        # binaries: their clock is thread CPU time on Unix only (`tests/cpu_time`), wall time there.
+        run: cargo nextest run --workspace ${{ matrix.os != 'ubuntu-latest' && '--exclude curvyo-sync-server' || '' }} ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--profile nightly' || '' }} ${{ matrix.os == 'windows-latest' && '-E "not binary(=budget)"' || '' }} --status-level fail --no-fail-fast
 
   # Discovers the crates core-wasm32 below runs against, instead of a
   # hand-maintained list that silently misses a new crate: every workspace

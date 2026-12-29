@@ -4679,11 +4679,19 @@ then a test did not compile).
   - `d1_100_idle_sockets_from_one_address_leave_room_for_the_owner` is ignored: a `listen` on `[::]` takes IPv6 only on
     Windows (the system's default), so a connector set to `[::]` is not reachable over IPv4 there. Next step: decide
     whether the connector sets the socket to both families, then drop the `ignore`.
-  - `svg_export_golden` (`struct-use-03-t`) and `curvyo-stitchfonts-ctl` `catalogue_e15` (`curvyo-catalogue.json`) differ
-    from their goldens; the cause is not known. Both now print the first differing line.
-  - `shutdown_0169::a_member_a_stranger_and_maintenance_mode_cannot_shut_down` and
-    `send_to_machine::s19_a_transfer_that_was_cut_commits_nothing_and_the_retry_commits_once` failed at opening a second
-    connection; the handshake fix is the likely cure, not confirmed.
+  - `svg_export_golden` and `curvyo-stitchfonts-ctl` `catalogue_e15` are ignored on Windows (Frage jaa6): in
+    `struct-use-03-t` the centre of a frame turned by 45 degrees differs in its last digit (`31.750000000000007` for
+    `31.75`), in the catalogue one `stitch_sha256`. Frames and stitch files are computed with `f64::sin` and `cos`,
+    which are the platform's; only the modules of ADR 0029, 0068, 0073, 0080 and 0110 use `libm`. So a file written on
+    Windows is not byte-identical to the one Linux or macOS writes. Next step: the customer's answer to Frage jaa6.
+  - Time budgets are not checked on Windows: the nightly leaves out the `budget` binaries there (`ci.yml`) and
+    `acceptance_0115_random_tester::random_spiros...` is ignored. The budget clock is thread CPU time on Unix and wall
+    time elsewhere (`tests/cpu_time`); the run of 2026-12-29 missed two debug budgets by under 1 % (241.9 ms of 240 ms,
+    20.1 ms of 20 ms). Windows reports a thread's CPU time in steps of about 16 ms, too coarse for these budgets.
+  - `shutdown_0169::a_member_a_stranger_and_maintenance_mode_cannot_shut_down` still fails at opening a connection
+    (`os error 10054`, the connector closed it during the handshake); the other 39 failures of the first run are gone
+    (run of 2026-12-29: 5 of 27,404 failed). The cause is not known; the helper now reports the calling line. Next
+    step: read that line in the next nightly.
 - **Two single failures of the same run, fixed in the tests:** on macOS `locks_3q0n_s2::s2_c12` read a status request's
   `?` byte as part of the next line (the TCP double now takes it out, as a controller does); on Ubuntu
   `acceptance_yccg_a0_probe_tester::c128` read a file the running server had replaced since the listing.
