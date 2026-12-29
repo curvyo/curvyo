@@ -356,10 +356,10 @@ impl Context<'_> {
         for (k, &(first, last)) in runs.iter().enumerate() {
             let (_, start_point, start) = ends[(k + runs.len() - 1) % runs.len()];
             let (end, end_point, _) = ends[k];
-            if first == last && is_backwards(start, end) {
+            let Some(wraps) = self.wraps(&labels, first, last, start, end) else {
                 continue;
-            }
-            let mut span = self.span(labels[first].0, start, end);
+            };
+            let mut span = self.span(labels[first].0, start, end, wraps);
             if span.is_empty() {
                 continue;
             }
@@ -434,6 +434,41 @@ impl Context<'_> {
     /// Whether chord `b` is chord `a` or the next one on the same loop.
     fn follows(&self, (la, ia): Chord, (lb, ib): Chord) -> bool {
         la == lb && (ib == ia || ib == (ia + 1) % self.samples[la].len())
+    }
+
+    /// Whether the run of ring edges `first..=last`, from the crossing `start` to `end`, goes
+    /// round the end of its loop; `None` when it is a point. Its chords decide, not the order of
+    /// its crossings: where both crossings lie on one piece within a micrometre of each other
+    /// (a sub-grid notch of another loop at an acute tip, or the overlay keeping one crossing as
+    /// two ring vertices), rounding can put them in either order.
+    fn wraps(
+        &self,
+        labels: &[Chord],
+        first: usize,
+        last: usize,
+        start: Place,
+        end: Place,
+    ) -> Option<bool> {
+        if start.piece != end.piece {
+            return Some(end.piece < start.piece);
+        }
+        let n = labels.len();
+        let count = self.samples[labels[first].0].len();
+        let mut steps = 0;
+        let mut i = first;
+        while i != last {
+            let next = (i + 1) % n;
+            steps += (labels[next].1 + count - labels[i].1) % count;
+            i = next;
+        }
+        if steps >= count {
+            return Some(true);
+        }
+        if steps > 0 {
+            return Some(labels[last].1 < labels[first].1);
+        }
+        // All on one chord: forward along it, or a point where rounding put the end first.
+        (end.t >= start.t).then_some(false)
     }
 
     /// The whole of one loop, when a ring follows it once around without a crossing.
@@ -553,12 +588,12 @@ impl Context<'_> {
         }
     }
 
-    /// The pieces of loop `lp` from `start` forward to `end`, cut at both.
-    fn span(&self, lp: usize, start: Place, end: Place) -> Vec<PathSeg> {
+    /// The pieces of loop `lp` from `start` forward to `end`, cut at both, round the end of the
+    /// loop when `wraps`.
+    fn span(&self, lp: usize, start: Place, end: Place, wraps: bool) -> Vec<PathSeg> {
         let pieces = &self.loops[lp];
         let count = pieces.len();
         let mut out = Vec::new();
-        let wraps = end.piece < start.piece || (end.piece == start.piece && end.t < start.t);
         if !wraps && end.piece == start.piece {
             push_part(&mut out, &pieces[start.piece], start.t, end.t);
             return out;
@@ -574,13 +609,6 @@ impl Context<'_> {
         push_part(&mut out, &pieces[end.piece], 0.0, end.t);
         out
     }
-}
-
-/// Whether `end` lies before `start` on the same piece. For a run of one ring edge, which stays
-/// on one chord, that is not a trip around the loop: the overlay kept the crossing of the same two
-/// pieces as two ring vertices, rounding put the second one back, and the run is a point.
-fn is_backwards(start: Place, end: Place) -> bool {
-    end.piece == start.piece && end.t < start.t
 }
 
 /// The arc length of `pieces`, to [`ARC_ACCURACY_MM`] per piece.
