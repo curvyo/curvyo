@@ -1641,3 +1641,36 @@ fn prop_regression_closed_round_join_hole_falls_back() {
     ];
     assert_polyline_matches(&raw, true, 2.905740668033855, 100, 0);
 }
+
+/// Regression for the property test above (issue 782): a closed triangle whose nodes lie almost
+/// on one line (width 0.84 mm, Miter, Butt). At the 2 degree tip the inner loop's bevel corner
+/// lies within a micrometre of the outer loop's edge and leaves a sub-grid notch in the overlay's
+/// ring; the outer loop's run then starts and ends on that one edge and must still go once
+/// around the loop, not shrink to the micrometre between its two crossings.
+#[test]
+#[allow(clippy::unreadable_literal)] // proptest's shrunk values, verbatim
+fn prop_regression_closed_thin_triangle_miter() {
+    let raw = [
+        (0.9096214480200445, 32.97560100848484),
+        (2.3377953881129256, 31.25810802412413),
+        (7.436237027981538, 1.3734284205736127),
+    ];
+    assert_polyline_matches(&raw, true, 0.8364982312398399, 0, 0);
+}
+
+/// Regression for the property test above: an open polyline (width 1.33 mm, Miter, Round cap)
+/// where the overlay keeps one crossing of two pieces as two ring vertices 0.012 mm apart. The
+/// run between them starts and ends at that crossing, rounding put its end 4e-12 before its
+/// start on the piece, and it must stay a point, not go once around the loop (a doubled outline,
+/// winding 2).
+#[test]
+#[allow(clippy::unreadable_literal)] // proptest's shrunk values, verbatim
+fn prop_regression_crossing_kept_twice_is_a_point() {
+    let raw = [
+        (3.9705202207044974, 21.207810438214867),
+        (24.327309508940175, 6.888626272590791),
+        (5.518280152415513, 35.78686079647994),
+        (1.975888896121143, 2.380264593712986),
+    ];
+    assert_polyline_matches(&raw, false, 1.328662482466082, 0, 17);
+}
