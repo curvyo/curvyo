@@ -9,7 +9,7 @@ all of them costs 13 400 s of summed test time. 411 tests (2 %) cost 81 % of tha
 | Run | Command | Runs |
 |---|---|---|
 | Local gate, pull request, push to `main` | `cargo nextest run --workspace` | the default profile: 18 748 tests, 6 min of test run on 12 cores (20 min before) |
-| Nightly (02:30 UTC) and `workflow_dispatch` | `cargo nextest run --workspace --profile nightly` | every test, on ubuntu, windows and macos |
+| Nightly (02:30 UTC) and `workflow_dispatch` | `cargo nextest run --workspace --profile nightly` | every test, on ubuntu, windows and macos; windows leaves out the `budget` binaries (their clock is thread CPU time on Unix only, wall time there) |
 | Nightly | the `performance budgets (release)` job | the time budgets, in a release build |
 | Nightly | the `frontend e2e (nightly)` job | the frontend tests that drive a browser |
 

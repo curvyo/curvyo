@@ -92,6 +92,7 @@ impl Service {
     }
 
     /// A connection without a login, trusting the key it is shown.
+    #[track_caller]
     pub fn insecure(&self) -> Connection {
         connect(&self.address(), PinMode::Capture, CONNECT_TIMEOUT).unwrap()
     }
@@ -109,6 +110,7 @@ impl Service {
     }
 
     /// Sets the connector up with the fake controller; the owner's connection and token.
+    #[track_caller]
     pub fn setup(&self, lines_per_second: u32) -> (Connection, Token) {
         let mut connection = self.insecure();
         let answer = self.apply(&mut connection, fake_config(lines_per_second));

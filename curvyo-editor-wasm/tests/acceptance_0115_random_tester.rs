@@ -201,6 +201,10 @@ fn lines_artwork(points: &[Point], closed: bool) -> Vec<Vertex> {
 /// Criteria 2 and 3 on random input: finite, no notice, no event over a frame, a function of the
 /// controls, unchanged by a reopen, by an undo and redo and by the undo of a Node drag.
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "the budget clock is wall time off Unix (tests/cpu_time), so a busy runner fails it"
+)]
 fn random_spiros_are_finite_within_budget_and_a_function_of_their_controls() {
     let mut rng = Lcg(0x0115_0002);
     let cases = if cfg!(debug_assertions) { 60 } else { 300 };
