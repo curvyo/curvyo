@@ -115,3 +115,5 @@ Options for versioning:
   decision 2's rule and by the conformance case "an old-minor client gets no new message".
 
 Note 2026-12-27: ADR [nht4](nht4-machine-tool-table-held-by-the-connector.md) adds three minor messages, `GetToolTable`, `SetToolTable` and `ToolTable`, as additions under decision 2.
+
+Note 2026-12-30: ADR [zc4t](zc4t-looping-frame-and-frame-power-in-the-connector.md) adds the optional fields `SubmitJob.looped`, `SubmitJob.replaces` and `Welcome.frame`, the messages `FrameKeep` and `FrameLoopEnd` and the variant `RejectReason::FramePower`. Until the minors are built, `Welcome.frame` is how a client knows them; they become one minor then.
