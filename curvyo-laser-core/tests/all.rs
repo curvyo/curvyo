@@ -175,6 +175,8 @@ mod raster_job;
 mod reference_marks_x0k2;
 #[path = "settings_goldens.rs"]
 mod settings_goldens;
+#[path = "stored_point_0140.rs"]
+mod stored_point_0140;
 #[path = "tabs_document_goldens.rs"]
 mod tabs_document_goldens;
 #[path = "tabs_goldens.rs"]

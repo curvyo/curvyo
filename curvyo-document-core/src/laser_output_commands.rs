@@ -20,6 +20,25 @@ pub const SET_START_HEAD_POSITION_COMMIT_LABEL: &str = "set_start_head_position"
 pub const SET_START_HOME_THEN_ORIGIN_COMMIT_LABEL: &str = "set_start_home_then_origin";
 /// The label of Start set to User origin (`specs/0118` criterion 30).
 pub const SET_START_USER_ORIGIN_COMMIT_LABEL: &str = "set_start_user_origin";
+/// The label of Start set to Stored point (`specs/0140` criterion 12).
+pub const SET_START_STORED_POINT_COMMIT_LABEL: &str = "set_start_stored_point";
+/// The label of the stored point Start names being picked (`specs/0140` criterion 12).
+pub const SET_START_POINT_COMMIT_LABEL: &str = "set_start_point";
+/// The label of the pressed anchor: `set_anchor_<spelling>` with the spellings of
+/// `BoxAnchor::key`, and [`SET_ANCHOR_NONE_COMMIT_LABEL`] for none (`specs/0140` criterion 11).
+pub const SET_ANCHOR_COMMIT_LABELS: [(&str, &str); 9] = [
+    ("top_left", "set_anchor_top_left"),
+    ("top_centre", "set_anchor_top_centre"),
+    ("top_right", "set_anchor_top_right"),
+    ("left_middle", "set_anchor_left_middle"),
+    ("centre", "set_anchor_centre"),
+    ("right_middle", "set_anchor_right_middle"),
+    ("bottom_left", "set_anchor_bottom_left"),
+    ("bottom_centre", "set_anchor_bottom_centre"),
+    ("bottom_right", "set_anchor_bottom_right"),
+];
+/// The label of the anchor released.
+pub const SET_ANCHOR_NONE_COMMIT_LABEL: &str = "set_anchor_none";
 /// The label of the user origin stored with Start User origin (`specs/0118` criterion 29).
 pub const SET_USER_ORIGIN_COMMIT_LABEL: &str = "set_user_origin";
 /// The label of the user origin typed in the X, Y row (`specs/0118` W43), its own step "User origin".
@@ -116,6 +135,43 @@ impl Document {
     ) -> Result<bool, OperationError> {
         let value = value.map(crate::manufacturing_codec::loro_of);
         self.write_output_register(id, field, value, label)
+    }
+
+    /// Writes several registers `(field, value)` of the page in one step `label` (a `None` value
+    /// deletes the register): a page point's edit and the Start link that follows it undo
+    /// together. `Ok(false)` when every register already holds its value.
+    ///
+    /// # Errors
+    /// [`OperationError::NoSuchManufacturing`].
+    pub fn set_process_registers(
+        &self,
+        id: NodeId,
+        writes: &[(&str, Option<&serde_json::Value>)],
+        label: &str,
+    ) -> Result<bool, OperationError> {
+        let mut changed = false;
+        for (field, value) in writes {
+            let (meta, key) = self.output_register(id, field)?;
+            let value = value.map(crate::manufacturing_codec::loro_of);
+            let stored = match meta.get(&key) {
+                Some(ValueOrContainer::Value(value)) => Some(value),
+                Some(ValueOrContainer::Container(_)) => Some(LoroValue::Null),
+                None => None,
+            };
+            if stored == value {
+                continue;
+            }
+            match value {
+                Some(value) => meta.insert(&key, value),
+                None => meta.delete(&key),
+            }
+            .map_err(|_| OperationError::NoSuchManufacturing)?;
+            changed = true;
+        }
+        if changed {
+            self.commit_with_label(label);
+        }
+        Ok(changed)
     }
 
     /// The save refresh of process registers (ADR 0054 §3, `specs/0160-embroidery` `adrs.md`

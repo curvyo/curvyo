@@ -260,6 +260,7 @@ pub fn check_text(issue: &Issue, names: &Names) -> CheckText {
         ),
         Cause::MachineDamaged => CheckText::plain("The machine profile of this page is damaged."),
         Cause::StartDamaged => CheckText::led("Start", " is damaged. Pick one above."),
+        Cause::StartPointMissing => CheckText::led("Start point", " is missing. Pick one above."),
         Cause::NothingRuns => CheckText::plain("Nothing runs. Assign items to an operation."),
         Cause::GenericLaser => {
             CheckText::plain("The machine is Generic laser; its limits may not match yours.")
@@ -435,6 +436,7 @@ pub const fn start_text(start: Start) -> &'static str {
         Start::HeadPosition => "Head position",
         Start::HomeThenOrigin => "Home, then machine origin",
         Start::UserOrigin => "User origin",
+        Start::StoredPoint => "Stored point",
     }
 }
 

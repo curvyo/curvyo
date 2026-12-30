@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::job_anchor::{BurnBox, Placement, anchor, burn_box, shift};
+use crate::job_anchor::{BurnBox, Placement, anchor_of, burn_box, shift_from};
 use crate::job_input::{BlockInput, JobInput, LeafGeometry, PointUm, um_of_mm};
 use crate::job_motion::Motion;
 use crate::job_moves::{Block, Frame, Job, build_moves, running_z_um};
@@ -15,6 +15,7 @@ use crate::job_reference_marks::marks_of;
 use crate::machine_profile::ProfileValues;
 use crate::material_record::MaterialRead;
 use crate::output_settings::Start;
+use crate::start_place::StartPoint;
 
 /// The job and what the gate reads besides it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -221,7 +222,7 @@ fn add_moves(built: &mut Built, frame: Frame, input: &JobInput) {
         .cloned()
         .zip(built.plans.iter().flatten().map(AsRef::as_ref))
         .collect();
-    let place = placement(frame, input.start, input.user_origin, &pairs);
+    let place = placement(frame, input, &pairs);
     let marks = (!input.start.relative())
         .then(|| {
             let blocks: Vec<Block> = pairs.iter().map(|(b, _)| b.clone()).collect();
@@ -237,25 +238,37 @@ fn add_moves(built: &mut Built, frame: Frame, input: &JobInput) {
     built.job.sweeps = moves.sweeps;
 }
 
-/// Where the job of `pairs` stands (`specs/0118` O5): planned as for Machine origin; with User
-/// origin and a point, the box of every burn path point and sweep end is moved so its anchor
-/// lands on the point, and the job starts and ends there.
-fn placement(
-    frame: Frame,
-    start: Start,
-    origin: Option<PointUm>,
-    pairs: &[(Block, &Plan)],
-) -> Placement {
+/// Where the job of `pairs` stands (`specs/0118` O5, `specs/0140` criteria 11, 12): planned as
+/// for Machine origin; with User origin or Stored point and a place for it, the box of every
+/// burn path point and sweep end is moved so its anchor (the pressed one, else the origin
+/// corner) lands on the point, and the job starts and ends there; with Head position and a
+/// pressed anchor the job starts and ends at that point of its box.
+fn placement(frame: Frame, input: &JobInput, pairs: &[(Block, &Plan)]) -> Placement {
     let at_origin = Placement::at_origin(frame);
-    let (Start::UserOrigin, Some(origin)) = (start, origin) else {
-        return at_origin;
+    let target = match input.start {
+        Start::UserOrigin => input.user_origin,
+        Start::StoredPoint => match input.start_point {
+            StartPoint::At(at) => Some(at),
+            StartPoint::None | StartPoint::Missing => None,
+        },
+        _ => None,
     };
     let Some(b) = plan_box(pairs) else {
         return at_origin;
     };
-    Placement {
-        home: anchor(b, frame.corner),
-        shift: shift(frame, b, origin),
+    let from = anchor_of(b, input.anchor, frame.corner);
+    match (input.start, target) {
+        (Start::HeadPosition, _) if input.anchor.is_some() => Placement {
+            home: from,
+            shift: PointUm::default(),
+            head_anchored: true,
+        },
+        (_, Some(origin)) => Placement {
+            home: from,
+            shift: shift_from(frame, from, origin),
+            head_anchored: false,
+        },
+        _ => at_origin,
     }
 }
 

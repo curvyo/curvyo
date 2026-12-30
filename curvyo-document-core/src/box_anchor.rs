@@ -118,4 +118,39 @@ impl BoxAnchor {
             Self::Centre => "Centre",
         }
     }
+
+    /// The spelling a file stores for this anchor (`specs/0140-laser-positioning` `adrs.md` P4).
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::TopLeft => "top_left",
+            Self::TopCentre => "top_centre",
+            Self::TopRight => "top_right",
+            Self::LeftMiddle => "left_middle",
+            Self::Centre => "centre",
+            Self::RightMiddle => "right_middle",
+            Self::BottomLeft => "bottom_left",
+            Self::BottomCentre => "bottom_centre",
+            Self::BottomRight => "bottom_right",
+        }
+    }
+
+    /// The anchor a stored spelling names.
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|anchor| anchor.key() == key)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_anchor_round_trips_through_its_stored_spelling() {
+        for anchor in BoxAnchor::ALL {
+            assert_eq!(BoxAnchor::from_key(anchor.key()), Some(anchor));
+        }
+        assert_eq!(BoxAnchor::from_key("middle"), None);
+    }
 }

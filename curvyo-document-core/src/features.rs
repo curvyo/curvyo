@@ -54,6 +54,9 @@ pub const LASER_REFERENCE_MARKS_KEY: &str = "x.curvyo.laser.reference_marks";
 /// The laser page register of the page's reference points (`specs/0140-laser-positioning` `adrs.md`
 /// P4): a list of `{"name", "at_um": [x, y]}`; absent while the list is empty.
 pub const LASER_REFERENCE_POINTS_KEY: &str = "x.curvyo.laser.reference_points";
+/// The laser page's Start register; its object form (a stored point or an anchor) belongs to the
+/// feature `laser.stored_points`.
+pub const LASER_START_KEY: &str = "x.curvyo.laser.start";
 
 /// The CNC page register of the Reference marks (`specs/x0k2-continue-job` adrs X14): absent is off,
 /// `{"on": true}` the default places, `{"on": true, "at_um": [[x, y], [x, y]]}` a moved pair in page µm.

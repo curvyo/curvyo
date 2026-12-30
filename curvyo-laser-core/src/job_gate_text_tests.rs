@@ -177,6 +177,7 @@ fn the_start_options_read_as_the_ux_notes() {
             "Machine origin",
             "Head position",
             "Home, then machine origin",
+            "Stored point",
             "User origin"
         ]
     );

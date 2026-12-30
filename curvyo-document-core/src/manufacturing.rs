@@ -766,7 +766,7 @@ fn anchored_frame(page: &Page, size: DocumentSize, anchor: PageAnchor) -> (Vec2,
 }
 
 /// The Start register of `manufacturing` when `change` puts another machine on the page while
-/// Start is User origin: a point taken from one head is no place on another, so Start returns to
+/// Start is User origin or Stored point: a point taken from one head is no place on another, so Start returns to
 /// Machine origin in the same step and the point stays (`specs/0118` O9, Frage 345 C). Edits and
 /// a pick of the same record keep it.
 fn user_origin_reset(
@@ -776,9 +776,17 @@ fn user_origin_reset(
 ) -> Option<String> {
     let key = format!("x.{}.start", manufacturing.process);
     let other = manufacturing.profile.as_ref().and_then(|p| p.get("id")) != profile.get("id");
-    let user_origin =
-        manufacturing.process_values.get(&key) == Some(&serde_json::Value::from("user_origin"));
-    (change == ProfileChange::Pick && other && user_origin).then_some(key)
+    // Plain `"user_origin"`, or the object form of User origin or Stored point (`specs/0140`
+    // W45): the object's `start` names the value.
+    let places = match manufacturing.process_values.get(&key) {
+        Some(serde_json::Value::String(start)) => start == "user_origin",
+        Some(serde_json::Value::Object(object)) => matches!(
+            object.get("start").and_then(serde_json::Value::as_str),
+            Some("user_origin" | "stored_point")
+        ),
+        _ => false,
+    };
+    (change == ProfileChange::Pick && other && places).then_some(key)
 }
 
 #[cfg(test)]

@@ -187,17 +187,25 @@ pub(crate) fn laser_reference_marks(document: &Document) -> bool {
 }
 
 /// `laser.stored_points`: a laser page holds a non-empty list of reference points
-/// (`specs/0140-laser-positioning` criterion 15, `adrs.md` P4). An empty list is never written.
+/// (`specs/0140-laser-positioning` criterion 15, `adrs.md` P4), or its Start is written as an
+/// object (Stored point or an anchor). An empty list is never written.
 pub(crate) fn laser_stored_points(document: &Document) -> bool {
     document
         .manufacturings()
         .iter()
         .filter(|m| m.process == LASER)
         .any(|m| {
-            m.process_values
+            let points = m
+                .process_values
                 .get(crate::features::LASER_REFERENCE_POINTS_KEY)
                 .and_then(Value::as_array)
-                .is_some_and(|points| !points.is_empty())
+                .is_some_and(|points| !points.is_empty());
+            // The object form of Start (a stored point or an anchor) is read by this feature only.
+            let object_start = m
+                .process_values
+                .get(crate::features::LASER_START_KEY)
+                .is_some_and(Value::is_object);
+            points || object_start
         })
 }
 
