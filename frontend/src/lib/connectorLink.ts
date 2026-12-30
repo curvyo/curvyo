@@ -83,7 +83,7 @@ const REAL_TIMERS: SendTimers = {
 /** What the page shows of one profile's connector. */
 export interface LinkEntry {
   link: Link;
-  paired: { connectorName: string; fingerprint: string } | null;
+  paired: { connectorName: string; fingerprint: string; thisComputer?: boolean } | null;
   noStore: boolean;
   /** The last test reached a connector in maintenance mode, which takes no pairing. */
   maintenance: boolean;
@@ -183,7 +183,7 @@ export type PageSendAnswer =
 
 type PairingState =
   | { kind: "none" }
-  | { kind: "paired"; connectorName: string; fingerprint: string }
+  | { kind: "paired"; connectorName: string; fingerprint: string; thisComputer?: boolean }
   | { kind: "noStore" }
   | { kind: "failed"; message: string };
 
@@ -448,13 +448,13 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
   /** Reads the pairing and one status of a profile; starts the host's watcher when it connects. */
   const bootstrap = async (profileId: string, address: string) => {
     const stored = await host
-      .invoke<PairingState>("connector_pairing", { profileId })
+      .invoke<PairingState>("connector_pairing", { profileId, address })
       .catch((): PairingState => ({ kind: "failed", message: "The pairing could not be read" }));
     if (!consumers.has(profileId)) return;
     if (stored.kind === "paired") {
       patch(profileId, {
         link: "paired",
-        paired: { connectorName: stored.connectorName, fingerprint: stored.fingerprint },
+        paired: { connectorName: stored.connectorName, fingerprint: stored.fingerprint, thisComputer: stored.thisComputer },
       });
       if (address !== "") await read(profileId, address);
     } else if (stored.kind === "none") {

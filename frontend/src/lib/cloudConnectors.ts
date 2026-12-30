@@ -341,7 +341,7 @@ export function pathOf(profileId: string): "cloud" | "lan" | null {
  * LAN test answered within 2 s. */
 export function lanCheck(invoke: <T>(command: string, args?: Record<string, unknown>) => Promise<T>, addressOf: (profileId: string) => string) {
   return async (profileId: string, recordSpki: string | null): Promise<boolean> => {
-    const pairing: { kind: string; fingerprint?: string } = await invoke<{ kind: string; fingerprint?: string }>("connector_pairing", { profileId }).catch(() => ({ kind: "failed" }));
+    const pairing: { kind: string; fingerprint?: string } = await invoke<{ kind: string; fingerprint?: string }>("connector_pairing", { profileId, address: addressOf(profileId) }).catch(() => ({ kind: "failed" }));
     if (pairing.kind !== "paired" || !sameConnector(pairing.fingerprint ?? null, recordSpki)) return false;
     const address = addressOf(profileId);
     if (address === "") return false;

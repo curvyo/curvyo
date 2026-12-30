@@ -22,12 +22,12 @@ import {
 /** What the host knows of a stored pairing. */
 type PairingState =
   | { kind: "none" }
-  | { kind: "paired"; connectorName: string; fingerprint: string }
+  | { kind: "paired"; connectorName: string; fingerprint: string; thisComputer?: boolean }
   | { kind: "noStore" }
   | { kind: "failed"; message: string };
 
 export interface ConnectorLinkModel {
-  paired: { connectorName: string; fingerprint: string } | null;
+  paired: { connectorName: string; fingerprint: string; thisComputer?: boolean } | null;
   /** This computer has no credential store: pairing cannot work, so the Pair row is not shown. */
   noStore: boolean;
   /** The last test reached a connector in maintenance mode: no Pair row (`specs/0128` UX notes 8.4). */
@@ -114,14 +114,14 @@ export function useConnectorLink(profileId: string | null, address: string, enab
       return;
     }
     void (async () => {
-      const stored = await connectorHost.invoke<PairingState>("connector_pairing", { profileId }).catch(
+      const stored = await connectorHost.invoke<PairingState>("connector_pairing", { profileId, address }).catch(
         (): PairingState => ({ kind: "failed", message: "The pairing could not be read" }),
       );
       if (mine !== generation.current) return;
       if (stored.kind === "paired") {
         linkStore.patch(profileId, {
           link: "paired",
-          paired: { connectorName: stored.connectorName, fingerprint: stored.fingerprint },
+          paired: { connectorName: stored.connectorName, fingerprint: stored.fingerprint, thisComputer: stored.thisComputer },
         });
         if (address !== "") {
           setLine({ text: "Testing", failure: false });

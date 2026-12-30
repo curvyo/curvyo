@@ -316,6 +316,8 @@ function TrustBlock({ model, path, onForget }: { model: ConnectorLinkModel; path
         <span className="min-w-0 truncate text-[var(--toolbar-icon)]" title={paired.connectorName}>
           {paired.connectorName}
         </span>
+        {/* This computer's connector is the app's own: no row forgets its pairing (`specs/crx6`). */}
+        {paired.thisComputer ? null : (
         <Tooltip side="left" content={name}>
           <button
             type="button"
@@ -333,6 +335,7 @@ function TrustBlock({ model, path, onForget }: { model: ConnectorLinkModel; path
             <Unlink {...GLYPH} />
           </button>
         </Tooltip>
+        )}
       </dd>
       {model.session?.ownerLabel ? (
         <>

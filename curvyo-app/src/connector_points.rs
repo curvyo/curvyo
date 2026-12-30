@@ -97,7 +97,7 @@ pub(crate) fn connector_points(
     address: String,
     request: PointsRequest,
 ) -> PointsAnswer {
-    let record = match load_record(&app, &open, &profile_id) {
+    let record = match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => record,
         Err(error) => {
             return PointsAnswer::Failed {
@@ -109,7 +109,7 @@ pub(crate) fn connector_points(
         &address,
         DEFAULT_PORT,
         &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id),
+        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
     ) {
         Ok(opened) => opened,
         Err(e) => return failed(e),
@@ -147,7 +147,7 @@ pub(crate) fn connector_path_hold(
     address: String,
     legs: Vec<Leg>,
 ) -> CommandAnswer {
-    let record = match load_record(&app, &open, &profile_id) {
+    let record = match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => record,
         Err(error) => return CommandAnswer::Failed { error },
     };
@@ -155,7 +155,7 @@ pub(crate) fn connector_path_hold(
         &address,
         DEFAULT_PORT,
         &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id),
+        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
     ) {
         Ok((connection, status)) => connector.holds.start_message(
             &profile_id,

@@ -18,8 +18,9 @@ use curvyo_connector_io::token::Token;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::connector::{ConnectorState, client_name, load_record, record_name, valid_id};
+use crate::connector::{ConnectorState, client_name, load_record, valid_id};
 use crate::connector_link::LinkError;
+use crate::connector_own::store_name;
 use crate::device_keys::{OpenStore, StoreProblem};
 
 /// One text row of a read-only form.
@@ -356,7 +357,7 @@ pub(crate) fn connector_setup_read(
     profile_id: String,
     address: String,
 ) -> SetupAnswer {
-    let record = match load_record(&app, &open, &profile_id) {
+    let record = match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => record,
         Err(error) => return SetupAnswer::Failed { error },
     };
@@ -364,7 +365,7 @@ pub(crate) fn connector_setup_read(
         &address,
         DEFAULT_PORT,
         &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id),
+        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
     ) {
         Ok((mut connection, _status)) => read(&mut connection),
         Err(e) => failed(e),
@@ -381,14 +382,14 @@ pub(crate) fn connector_setup_apply(
     address: String,
     settings: LocalSettings,
 ) -> SetupAnswer {
-    let record = match load_record(&app, &open, &profile_id) {
+    let record = match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => record,
         Err(error) => return SetupAnswer::Failed { error },
     };
     // A renewed token is stored at once and the rename below keeps it, not the old one.
     let renewed = std::cell::RefCell::new(None);
     let keep = |next: &PairingRecord| {
-        crate::connector_token::keeper(&app, &open, &profile_id)(next);
+        crate::connector_token::keeper(&app, &open, &profile_id, &address)(next);
         *renewed.borrow_mut() = Some(crate::connector_token::with_token(next, &next.token));
     };
     let mut connection =
@@ -409,9 +410,8 @@ pub(crate) fn connector_setup_apply(
             token: record.token,
             connector_name: name.to_owned(),
         };
-        let stored = open.with_keychain(&app, |store| {
-            store.set(&record_name(&profile_id), &renamed.to_bytes())
-        });
+        let slot = store_name(&app, &open, &profile_id, &address);
+        let stored = open.with_keychain(&app, |store| store.set(&slot, &renamed.to_bytes()));
         match stored {
             Ok(Ok(())) => {}
             Ok(Err(e)) => eprintln!("curvyo connector: the new name could not be stored: {e}"),
@@ -507,9 +507,10 @@ pub(crate) fn connector_setup_first(
         };
     }
     let store_ready = || open.with_keychain(&app, |_| ()).map_err(store_problem);
-    let save = |record: &PairingRecord| match open.with_keychain(&app, |store| {
-        store.set(&record_name(&profile_id), &record.to_bytes())
-    }) {
+    let slot = store_name(&app, &open, &profile_id, &address);
+    let save = |record: &PairingRecord| match open
+        .with_keychain(&app, |store| store.set(&slot, &record.to_bytes()))
+    {
         Ok(Ok(())) => Ok(()),
         Ok(Err(e)) => Err(SetupAnswer::Failed {
             error: LinkError::other(&e),

@@ -180,7 +180,7 @@ pub(crate) fn connector_write_settings(
     reason: Option<WriteReason>,
     file_base: Option<FileHash>,
 ) -> WriteAnswer {
-    let record = match load_record(&app, &open, &profile_id) {
+    let record = match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => record,
         Err(error) => {
             return WriteAnswer::Failed {
@@ -192,7 +192,7 @@ pub(crate) fn connector_write_settings(
         &address,
         DEFAULT_PORT,
         &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id),
+        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
     ) {
         Ok((connection, _)) => connection,
         Err(e) => return write_failed(e),
@@ -243,7 +243,7 @@ pub(crate) fn connector_read_settings(
     profile_id: String,
     address: String,
 ) -> ReadAnswer {
-    let record = match load_record(&app, &open, &profile_id) {
+    let record = match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => record,
         Err(error) => {
             return ReadAnswer::Failed {
@@ -255,7 +255,7 @@ pub(crate) fn connector_read_settings(
         &address,
         DEFAULT_PORT,
         &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id),
+        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
     ) {
         Ok((mut connection, _)) => ask(&mut connection),
         Err(e) => failed(e),

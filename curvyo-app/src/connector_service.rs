@@ -140,7 +140,7 @@ pub(crate) fn connector_service_command(
     address: String,
     call: ServiceCall,
 ) -> ServiceAnswer {
-    let record = match load_record(&app, &open, &profile_id) {
+    let record = match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => record,
         Err(error) => return ServiceAnswer::Failed { error },
     };
@@ -148,7 +148,7 @@ pub(crate) fn connector_service_command(
         &address,
         DEFAULT_PORT,
         &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id),
+        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
     ) {
         Ok((mut connection, _status)) => run(&mut connection, &call),
         Err(e) => ServiceAnswer::Failed { error: e.into() },

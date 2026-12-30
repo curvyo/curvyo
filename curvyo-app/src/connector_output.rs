@@ -50,7 +50,7 @@ pub(crate) fn connector_set_output(
     output: u16,
     value: u8,
 ) -> SwitchAnswer {
-    let record = match load_record(&app, &open, &profile_id) {
+    let record = match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => record,
         Err(error) => return SwitchAnswer::Failed { error },
     };
@@ -58,7 +58,7 @@ pub(crate) fn connector_set_output(
         &address,
         DEFAULT_PORT,
         &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id),
+        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
     ) {
         Ok((mut connection, _status)) => match connection.set_output_call(output, value) {
             Ok(Some((code, message))) => SwitchAnswer::Refused {

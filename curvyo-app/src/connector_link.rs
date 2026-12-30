@@ -311,6 +311,8 @@ impl CommandAnswer {
 pub(crate) struct PairingView {
     pub(crate) connector_name: String,
     pub(crate) fingerprint: String,
+    /// The app's pairing with the connector on this computer: no row's Forget removes it.
+    pub(crate) this_computer: bool,
 }
 
 #[cfg(test)]

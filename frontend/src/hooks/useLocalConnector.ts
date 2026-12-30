@@ -13,6 +13,7 @@ import {
   type LocalView,
   STOPPING,
   addressPort,
+  addressToFill,
   addressWithPort,
   appliesAtNextStart,
   jobRuns,
@@ -116,14 +117,27 @@ export function useLocalConnector({ profileId, profileName, address, stored, fam
     writeDraft(next);
   }, []);
 
+  // Curvyo's own connector runs and the row names none: the row gets its address, as at Start,
+  // so its link and jobs reach it too (`specs/crx6`).
+  const fillAddress = useCallback(
+    (status: LocalView | null) => {
+      const address = addressToFill(status?.status ?? null, addressRef.current, formRef.current.listenPort);
+      if (address === null) return;
+      addressRef.current = address;
+      onAddress(address);
+    },
+    [onAddress],
+  );
+
   const refresh = useCallback(async () => {
     if (workingRef.current !== null) return;
-    const next = await invoke<LocalView>("connector_local_status", { profileId }).catch((): null => null);
+    const next = await invoke<LocalView>("connector_local_status").catch((): null => null);
     const file = await invoke<HostSettings | null>("connector_local_settings").catch((): null => null);
     const other = await invoke<SetupView | null>("connector_local_other_kind").catch((): null => null);
     if (workingRef.current !== null) return;
     setOtherKind(other);
     if (next !== null) setView(next);
+    fillAddress(next);
     setFileForm(file === null ? null : formOf(file));
     if (other?.kind === "fixed") {
       // A mark set while the app is open: the file's frozen values replace what was typed before.
@@ -131,7 +145,7 @@ export function useLocalConnector({ profileId, profileName, address, stored, fam
       if (JSON.stringify(frozen) !== JSON.stringify(formRef.current)) setForm(frozen);
       setRefusedKeys((old) => (FROZEN_ISSUES.some((key) => old.has(key)) ? new Set([...old].filter((key) => !FROZEN_ISSUES.includes(key))) : old));
     }
-  }, [profileId, setForm]);
+  }, [setForm, fillAddress]);
 
   // The first read: the file's values, or the draft of a running connector, or the stored port.
   useEffect(() => {
@@ -140,7 +154,7 @@ export function useLocalConnector({ profileId, profileName, address, stored, fam
       const found = await detect();
       const [file, first, other] = await Promise.all([
         invoke<HostSettings | null>("connector_local_settings").catch((): null => null),
-        invoke<LocalView>("connector_local_status", { profileId }).catch((): null => null),
+        invoke<LocalView>("connector_local_status").catch((): null => null),
         invoke<SetupView | null>("connector_local_other_kind").catch((): null => null),
       ]);
       if (!live) return;
@@ -158,6 +172,7 @@ export function useLocalConnector({ profileId, profileName, address, stored, fam
       setFormState(initial);
       setFileForm(file === null ? null : formOf(file));
       setView(first);
+      fillAddress(first);
       setReady(true);
     })();
     return () => {
@@ -225,7 +240,7 @@ export function useLocalConnector({ profileId, profileName, address, stored, fam
     async (stopRunning: boolean) => {
       if (workingRef.current !== null) return;
       setWorking("stop");
-      const answer = await invoke<LocalView>("connector_local_stop", { profileId, stopRunning }).catch(
+      const answer = await invoke<LocalView>("connector_local_stop", { stopRunning }).catch(
         (): null => null,
       );
       setWorking(null);
@@ -234,7 +249,7 @@ export function useLocalConnector({ profileId, profileName, address, stored, fam
       setJobSeen(answer.jobRunning);
       await refresh();
     },
-    [profileId, refresh],
+    [refresh],
   );
 
   const kind = view?.status.kind ?? null;
