@@ -29,7 +29,10 @@ a customer answer. One branch `story/laser-positioning`, one PR (customer, 2026-
 - The profile field is `FramePermille` (`bounded_integer!` in `curvyo-laser-core/src/machine_profile.rs`,
   0 to 50, default 0, as `PulsePermille`).
 - It is **record-only**. Record format 18 in `machine_profile_file.rs`, key
-  `frame_power_permille`, written only when above 0. It is not in the page's profile copy
+  `frame_power_permille`. A record is written as 18 only when frame power is above 0 (otherwise
+  as 17 or below, as the writer already picks the lowest format that holds the content), and the
+  key in an older record is damaged. So a synced profile (`0116`) without frame power stays
+  readable on an older device. It is not in the page's profile copy
   (`machine_profile_copy.rs`), just as the profile points are not. That leaves no project-file
   feature, and criterion 15 already says "in the profile record". The session passes it to
   `write_frame(format, job, shape, power)` from the record it holds.
@@ -52,7 +55,7 @@ a customer answer. One branch `story/laser-positioning`, one PR (customer, 2026-
 - Old and new connector: see zc4t decision 2. The Loop toggle stays present and is greyed with a
   cause when `Welcome.frame` is absent. This amends LP3 "never greyed", and the wording is UX's.
 - Files: `curvyo-connector-core/src/machine/{frame,frame_loop,mod}.rs` (`frame_loop.rs` new),
-  `message/mod.rs`, `curvyo-connector-io/src/grbl/{frame,controller/job}.rs`,
+  `message/mod.rs`, `access.rs`, `curvyo-connector-io/src/grbl/{frame,controller/job}.rs`,
   `fake_controller.rs`, `curvyo-connector-core/src/virtual_grbl/`, `curvyo-app/src/connector_frame.rs`,
   `frontend/src/lib/frameControls.ts`, `FrameRow.tsx`.
 
@@ -75,7 +78,9 @@ a customer answer. One branch `story/laser-positioning`, one PR (customer, 2026-
 - **A profile point used as a start:** `job = machine − WCO`. The WCO is the one in the last
   `Status` of this profile's connector, held in the session (not saved) and passed into
   `MachineInput` as `work_offset_um`. With no status, for example on Export without a connector,
-  it is taken as 0.
+  it is taken as 0, and a Notice line beside the pick says so ("Work offset unknown, taken as
+  0"; wording: UX). This is the weakest point of P3: it is right for the machines Curvyo leaves
+  without an offset.
   - This is exact, because the controller applies the same offset to the file.
   - The spec's extra owner confirmation is **dropped**. The W9 Notice "Work offset on the
     controller: X, Y" stays beside the pick, as built.
