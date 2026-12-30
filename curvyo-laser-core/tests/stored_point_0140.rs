@@ -203,7 +203,7 @@ fn c11_no_pressed_anchor_keeps_todays_bytes_for_user_origin_and_machine_origin()
         with_none.input.user_origin = Some(P);
         with_none.input.anchor = None;
         let built = build_job(&with_none.input, &[], &mut PlanCache::default());
-        assert_eq!(built.job.shift.x != 0 || built.job.shift.y != 0, true);
+        assert!(built.job.shift.x != 0 || built.job.shift.y != 0);
         // An anchor on Machine origin changes nothing: the value takes none.
         let mut machine = page(corner);
         let before = text(&machine.input);

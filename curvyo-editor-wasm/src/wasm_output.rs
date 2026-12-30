@@ -129,9 +129,27 @@ impl WasmSession {
     }
 
     /// Start: `start` is `machine_origin`, `head_position`, `home_then_origin` or, with a stored
-    /// point, `user_origin`. Whether it changed.
+    /// point, `user_origin` or `stored_point`. Whether it changed.
     pub fn set_start(&mut self, start: &str) -> bool {
         self.session.set_start(start)
+    }
+
+    /// The point pick of Start: option `index` of the view's `start.point.options`, one step.
+    /// Whether it changed.
+    pub fn set_start_point(&mut self, index: u32) -> bool {
+        self.session.set_start_point(index)
+    }
+
+    /// The anchor of Start: a box point's spelling (`top_left` ... `bottom_right`), or the empty
+    /// text for none; one step. Whether it changed.
+    pub fn set_anchor(&mut self, key: &str) -> bool {
+        self.session.set_anchor(key)
+    }
+
+    /// The work offset the controller reported, in machine mm (the `WCO` of its status): a
+    /// profile point used as start is taken minus it. Whether it changed.
+    pub fn set_work_offset(&mut self, x_mm: f64, y_mm: f64) -> bool {
+        self.session.set_work_offset(x_mm, y_mm)
     }
 
     /// Set origin here and the typed X, Y pair (`specs/0118` criterion 29): stores the point in

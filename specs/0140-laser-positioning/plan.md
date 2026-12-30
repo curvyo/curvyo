@@ -37,14 +37,26 @@ link in the same undo step". An unreadable entry of the register is dropped on r
 
 ## Slice 2: Start from with anchor, offset output and preview (C11, C12, C15 for Start and anchor)
 
-- [ ] 2.1 `BoxPoint` moves from `curvyo-ui-core` to `curvyo-document-core`, re-exported (own commit). (P4)
-- [ ] 2.2 `Start::StoredPoint`, the object register shape, the fingerprint link, "Point missing" block
+- [x] 2.1 `BoxPoint` (built as `BoxAnchor`, `BoxPoint` is the gradient model's) moves from `curvyo-ui-core` to `curvyo-document-core`, re-exported (own commit). (P4)
+- [x] 2.2 `Start::StoredPoint`, the object register shape, the fingerprint link, "Point missing" block
       in `output_settings.rs`; tests and goldens. (C11, C15, P4)
-- [ ] 2.3 Offset per Start value and origin corner in `job_anchor.rs` / `job_build.rs`; goldens
+- [x] 2.3 Offset per Start value and origin corner in `job_anchor.rs` / `job_build.rs`; goldens
       `start_stored_point_<corner>.gcode`, `start_anchor_<box point>.gcode`, frame files. (C12, P4)
-- [ ] 2.4 Session: the work offset from the last status (`work_offset_um`), the point pick, the anchor
+- [x] 2.4 Session: the work offset from the last status (`work_offset_um`), the point pick, the anchor
       row, the work-area block on the shifted job, crosses and dashed box. (C11, C12, C13, P3)
-- [ ] 2.5 Frontend: Stored point value, point pick, 3 x 3 anchor row, "Point missing". (LP18 to LP24)
+- [x] 2.5 Frontend: Stored point value, point pick, 3 x 3 anchor row, "Point missing". (LP18 to LP24)
+
+Slice 2 notes: the type is `BoxAnchor` in `curvyo-document-core/src/box_anchor.rs` (`BoxPoint` already names the
+gradient model's type), `ReferencePoint` in ui-core is the re-export. `laser-core/src/start_place.rs` holds
+`StartRegister` (plain string for the four old values, object otherwise), `PointLink` (fingerprint), `resolve` and
+`work_point_of`; the session resolves the link (`output/start_point.rs`) and hands `JobInput.start_point` /
+`anchor` to the core. The work offset is session state per profile record (`OutputState.work_offsets`), set by
+`set_work_offset` from the paired machine's `status.work_offset` in `OutputGroup.tsx`. The eye state is keyed by
+(list, name, position in whole um), so an undone delete, a reorder or a rename never moves an eye (Rename and Set
+here carry the eye). The Start register is written whole through `set_process_register`; Rename and Set here of a
+page point write the points and the Start link in one step (`set_process_registers`). Open for later slices:
+the check "Start point is missing" opens the Start pick, not the point pick; the history names are "Start point"
+and "Anchor: <name>" (no point name in the step: the label table is static).
 
 ## Slice 3a: the loop at 0 % (C1, C3, C4, C7, C8, C17)
 

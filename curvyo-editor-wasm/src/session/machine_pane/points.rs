@@ -16,7 +16,8 @@ use super::Session;
 use super::enabling::Link;
 use super::locks::{LockInfo, glyph_words};
 use crate::session::machines::Family;
-use crate::session::output::PointList;
+use crate::session::output::{PointList, eye_key};
+use curvyo_laser_core::job::{PointUm, um_of_mm};
 
 /// The words of a Go to that cannot start because the profile has no Change height.
 const NO_CHANGE_HEIGHT: &str = "Set a Change height first";
@@ -286,10 +287,11 @@ impl Session {
                     index,
                     name: p.name.clone(),
                     coords: [Some(p.x.0), Some(p.y.0), p.z.map(|z| z.0)],
-                    shown: self
-                        .output
-                        .shown_points
-                        .contains(&(PointList::Profile(id.to_owned()), index)),
+                    shown: self.output.shown_points.contains(&eye_key(
+                        PointList::Profile(id.to_owned()),
+                        &p.name,
+                        PointUm::new(um_of_mm(p.x.0), um_of_mm(p.y.0)),
+                    )),
                 })
                 .collect(),
             own_full: own.all().len() >= curvyo_library_core::MAX_POINTS,
@@ -525,10 +527,7 @@ impl Session {
             return error_json("Not a machine with points");
         };
         match list.remove(index) {
-            Ok(()) => {
-                self.forget_shown(&PointList::Profile(id.to_owned()), index);
-                self.finish_own(id, list, now_ms)
-            }
+            Ok(()) => self.finish_own(id, list, now_ms),
             Err(e) => error_json(&e.to_string()),
         }
     }

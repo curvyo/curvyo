@@ -85,6 +85,12 @@ pub struct StartView {
     /// The User origin row, while User origin is picked (`specs/0118` W43).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_origin: Option<super::user_origin::UserOriginView>,
+    /// The point pick while Stored point is picked (`specs/0140` LP19, LP20).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub point: Option<super::start_point::StartPointView>,
+    /// The Anchor row for the values that take one (LP21).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<super::start_point::AnchorView>,
 }
 
 /// One option of the Start pick.
@@ -319,6 +325,35 @@ fn check_view(issue: &Issue, names: &Names) -> CheckView {
 const VIEW_ONLY_OUTPUT: &str = "Made with a newer Curvyo. Output is off.";
 
 impl Session {
+    /// The Start pick with its point pick and anchor row (`specs/0140` LP18 to LP21).
+    fn start_view(&self, settings: &curvyo_laser_core::job::OutputSettings) -> StartView {
+        StartView {
+            value: (!settings.start_damaged).then(|| settings.start.as_str()),
+            damaged: settings.start_damaged,
+            options: Start::ALL
+                .into_iter()
+                .filter(|&start| match start {
+                    Start::UserOrigin => {
+                        settings.user_origin.is_some() || self.stores_user_origin_start()
+                    }
+                    Start::StoredPoint => {
+                        self.has_start_points() || settings.start == Start::StoredPoint
+                    }
+                    _ => true,
+                })
+                .map(|start| StartOptionView {
+                    value: start.as_str(),
+                    label: start_text(start),
+                })
+                .collect(),
+            user_origin: self.user_origin_view(),
+            point: self.start_point_view(settings),
+            anchor: Self::anchor_view(settings),
+        }
+    }
+}
+
+impl Session {
     /// The output group of the active output page of any family (ADR 0098 decision 3), `None` on
     /// another page or with its extension off.
     #[must_use]
@@ -364,23 +399,7 @@ impl Session {
         }
         Some(OutputGroupView {
             machine: head_line(&gate.machine, self.active_head_name()),
-            start: Some(StartView {
-                value: (!settings.start_damaged).then(|| settings.start.as_str()),
-                damaged: settings.start_damaged,
-                options: Start::ALL
-                    .into_iter()
-                    .filter(|&start| {
-                        start != Start::UserOrigin
-                            || settings.user_origin.is_some()
-                            || self.stores_user_origin_start()
-                    })
-                    .map(|start| StartOptionView {
-                        value: start.as_str(),
-                        label: start_text(start),
-                    })
-                    .collect(),
-                user_origin: self.user_origin_view(),
-            }),
+            start: Some(self.start_view(&settings)),
             reference_marks: Some(Self::reference_marks_view(&job)),
             page_points: self.page_points_view(),
             checks: gate

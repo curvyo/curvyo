@@ -37,6 +37,7 @@ mod reference_marks;
 pub(in crate::session) mod reference_marks_canvas;
 mod send;
 mod send_shape;
+mod start_point;
 mod tab_facts;
 #[cfg(test)]
 mod tests;
@@ -56,7 +57,7 @@ pub(in crate::session) use frame::FrameView;
 #[cfg(target_arch = "wasm32")]
 pub use frame::shape_of;
 pub(in crate::session) use job_cache::PageJob;
-pub(in crate::session) use page_points::{PointList, ShownPoint};
+pub(in crate::session) use page_points::{PointList, ShownPoint, eye_key};
 pub(in crate::session) use play::PLAY_WHOLE_MS;
 pub use play::PlayView;
 pub use send::{SendView, SentJobFile, send_notice};
@@ -94,6 +95,10 @@ pub(in crate::session) struct OutputState {
     refusals: operation_outputs::RefusalCache,
     /// The points whose eye is on (`page_points.rs`); session state, never saved.
     pub(in crate::session) shown_points: std::collections::HashSet<ShownPoint>,
+    /// The work offset each machine profile record last reported, in the job file's µm
+    /// (`adrs.md` P3); session state, never saved. A profile that never reported one is absent.
+    pub(in crate::session) work_offsets:
+        std::collections::HashMap<String, curvyo_laser_core::job::PointUm>,
     /// The head ring of a running frame (`frame.rs`); session state, never saved.
     frame_head: Option<frame::FrameHead>,
     /// The target ring of a go to point (`focus.rs`); session state, never saved.

@@ -103,6 +103,8 @@ fn page(pixels: &Arc<WorkingImage>, dither: Dither) -> JobInput {
         start: Start::default(),
         start_damaged: false,
         user_origin: None,
+        anchor: None,
+        start_point: curvyo_laser_core::job::StartPoint::None,
         fixture_material: None,
         reference_marks: curvyo_laser_core::job::ReferenceMarks::default(),
         blocks: vec![BlockInput {

@@ -7,9 +7,63 @@
  */
 import { asId, type OperationId } from "./operationsView.ts";
 
-/** The three Start values, as the session stores them (`set_start`). */
-export type StartValue = "machine_origin" | "head_position" | "home_then_origin" | "user_origin";
-const START_VALUES: readonly StartValue[] = ["machine_origin", "head_position", "home_then_origin", "user_origin"];
+/** The Start values, as the session stores them (`set_start`). */
+export type StartValue = "machine_origin" | "head_position" | "home_then_origin" | "stored_point" | "user_origin";
+const START_VALUES: readonly StartValue[] = [
+  "machine_origin",
+  "head_position",
+  "home_then_origin",
+  "stored_point",
+  "user_origin",
+];
+
+/** The nine anchors in grid order (rows top to bottom), as the session stores them (`set_anchor`). */
+export const ANCHOR_KEYS = [
+  "top_left",
+  "top_centre",
+  "top_right",
+  "left_middle",
+  "centre",
+  "right_middle",
+  "bottom_left",
+  "bottom_centre",
+  "bottom_right",
+] as const;
+export type AnchorKey = (typeof ANCHOR_KEYS)[number];
+
+/** The words of each anchor (`specs/0140-laser-positioning` `ux-notes.md` LP21). */
+export const ANCHOR_NAMES: Record<AnchorKey, string> = {
+  top_left: "Top left",
+  top_centre: "Top centre",
+  top_right: "Top right",
+  left_middle: "Left middle",
+  centre: "Centre",
+  right_middle: "Right middle",
+  bottom_left: "Bottom left",
+  bottom_centre: "Bottom centre",
+  bottom_right: "Bottom right",
+};
+
+/** One point of the Start point pick; `note` is "Profile" or "Page". */
+export interface StartPointOption {
+  name: string;
+  note: string;
+}
+
+/** The point pick under Start while Stored point is picked (LP19, LP20). */
+export interface StartPointView {
+  options: StartPointOption[];
+  /** The linked option, `null` when the point is gone ("Point missing"). */
+  selected: number | null;
+  missing: boolean;
+  /** "Work offset unknown, taken as 0." for a profile point without a reported work offset. */
+  notice: string | null;
+}
+
+/** The Anchor row: the pressed anchor, `null` while none is pressed (LP21). */
+export interface AnchorView {
+  pressed: AnchorKey | null;
+}
 
 /** One option of the Start pick. */
 export interface StartOption {
@@ -27,6 +81,10 @@ export interface StartView {
   options: StartOption[];
   /** The User origin row while User origin is picked, in bed mm (`specs/0118` W43); else `null`. */
   userOrigin: { x: number; y: number } | null;
+  /** The point pick while Stored point is picked; else `null`. */
+  point: StartPointView | null;
+  /** The Anchor row for Stored point, User origin and Head position; else `null`. */
+  anchor: AnchorView | null;
 }
 
 /** One material of the fixture jobs' pick. */
@@ -328,11 +386,37 @@ function asStart(value: unknown): StartView | null {
     const word = START_VALUES.find((candidate) => candidate === item.value);
     return word === undefined ? null : { value: word, label: item.label };
   });
-  if (current === undefined || options === null) return null;
+  const point = asStartPoint(value.point);
+  const anchor = asAnchor(value.anchor);
+  if (current === undefined || options === null || point === undefined || anchor === undefined) return null;
   const origin = value.user_origin;
   const userOrigin =
     isObject(origin) && typeof origin.x === "number" && typeof origin.y === "number" ? { x: origin.x, y: origin.y } : null;
-  return { value: current, damaged: value.damaged, options, userOrigin };
+  return { value: current, damaged: value.damaged, options, userOrigin, point, anchor };
+}
+
+/** The point pick; `null` when it is absent (skipped by the host), `undefined` when it is malformed. */
+function asStartPoint(value: unknown): StartPointView | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (!isObject(value) || typeof value.missing !== "boolean") return undefined;
+  const options = asList(value.options, (item) =>
+    isObject(item) && typeof item.name === "string" && typeof item.note === "string"
+      ? { name: item.name, note: item.note }
+      : null,
+  );
+  if (options === null) return undefined;
+  const selected = typeof value.selected === "number" ? value.selected : null;
+  const notice = typeof value.notice === "string" ? value.notice : null;
+  return { options, selected, missing: value.missing, notice };
+}
+
+/** The Anchor row; `null` when it is absent, `undefined` when it is malformed. */
+function asAnchor(value: unknown): AnchorView | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (!isObject(value)) return undefined;
+  if (value.pressed === null) return { pressed: null };
+  const pressed = ANCHOR_KEYS.find((key) => key === value.pressed);
+  return pressed === undefined ? undefined : { pressed };
 }
 
 function asOption(value: unknown): FixtureOption | null {

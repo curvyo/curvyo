@@ -11,7 +11,7 @@ fn points(s: &crate::session::Session) -> Vec<serde_json::Value> {
 #[test]
 fn c9_add_store_rename_set_and_delete_are_one_step_each() {
     let (mut s, _) = laser_with_square();
-    assert!(points(&s).is_empty());
+    assert_eq!(points(&s), Vec::<serde_json::Value>::new());
     assert_eq!(s.add_page_point("Corner jig", 12.5, 30.0), "");
     assert_eq!(undo_label(&mut s), "Add point");
     assert!(s.store_page_point(100.0, 50.0));
@@ -34,20 +34,24 @@ fn c9_add_store_rename_set_and_delete_are_one_step_each() {
 #[test]
 fn c9_a_bad_name_or_position_is_refused_with_its_cause_and_writes_no_step() {
     let (mut s, _) = laser_with_square();
-    assert_eq!(s.add_page_point("  ", 1.0, 1.0), "A name has 1 to 64 characters.");
-    assert!(!s.add_page_point("far", 10_000.1, 0.0).is_empty());
-    assert!(!s.add_page_point("nan", f64::NAN, 0.0).is_empty());
+    assert_eq!(
+        s.add_page_point("  ", 1.0, 1.0),
+        "A name has 1 to 64 characters."
+    );
+    assert_ne!(s.add_page_point("far", 10_000.1, 0.0), "");
+    assert_ne!(s.add_page_point("nan", f64::NAN, 0.0), "");
     assert!(!s.store_page_point(f64::NAN, 0.0));
     assert!(!s.rename_page_point(0, "x").is_empty(), "no such point");
     assert!(!s.delete_page_point(0));
-    assert!(points(&s).is_empty());
-    assert!(s.add_page_point("A", 1.0, 1.0).is_empty());
+    assert_eq!(points(&s), Vec::<serde_json::Value>::new());
+    assert_eq!(s.add_page_point("A", 1.0, 1.0), "");
+    assert_eq!(s.rename_page_point(0, ""), "A name has 1 to 64 characters.");
+    assert_eq!(s.rename_page_point(0, "A"), "");
     assert_eq!(
-        s.rename_page_point(0, ""),
-        "A name has 1 to 64 characters."
+        undo_label(&mut s),
+        "Add point",
+        "the same name writes no step"
     );
-    assert!(s.rename_page_point(0, "A").is_empty());
-    assert_eq!(undo_label(&mut s), "Add point", "the same name writes no step");
 }
 
 #[test]
@@ -57,7 +61,10 @@ fn c9_the_list_holds_a_hundred_points() {
         assert_eq!(s.add_page_point(&format!("P{n}"), f64::from(n), 0.0), "");
     }
     assert_eq!(view(&s)["pagePoints"]["full"], true);
-    assert_eq!(s.add_page_point("one more", 0.0, 0.0), "100 points at most.");
+    assert_eq!(
+        s.add_page_point("one more", 0.0, 0.0),
+        "100 points at most."
+    );
     assert!(!s.store_page_point(1.0, 1.0));
 }
 
@@ -89,11 +96,18 @@ fn c13_the_eye_shows_a_cross_with_the_name_and_a_delete_moves_the_eyes_up() {
     );
     assert!(marks[1].at.0 > marks[0].at.0, "C is right of B");
     assert!(s.delete_page_point(0));
-    let after: Vec<_> = s.page_point_marks().iter().map(|m| m.name.clone()).collect();
+    let after: Vec<_> = s
+        .page_point_marks()
+        .iter()
+        .map(|m| m.name.clone())
+        .collect();
     assert_eq!(after, ["B", "C"], "the eyes follow their points");
     assert!(s.delete_page_point(0));
     assert_eq!(
-        s.page_point_marks().iter().map(|m| m.name.clone()).collect::<Vec<_>>(),
+        s.page_point_marks()
+            .iter()
+            .map(|m| m.name.clone())
+            .collect::<Vec<_>>(),
         ["C"],
         "the deleted point's eye is gone"
     );
@@ -106,7 +120,10 @@ fn c13_a_long_name_is_cut_after_24_characters() {
     let (mut s, _) = laser_with_square();
     assert_eq!(s.add_page_point(&"n".repeat(40), 10.0, 10.0), "");
     assert!(s.set_page_point_shown(0, true));
-    assert_eq!(s.page_point_marks()[0].name, format!("{}\u{2026}", "n".repeat(24)));
+    assert_eq!(
+        s.page_point_marks()[0].name,
+        format!("{}\u{2026}", "n".repeat(24))
+    );
 }
 
 #[test]
