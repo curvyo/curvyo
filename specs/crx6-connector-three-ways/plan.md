@@ -208,3 +208,13 @@ Implementer, 2026-12-22, branch `story/connector-announces-setup`. Notes: `adrs.
   ends the setup record.
 - The one-shot phase flag plus the hub's epoch replaces C19's `(epoch, window open)` pair check.
 - Real Avahi is not exercised by the tests (a private D-Bus bus with a fake Avahi).
+
+## Fix: one pairing for the connector on this computer (2026-12-30)
+- [x] 38. App: `connector_own.rs` picks the credential record; an older per-profile owner record is copied to
+  `connector-this-computer` (also before a profile is deleted). Tests in `connector_local_tests.rs`.
+- [x] 39. Frontend: no Forget pairing on that record; an empty address is filled while Curvyo's connector runs.
+
+## Known for the PR (fix)
+- If the profile that first started the connector was deleted before this fix, the owner token is gone: that
+  connector stays "Started outside Curvyo" until its state folder is removed.
+- A row whose local address names another port than the Listen port keeps its own record (a second connector).

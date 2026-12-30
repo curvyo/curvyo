@@ -153,7 +153,7 @@ pub(crate) fn connector_jog_hold(
     address: String,
     jog: JogRequest,
 ) -> CommandAnswer {
-    let record = match load_record(&app, &open, &profile_id) {
+    let record = match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => record,
         Err(error) => return CommandAnswer::Failed { error },
     };
@@ -161,7 +161,7 @@ pub(crate) fn connector_jog_hold(
         &address,
         DEFAULT_PORT,
         &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id),
+        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
     ) {
         Ok((connection, status)) => {
             connector

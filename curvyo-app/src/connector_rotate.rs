@@ -99,7 +99,7 @@ pub(crate) fn connector_rotate(
     profile_id: String,
     address: String,
 ) -> RotateAnswer {
-    let record = match load_record(&app, &open, &profile_id) {
+    let record = match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => record,
         Err(error) => return RotateAnswer::Failed { error },
     };
@@ -107,7 +107,7 @@ pub(crate) fn connector_rotate(
         &address,
         DEFAULT_PORT,
         &record,
-        &keeper(&app, &open, &profile_id),
+        &keeper(&app, &open, &profile_id, &address),
     )
 }
 

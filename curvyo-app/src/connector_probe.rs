@@ -85,7 +85,7 @@ pub(crate) fn connector_probe(
         "minus" => ProbeSign::Minus,
         _ => return failed("Not a direction".to_owned()),
     };
-    let record = match load_record(&app, &open, &profile_id) {
+    let record = match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => record,
         Err(error) => return failed(format!("{error:?}")),
     };
@@ -93,7 +93,7 @@ pub(crate) fn connector_probe(
         &address,
         DEFAULT_PORT,
         &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id),
+        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
     ) {
         Ok((connection, _)) => connection,
         Err(e) => return failed(e.to_string()),

@@ -20,6 +20,7 @@ use curvyo_connector_io::record::PairingRecord;
 use curvyo_connector_io::server::{RunningServer, ServerTiming, ServiceConfig};
 
 use crate::connector_local_run::{self as run, Deps, LocalProcess};
+use crate::connector_own as own;
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -699,4 +700,181 @@ fn tester_crx6_18_start_after_a_crash_launches_once_more_when_pressed() {
     // Start is offered: pressing it launches the program once more and nothing else does.
     run::start(&deps, &rig.process, None, &settings, "Diode laser");
     assert_eq!(launches.load(Ordering::SeqCst), 2);
+}
+
+// -- one pairing for this computer, whichever machine row asks (`specs/crx6`) ----------------
+
+const FIRST: &str = "6f1c2a4e-9b3d-4c1a-8e2f-0a1b2c3d4e5f";
+const SECOND: &str = "7a2d3b5f-0c4e-4d2b-9f30-1b2c3d4e5f60";
+
+/// A started connector, a credential store and two machine records.
+struct Machines {
+    rig: Rig,
+    home: tempfile::TempDir,
+    store: curvyo_storage_io::CredentialStore,
+}
+
+impl Machines {
+    fn started() -> Self {
+        let rig = Rig::new();
+        assert!(running(&rig.start(&rig.settings()).status, rig.port));
+        let home = tempfile::tempdir().unwrap();
+        let store = curvyo_storage_io::CredentialStore::file(home.path(), "pass").unwrap();
+        std::fs::create_dir(home.path().join("machines")).unwrap();
+        let machines = Self { rig, home, store };
+        machines.record_file(FIRST);
+        machines.record_file(SECOND);
+        machines
+    }
+
+    fn folders(&self) -> own::Folders {
+        own::Folders {
+            state: self.rig.dir.path().to_owned(),
+            machines: self.home.path().join("machines"),
+        }
+    }
+
+    fn record_file(&self, id: &str) {
+        let file = self
+            .folders()
+            .machines
+            .join(curvyo_laser_core::record_file_name(id));
+        std::fs::write(file, "{}").unwrap();
+    }
+
+    /// The owner's record as an older install kept it: under the profile that started.
+    fn keep_under(&self, id: &str, record: &PairingRecord) {
+        self.store
+            .set(&crate::connector::record_name(id), &record.to_bytes())
+            .unwrap();
+    }
+
+    fn name_of(&self, id: &str, address: &str) -> String {
+        own::name_in(&self.store, &self.folders(), id, address)
+    }
+
+    fn end(&self) {
+        self.rig.stop(true);
+        self.rig.join_ended();
+    }
+}
+
+#[test]
+fn a_pairing_kept_under_one_profile_serves_status_stop_and_link_of_every_local_one() {
+    let machines = Machines::started();
+    let rig = &machines.rig;
+    machines.keep_under(FIRST, &rig.record().unwrap());
+
+    // The link and the jobs of the second machine use the app's record.
+    assert_eq!(machines.name_of(SECOND, ""), own::THIS_COMPUTER);
+    assert_eq!(machines.name_of(FIRST, ""), own::THIS_COMPUTER);
+    let record = own::owner_record(&machines.store, &machines.folders()).unwrap();
+    let address = format!("127.0.0.1:{}", rig.port);
+    open_paired_on(
+        &address,
+        rig.port,
+        record.spki,
+        &record.token,
+        CONNECT_TIMEOUT,
+    )
+    .unwrap();
+
+    // Deleting the first machine forgets its own record only.
+    crate::connector::forget_record(&machines.store, FIRST).unwrap();
+    assert_eq!(machines.name_of(SECOND, &address), own::THIS_COMPUTER);
+    let record = own::owner_record(&machines.store, &machines.folders()).unwrap();
+    let seen = run::status(rig.dir.path(), &rig.process, Some(&record), &|_| {});
+    assert!(running(&seen, rig.port), "{seen:?}");
+    let stopped = run::stop(
+        rig.dir.path(),
+        WAIT,
+        &rig.process,
+        (Some(&record), &|_| {}),
+        false,
+    );
+    assert_eq!(stopped.status, LocalStatus::NotRunning);
+    rig.join_ended();
+}
+
+#[test]
+fn another_computer_or_another_port_keeps_the_profiles_own_record() {
+    let machines = Machines::started();
+    machines.keep_under(FIRST, &machines.rig.record().unwrap());
+    let port = machines.rig.port;
+    for address in [
+        format!("192.168.1.9:{port}"),
+        "nuc.local".to_owned(),
+        format!("127.0.0.1:{}", port.wrapping_add(1).max(1)),
+    ] {
+        assert_eq!(
+            machines.name_of(SECOND, &address),
+            crate::connector::record_name(SECOND),
+            "{address}"
+        );
+    }
+    for address in [format!("localhost:{port}"), format!("[::1]:{port}")] {
+        let name = machines.name_of(SECOND, &address);
+        assert_eq!(name, own::THIS_COMPUTER, "{address}");
+    }
+    machines.end();
+}
+
+#[test]
+fn a_members_pairing_and_a_foreign_connectors_stay_per_profile() {
+    let machines = Machines::started();
+    let owner = machines.rig.record().unwrap();
+    // The same key, a token `clients.json` does not list as an owner's.
+    let member = PairingRecord {
+        spki: owner.spki,
+        token: curvyo_connector_io::token::Token::generate().unwrap(),
+        connector_name: "Diode laser".to_owned(),
+    };
+    machines.keep_under(FIRST, &member);
+    assert!(own::owner_record(&machines.store, &machines.folders()).is_none());
+    assert_eq!(
+        machines.name_of(FIRST, ""),
+        crate::connector::record_name(FIRST)
+    );
+    // Without a pairing of its own a hand-started connector is still not Curvyo's.
+    let seen = run::status(
+        machines.rig.dir.path(),
+        &machines.rig.process,
+        None,
+        &|_| {},
+    );
+    assert_eq!(
+        seen,
+        LocalStatus::OwnerNeeded {
+            port: machines.rig.port
+        }
+    );
+    // The owner's pairing of another profile is found beside the member's.
+    machines.keep_under(SECOND, &owner);
+    assert_eq!(machines.name_of(FIRST, ""), own::THIS_COMPUTER);
+    machines.rig.stop(true);
+    machines.rig.join_ended();
+}
+
+#[test]
+fn the_hosts_of_this_computer_are_the_pages() {
+    for address in [
+        "",
+        " ",
+        "localhost",
+        "LocalHost:7447",
+        "127.0.0.1",
+        "::1",
+        "[::1]:9",
+    ] {
+        assert!(own::names_this_computer(address), "{address:?}");
+    }
+    for address in [
+        "cloud:abc",
+        "192.168.0.2",
+        "nuc:7447",
+        "[fe80::1]:7447",
+        "127.0.0.1:x",
+    ] {
+        assert!(!own::names_this_computer(address), "{address:?}");
+    }
 }

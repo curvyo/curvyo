@@ -11,7 +11,7 @@ use curvyo_connector_io::record::PairingRecord;
 use curvyo_connector_io::token::Token;
 use tauri::AppHandle;
 
-use crate::connector::record_name;
+use crate::connector_own::store_name;
 use crate::device_keys::OpenStore;
 
 /// Where a record with a successor token goes.
@@ -67,11 +67,12 @@ pub(crate) fn keeper<'a>(
     app: &'a AppHandle,
     open: &'a OpenStore,
     profile_id: &'a str,
+    address: &str,
 ) -> impl Fn(&PairingRecord) + 'a {
+    // Picked now: after a Rotate the new key is not yet the one the name was picked by.
+    let name = store_name(app, open, profile_id, address);
     move |record: &PairingRecord| {
-        let stored = open.with_keychain(app, |store| {
-            store.set(&record_name(profile_id), &record.to_bytes())
-        });
+        let stored = open.with_keychain(app, |store| store.set(&name, &record.to_bytes()));
         match stored {
             Ok(Ok(())) => {}
             Ok(Err(e)) => eprintln!("curvyo connector: the renewed token was not stored: {e}"),
@@ -93,6 +94,7 @@ mod tests {
     use curvyo_connector_io::server::{RunningServer, ServerConfig};
 
     use super::*;
+    use crate::connector::record_name;
 
     fn rig() -> (RunningServer, tempfile::TempDir, PairingRecord) {
         let dir = tempfile::tempdir().unwrap();

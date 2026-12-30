@@ -22,7 +22,7 @@ pub(crate) struct RecordText {
     text: String,
 }
 
-fn machines_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn machines_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_data_dir()
         .map(|dir| dir.join(MACHINES_DIR))
@@ -105,7 +105,13 @@ pub(crate) fn remove_machine_profile(
     id: String,
 ) -> Result<(), String> {
     let path = record_path(&app, &id)?;
+    let folders = crate::connector_own::Folders::of(&app);
     match open.with_keychain(&app, |store| {
+        // An older install keeps this computer's owner pairing under one profile: taken over
+        // before that profile goes.
+        if let Some(folders) = &folders {
+            crate::connector_own::owner_record(store, folders);
+        }
         remove_profile_and_pairing(&path, Some(store), &id)
     }) {
         Ok(result) => result,

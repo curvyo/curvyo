@@ -385,6 +385,17 @@ export function addressWithPort(address: string, port: number): string {
   return parsed.host.includes(":") ? `[${parsed.host}]:${port}` : `${parsed.host}:${port}`;
 }
 
+/** The address a row without one gets once Curvyo's own connector is seen running, `null` to
+ * leave the row as it is (`specs/crx6`). */
+export function addressToFill(
+  status: { kind: StatusKind; port?: number | null } | null,
+  address: string,
+  listenPort: number,
+): string | null {
+  if (status?.kind !== "running" || address.trim() !== "") return null;
+  return `127.0.0.1:${status.port ?? listenPort}`;
+}
+
 /** Which form the group takes (UX notes section 3): the Start form for the desktop app with an
  * empty or local Connector address, the copy form in the browser and for another computer. */
 export function programForm(desktop: boolean, address: string): "start" | "copy" {

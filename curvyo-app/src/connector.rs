@@ -30,6 +30,7 @@ use crate::connector_link::{
     CommandAnswer, FileSendError, LinkError, OTHER_TEXT, PairAnswer, PairingView, SendAnswer,
     TestAnswer, effective_role, owner_label,
 };
+use crate::connector_own::{THIS_COMPUTER, store_name};
 use crate::connector_point::PointRequest;
 use crate::connector_send::{PendingSends, report_resolution, send_pending};
 use crate::device_keys::{OpenStore, StoreProblem};
@@ -103,12 +104,14 @@ pub(crate) fn load_record(
     app: &AppHandle,
     open: &OpenStore,
     profile_id: &str,
+    address: &str,
 ) -> Result<PairingRecord, LinkError> {
     if !valid_id(profile_id) {
         return Err(LinkError::NotPaired);
     }
+    let name = store_name(app, open, profile_id, address);
     let stored = open
-        .with_keychain(app, |store| store.get(&record_name(profile_id)))
+        .with_keychain(app, |store| store.get(&name))
         .map_err(store_error)?
         .map_err(|e| LinkError::other(&e))?;
     let bytes = stored.ok_or(LinkError::NotPaired)?;
@@ -192,11 +195,13 @@ pub(crate) fn connector_pairing(
     app: AppHandle,
     open: State<'_, OpenStore>,
     profile_id: String,
+    address: String,
 ) -> PairingState {
-    match load_record(&app, &open, &profile_id) {
+    match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => PairingState::Paired(PairingView {
             connector_name: record.connector_name,
             fingerprint: record.spki.fingerprint(),
+            this_computer: store_name(&app, &open, &profile_id, &address) == THIS_COMPUTER,
         }),
         Err(LinkError::NotPaired) => PairingState::None,
         Err(LinkError::NoCredentialStore) => PairingState::NoStore,
@@ -219,12 +224,12 @@ pub(crate) fn connector_test(
     profile_id: String,
     address: String,
 ) -> TestAnswer {
-    match load_record(&app, &open, &profile_id) {
+    match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => run_test(
             &address,
             DEFAULT_PORT,
             &record,
-            &crate::connector_token::keeper(&app, &open, &profile_id),
+            &crate::connector_token::keeper(&app, &open, &profile_id, &address),
         ),
         Err(LinkError::NotPaired) => {
             let (answer, key) = run_test_unpaired(&address, DEFAULT_PORT);
@@ -350,9 +355,8 @@ pub(crate) fn connector_pair(
         Ok(record) => record,
         Err(e) => return e.into(),
     };
-    let saved = open.with_keychain(&app, |store| {
-        store.set(&record_name(&profile_id), &record.to_bytes())
-    });
+    let name = store_name(&app, &open, &profile_id, &address);
+    let saved = open.with_keychain(&app, |store| store.set(&name, &record.to_bytes()));
     match saved {
         Ok(Ok(())) => PairAnswer::Paired {
             connector_name: record.connector_name,
@@ -448,7 +452,7 @@ pub(crate) fn connector_send_job(
     profile_id: String,
     address: String,
 ) -> SendAnswer {
-    let record = match load_record(&app, &open, &profile_id) {
+    let record = match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => record,
         Err(error) => return SendAnswer::Failed { error },
     };
@@ -463,7 +467,7 @@ pub(crate) fn connector_send_job(
         &address,
         DEFAULT_PORT,
         &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id),
+        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
     ) {
         Ok((connection, _)) => connection,
         Err(e) => return SendAnswer::Failed { error: e.into() },
@@ -548,7 +552,7 @@ pub(crate) fn connector_command(
     jog: Option<JogRequest>,
     point: Option<PointRequest>,
 ) -> CommandAnswer {
-    let record = match load_record(&app, &open, &profile_id) {
+    let record = match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => record,
         Err(error) => return CommandAnswer::Failed { error },
     };
@@ -556,7 +560,7 @@ pub(crate) fn connector_command(
         &address,
         DEFAULT_PORT,
         &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id),
+        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
     ) {
         Ok(opened) => opened,
         Err(e) => return CommandAnswer::Failed { error: e.into() },
@@ -680,7 +684,7 @@ pub(crate) fn connector_list_command(
     address: String,
     call: ListCall,
 ) -> ListAnswer {
-    let record = match load_record(&app, &open, &profile_id) {
+    let record = match load_record(&app, &open, &profile_id, &address) {
         Ok(record) => record,
         Err(error) => return ListAnswer::Failed { error },
     };
@@ -688,7 +692,7 @@ pub(crate) fn connector_list_command(
         &address,
         DEFAULT_PORT,
         &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id),
+        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
     ) {
         Ok(opened) => opened,
         Err(e) => return ListAnswer::Failed { error: e.into() },
@@ -805,7 +809,7 @@ pub(crate) fn connector_watch(
     address: String,
 ) {
     stop_watcher(&state, &profile_id);
-    let Ok(record) = load_record(&app, &open, &profile_id) else {
+    let Ok(record) = load_record(&app, &open, &profile_id, &address) else {
         return;
     };
     let stop = Arc::new(AtomicBool::new(false));
@@ -817,11 +821,11 @@ pub(crate) fn connector_watch(
     std::thread::spawn(move || {
         let state = app.state::<ConnectorState>();
         let open = app.state::<OpenStore>();
-        let keep = crate::connector_token::keeper(&app, &open, &profile_id);
+        let keep = crate::connector_token::keeper(&app, &open, &profile_id, &address);
         // The token is read from the store before every try: one renewed on another connection
         // is the one that works next (criterion 80).
         let token = || {
-            load_record(&app, &open, &profile_id)
+            load_record(&app, &open, &profile_id, &address)
                 .ok()
                 .filter(|stored| stored.spki == record.spki)
                 .map(|stored| stored.token)

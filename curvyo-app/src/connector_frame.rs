@@ -62,7 +62,7 @@ pub(crate) fn connector_send_frame(
             };
         }
     };
-    let record = match load_record(&app, &open, &args.profile_id) {
+    let record = match load_record(&app, &open, &args.profile_id, &args.address) {
         Ok(record) => record,
         Err(error) => return CommandAnswer::Failed { error },
     };
@@ -71,7 +71,7 @@ pub(crate) fn connector_send_frame(
             error: LinkError::other(&"the frame text is not UTF-8"),
         };
     };
-    let keep = crate::connector_token::keeper(&app, &open, &args.profile_id);
+    let keep = crate::connector_token::keeper(&app, &open, &args.profile_id, &args.address);
     run_frame(&args.address, DEFAULT_PORT, (&record, &keep), &text)
 }
 

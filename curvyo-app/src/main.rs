@@ -31,6 +31,7 @@ mod connector_local;
 mod connector_local_run;
 mod connector_machine_config;
 mod connector_output;
+mod connector_own;
 mod connector_plan;
 mod connector_point;
 mod connector_points;

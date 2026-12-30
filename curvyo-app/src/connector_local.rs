@@ -13,13 +13,10 @@ use curvyo_connector_io::record::PairingRecord;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
-use crate::connector::{load_record, record_name};
 use crate::connector_local_run::{self as run, Deps, LocalProcess};
+use crate::connector_own::{self as own, STATE_DIR, THIS_COMPUTER};
 use crate::connector_setup::SetupView;
 use crate::device_keys::OpenStore;
-
-/// The one local connector's folder inside the data directory (ADR 0107 decision 3).
-const STATE_DIR: &str = "curvyo-connector";
 
 /// What the Status row and the buttons need.
 #[derive(Serialize)]
@@ -63,9 +60,22 @@ fn state_dir(app: &AppHandle) -> Result<PathBuf, Failure> {
         })
 }
 
-/// The record of the profile, when one is stored; anything else reads as none.
-fn record_of(app: &AppHandle, open: &OpenStore, profile_id: &str) -> Option<PairingRecord> {
-    load_record(app, open, profile_id).ok()
+/// The app's record for the connector on this computer, whichever machine row asks.
+fn owner_record(app: &AppHandle, open: &OpenStore) -> Option<PairingRecord> {
+    let folders = own::Folders::of(app)?;
+    open.with_keychain(app, |store| own::owner_record(store, &folders))
+        .ok()
+        .flatten()
+}
+
+/// Keeps a renewed token of that record.
+fn keep_owner<'a>(app: &'a AppHandle, open: &'a OpenStore) -> impl Fn(&PairingRecord) + 'a {
+    move |record: &PairingRecord| {
+        let stored = open.with_keychain(app, |store| store.set(THIS_COMPUTER, &record.to_bytes()));
+        if !matches!(stored, Ok(Ok(()))) {
+            eprintln!("curvyo connector: the renewed token was not stored");
+        }
+    }
 }
 
 /// The serial ports of this computer, detected afresh (criterion 5).
@@ -103,14 +113,13 @@ pub(crate) fn connector_local_status(
     app: AppHandle,
     open: State<'_, OpenStore>,
     process: State<'_, LocalProcess>,
-    profile_id: String,
 ) -> LocalView {
     let dir = match state_dir(&app) {
         Ok(dir) => dir,
         Err(cause) => return failed(cause),
     };
-    let record = record_of(&app, &open, &profile_id);
-    let keep = crate::connector_token::keeper(&app, &open, &profile_id);
+    let record = owner_record(&app, &open);
+    let keep = keep_owner(&app, &open);
     LocalView::of(
         run::status(&dir, &process, record.as_ref(), &keep),
         false,
@@ -138,7 +147,7 @@ pub(crate) fn connector_local_start(
             text: "not a machine profile id".to_owned(),
         });
     }
-    let record = record_of(&app, &open, &profile_id);
+    let record = owner_record(&app, &open);
     let program_dir = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf))
@@ -149,11 +158,9 @@ pub(crate) fn connector_local_start(
             .map_err(|_| "this computer has no credential store".to_owned())
     };
     let save_record = |record: &PairingRecord| {
-        open.with_keychain(&app, |store| {
-            store.set(&record_name(&profile_id), &record.to_bytes())
-        })
-        .map_err(|_| "no credential store".to_owned())?
-        .map_err(|e| e.to_string())
+        open.with_keychain(&app, |store| store.set(THIS_COMPUTER, &record.to_bytes()))
+            .map_err(|_| "no credential store".to_owned())?
+            .map_err(|e| e.to_string())
     };
     let launch = |state_dir: &std::path::Path| {
         let program = run::find_program(&program_dir)?;
@@ -178,15 +185,14 @@ pub(crate) fn connector_local_stop(
     app: AppHandle,
     open: State<'_, OpenStore>,
     process: State<'_, LocalProcess>,
-    profile_id: String,
     stop_running: bool,
 ) -> LocalView {
     let dir = match state_dir(&app) {
         Ok(dir) => dir,
         Err(cause) => return failed(cause),
     };
-    let record = record_of(&app, &open, &profile_id);
-    let keep = crate::connector_token::keeper(&app, &open, &profile_id);
+    let record = owner_record(&app, &open);
+    let keep = keep_owner(&app, &open);
     let stopped = run::stop(
         &dir,
         Duration::from_secs(WAIT_SECONDS),

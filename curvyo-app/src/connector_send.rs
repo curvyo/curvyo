@@ -340,7 +340,7 @@ pub(crate) fn connector_send_page_job(
             };
         }
     };
-    let record = match load_record(&app, &open, &args.profile_id) {
+    let record = match load_record(&app, &open, &args.profile_id, &args.address) {
         Ok(record) => record,
         Err(error) => return PageSendAnswer::Failed { error },
     };
@@ -377,7 +377,7 @@ pub(crate) fn connector_send_page_job(
             bytes: text.len() as u64,
         },
     );
-    let keep = crate::connector_token::keeper(&app, &open, &args.profile_id);
+    let keep = crate::connector_token::keeper(&app, &open, &args.profile_id, &args.address);
     let answer = run_send_planned(
         &args.address,
         DEFAULT_PORT,
