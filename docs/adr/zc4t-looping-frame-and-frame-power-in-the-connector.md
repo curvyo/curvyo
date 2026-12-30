@@ -1,0 +1,127 @@
+# ADR zc4t: A looping frame and frame power in the connector
+
+**Status:** Proposed 2026-12-30 (architect). Not `needs-customer` by the playbook's list, but
+decision 4 changes accepted behaviour (`0118` criterion 9, adrs F3: "a frame can never fire"), so
+under `CLAUDE.md` §3 it rests on the customer's answer to Frage pj7n (default A: at most 5 % of
+max). If the customer says no to frame power, decision 4 is dropped and nothing else changes.
+Asked by [`specs/0140-laser-positioning`](../../specs/0140-laser-positioning/specification.md)
+criteria 1 to 4, 7 and 8. Amends `specs/0118-machine-control/adrs.md` F3, F4 and F6 and
+[ADR e7py](e7py-open-connector-protocol.md) (an additive `Welcome` field before minors exist).
+Follows the held jog of `0118` adrs J8 and the keep-alive of
+[ADR sznq](sznq-jog-points-work-zeros-and-machine-moves.md) decision 4 (`MovePath`).
+
+## Context
+
+- A frame is one `SubmitJob { kind: Frame }` in its own slot (`machine/frame.rs`, `FrameRun`,
+  state `Framing`). `curvyo-app/src/connector_frame.rs` sends it over a **fresh connection that
+  closes after `JobAccepted`**, so the connector cannot tell whether the app is still there.
+- `frame_text::check` allows `G21 G90 G91 G17 M5 M9` and `G1 X Y F S0`. The GRBL driver checks
+  again (`grbl/frame.rs`) and checks the travel before the first byte.
+- A GRBL stream is finished when the buffer is drained **and** a later report says `Idle`
+  (`finished_at_report`). If the job machine started the next lap on `JobFinished`, the head
+  would stop at every lap end.
+- Stop while framing is a feed hold and a soft reset (`stop_frame`). `Pause` while framing is
+  answered `WrongState` (`frame_refuses`).
+- `fire_test.rs` (ADR p4a3) is the model for power outside a job. The job machine refuses when
+  laser mode is off or unknown (`StateFacts`). The driver refuses when `$32` is not 1 or `S` is
+  above `$30` (`WireFacts`).
+- The minors of e7py are not built: `Hello` and `Welcome` have no `minor`. Additions so far are
+  optional `Welcome` fields (`formats`, `cloud`, `log_heads`) and `UnknownType`.
+
+Options for the loop:
+- **A. The connector loops; the GRBL driver adds the next lap when the current lap's last line
+  is written; the loop lives on keep-alives over a held connection (chosen).** The planner never
+  runs dry, so there is no pause between laps. A frozen or closed app stops the loop.
+- **B. The app sends a new frame per lap.** Lost: a lap takes a few seconds, and a round trip
+  plus a GRBL `Idle` per lap stops the head at every lap. A lost app is noticed only at a lap end.
+- **C. The connector repeats on `JobFinished`.** Lost: the head stops at each lap end (it waits
+  for `Idle`), which criterion 1 forbids.
+
+Options for the power cap:
+- **A. A constant in `curvyo-connector-core`, as a share of the controller's `$30`, checked by
+  the job machine and again by the driver (chosen).** The app's value can never raise it.
+- **B. A connector option in `connector.toml`.** Lost: it is a speculative option (`CLAUDE.md`
+  §5). Another answer to Frage pj7n changes the constant.
+- **C. The app's profile field only.** Lost: criterion 2 says "whatever the app sends".
+
+## Decision
+
+1. **Wire additions (all optional, all golden in `tests/golden_messages.rs`).**
+   - `SubmitJob.looped: bool`: default false, left out when false, kind `Frame` only. A job of
+     kind `Job` with `looped` is refused `Malformed`.
+   - `SubmitJob.replaces: Option<Uuid>`: a frame for the running looped frame. It is taken only
+     from the same peer, on the same connection, while that frame runs. Otherwise it is refused
+     `Busy`. A second replacement before the lap end overwrites the first, so the last one wins.
+   - New client messages `FrameKeep { job_id }` (the keep-alive) and `FrameLoopEnd { job_id }`
+     (the toggle is released: finish the lap, then end).
+   - `Welcome.frame: Option<FrameTakes { looped: bool, power_cap_permille: u16 }>`: absent from
+     an older connector. This build sends `{ looped: true, power_cap_permille: 50 }`.
+   - `RejectReason::FramePower`: the frame's `S` is above the cap, laser mode is off or unknown,
+     or `$30` is unknown. Only a client that read `Welcome.frame` sends a powered frame, so only
+     such a client sees this reason.
+   - When the e7py minors are built, these fields become one minor. A dated note is added to e7py.
+2. **Old and new together.**
+   - A new app with an old connector (no `Welcome.frame`): the app never sends `looped`,
+     `replaces` or `FrameKeep`. An old connector would ignore an unknown field and frame once
+     without saying so. The Loop toggle is greyed with the cause "Update the connector to loop"
+     (wording: UX). Frames go out at 0 % and are byte-identical to today. If a powered frame did
+     reach an old connector, it would be refused `NotAFrame`, so the system fails closed.
+   - An old app with a new connector: it sends only `S0` frames without the new fields, which
+     behave exactly as today.
+3. **The loop lives in the job machine and on keep-alives.**
+   - `FrameRun` gains `looped`, `deadline` and `next: Option<Job>`. A new module
+     `machine/frame_loop.rs` holds the lap end, the lease and the replacement.
+   - The lease is `FRAME_LOOP_LEASE = 1 s`, and the app's webview keeps it alive every 250 ms
+     **(Proposal)**. As with J8, Rust sends no keep-alive of its own.
+   - `on_clock` checks the deadline. A late keep-alive, or the close of the loop's connection,
+     is the **frame stop** (`stop_frame`: hold, reset, `M5`, `M9`). It never waits for the lap.
+   - `Pause` while `Framing` becomes the frame stop instead of `WrongState` (criterion 3).
+     `Stop`, quit and a closed window reach the same path, because the connection closes.
+   - The confirmation (`--require-local-start`, a member under configured mode, `0118`
+     criterion 12) is asked once, at the loop's start. A replacement from the same peer skips it.
+     It has passed the word list, the cap and the travel check (criterion 8, Proposal).
+4. **Frame power: the exact rule (Frage pj7n, default A).**
+   - `frame_text::FRAME_POWER_CAP_PERMILLE = 50`. The highest frame `S` is
+     `floor($30 × 50 / 1000)`. `check_in` gains the cap in `S` units, and a cap of 0 is today's
+     list exactly.
+   - With a cap above 0, a frame may hold one `M4`, after its first `G1`. That first move, the
+     approach, keeps `S0`. After the `M4`, each `G1` carries `S` from 0 up to the cap. The text's
+     last spindle word is `M5`. No `M3` is allowed. A spindle frame (`check_spindle`) is unchanged.
+   - The job machine computes the cap from `ControllerInfo.s_max` and refuses with
+     `FramePower` when `laser_off || laser_unknown`. The GRBL driver checks again with `$30` and
+     `$32` as read (as `WireFacts`).
+   - `M4` means the beam is off at standstill only with `$32=1`, which is why laser mode is a
+     condition.
+   - Every end of a frame leaves the laser off. A normal end runs the lap's own `M5`. A stop or
+     a reset turns the spindle off, and the driver then writes `M5 S0`.
+5. **Seamless laps in the driver.**
+   - `ControllerCommand::Frame` gains `looped`. In a looped stream, once the lap's last line is
+     **written**, the driver raises `Event::LapWritten` and does not wait for `Idle`.
+   - The job machine answers with `ControllerCommand::FrameLap { job_id }`. The job is the
+     replacement if there is one (it becomes `Status.frame_id`), otherwise the same frame. The
+     hub passes `machine.frame_job()` as it does for `Frame` (F6).
+   - The driver checks the words and the travel again, then appends the lap's lines to the same
+     stream. Laser-mode GRBL does not stop at `M4`, `M5` or `S`, so the laps blend.
+   - If the replacement misses the travel, the driver repeats the last good lap and raises
+     `Event::LapRefused { detail }`. The machine keeps the old frame, drops `next` and shows the
+     detail ("Outside the travel by 12 mm") in `Status.detail` while it stays `Framing`.
+   - After `FrameLoopEnd`, the next `LapWritten` gets no `FrameLap`. The stream then ends as a
+     one-shot frame does (`Idle`, `JobFinished`, `end_frame`).
+   - The virtual GRBL, the pty simulator and `fake_controller.rs` implement `LapWritten` and
+     `FrameLap`.
+
+## Consequences
+
+- One mechanism, the existing frame slot, carries both the one-shot frame and the loop. A
+  one-shot frame keeps today's fresh connection and has no lease.
+- The app holds one loop connection per profile in `connector_frame.rs`, as `connector_jog.rs`
+  holds the jog. It also keeps a latest-wins slot for replacements, so a frame older than the
+  last change is never sent after a newer one is ready (criterion 4).
+- Frames with power above 0 depend on the controller's `$30` and `$32` being read. A profile
+  whose `S` scale is not the controller's (`zy8h` `Fraction`, `Fixed(255)`) greys Frame power.
+- Not solved: a replacement that `--require-local-start` would otherwise confirm moves the box
+  without a new press. It stays inside the travel and at most at the cap (criterion 8, Proposal).
+- Tests: goldens for every new message and field; connector-core simulator tests for the lease,
+  a late keep-alive, a closed connection, Pause, `FrameLoopEnd`, a replacement at the lap end, a
+  refused replacement, and "`M5` is the last spindle word" (criterion 3); word-list tests at a cap
+  of 0 and of 50 ‰, including `S` above the cap and `M4` before the first `G1`.
