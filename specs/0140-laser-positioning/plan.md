@@ -14,22 +14,26 @@ Frame row). No new crate, no new trait.
 
 ## Slice 1: stored points (C9, C10, C13, C15 for points, C16, C17 for them)
 
-- [ ] 1.1 `curvyo-laser-core/src/page_points.rs`: `PagePoint { name, at: PointUm }`, the register
+- [x] 1.1 `curvyo-laser-core/src/page_points.rs`: `PagePoint { name, at: PointUm }`, the register
       `reference_points`, a reader (names 1 to 64 chars, 100 at most, an unreadable entry is dropped),
       the JSON writer. Unit tests first. (C9, C15, P3, P4)
-- [ ] 1.2 `curvyo-document-core`: feature `laser.stored_points` v1 `Optional` (registry, `used`), the
+- [x] 1.2 `curvyo-document-core`: feature `laser.stored_points` v1 `Optional` (registry, `used`), the
       key constant, golden `tests/fixtures/laser_stored_points_v1.curvyo`, a test that the key removed
       opens as before, the commit labels in the three label lists. (C15, P4)
-- [ ] 1.3 `curvyo-editor-wasm/src/session/output/page_points.rs`: add typed, Store position, rename,
+- [x] 1.3 `curvyo-editor-wasm/src/session/output/page_points.rs`: add typed, Store position, rename,
       set here, delete, one undo step each; the view in the output group; the eye as session state;
       the crosses in canvas px (page points; profile points through the work offset, taken as 0 until
       slice 2 holds it). Tests. (C9, C10, C13, C16)
-- [ ] 1.4 Frontend: Page points block in the Output group (heading row, two-line rows with eye, Set
+- [x] 1.4 Frontend: Page points block in the Output group (heading row, two-line rows with eye, Set
       here, trash, inline rename, add line), Store position greyed with the Set origin here causes,
       absent in the browser build; the profile list gets Store position and the eye in the Jog tab;
       `PagePointMarks` on the canvas. (C9, C10, C13, LP11 to LP17)
-- [ ] 1.5 Save and reopen test through the session; checks, docs (`docs/guides/format-features.md` is
+- [x] 1.5 Save and reopen test through the session; checks, docs (`docs/guides/format-features.md` is
       not changed, `specs/README.md` format table row "none: features"). (C15, C17)
+
+Slice 1 notes: the Start picker is slice 2 (it needs `Start::StoredPoint`, P4); the profile points' crosses use
+work offset 0 until slice 2 holds the controller's (P3), and slice 2 must revisit "Rename and Set here update the
+link in the same undo step". An unreadable entry of the register is dropped on read (no damage count).
 
 ## Slice 2: Start from with anchor, offset output and preview (C11, C12, C15 for Start and anchor)
 

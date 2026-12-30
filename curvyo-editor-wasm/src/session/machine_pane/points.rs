@@ -16,6 +16,7 @@ use super::Session;
 use super::enabling::Link;
 use super::locks::{LockInfo, glyph_words};
 use crate::session::machines::Family;
+use crate::session::output::PointList;
 
 /// The words of a Go to that cannot start because the profile has no Change height.
 const NO_CHANGE_HEIGHT: &str = "Set a Change height first";
@@ -76,6 +77,8 @@ struct OwnRow {
     index: usize,
     name: String,
     coords: [Option<f64>; 3],
+    /// The eye is on: the point's cross is drawn on the laser page (`specs/0140` LP14).
+    shown: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -155,7 +158,7 @@ impl Session {
         }
     }
 
-    fn own_points(&self, id: &str) -> Option<ReferencePoints> {
+    pub(in crate::session) fn own_points(&self, id: &str) -> Option<ReferencePoints> {
         if let Some(record) = self.manufacturing.cnc.find(id) {
             return Some(record.points.clone());
         }
@@ -283,6 +286,10 @@ impl Session {
                     index,
                     name: p.name.clone(),
                     coords: [Some(p.x.0), Some(p.y.0), p.z.map(|z| z.0)],
+                    shown: self
+                        .output
+                        .shown_points
+                        .contains(&(PointList::Profile(id.to_owned()), index)),
                 })
                 .collect(),
             own_full: own.all().len() >= curvyo_library_core::MAX_POINTS,
@@ -518,7 +525,10 @@ impl Session {
             return error_json("Not a machine with points");
         };
         match list.remove(index) {
-            Ok(()) => self.finish_own(id, list, now_ms),
+            Ok(()) => {
+                self.forget_shown(&PointList::Profile(id.to_owned()), index);
+                self.finish_own(id, list, now_ms)
+            }
             Err(e) => error_json(&e.to_string()),
         }
     }

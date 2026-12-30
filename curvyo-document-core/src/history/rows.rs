@@ -229,6 +229,11 @@ const DOCUMENT_LEVEL_LABELS: &[&str] = &[
     "set_start_user_origin",
     "set_user_origin",
     "type_user_origin",
+    "add_page_point",
+    "store_page_point",
+    "rename_page_point",
+    "set_page_point",
+    "delete_page_point",
     // `specs/x0k2-continue-job` slice 7: the laser page's Reference marks.
     "reference_marks_on",
     "reference_marks_off",

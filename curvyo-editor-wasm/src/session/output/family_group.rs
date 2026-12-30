@@ -233,6 +233,7 @@ impl Session {
             machine: view["machineLine"].as_str().unwrap_or_default().to_owned(),
             start: None,
             reference_marks: mill_marks_row(&view),
+            page_points: None,
             total: (!nothing).then(|| TotalView {
                 time: total["time"].as_str().map(str::to_owned),
                 runs: (!runs_text.is_empty()).then(|| runs(runs_text)),

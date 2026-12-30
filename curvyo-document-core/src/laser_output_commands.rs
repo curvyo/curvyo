@@ -32,6 +32,17 @@ pub const REFERENCE_MARKS_ON_COMMIT_LABEL: &str = "reference_marks_on";
 pub const REFERENCE_MARKS_OFF_COMMIT_LABEL: &str = "reference_marks_off";
 /// The label of a moved reference mark (criterion 36).
 pub const MOVE_REFERENCE_MARK_COMMIT_LABEL: &str = "move_reference_mark";
+/// The labels of the page's reference points (`specs/0140-laser-positioning` criteria 9, 10): the
+/// typed Add point, Store position, Rename, Set here and Delete, one step each.
+pub const ADD_PAGE_POINT_COMMIT_LABEL: &str = "add_page_point";
+/// See [`ADD_PAGE_POINT_COMMIT_LABEL`].
+pub const STORE_PAGE_POINT_COMMIT_LABEL: &str = "store_page_point";
+/// See [`ADD_PAGE_POINT_COMMIT_LABEL`].
+pub const RENAME_PAGE_POINT_COMMIT_LABEL: &str = "rename_page_point";
+/// See [`ADD_PAGE_POINT_COMMIT_LABEL`].
+pub const SET_PAGE_POINT_COMMIT_LABEL: &str = "set_page_point";
+/// See [`ADD_PAGE_POINT_COMMIT_LABEL`].
+pub const DELETE_PAGE_POINT_COMMIT_LABEL: &str = "delete_page_point";
 /// The label of the export step (criterion 28).
 pub const EXPORT_JOB_COMMIT_LABEL: &str = "export_job";
 /// The label of the send step (`specs/0125` criterion S10).

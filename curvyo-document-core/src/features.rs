@@ -51,6 +51,10 @@ pub const CNC_RAISE_OVER_FIXTURES_KEY: &str = "x.curvyo.cnc.raise_over_fixtures"
 /// `{"on": true}` the default places, `{"on": true, "at_um": [[x, y], [x, y]]}` a moved pair in page µm.
 pub const LASER_REFERENCE_MARKS_KEY: &str = "x.curvyo.laser.reference_marks";
 
+/// The laser page register of the page's reference points (`specs/0140-laser-positioning` `adrs.md`
+/// P4): a list of `{"name", "at_um": [x, y]}`; absent while the list is empty.
+pub const LASER_REFERENCE_POINTS_KEY: &str = "x.curvyo.laser.reference_points";
+
 /// The CNC page register of the Reference marks (`specs/x0k2-continue-job` adrs X14): absent is off,
 /// `{"on": true}` the default places, `{"on": true, "at_um": [[x, y], [x, y]]}` a moved pair in page µm.
 pub const CNC_REFERENCE_MARKS_KEY: &str = "x.curvyo.cnc.reference_marks";
@@ -187,6 +191,16 @@ pub const REGISTRY: &[Feature] = &[
         level: Level::Optional,
         since: FIRST_RELEASE,
         used: features_used::laser_reference_marks,
+    },
+    // The laser page's reference points (`specs/0140-laser-positioning` criterion 15, `adrs.md` P4): an
+    // older build ignores the list and keeps it; nothing it draws, cuts or burns changes (a Start it
+    // cannot read is already damage and blocks).
+    Feature {
+        name: "laser.stored_points",
+        v: 1,
+        level: Level::Optional,
+        since: FIRST_RELEASE,
+        used: features_used::laser_stored_points,
     },
     // The CNC page's Reference marks register (`specs/x0k2-continue-job` criterion 39, adrs X14): an older
     // build ignores it and writes the job without the two spots; everything else cuts right.

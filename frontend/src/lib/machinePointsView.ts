@@ -26,6 +26,8 @@ export interface OwnRow {
   index: number;
   name: string;
   coords: [number | null, number | null, number | null];
+  /** The eye is on: the point's cross is drawn on the laser page (`specs/0140-laser-positioning` LP14). */
+  shown: boolean;
 }
 
 export interface PointsView {

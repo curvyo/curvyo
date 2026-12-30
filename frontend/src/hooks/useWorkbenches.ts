@@ -444,6 +444,8 @@ export function useWorkbenches(editor: EditorSession) {
             return run2((s2) => s2.machine_points_own_delete(id, change.index, now));
         }
       },
+      /** The eye of own point `index` of `id` (`specs/0140-laser-positioning` LP14): its cross on the laser page. */
+      pointShown: (id: string, index: number, on: boolean) => run((session) => session.set_profile_point_shown(id, index, on)) ?? false,
       /** The Set up tab's Test runs step of `id` (`specs/3q0n` slice 4b): its view for the link and head `ctx`. */
       testRunView: (id: string, ctx: string) => getSession()?.machine_test_run_view_json(id, ctx) ?? "null",
       /** A change of state or link told to the run: the actions it asks for. */

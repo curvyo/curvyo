@@ -186,6 +186,21 @@ pub(crate) fn laser_reference_marks(document: &Document) -> bool {
         })
 }
 
+/// `laser.stored_points`: a laser page holds a non-empty list of reference points
+/// (`specs/0140-laser-positioning` criterion 15, `adrs.md` P4). An empty list is never written.
+pub(crate) fn laser_stored_points(document: &Document) -> bool {
+    document
+        .manufacturings()
+        .iter()
+        .filter(|m| m.process == LASER)
+        .any(|m| {
+            m.process_values
+                .get(crate::features::LASER_REFERENCE_POINTS_KEY)
+                .and_then(Value::as_array)
+                .is_some_and(|points| !points.is_empty())
+        })
+}
+
 /// `embroidery.lettering`: an embroidery page holds an operation of kind `lettering`.
 pub(crate) fn embroidery_lettering(document: &Document) -> bool {
     any_operation(document, EMBROIDERY, |kind, _| kind == Some("lettering"))
@@ -272,6 +287,12 @@ mod tests {
         .unwrap()[0]
     }
 
+    fn hold_points(d: &Document, page: crate::NodeId) {
+        let points = json!([{ "name": "Jig", "at_um": [1_000, 2_000] }]);
+        d.set_process_register(page, "reference_points", Some(&points), "Add point")
+            .unwrap();
+    }
+
     fn listed(d: &Document) -> Vec<String> {
         written(REGISTRY, d, &std::collections::BTreeMap::new())
             .into_keys()
@@ -281,6 +302,7 @@ mod tests {
     /// A document holding every feature's keys lists every feature of the registry; the same keys
     /// on a page of another process, or an empty `addons`, list none.
     #[test]
+    #[allow(clippy::too_many_lines)] // one document holding every feature's keys
     fn every_feature_is_listed_only_while_its_keys_are_held() {
         let d = Document::new(1);
         let elsewhere =
@@ -333,6 +355,7 @@ mod tests {
             "Stock",
         )
         .unwrap();
+        hold_points(&d, laser_all);
         for page in [cnc, laser_all] {
             d.set_process_register(
                 page,

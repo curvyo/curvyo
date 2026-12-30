@@ -61,6 +61,10 @@
       "enabled": true
     },
     "machine": "Generic laser · GRBL",
+    "pagePoints": {
+      "full": false,
+      "points": []
+    },
     "referenceMarks": {
       "on": false
     },

@@ -54,6 +54,8 @@ export interface MachinePoints {
   /** Go to position: sends the legs of the typed fields as one held path. */
   goPosition: (legs: unknown[]) => Promise<void>;
   own: (change: OwnChange) => string | null;
+  /** The eye of own point `index`: its cross on the laser page; session state, no step. */
+  shown: (index: number, on: boolean) => void;
   /** The head's machine position from the last status, `null` before one. */
   head: [number, number, number] | null;
 }
@@ -231,5 +233,13 @@ export function useMachinePoints(
     [machines, profileId],
   );
 
-  return { view, failure, going, arrived: standing, busy, read, set, go, goPosition, own, head };
+  const shown = useCallback(
+    (index: number, on: boolean) => {
+      machines.pointShown(profileId, index, on);
+      bump((n) => n + 1);
+    },
+    [machines, profileId],
+  );
+
+  return { view, failure, going, arrived: standing, busy, read, set, go, goPosition, own, shown, head };
 }
