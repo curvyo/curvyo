@@ -1,6 +1,6 @@
 # Connector launch: start the machine connector from the Machine tab and set it up there
 
-Status: Done (PR #561); plan item 12 (ship the connector binary with the app) waits for a release workflow
+Status: Done (PR #561; "Other port…": PR #795); plan item 12 (ship the connector binary with the app) waits for a release workflow
 Priority: Should
 Origin: Customer request of 2026-12-01. Translated: "Next I want to be able to start the machine connector from Curvyo (in the Machine tab) and, if needed, make settings there."
 
@@ -78,6 +78,7 @@ Numbers 1 to 22 are for tests; "desktop app" means the Tauri build, "browser bui
 26. Given a laser machine's body in the Machines tab, then the group "Connector program" sits in its Connection group between the Connector address and the Connector group, and a CNC machine body, a built-in machine and the Document and Operations tabs show no new rows.
 27. Given the Connector address is empty or names this computer, then the desktop app shows the start form; given it names another computer, or in the browser build, then the copy form shows the setting rows, the `connector.toml` text and the start command with Copy buttons, and starts, writes and opens nothing. Listen port and a local Connector address's port never disagree (committing one rewrites the other), and Start fills an empty address with `127.0.0.1:<port>`.
 28. (Frage 489, default A.) Given a laser machine, then the profile's Controller port and Baud rate rows are no longer shown and the Serial port and Baud rate rows stand in their place; a first open with no `connector.toml` starts the form from that machine's stored values when the port is detected. With answer B both stay.
+29. (Frage k7pw, answer A.) Given the Controller list of the desktop app, then it offers **Other port…** after the detected ports and before "Network machine". Picking it shows a focused "Serial port" field under the Controller button. Committing a non-empty text sets that path (trimmed, not checked) as the serial port, which then reads "Not found" when it is not detected and does not block Start; an empty commit or Escape hides the field and changes nothing.
 
 ## Out of scope
 

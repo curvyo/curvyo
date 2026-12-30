@@ -51,8 +51,9 @@ The width stays 196. **Detect ports** stays beside the pick.
 The rows, top to bottom:
 1. a chosen port that is not detected now, with detail "Not found" (as built);
 2. each detected port (as built);
-3. **"Network machine"**, with detail `<host>:<port>` once both are set, otherwise empty;
-4. "Fake controller (no machine)", always last (as built).
+3. "Other port…" (`0169` criterion 29);
+4. **"Network machine"**, with detail `<host>:<port>` once both are set, otherwise empty;
+5. "Fake controller (no machine)", always last (as built).
 
 "No ports found" stays the muted line above the rows.
 

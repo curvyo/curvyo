@@ -39,7 +39,7 @@ Top to bottom. Rows marked "new" are new; the rest are `ProgramRows` as built.
 | 1 | **Name** (new, another computer only) | `EntryField` 228, prefix "Name", accessible name "Connector name", left-aligned, free text, 1 to 64 characters without control characters (the connector's check in `config.rs`; refusal text "1 to 64 characters", Proposal) | another computer; on this computer the name stays the machine's name as built (X3) |
 | 2 | **Machine kind** (new) | `ToggleGroup` 228, two items **Laser** and **Mill** (112 each), group name "Machine kind", one Tab stop, Left and Right move and select | always |
 | 3 | Listen port + Reachable + Announce | as built | this computer only (X4) |
-| 4 | **Controller** pick + **Detect ports** | as built (196 + 28): label "Controller: <value>", rows = detected ports, "Network machine", "Fake controller (no machine)" last; "No ports found"; an undetected chosen port stays first with "Not found" | always; on another computer the ports are the **connector's** (`ListPorts`), detected afresh at each opening and by Detect ports |
+| 4 | **Controller** pick + **Detect ports** | as built (196 + 28): label "Controller: <value>", rows = detected ports, "Other port…" (`0169` criterion 29), "Network machine", "Fake controller (no machine)" last; "No ports found"; an undetected chosen port stays first with "Not found" | always; on another computer the ports are the **connector's** (`ListPorts`), detected afresh at each opening and by Detect ports |
 | 5 | Baud rate, or Host and Port | as built | per controller, as built |
 | 6 | Require Home before a job | as built | always |
 | 7 | Advanced (Homing timeout, Log level) | as built, folded by default, dot while folded with a changed row | always |

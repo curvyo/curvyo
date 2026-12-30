@@ -62,6 +62,8 @@ export const DEFAULT_BAUD = 115_200;
 export const DEFAULT_HOMING_TIMEOUT = 120;
 export const FAKE_NAME = "Fake controller (no machine)";
 export const NETWORK_NAME = "Network machine";
+/** The row that lets the maker type a port detection does not find. */
+export const OTHER_PORT_NAME = "Other port…";
 /** The one command the browser build shows. */
 export const COMMAND = "curvyo-connector-server";
 export const APPLIES_AT_NEXT_START = "Applies at the next start";
@@ -301,23 +303,34 @@ export interface Row {
 }
 
 /** The rows of the Controller list: a chosen port that is not detected first with "Not found",
- * the detected ports, the network machine, the fake controller last (UX notes sections 2.1, 7). */
+ * the detected ports, "Other port…", the network machine, the fake controller last (UX notes
+ * sections 2.1, 7). */
 export function portRows(detected: readonly string[], form: Form): Row[] {
   const rows: Row[] = [];
   if (form.controller === "serial" && form.port !== "" && !detected.includes(form.port)) {
     rows.push({ id: `port:${form.port}`, name: form.port, detail: NOT_FOUND });
   }
   for (const path of detected) rows.push({ id: `port:${path}`, name: path, detail: "" });
+  rows.push({ id: "other", name: OTHER_PORT_NAME, detail: "" });
   rows.push({ id: "network", name: NETWORK_NAME, detail: networkDetail(form) });
   rows.push({ id: "fake", name: FAKE_NAME, detail: "" });
   return rows;
 }
 
-/** The form after a pick: a port brings the baud rate and homing timeout back with their values. */
+/** The form after a pick: a port brings the baud rate and homing timeout back with their values.
+ * "Other port…" alone changes nothing: the typed text does (`typePort`). */
 export function pickPort(form: Form, id: string): Form {
+  if (id === "other") return form;
   if (id === "fake") return { ...form, controller: "fake" };
   if (id === "network") return { ...form, controller: "network" };
   return { ...form, controller: "serial", port: id.replace(/^port:/, "") };
+}
+
+/** The form after a typed serial port; blank text changes nothing. The path is not checked: the
+ * connector says when it cannot open it. */
+export function typePort(form: Form, text: string): Form {
+  const port = text.trim();
+  return port === "" ? form : { ...form, controller: "serial", port };
 }
 
 /** The value in the button's label; a long path is cut at its start. */

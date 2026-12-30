@@ -101,7 +101,7 @@ test("criterion 5: the port rows keep an unplugged choice first and the fake con
   const detected = ["/dev/ttyUSB0", "/dev/ttyACM0"];
   assert.deepEqual(
     portRows(detected, DEFAULT_FORM).map((r) => r.name),
-    ["/dev/ttyUSB0", "/dev/ttyACM0", "Network machine", "Fake controller (no machine)"],
+    ["/dev/ttyUSB0", "/dev/ttyACM0", "Other port…", "Network machine", "Fake controller (no machine)"],
   );
   const gone = { ...serial, port: "/dev/ttyUSB9" };
   const rows = portRows(detected, gone);
@@ -109,7 +109,7 @@ test("criterion 5: the port rows keep an unplugged choice first and the fake con
   assert.equal(rows.at(-1)?.name, "Fake controller (no machine)");
   assert.deepEqual(
     portRows([], DEFAULT_FORM).map((r) => r.id),
-    ["network", "fake"],
+    ["other", "network", "fake"],
   );
   const picked = pickPort({ ...gone, baud: 9600, homingTimeout: 300 }, "port:/dev/ttyACM0");
   assert.deepEqual([picked.controller, picked.port, picked.baud, picked.homingTimeout], ["serial", "/dev/ttyACM0", 9600, 300]);
