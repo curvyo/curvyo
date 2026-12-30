@@ -77,6 +77,10 @@ Options for the power cap:
      is the **frame stop** (`stop_frame`: hold, reset, `M5`, `M9`). It never waits for the lap.
    - `Pause` while `Framing` becomes the frame stop instead of `WrongState` (criterion 3).
      `Stop`, quit and a closed window reach the same path, because the connection closes.
+   - Access (`access.rs`, its role-by-mode table and test): `FrameKeep`, `FrameLoopEnd` and a
+     `SubmitJob` with `replaces` are taken only from the loop's own peer on its connection; from
+     anyone else they are answered `WrongState` and change nothing. A looped `SubmitJob` has the
+     access of a frame today (a member's waits for the owner, `0118` F5).
    - The confirmation (`--require-local-start`, a member under configured mode, `0118`
      criterion 12) is asked once, at the loop's start. A replacement from the same peer skips it.
      It has passed the word list, the cap and the travel check (criterion 8, Proposal).
