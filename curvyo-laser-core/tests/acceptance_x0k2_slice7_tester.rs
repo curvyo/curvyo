@@ -117,6 +117,8 @@ fn two_operations(marks: ReferenceMarks, start: Start) -> JobInput {
         start,
         start_damaged: false,
         user_origin: None,
+        anchor: None,
+        start_point: curvyo_laser_core::job::StartPoint::None,
         fixture_material: None,
         reference_marks: marks,
         blocks: vec![

@@ -189,6 +189,13 @@ pub struct JobInput {
     /// The page's user origin in µm of the job file's coordinates (`specs/0118` O1), `None`
     /// without a readable point; only Start User origin reads it.
     pub user_origin: Option<PointUm>,
+    /// The pressed anchor of Start (`specs/0140` criterion 11): which point of the job's box lands
+    /// on the User origin or the stored point, or stays at the head with Head position. `None`
+    /// keeps each value's own behaviour.
+    pub anchor: Option<curvyo_document_core::BoxAnchor>,
+    /// The stored point Start names, looked up by the session (`specs/0140` criterion 12): its
+    /// place in the job file's coordinates, or that it is gone. Only Stored point reads it.
+    pub start_point: crate::start_place::StartPoint,
     /// The material id the fixture jobs run with, `None` without a pick.
     pub fixture_material: Option<String>,
     /// Whether the job burns two reference crosses first, and where (`specs/x0k2-continue-job`

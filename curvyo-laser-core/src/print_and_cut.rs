@@ -214,7 +214,7 @@ pub fn read_print_and_cut(input: &SheetInput<'_>) -> PrintAndCut {
     }
     match input.start {
         Start::HeadPosition => reading.warnings.push(Warning::HeadPosition),
-        Start::UserOrigin => reading.warnings.push(Warning::UserOrigin),
+        Start::UserOrigin | Start::StoredPoint => reading.warnings.push(Warning::UserOrigin),
         Start::MachineOrigin | Start::HomeThenOrigin => {}
     }
     reading

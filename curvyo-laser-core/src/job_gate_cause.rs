@@ -43,6 +43,8 @@ pub enum Cause {
     MachineDamaged,
     /// 4 e: the Start register holds a value this build does not read.
     StartDamaged,
+    /// `specs/0140` criterion 11: Start is Stored point and the point is gone from its list.
+    StartPointMissing,
     /// 4 d: nothing runs.
     NothingRuns,
     /// `specs/0123` criterion 33: Grey needs laser mode M4.
@@ -172,7 +174,7 @@ impl Cause {
             Self::FixtureNoSet { .. } => 2,
             Self::OutsideBed { .. } => 3,
             Self::MachineDamaged => 4,
-            Self::StartDamaged => 5,
+            Self::StartDamaged | Self::StartPointMissing => 5,
             Self::NothingRuns => 6,
             Self::GreyNeedsM4 { .. } => 7,
             Self::TooManyDots { .. } => 8,

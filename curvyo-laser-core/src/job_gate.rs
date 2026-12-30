@@ -19,6 +19,7 @@ use crate::machine_profile::OutputFormat;
 use crate::operation_settings::Field;
 use crate::operation_settings_rule::StoredReason;
 use crate::output_settings::Start;
+use crate::start_place::StartPoint;
 
 /// The bed check's tolerance in µm (criterion 4 b).
 pub const BED_TOLERANCE_UM: i64 = 10;
@@ -212,6 +213,9 @@ fn page_issues(input: &JobInput, built: &Built, issues: &mut Vec<Issue>) {
     if input.start_damaged {
         issues.push(issue(Cause::StartDamaged, 1, Targets::StartPick));
     }
+    if input.start == Start::StoredPoint && input.start_point == StartPoint::Missing {
+        issues.push(issue(Cause::StartPointMissing, 1, Targets::StartPick));
+    }
     // Only a running block's own block stands in for "nothing runs"; an operation without
     // items runs nothing, whatever its numbers (criterion 4 d).
     if !built.job.burns() && !built.unpriced() {
@@ -222,7 +226,7 @@ fn page_issues(input: &JobInput, built: &Built, issues: &mut Vec<Issue>) {
         let cause = Cause::OutsideBed {
             width_um: built.job.frame.width,
             height_um: built.job.frame.height,
-            over_um: (built.job.start == Start::UserOrigin).then_some(over),
+            over_um: built.job.start.shifts().then_some(over),
         };
         issues.push(issue(cause, outside.len(), Targets::Items(outside)));
     }
@@ -425,7 +429,7 @@ fn source_issues(op: NodeId, source: &NumbersSource, issues: &mut Vec<Issue>) {
 /// page point before [`Frame::holds`].
 fn bed_offset(built: &Built) -> PointUm {
     let job = &built.job;
-    if job.start == Start::UserOrigin {
+    if job.start.shifts() {
         return job.shift;
     }
     if !job.start.relative() {

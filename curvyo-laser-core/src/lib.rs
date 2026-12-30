@@ -142,6 +142,7 @@ mod print_and_cut_reading;
 #[path = "print_and_cut_text.rs"]
 mod print_and_cut_words;
 mod record_envelope;
+mod start_place;
 mod steps;
 mod test_cell_fill;
 mod test_grid_choice;
@@ -224,6 +225,7 @@ pub mod analysis {
 /// one entry point to every output format.
 pub mod job {
     pub use crate::job_anchor::{BurnBox, anchor, burn_box};
+    pub use crate::job_anchor::{anchor_of, shift_from};
     pub use crate::job_build::{Built, build_frame_job, build_job, prepare_job};
     pub use crate::job_clip::{clip_outlines, clipped_input};
     pub use crate::job_cut_path::TabGap;
@@ -286,6 +288,10 @@ pub mod job {
     };
     pub use crate::page_points::{
         PAGE_POINTS_FIELD, PagePoint, PagePointError, PagePoints, checked_name,
+    };
+    pub use crate::start_place::{
+        PointLink, PointList, StartPoint, StartRegister, page_link, profile_link,
+        resolve as resolve_start_point, work_point_of,
     };
     pub use machine_formats_core::laser::{MarkSpan, Written, coordinate, s_value};
 }

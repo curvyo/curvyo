@@ -2,6 +2,8 @@
 //! `adrs.md` O5): the burn box, its corner at the profile's origin corner, the shift and the
 //! placement built from them.
 
+use curvyo_document_core::BoxAnchor;
+
 use crate::job_input::PointUm;
 use crate::job_moves::Frame;
 use crate::machine_profile::OriginCorner;
@@ -12,8 +14,11 @@ use crate::machine_profile::OriginCorner;
 pub struct Placement {
     /// The start and end in page µm (the machine origin, or the anchor with User origin).
     pub home: PointUm,
-    /// The shift (zero but for User origin).
+    /// The shift (zero but for User origin and Stored point).
     pub shift: PointUm,
+    /// Head position with a pressed anchor (`specs/0140` criterion 11): the job starts and ends
+    /// at `home`, the pressed point of its box, and the first move travels from there.
+    pub head_anchored: bool,
 }
 
 impl Placement {
@@ -23,6 +28,7 @@ impl Placement {
         Self {
             home: frame.origin(),
             shift: PointUm::new(0, 0),
+            head_anchored: false,
         }
     }
 }
@@ -63,13 +69,28 @@ pub const fn anchor(b: BurnBox, corner: OriginCorner) -> PointUm {
     )
 }
 
-/// The page vector that moves the anchor of `b` onto the user origin `origin` (machine µm of
-/// `frame`): `frame.page_point(origin) - anchor`.
+/// The page point of the pressed anchor `pressed` of `b` (centres rounded down to whole µm), the
+/// corner at `corner` when none is pressed (`specs/0140` criterion 11).
 #[must_use]
-pub const fn shift(frame: Frame, b: BurnBox, origin: PointUm) -> PointUm {
+pub fn anchor_of(b: BurnBox, pressed: Option<BoxAnchor>, corner: OriginCorner) -> PointUm {
+    let Some(pressed) = pressed else {
+        return anchor(b, corner);
+    };
+    let at = pressed.index();
+    let pick = |lo: i64, hi: i64, step: usize| match step {
+        0 => lo,
+        1 => (lo + hi).div_euclid(2),
+        _ => hi,
+    };
+    PointUm::new(pick(b.lo.x, b.hi.x, at % 3), pick(b.lo.y, b.hi.y, at / 3))
+}
+
+/// The page vector that moves the point `from` of the job onto the target `origin` (machine µm of
+/// `frame`): `frame.page_point(origin) - from`.
+#[must_use]
+pub const fn shift_from(frame: Frame, from: PointUm, origin: PointUm) -> PointUm {
     let at = frame.page_point(origin);
-    let a = anchor(b, frame.corner);
-    PointUm::new(at.x - a.x, at.y - a.y)
+    PointUm::new(at.x - from.x, at.y - from.y)
 }
 
 #[cfg(test)]
@@ -116,10 +137,58 @@ mod tests {
                 height: 300,
             };
             let origin = p(150, 100);
-            let d = shift(frame, b, origin);
+            let d = shift_from(frame, anchor(b, corner), origin);
             let a = anchor(b, corner);
             assert_eq!(frame.machine_point(p(a.x + d.x, a.y + d.y)), origin);
         }
         assert_eq!(burn_box([]), None);
+    }
+
+    #[test]
+    fn a_pressed_anchor_is_that_point_of_the_box_and_none_keeps_the_origin_corner() {
+        let b = burn_box([p(10, 20), p(60, 71)]).unwrap();
+        let corner = OriginCorner::BottomLeft;
+        assert_eq!(anchor_of(b, None, corner), anchor(b, corner));
+        let expected = [
+            (BoxAnchor::TopLeft, p(10, 20)),
+            (BoxAnchor::TopCentre, p(35, 20)),
+            (BoxAnchor::TopRight, p(60, 20)),
+            (BoxAnchor::LeftMiddle, p(10, 45)),
+            (BoxAnchor::Centre, p(35, 45)),
+            (BoxAnchor::RightMiddle, p(60, 45)),
+            (BoxAnchor::BottomLeft, p(10, 71)),
+            (BoxAnchor::BottomCentre, p(35, 71)),
+            (BoxAnchor::BottomRight, p(60, 71)),
+        ];
+        for (pressed, at) in expected {
+            assert_eq!(anchor_of(b, Some(pressed), corner), at, "{pressed:?}");
+        }
+        assert_eq!(
+            anchor_of(
+                burn_box([p(-3, 0), p(0, 0)]).unwrap(),
+                Some(BoxAnchor::Centre),
+                corner
+            )
+            .x,
+            -2,
+            "centres round down, also below zero"
+        );
+    }
+
+    #[test]
+    fn shift_from_puts_any_point_on_the_target() {
+        for corner in OriginCorner::ALL {
+            let frame = Frame {
+                corner,
+                width: 400,
+                height: 300,
+            };
+            let from = p(35, 45);
+            let d = shift_from(frame, from, p(150, 100));
+            assert_eq!(
+                frame.machine_point(p(from.x + d.x, from.y + d.y)),
+                p(150, 100)
+            );
+        }
     }
 }

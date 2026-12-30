@@ -10,7 +10,8 @@ use std::path::PathBuf;
 
 use curvyo_document_core::{
     ADD_PAGE_POINT_COMMIT_LABEL, DELETE_PAGE_POINT_COMMIT_LABEL, Document, DocumentSize,
-    FixtureParams, LASER_REFERENCE_POINTS_KEY, NewOutputPage, pack, unpack,
+    FixtureParams, LASER_REFERENCE_POINTS_KEY, LASER_START_KEY, NewOutputPage, PageContents,
+    PageCorner, ProfileChange, SET_START_STORED_POINT_COMMIT_LABEL, pack, unpack,
 };
 use serde_json::{Value, json};
 
@@ -138,4 +139,103 @@ fn c15_removing_the_last_point_removes_the_key_and_the_feature() {
         .unwrap();
     assert_eq!(register(&d), None);
     assert!(features_of(&pack(&d, "0.1.0").unwrap()).is_null());
+}
+
+fn start_object() -> Value {
+    json!({ "start": "stored_point", "anchor": "bottom_left",
+        "point": { "list": "page", "name": "Zero", "at_um": [0, 0] } })
+}
+
+fn start_bytes() -> Vec<u8> {
+    let d = Document::new(1);
+    let id = page(&d);
+    d.set_process_register(
+        id,
+        "start",
+        Some(&start_object()),
+        SET_START_STORED_POINT_COMMIT_LABEL,
+    )
+    .unwrap();
+    pack(&d, "0.1.0").unwrap()
+}
+
+/// P4: Start written as an object (Stored point, or an anchor) lists the feature even without a
+/// list of page points, keeps the object through a save, and an older build keeps it too.
+#[test]
+fn p4_an_object_form_start_lists_the_feature_and_survives_an_older_build() {
+    let bytes = read_or_write("laser_start_stored_point_v1.curvyo", start_bytes);
+    let features = features_of(&bytes);
+    assert_eq!(
+        features.as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["laser.stored_points"]
+    );
+    let start = |d: &Document| {
+        d.manufacturings()[0]
+            .process_values
+            .get(LASER_START_KEY)
+            .cloned()
+    };
+    let opened = unpack(2, &bytes).unwrap();
+    assert_eq!(start(&opened), Some(start_object()));
+    let older = unpack(3, &as_older_build_sees_it(&bytes, "laser.stored_points")).unwrap();
+    assert!(older.read_only_notice().is_none());
+    let again = unpack(4, &pack(&older, "0.1.0").unwrap()).unwrap();
+    assert_eq!(
+        start(&again),
+        Some(start_object()),
+        "kept for the newer build"
+    );
+}
+
+/// P4: the plain string of the four old values lists no feature, so old files stay as they were.
+#[test]
+fn p4_a_plain_start_lists_no_feature() {
+    let d = Document::new(1);
+    let id = page(&d);
+    d.set_process_register(
+        id,
+        "start",
+        Some(&json!("user_origin")),
+        "set_start_user_origin",
+    )
+    .unwrap();
+    assert!(features_of(&pack(&d, "0.1.0").unwrap()).is_null());
+}
+
+/// W45: another machine on the page returns Stored point (and User origin in object form) to
+/// Machine origin in the same step.
+#[test]
+fn w45_another_profile_returns_a_stored_point_to_machine_origin() {
+    let d = Document::new(1);
+    let id = page(&d);
+    d.set_process_register(
+        id,
+        "start",
+        Some(&start_object()),
+        SET_START_STORED_POINT_COMMIT_LABEL,
+    )
+    .unwrap();
+    let mut other = serde_json::to_value(laser_copy()).unwrap();
+    other["id"] = json!("7a2d3c1b-6e5f-4a4b-8c3d-2e1f9a8b7c6d");
+    let other: FixtureParams = serde_json::from_value(other).unwrap();
+    let steps = d.own_step_count();
+    assert!(
+        d.set_manufacturing_profile(
+            id,
+            &other,
+            DocumentSize::from_mm(400.0, 300.0),
+            PageCorner {
+                right: false,
+                bottom: true
+            },
+            ProfileChange::Pick,
+            &PageContents::new(),
+        )
+        .unwrap()
+    );
+    assert_eq!(d.own_step_count(), steps + 1);
+    assert_eq!(
+        d.manufacturings()[0].process_values.get(LASER_START_KEY),
+        Some(&json!("machine_origin"))
+    );
 }

@@ -267,7 +267,9 @@ pub fn build_moves(
         moves.block(index, block, plan);
     }
     let mut list = moves.list;
-    let home = if start.relative() {
+    let home = if place.head_anchored {
+        origin
+    } else if start.relative() {
         match list.first() {
             Some(first) if first.kind == MoveKind::Travel => {
                 let point = first.to;

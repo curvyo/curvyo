@@ -90,6 +90,8 @@ impl Page {
                 start: Start::default(),
                 start_damaged: false,
                 user_origin: None,
+                anchor: None,
+                start_point: curvyo_laser_core::job::StartPoint::None,
                 fixture_material: None,
                 reference_marks: curvyo_laser_core::job::ReferenceMarks::default(),
                 blocks: Vec::new(),

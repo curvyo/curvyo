@@ -82,6 +82,8 @@ fn c31_every_named_golden_exists_in_its_format_folder_and_reads() {
     // `image_skipped` (0029 criterion 18) by `raster_threshold`; they are checked there.
     // `specs/0121` criterion 17 adds `print_and_cut_cut_line`, checked in `job_output_goldens.rs`.
     // `specs/0118` criterion 31 adds `start_user_origin_*`, checked in `user_origin_0118.rs`.
+    // `specs/0140` slice 2 adds `start_stored_point_*`, `start_anchor_*` and `start_head_anchor_*`,
+    // checked in `stored_point_0140.rs`.
     // `specs/0139` slice 1 adds `tabs_*`, checked in `tabs_goldens.rs`; slice 2 the path goldens,
     // checked in `path_options_goldens.rs`. `specs/0166` adds `burn_*`, checked in
     // `burn_goldens.rs`. ADR 0098 decision 6 adds `air_per_operation` and
@@ -103,6 +105,9 @@ fn c31_every_named_golden_exists_in_its_format_folder_and_reads() {
                     "overcut_",
                     "path_options_",
                     "start_point_",
+                    "start_stored_point_",
+                    "start_anchor_",
+                    "start_head_anchor_",
                     "open_direction_",
                 ]
                 .iter()

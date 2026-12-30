@@ -7,9 +7,11 @@ use serde_json::{Map, Value};
 use crate::job_input::PointUm;
 use crate::manifest::PROCESS_ID;
 use crate::record_envelope::is_record_id;
+use crate::start_place::{PointLink, StartRegister};
+use curvyo_document_core::BoxAnchor;
 
-/// How the job starts (criterion 38; ADR 0065 §2; `specs/0118` O4): one closed list of four
-/// values.
+/// How the job starts (criterion 38; ADR 0065 §2; `specs/0118` O4; `specs/0140` criterion 11): one
+/// closed list of five values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Start {
     /// At the machine origin, in absolute moves (the default, also when the register is absent).
@@ -21,14 +23,17 @@ pub enum Start {
     HomeThenOrigin,
     /// In absolute moves with the job's anchor on the page's user origin (`specs/0118` 31).
     UserOrigin,
+    /// In absolute moves with the job's anchor on a stored point (`specs/0140` criterion 12).
+    StoredPoint,
 }
 
 impl Start {
-    /// The four values in the pick's order.
-    pub const ALL: [Self; 4] = [
+    /// The five values in the pick's order (UX `0140` LP18).
+    pub const ALL: [Self; 5] = [
         Self::MachineOrigin,
         Self::HeadPosition,
         Self::HomeThenOrigin,
+        Self::StoredPoint,
         Self::UserOrigin,
     ];
 
@@ -40,6 +45,7 @@ impl Start {
             Self::HeadPosition => "head_position",
             Self::HomeThenOrigin => "home_then_origin",
             Self::UserOrigin => "user_origin",
+            Self::StoredPoint => "stored_point",
         }
     }
 
@@ -53,6 +59,22 @@ impl Start {
     #[must_use]
     pub const fn relative(self) -> bool {
         matches!(self, Self::HeadPosition)
+    }
+
+    /// Whether the job is placed by a shift onto a point (User origin, Stored point).
+    #[must_use]
+    pub const fn shifts(self) -> bool {
+        matches!(self, Self::UserOrigin | Self::StoredPoint)
+    }
+
+    /// Whether the Anchor row applies (`specs/0140` criterion 11): Stored point, User origin and
+    /// Head position.
+    #[must_use]
+    pub const fn takes_anchor(self) -> bool {
+        matches!(
+            self,
+            Self::UserOrigin | Self::StoredPoint | Self::HeadPosition
+        )
     }
 
     /// Whether the file homes first (Home, then machine origin).
@@ -94,6 +116,10 @@ pub struct OutputSettings {
     pub start_damaged: bool,
     /// The user origin in µm of the job file's coordinates, `None` without a (readable) point.
     pub user_origin: Option<PointUm>,
+    /// The pressed anchor of the Start register, kept whatever the value (`specs/0140` LP23).
+    pub anchor: Option<BoxAnchor>,
+    /// The stored point the Start register links, for Stored point.
+    pub point: Option<PointLink>,
     /// The page's Reference marks.
     pub reference_marks: ReferenceMarks,
     /// How many values are present but unreadable (each reads as its default); User origin
@@ -184,7 +210,12 @@ fn read_values(values: &Map<String, Value>) -> OutputSettings {
             .filter(|id| is_record_id(id))
             .map(str::to_owned)
     });
-    let start = get(START_FIELD).map(|value| value.as_str().and_then(Start::parse));
+    let register = get(START_FIELD).map(StartRegister::read);
+    let start = register.as_ref().map(|r| r.as_ref().map(|r| r.start));
+    let (anchor, point) = register
+        .clone()
+        .flatten()
+        .map_or((None, None), |r| (r.anchor, r.point));
     let origin = get(USER_ORIGIN_FIELD).map(user_origin_of);
     let marks = get(REFERENCE_MARKS_FIELD).map(reference_marks_of);
     let marks_damaged = matches!(marks, Some(Err(())));
@@ -202,6 +233,8 @@ fn read_values(values: &Map<String, Value>) -> OutputSettings {
             .unwrap_or_default(),
         start_damaged,
         user_origin,
+        anchor,
+        point,
         reference_marks: marks.and_then(Result::ok).unwrap_or_default(),
         damaged: usize::from(fixture_damaged)
             + usize::from(marks_damaged)
@@ -269,7 +302,7 @@ mod tests {
 
     #[test]
     fn each_start_spelling_reads_its_value() {
-        for start in Start::ALL {
+        for start in Start::ALL.into_iter().filter(|s| *s != Start::StoredPoint) {
             let settings = read(&[
                 (START_FIELD, json!(start.as_str())),
                 (USER_ORIGIN_FIELD, json!([1_000, 2_000])),
@@ -279,6 +312,20 @@ mod tests {
         }
         let settings = read(&[(FIXTURE_MATERIAL_FIELD, json!(ID))]);
         assert_eq!(settings.fixture_material.as_deref(), Some(ID));
+    }
+
+    #[test]
+    fn stored_point_reads_only_as_an_object_with_its_point() {
+        let object = json!({ "start": "stored_point", "anchor": "centre",
+            "point": { "list": "page", "name": "Jig", "at_um": [5, 6] } });
+        let settings = read(&[(START_FIELD, object)]);
+        assert_eq!(settings.start, Start::StoredPoint);
+        assert_eq!(settings.anchor, Some(BoxAnchor::Centre));
+        assert_eq!(settings.point.map(|p| p.name), Some("Jig".to_owned()));
+        assert!(!settings.start_damaged);
+        let plain = read(&[(START_FIELD, json!("stored_point"))]);
+        assert!(plain.start_damaged, "never a guessed point");
+        assert_eq!(plain.start, Start::MachineOrigin);
     }
 
     #[test]
