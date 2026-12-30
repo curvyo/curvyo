@@ -1,0 +1,76 @@
+# Plan for "Laser positioning" (0140)
+
+One branch `story/laser-positioning`, one PR, slices built in the order 1, 2, 3a, 4, 3b, 5
+(`adrs.md` "Slices: order and cut"). "C<n>" is a criterion of `specification.md`, "P<n>" a decision of
+`adrs.md`, "LP<n>" a UX note, "zc4t" the connector ADR. Tick a task when it is built and its tests are green.
+
+## Affected crates
+
+`curvyo-laser-core` (page points, Start with anchor, frame power), `curvyo-document-core` (feature,
+labels, `BoxPoint`), `curvyo-editor-wasm` (session: page points, start, crosses, nudge key),
+`curvyo-connector-core` and `curvyo-connector-io` (loop, power cap), `curvyo-library-core` (none beyond
+profile points built by `3q0n`), `curvyo-app` (frame loop commands), `frontend/` (Output group, crosses,
+Frame row). No new crate, no new trait.
+
+## Slice 1: stored points (C9, C10, C13, C15 for points, C16, C17 for them)
+
+- [ ] 1.1 `curvyo-laser-core/src/page_points.rs`: `PagePoint { name, at: PointUm }`, the register
+      `reference_points`, a reader (names 1 to 64 chars, 100 at most, an unreadable entry is dropped),
+      the JSON writer. Unit tests first. (C9, C15, P3, P4)
+- [ ] 1.2 `curvyo-document-core`: feature `laser.stored_points` v1 `Optional` (registry, `used`), the
+      key constant, golden `tests/fixtures/laser_stored_points_v1.curvyo`, a test that the key removed
+      opens as before, the commit labels in the three label lists. (C15, P4)
+- [ ] 1.3 `curvyo-editor-wasm/src/session/output/page_points.rs`: add typed, Store position, rename,
+      set here, delete, one undo step each; the view in the output group; the eye as session state;
+      the crosses in canvas px (page points; profile points through the work offset, taken as 0 until
+      slice 2 holds it). Tests. (C9, C10, C13, C16)
+- [ ] 1.4 Frontend: Page points block in the Output group (heading row, two-line rows with eye, Set
+      here, trash, inline rename, add line), Store position greyed with the Set origin here causes,
+      absent in the browser build; the profile list gets Store position and the eye in the Jog tab;
+      `PagePointMarks` on the canvas. (C9, C10, C13, LP11 to LP17)
+- [ ] 1.5 Save and reopen test through the session; checks, docs (`docs/guides/format-features.md` is
+      not changed, `specs/README.md` format table row "none: features"). (C15, C17)
+
+## Slice 2: Start from with anchor, offset output and preview (C11, C12, C15 for Start and anchor)
+
+- [ ] 2.1 `BoxPoint` moves from `curvyo-ui-core` to `curvyo-document-core`, re-exported (own commit). (P4)
+- [ ] 2.2 `Start::StoredPoint`, the object register shape, the fingerprint link, "Point missing" block
+      in `output_settings.rs`; tests and goldens. (C11, C15, P4)
+- [ ] 2.3 Offset per Start value and origin corner in `job_anchor.rs` / `job_build.rs`; goldens
+      `start_stored_point_<corner>.gcode`, `start_anchor_<box point>.gcode`, frame files. (C12, P4)
+- [ ] 2.4 Session: the work offset from the last status (`work_offset_um`), the point pick, the anchor
+      row, the work-area block on the shifted job, crosses and dashed box. (C11, C12, C13, P3)
+- [ ] 2.5 Frontend: Stored point value, point pick, 3 x 3 anchor row, "Point missing". (LP18 to LP24)
+
+## Slice 3a: the loop at 0 % (C1, C3, C4, C7, C8, C17)
+
+- [ ] 3a.1 `curvyo-connector-core`: `SubmitJob.looped`, `.replaces`, `FrameLoopEnd`, `Welcome.frame`,
+      `FrameKeep` lease, `machine/frame_loop.rs`; simulator tests (laps, replace at lap end, `M5` last,
+      stop paths). Golden messages. (zc4t 1 to 3, 5; C1, C3, C4)
+- [ ] 3a.2 `curvyo-connector-io` GRBL driver (`LapWritten`, `FrameLap`), fake controller. (zc4t)
+- [ ] 3a.3 `curvyo-app/src/connector_frame.rs` loop commands. (P2)
+- [ ] 3a.4 Frontend: Loop toggle, keep-alive, replacement on a changed `frame_bytes`, greyed without
+      `Welcome.frame`, absent in the browser. (C1, C7, C8, LP1 to LP7)
+- [ ] 3a.5 CPU-time test `tests/frame_loop_0140_cpu_time.rs` (C4, P5).
+
+## Slice 4: nudging while the frame runs (C5, C6)
+
+- [ ] 4.1 `NudgeEvent.fine`, `KeyAction::FrameNudge`, `Session::set_frame_running`, ignored otherwise. (P6)
+- [ ] 4.2 Frontend wiring of `set_frame_running`, no `preventDefault` when ignored. Tests. (C5, C6)
+
+## Slice 3b: frame power (C2, C15 for the profile field)
+
+- [ ] 3b.1 `FramePermille`, profile record format 18 `frame_power_permille`, goldens. (P1)
+- [ ] 3b.2 Connector: `frame_power.rs`, `M4` after the approach, cap, `RejectReason::FramePower`, both
+      guards, tests that no line sets `S` above the cap. (zc4t 4; C2, C3)
+- [ ] 3b.3 Profile field in the Machine block, greyed without laser mode; `write_frame` gets the power;
+      golden frame files at 0 % and at a power. (C2, LP8 to LP10)
+
+## Slice 5: fixture adoption (C14)
+
+- [ ] 5.1 "Use as reference point" on a fixture row, copy into the page or the profile list. (C14, P3, LP25, LP26)
+
+## Validation
+
+Core first: unit tests beside the code, goldens in `tests/fixtures/`, CPU-time tests for budgets. After
+each slice: `cargo fmt`, clippy, nextest of the touched crates, the frontend gate, `scripts/check_docs.py`.
