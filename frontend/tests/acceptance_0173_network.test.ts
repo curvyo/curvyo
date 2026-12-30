@@ -86,12 +86,13 @@ test("criterion 33: the pick reads Controller, lists the network machine before 
     rows.map((r) => [r.name, r.detail]),
     [
       ["/dev/ttyUSB0", ""],
+      ["Other port…", ""],
       ["Network machine", "192.168.1.50:23"],
       ["Fake controller (no machine)", ""],
     ],
   );
-  assert.equal(portRows([], { ...net, host: "2001:db8::5" })[0].detail, "[2001:db8::5]:23");
-  assert.equal(portRows([], DEFAULT_FORM)[0].detail, "");
+  assert.equal(portRows([], { ...net, host: "2001:db8::5" })[1].detail, "[2001:db8::5]:23");
+  assert.equal(portRows([], DEFAULT_FORM)[1].detail, "");
 });
 
 test("criterion 34: Host and Port are kept while another controller is chosen", () => {

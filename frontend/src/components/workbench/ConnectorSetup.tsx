@@ -1,8 +1,8 @@
 import { CircleAlert, Lock, LoaderCircle, RefreshCw } from "lucide-react";
 import { type RefObject, useEffect, useId } from "react";
 
-import { InlinePickList } from "@/components/InlinePickList";
 import { Tooltip } from "@/components/ui/tooltip";
+import { ControllerPick } from "@/components/workbench/ControllerPick";
 import {
   MachineKindRow,
   NameRow,
@@ -12,7 +12,6 @@ import {
 import { GLYPH, SMALL } from "@/components/workbench/machineStyles";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
 import { type ConnectorSetupModel } from "@/hooks/useConnectorSetup";
-import { NO_PORTS, controllerValue, pickPort, portRows } from "@/lib/connectorLaunch";
 import { NOT_CONNECTED, type SetupRow, type SetupView } from "@/lib/connectorSetup";
 import { fingerprintLines } from "@/lib/connectorText";
 
@@ -185,27 +184,23 @@ function Fields({
           )
         }
         serial={
-          <div className="flex items-start gap-1">
-            <div className="w-[196px]">
-              <InlinePickList
-                label={`Controller: ${controllerValue(form)}`}
-                className={`${TEXT_BUTTON} w-full justify-between`}
-                rows={portRows(ports, form)}
-                emptyNote={ports.length === 0 ? NO_PORTS : undefined}
-                onOpen={model.detect}
-                onPick={(id) => setForm(pickPort(form, id))}
-              />
-            </div>
-            <SymbolButton
-              name="Detect ports"
-              enabled={!model.linkLost}
-              cause={model.linkLost ? NOT_CONNECTED : null}
-              busy={model.detecting}
-              onPress={model.detect}
-            >
-              <RefreshCw {...GLYPH} />
-            </SymbolButton>
-          </div>
+          <ControllerPick
+            form={form}
+            onForm={setForm}
+            ports={ports}
+            detect={model.detect}
+            detectButton={
+              <SymbolButton
+                name="Detect ports"
+                enabled={!model.linkLost}
+                cause={model.linkLost ? NOT_CONNECTED : null}
+                busy={model.detecting}
+                onPress={model.detect}
+              >
+                <RefreshCw {...GLYPH} />
+              </SymbolButton>
+            }
+          />
         }
       />
       </div>

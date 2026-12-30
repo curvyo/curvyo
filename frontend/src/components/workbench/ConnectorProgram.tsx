@@ -2,8 +2,8 @@ import { CircleAlert, Copy, LoaderCircle, Power, RefreshCw } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { InlinePickList } from "@/components/InlinePickList";
-import { EntryField } from "@/components/panel/EntryField";
 import { Tooltip } from "@/components/ui/tooltip";
+import { ControllerPick, SerialPortField } from "@/components/workbench/ControllerPick";
 import { MachineKindRow, ProgramRows, TEXT_BUTTON } from "@/components/workbench/ConnectorProgramRows";
 import { FixedLine, TextRows } from "@/components/workbench/ConnectorSetup";
 import { ARMED_DESTRUCTIVE_BUTTON, GLYPH, SMALL } from "@/components/workbench/machineStyles";
@@ -17,13 +17,9 @@ import {
   DEFAULT_FORM,
   type Form,
   type Issue,
-  NO_PORTS,
   FAKE_NAME,
   NETWORK_NAME,
   programForm,
-  pickPort,
-  portRows,
-  controllerValue,
   kindOfFamily,
   startButton,
   tomlPlace,
@@ -169,21 +165,17 @@ function StartForm(props: Props) {
         onListenPort={model.setListenPort}
         onRefused={(issue: Issue, refused: boolean) => model.setRefused(issue, refused)}
         serial={
-          <div className="flex items-start gap-1">
-            <div className="w-[196px]">
-              <InlinePickList
-                label={`Controller: ${controllerValue(form)}`}
-                className={`${TEXT_BUTTON} w-full justify-between`}
-                rows={portRows(model.ports, form)}
-                emptyNote={model.ports.length === 0 ? NO_PORTS : undefined}
-                onOpen={model.detect}
-                onPick={(id) => model.setForm(pickPort(form, id))}
-              />
-            </div>
-            <SymbolButton name="Detect ports" enabled busy={model.detecting} onPress={model.detect}>
-              <RefreshCw {...GLYPH} />
-            </SymbolButton>
-          </div>
+          <ControllerPick
+            form={form}
+            onForm={model.setForm}
+            ports={model.ports}
+            detect={model.detect}
+            detectButton={
+              <SymbolButton name="Detect ports" enabled busy={model.detecting} onPress={model.detect}>
+                <RefreshCw {...GLYPH} />
+              </SymbolButton>
+            }
+          />
         }
       />
       )}
@@ -237,22 +229,7 @@ function CopyForm({ profileName, family }: { profileName: string; family: string
               onPick={(id) => setForm({ ...form, controller: id === "fake" ? "fake" : id === "network" ? "network" : "serial" })}
             />
             {form.controller === "serial" ? (
-              <EntryField
-                label="Serial port"
-                prefix="Serial port"
-                shown={form.port}
-                mixed={false}
-                width={228}
-                align="left"
-                inputMode="text"
-                commitOnBlur
-                onSubmit={(port) => {
-                  setForm({ ...form, port: port.trim() });
-                  return "committed";
-                }}
-                messages={{}}
-                onReturnFocus={() => {}}
-              />
+              <SerialPortField shown={form.port} width={228} onCommit={(port) => setForm({ ...form, port })} />
             ) : null}
           </div>
         }

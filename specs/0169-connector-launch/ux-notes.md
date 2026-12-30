@@ -96,7 +96,7 @@ Look: neutral `--toolbar-icon`, transient words `--panel-muted-fg`, failures `--
 **Serial port and Detect ports (desktop).**
 - An `InlinePickList` button 196 x 28, label "Serial port: <value>" ("Serial port: none" before a choice), the path cut at the start with an ellipsis, the full path in its tooltip and name. 4px, then the symbol button **Detect ports** (`RefreshCw`, 28 x 28, name and tooltip "Detect ports").
 - The list detects the ports afresh each time it opens; Detect ports detects again in place, open or closed (criterion 5's refresh). While detecting (normally under 100ms), Detect ports is busy.
-- Rows: each detected port (name the path, detail the USB product text when the OS gives one), then **"Fake controller (no machine)"**, always last. No port: one muted, non-selectable line "No ports found" above the fake row.
+- Rows: each detected port (name the path, detail the USB product text when the OS gives one), then **"Other port…"**, then "Network machine" (`0173`), then **"Fake controller (no machine)"**, always last. "Other port…" (criterion 29) shows a "Serial port" `EntryField` (228, free text) under the Controller button, focused; a commit or Escape hides it. No port: one muted, non-selectable line "No ports found" above the fake row.
 - A chosen port that is not detected now (unplugged, or written by `curvyoctl`) stays chosen and stays the first row, detail "Not found"; nothing is replaced by itself.
 - Picking the fake controller writes the fake controller kind; Baud rate and Homing timeout leave (they do not apply: hidden, not greyed); picking a port brings them back with their last values.
 
