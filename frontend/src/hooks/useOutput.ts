@@ -5,7 +5,7 @@ import { useJobTicks } from "@/hooks/useJobTicks";
 import { useSendJob, type SendApi } from "@/hooks/useSendJob";
 import type { WasmSession } from "@/lib/editorSession";
 import { operationIdText, type OperationId } from "@/lib/operationsView";
-import { decodeOutputGroupText, type OutputGroup, type StartValue } from "@/lib/outputView";
+import { type AnchorKey, decodeOutputGroupText, type OutputGroup, type StartValue } from "@/lib/outputView";
 
 /** What the output group reads from the editor. */
 export interface OutputEditor extends JobExportEditor {
@@ -25,6 +25,12 @@ export interface OutputApi {
   setFixtureMaterial: (id: string) => boolean;
   /** The Start pick: one step "Start: <option>". */
   setStart: (value: StartValue) => boolean;
+  /** The option `index` of the Start point pick (`specs/0140` LP20). */
+  setStartPoint: (index: number) => boolean;
+  /** Presses the anchor, or releases it with `""` (LP21). */
+  setAnchor: (key: AnchorKey | "") => boolean;
+  /** The work offset the controller reported, in machine mm (`adrs.md` P3). */
+  setWorkOffset: (x: number, y: number) => boolean;
   /** The typed User origin pair (`specs/0118` W43): one step; whether it changed. */
   setUserOrigin: (x: number, y: number) => boolean;
   typeUserOrigin: (x: number, y: number) => boolean;
@@ -95,6 +101,9 @@ export function useOutput(
   );
   const setFixtureMaterial = useCallback((id: string) => run((s) => s.set_fixture_material(id)), [run]);
   const setStart = useCallback((value: StartValue) => run((s) => s.set_start(value)), [run]);
+  const setStartPoint = useCallback((index: number) => run((s) => s.set_start_point(index)), [run]);
+  const setAnchor = useCallback((key: AnchorKey | "") => run((s) => s.set_anchor(key)), [run]);
+  const setWorkOffset = useCallback((x: number, y: number) => run((s) => s.set_work_offset(x, y)), [run]);
   const setUserOrigin = useCallback((x: number, y: number) => run((s) => s.set_user_origin(x, y)), [run]);
   const typeUserOrigin = useCallback((x: number, y: number) => run((s) => s.type_user_origin(x, y)), [run]);
   const text = useCallback(
@@ -147,6 +156,9 @@ export function useOutput(
     view,
     setFixtureMaterial,
     setStart,
+    setStartPoint,
+    setAnchor,
+    setWorkOffset,
     setUserOrigin,
     typeUserOrigin,
     addPagePoint,

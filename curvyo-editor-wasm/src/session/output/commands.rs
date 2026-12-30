@@ -41,28 +41,6 @@ impl Session {
         })
     }
 
-    /// Start (criterion 38): `start` is one of the stored spellings (`machine_origin`,
-    /// `head_position`, `home_then_origin`, `user_origin` once a point is stored); one step
-    /// "Start: `<option>`". A pick writes whenever the stored value differs, a damaged one
-    /// included. Whether it changed; `false` for another spelling, User origin without a point
-    /// or off a laser page.
-    pub fn set_start(&mut self, start: &str) -> bool {
-        let Some(manufacturing) = self.output_page() else {
-            return false;
-        };
-        if curvyo_laser_core::job::Start::parse(start).is_none() {
-            return false;
-        }
-        // The Start pick is the page's, no node of the drawing: the drawing read is kept.
-        self.recording_unguarded(|this| {
-            this.keeping_read(|this| {
-                this.document
-                    .set_start(manufacturing, start)
-                    .unwrap_or(false)
-            })
-        })
-    }
-
     /// The Air assist switch of the page's profile copy (criterion 25, Frage 222 B): one step
     /// "Air assist on" or "off". Whether it changed.
     pub fn set_machine_air_assist(&mut self, on: bool) -> bool {

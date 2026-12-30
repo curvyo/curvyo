@@ -49,7 +49,7 @@ impl Session {
     fn focus_job<'a>(&self, job: &'a PageJob) -> Result<&'a Job, &'static str> {
         match job.input.start {
             Start::HeadPosition => Err(HEAD_POSITION),
-            Start::UserOrigin => {
+            Start::UserOrigin | Start::StoredPoint => {
                 let traced = self.frame_of(job).0;
                 if traced.burns() {
                     Ok(traced)

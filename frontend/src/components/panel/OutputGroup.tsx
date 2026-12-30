@@ -16,6 +16,8 @@ import type { OutputApi } from "@/hooks/useOutput";
 import { sendLinkOf } from "@/lib/connectorLink";
 import type { OperationId } from "@/lib/operationsView";
 import { setOriginCause } from "@/lib/machineControls";
+import { AnchorGrid } from "@/components/panel/AnchorGrid";
+import { StartPointPick } from "@/components/panel/StartPointPick";
 import { EXPORT_NAME, START_DAMAGED, machineLineParts } from "@/lib/outputText";
 import type { Check, StartValue } from "@/lib/outputView";
 import { parseMeasure } from "@/lib/printAndCutView";
@@ -74,6 +76,13 @@ export function OutputGroup({
   useEffect(() => {
     if (sendProfile !== null) applyMachine(entry);
   }, [sendProfile, entry, applyMachine]);
+  // The controller's work offset places a profile point used as Start (`specs/0140` `adrs.md` P3).
+  const reported = entry.status?.work_offset ?? null;
+  const [offsetX, offsetY] = reported ?? [null, null];
+  const { setWorkOffset } = api;
+  useEffect(() => {
+    if (offsetX !== null && offsetY !== null) setWorkOffset(offsetX, offsetY);
+  }, [offsetX, offsetY, setWorkOffset]);
   if (view === null) return null;
   const machine = machineLineParts(view.machine);
   const press = (check: Check) => {
@@ -189,6 +198,12 @@ export function OutputGroup({
           onReturnFocus={onReturnFocus}
           dataName="data-start-pick"
         />
+      )}
+      {start === null || start.point === null ? null : (
+        <StartPointPick view={start.point} api={api} onReturnFocus={onReturnFocus} />
+      )}
+      {start === null || start.anchor === null ? null : (
+        <AnchorGrid pressed={start.anchor.pressed} onPress={(key) => api.setAnchor(key)} onReturnFocus={onReturnFocus} />
       )}
       {start === null || start.userOrigin === null ? null : (
         <UserOriginRow point={start.userOrigin} api={api} onReturnFocus={onReturnFocus} />

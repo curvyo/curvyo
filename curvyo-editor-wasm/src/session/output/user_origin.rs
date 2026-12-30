@@ -3,8 +3,8 @@
 
 use curvyo_document_core::Point;
 use curvyo_laser_core::job::{
-    Frame, Job, MoveKind, PointUm, START_FIELD, Start, USER_ORIGIN_LIMIT_UM, burn_box, mm_of_um,
-    read_output_settings, register_key, um_of_mm,
+    Frame, Job, MoveKind, PointUm, Start, USER_ORIGIN_LIMIT_UM, burn_box, mm_of_um,
+    read_output_settings, um_of_mm,
 };
 use serde::Serialize;
 
@@ -96,10 +96,8 @@ impl Session {
 
     /// Whether the page stores Start `user_origin`, readable or not (the pick lists it then, W42).
     pub(super) fn stores_user_origin_start(&self) -> bool {
-        self.active_manufacturing().is_some_and(|m| {
-            m.process_values.get(&register_key(START_FIELD))
-                == Some(&serde_json::Value::from(Start::UserOrigin.as_str()))
-        })
+        self.active_manufacturing()
+            .is_some_and(|m| read_output_settings(&m).start == Start::UserOrigin)
     }
 
     /// The User origin row while User origin is picked (W43), `None` otherwise.
@@ -127,7 +125,16 @@ impl Session {
             return none;
         };
         let settings = read_output_settings(&manufacturing);
-        let (Start::UserOrigin, Some(origin)) = (settings.start, settings.user_origin) else {
+        // The cross sits on the point the job's anchor lands on: the user origin or the stored one.
+        let origin = match settings.start {
+            Start::UserOrigin => settings.user_origin,
+            Start::StoredPoint => match self.start_point_of(&settings) {
+                curvyo_laser_core::job::StartPoint::At(at) => Some(at),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(origin) = origin else {
             return none;
         };
         let (Some(page), Some((frame, _))) =
@@ -148,7 +155,7 @@ impl Session {
             (shorter >= SMALLEST_PAGE_PX).then(|| screen(Frame::page_point(&frame, origin)));
         let burn_box = self
             .held_laser_job()
-            .filter(|job| !self.toolpath_view_on() && job.built.job.start == Start::UserOrigin)
+            .filter(|job| !self.toolpath_view_on() && job.built.job.start.shifts())
             .filter(|job| {
                 let s = job.built.job.shift;
                 s.x.abs() >= SAME_POINT_UM || s.y.abs() >= SAME_POINT_UM

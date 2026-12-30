@@ -20,12 +20,14 @@ mod heads_watts_tests;
 mod image_kind_tests;
 mod operation_outputs_closing_tests;
 mod operation_outputs_tests;
+mod page_points_tests;
 mod part_tests;
 mod play_tests;
 mod program_lines_tests;
 mod raster_tests;
 mod reference_marks_tests;
 mod send_tests;
+mod start_point_tests;
 mod toolpath_tests;
 mod user_origin_tests;
 

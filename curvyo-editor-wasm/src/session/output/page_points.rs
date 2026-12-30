@@ -7,8 +7,8 @@ use curvyo_document_core::{
     RENAME_PAGE_POINT_COMMIT_LABEL, SET_PAGE_POINT_COMMIT_LABEL, STORE_PAGE_POINT_COMMIT_LABEL,
 };
 use curvyo_laser_core::job::{
-    Frame, PAGE_POINTS_FIELD, PagePointError, PagePoints, PointUm, mm_of_um, read_output_settings,
-    um_of_mm,
+    Frame, PAGE_POINTS_FIELD, PagePointError, PagePoints, PointUm, Start, mm_of_um, page_link,
+    read_output_settings, um_of_mm, work_point_of,
 };
 use serde::Serialize;
 
@@ -28,8 +28,15 @@ pub(in crate::session) enum PointList {
     Profile(String),
 }
 
-/// One point of a list, for the eye (session state, never saved).
-pub(in crate::session) type ShownPoint = (PointList, usize);
+/// One point of a list, for the eye (session state, never saved): keyed by its list, name and
+/// position in whole µm, not by its place in the list, so an undone delete or a reorder never
+/// moves an eye onto another point.
+pub(in crate::session) type ShownPoint = (PointList, String, (i64, i64));
+
+/// The eye key of the point `name` at `at`.
+pub(in crate::session) fn eye_key(list: PointList, name: &str, at: PointUm) -> ShownPoint {
+    (list, name.to_owned(), (at.x, at.y))
+}
 
 /// One row of the page list.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -92,6 +99,43 @@ impl Session {
         })
     }
 
+    /// [`Self::edit_page_points`] for the point `index` that stays the same point: when Start links
+    /// it, the link follows in the same step (`adrs.md` P4).
+    fn edit_page_point_linked(
+        &mut self,
+        label: &str,
+        index: usize,
+        edit: impl FnOnce(&PagePoints) -> Result<PagePoints, PagePointError>,
+    ) -> Result<bool, PagePointError> {
+        let Some((id, points)) = self.page_points_of_active() else {
+            return Ok(false);
+        };
+        let next = edit(&points)?;
+        if next == points {
+            return Ok(false);
+        }
+        let (old, new) = (page_link(&points, index), page_link(&next, index));
+        let relinked = self
+            .start_register()
+            .filter(|(register, _)| {
+                register.start == Start::StoredPoint && old.is_some() && register.point == old
+            })
+            .map(|(mut register, _)| {
+                register.point = new;
+                register.value()
+            });
+        let value = next.value();
+        let mut writes = vec![(PAGE_POINTS_FIELD, value.as_ref())];
+        if let Some(start) = relinked.as_ref() {
+            writes.push(("start", Some(start)));
+        }
+        Ok(self.recording_unguarded(|this| {
+            this.document
+                .set_process_registers(id, &writes, label)
+                .unwrap_or(false)
+        }))
+    }
+
     fn edit_page_points(
         &mut self,
         label: &str,
@@ -115,7 +159,7 @@ impl Session {
         refusal(result)
     }
 
-    /// Store position (criterion 10): the head's position `(x_mm, y_mm)` as "Point <n>" (n is the
+    /// Store position (criterion 10): the head's position `(x_mm, y_mm)` as "Point `<n>`" (n is the
     /// count plus one), one step "Store position". `false` off a laser page, beyond ±10 m or with
     /// a full list.
     pub fn store_page_point(&mut self, x_mm: f64, y_mm: f64) -> bool {
@@ -134,8 +178,13 @@ impl Session {
         let Ok(index) = usize::try_from(index) else {
             return PagePointError::Missing.to_string();
         };
-        let result =
-            self.edit_page_points(RENAME_PAGE_POINT_COMMIT_LABEL, |p| p.renamed(index, name));
+        let before = self.page_point_key(index);
+        let result = self.edit_page_point_linked(RENAME_PAGE_POINT_COMMIT_LABEL, index, |p| {
+            p.renamed(index, name)
+        });
+        if matches!(result, Ok(true)) {
+            self.carry_eye(before, index);
+        }
         refusal(result)
     }
 
@@ -144,52 +193,49 @@ impl Session {
         let (Some(at), Ok(index)) = (point_of(x_mm, y_mm), usize::try_from(index)) else {
             return false;
         };
-        self.edit_page_points(SET_PAGE_POINT_COMMIT_LABEL, |p| p.moved(index, at))
-            .unwrap_or(false)
-    }
-
-    /// Deletes page point `index`, one step "Delete point". The eyes of the points after it move up.
-    pub fn delete_page_point(&mut self, index: u32) -> bool {
-        let Ok(index) = usize::try_from(index) else {
-            return false;
-        };
-        let Some((id, _)) = self.page_points_of_active() else {
-            return false;
-        };
+        let before = self.page_point_key(index);
         let changed = self
-            .edit_page_points(DELETE_PAGE_POINT_COMMIT_LABEL, |p| p.removed(index))
+            .edit_page_point_linked(SET_PAGE_POINT_COMMIT_LABEL, index, |p| p.moved(index, at))
             .unwrap_or(false);
         if changed {
-            self.forget_shown(&PointList::Page(id), index);
+            self.carry_eye(before, index);
         }
         changed
     }
 
-    /// Takes the eye of point `deleted` of `list` away and moves the eyes of the points after it up.
-    pub(in crate::session) fn forget_shown(&mut self, list: &PointList, deleted: usize) {
-        let held = std::mem::take(&mut self.output.shown_points);
-        self.output.shown_points = held
-            .into_iter()
-            .filter_map(|(of, at)| {
-                if &of != list || at < deleted {
-                    Some((of, at))
-                } else if at == deleted {
-                    None
-                } else {
-                    Some((of, at - 1))
-                }
-            })
-            .collect();
+    /// The eye key of page point `index` of the active page.
+    fn page_point_key(&self, index: usize) -> Option<ShownPoint> {
+        let (id, points) = self.page_points_of_active()?;
+        let p = points.all().get(index)?;
+        Some(eye_key(PointList::Page(id), &p.name, p.at))
+    }
+
+    /// Moves the eye of a renamed or moved point to its new key.
+    fn carry_eye(&mut self, before: Option<ShownPoint>, index: usize) {
+        let (Some(before), Some(after)) = (before, self.page_point_key(index)) else {
+            return;
+        };
+        if self.output.shown_points.remove(&before) {
+            self.output.shown_points.insert(after);
+        }
+    }
+
+    /// Deletes page point `index`, one step "Delete point". Its eye stays with its fingerprint, so
+    /// an undone delete brings the same point back with the same eye.
+    pub fn delete_page_point(&mut self, index: u32) -> bool {
+        let Ok(index) = usize::try_from(index) else {
+            return false;
+        };
+        self.edit_page_points(DELETE_PAGE_POINT_COMMIT_LABEL, |p| p.removed(index))
+            .unwrap_or(false)
     }
 
     /// The eye of page point `index` of the active laser page: session state, no step. Whether it
     /// changed.
     pub fn set_page_point_shown(&mut self, index: u32, on: bool) -> bool {
-        let key = self
-            .active_manufacturing()
-            .zip(usize::try_from(index).ok())
-            .filter(|(m, index)| *index < PagePoints::read(&m.process_values).all().len())
-            .map(|(m, index)| (PointList::Page(m.id), index));
+        let key = usize::try_from(index)
+            .ok()
+            .and_then(|index| self.page_point_key(index));
         key.is_some_and(|key| self.set_shown(key, on))
     }
 
@@ -199,8 +245,12 @@ impl Session {
         let Ok(index) = usize::try_from(index) else {
             return false;
         };
-        let held = self.own_points(id).is_some_and(|p| index < p.all().len());
-        held && self.set_shown((PointList::Profile(id.to_owned()), index), on)
+        let key = self.own_points(id).and_then(|own| {
+            let p = own.all().get(index)?;
+            let at = PointUm::new(um_of_mm(p.x.0), um_of_mm(p.y.0));
+            Some(eye_key(PointList::Profile(id.to_owned()), &p.name, at))
+        });
+        key.is_some_and(|key| self.set_shown(key, on))
     }
 
     fn set_shown(&mut self, key: ShownPoint, on: bool) -> bool {
@@ -222,12 +272,15 @@ impl Session {
             points: points
                 .all()
                 .iter()
-                .enumerate()
-                .map(|(index, p)| PagePointRowView {
+                .map(|p| PagePointRowView {
                     name: p.name.clone(),
                     x: mm_of_um(p.at.x),
                     y: mm_of_um(p.at.y),
-                    shown: shown.contains(&(PointList::Page(manufacturing.id), index)),
+                    shown: shown.contains(&eye_key(
+                        PointList::Page(manufacturing.id),
+                        &p.name,
+                        p.at,
+                    )),
                 })
                 .collect(),
             user_origin: settings
@@ -237,8 +290,8 @@ impl Session {
     }
 
     /// The points whose eye is on, with their names and positions in the job file's coordinates:
-    /// the page's own, then the profile's through the work offset (taken as 0 until the session
-    /// holds the controller's, `adrs.md` P3).
+    /// the page's own, then the profile's through the work offset the controller last reported
+    /// (taken as 0 without one, `adrs.md` P3).
     fn shown_points_in_work(&self) -> Vec<(String, PointUm)> {
         let Some(manufacturing) = self.active_manufacturing() else {
             return Vec::new();
@@ -249,24 +302,21 @@ impl Session {
             .all()
             .iter()
             .enumerate()
-            .filter(|(index, _)| shown.contains(&(PointList::Page(manufacturing.id), *index)))
+            .filter(|(_, p)| {
+                shown.contains(&eye_key(PointList::Page(manufacturing.id), &p.name, p.at))
+            })
             .map(|(_, p)| (p.name.clone(), p.at))
             .collect();
         if let Some(id) = self.active_copy().and_then(|copy| copy.read.copy.id)
             && let Some(own) = self.own_points(&id)
         {
-            out.extend(
-                own.all()
-                    .iter()
-                    .enumerate()
-                    .filter(|(index, _)| shown.contains(&(PointList::Profile(id.clone()), *index)))
-                    .map(|(_, p)| {
-                        (
-                            p.name.clone(),
-                            PointUm::new(um_of_mm(p.x.0), um_of_mm(p.y.0)),
-                        )
-                    }),
-            );
+            let wco = self.work_offset_of(&id);
+            for p in own.all() {
+                let machine = PointUm::new(um_of_mm(p.x.0), um_of_mm(p.y.0));
+                if shown.contains(&eye_key(PointList::Profile(id.clone()), &p.name, machine)) {
+                    out.push((p.name.clone(), work_point_of(p.x.0, p.y.0, wco)));
+                }
+            }
         }
         out
     }
