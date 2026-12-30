@@ -207,6 +207,8 @@ fn s7_c06_a_job_waiting_behind_another_keeps_its_plan() {
                 sha256: sha256_hex(text),
                 step_um: None,
                 tools: Vec::new(),
+                looped: false,
+                replaces: None,
             },
         );
         send(m, chunk_of(job, text));

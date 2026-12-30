@@ -57,6 +57,7 @@ fn all() -> Vec<(&'static str, Message)> {
                     jobs: Some(head(0, 'b')),
                 }),
                 cloud: None,
+                frame: None,
             },
         ),
         (

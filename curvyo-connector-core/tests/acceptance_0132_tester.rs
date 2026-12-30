@@ -164,6 +164,8 @@ impl Rig {
                 sha256: sha_hex(text),
                 step_um: None,
                 tools: Vec::new(),
+                looped: false,
+                replaces: None,
             },
         );
         let chunk = self.msg(

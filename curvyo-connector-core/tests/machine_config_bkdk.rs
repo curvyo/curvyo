@@ -286,6 +286,8 @@ fn upload(m: &mut Machine, dialect: Dialect, text: &str) -> Vec<Message> {
         sha256: sha256_hex(text),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     };
     let mut out = m.handle(Event::Message(announce, owner.clone())).messages;
     out.extend(

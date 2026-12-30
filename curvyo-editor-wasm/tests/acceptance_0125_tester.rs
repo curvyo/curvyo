@@ -623,6 +623,8 @@ fn s19_a_transfer_cut_after_a_chunk_then_retry_commits_once_and_not_busy() {
         sha256: "0".repeat(64),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     })
     .unwrap();
     cut.send(&Message::JobChunk {

@@ -170,6 +170,8 @@ impl Rig {
                 sha256: sha_hex(text),
                 step_um: None,
                 tools: Vec::new(),
+                looped: false,
+                replaces: None,
             },
         );
         let b = self.msg(
@@ -224,6 +226,8 @@ fn receiving_refuses_a_jog_with_wrong_state_and_no_command() {
             sha256: sha_hex(JOB),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
     );
     assert_eq!(state(&r.m), "Receiving");

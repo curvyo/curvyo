@@ -741,6 +741,8 @@ fn s11_c6_nothing_while_a_job_runs_or_is_paused() {
             sha256: sha256_hex(&job),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         })
         .unwrap();
     r.app

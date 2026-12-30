@@ -76,6 +76,8 @@ fn at_tool_out_hold(options: Options) -> Machine {
             sha256: sha256_hex(TEXT),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
         Message::JobChunk {
             job_id: id,

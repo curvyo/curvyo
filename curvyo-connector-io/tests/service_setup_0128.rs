@@ -67,6 +67,8 @@ fn a3_every_other_message_answers_maintenance() {
             sha256: "00".repeat(32),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
         Message::JobChunk {
             job_id,

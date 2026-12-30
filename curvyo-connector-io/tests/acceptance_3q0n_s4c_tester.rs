@@ -1377,6 +1377,8 @@ fn s4c_c06_c10_nothing_goes_to_the_controller_while_a_job_runs() {
             sha256: sha256_hex(&job),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         })
         .unwrap();
     r.app

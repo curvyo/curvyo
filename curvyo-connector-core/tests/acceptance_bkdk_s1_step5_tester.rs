@@ -61,6 +61,8 @@ fn upload_with(
         sha256: sha.unwrap_or_else(|| sha256_hex(text)),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     };
     let mut messages = send(m, announce).messages;
     messages.extend(send(m, chunk(0, text)).messages);

@@ -163,6 +163,8 @@ fn submit(bench: &mut Bench, canonical: bool, text: &str, map: Option<JobMap>) {
         sha256: sha(text),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     });
     bench.app(Message::JobChunk {
         job_id: id(),

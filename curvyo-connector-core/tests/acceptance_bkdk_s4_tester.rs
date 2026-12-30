@@ -64,6 +64,8 @@ fn send(m: &mut Machine, text: &str, dialect: Dialect, mode: Option<JobMode>) ->
             sha256: sha256_hex(text),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
         owner(),
     ));

@@ -74,6 +74,24 @@ pub struct ControllerInfo {
     pub dialect_keys: Option<Vec<String>>,
 }
 
+/// What the connector's frames take (`Welcome.frame`, ADR zc4t decision 1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FrameTakes {
+    /// The connector loops a frame (`SubmitJob.looped`, `FrameKeep`, `FrameLoopEnd`).
+    pub looped: bool,
+    /// The highest frame power the connector takes, in tenths of a percent of the controller's
+    /// maximum `S`; 0 takes laser-off frames only.
+    pub power_cap_permille: u16,
+}
+
+impl FrameTakes {
+    /// What this build takes: a loop, laser off (frame power is `specs/0140` slice 3b).
+    pub const THIS_BUILD: Self = Self {
+        looped: true,
+        power_cap_permille: 0,
+    };
+}
+
 /// What the connector's text formats take (`Welcome.formats`, `specs/bkdk` S1-C38).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Formats {

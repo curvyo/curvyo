@@ -237,6 +237,8 @@ fn q16_a_connection_cut_mid_transfer_drops_the_job_and_the_next_submit_is_accept
             sha256: "0".repeat(64),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         })
         .unwrap();
         wait_state(&mut cut, State::Receiving);

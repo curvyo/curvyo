@@ -95,6 +95,7 @@ fn q7_a_man_in_the_middle_is_one_wrong_attempt_and_nothing_is_stored() {
                 mode: None,
                 log_heads: None,
                 cloud: None,
+                frame: None,
             },
         );
         loop {

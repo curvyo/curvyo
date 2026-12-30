@@ -30,6 +30,8 @@ fn submit(mode: JobMode, text: &str) -> Message {
         sha256: sha256_hex(text),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     }
 }
 

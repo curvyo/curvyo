@@ -1,5 +1,6 @@
 //! The frame's start for GRBL (`specs/0118` 2b, adrs F6): the words are checked again, a homed
-//! machine's travel is checked before the first byte, then the lines stream as a job's do.
+//! machine's travel is checked before the first byte, then the lines stream as a job's do (a
+//! loop's next laps are `frame_lap.rs`).
 
 use std::time::Duration;
 
@@ -15,30 +16,52 @@ pub fn outside_travel(over: f64) -> String {
     format!("Outside the travel by {} mm", over.ceil().max(1.0))
 }
 
+/// Why a frame's lines do not go out: the frame stop, or a lap a loop repeats the last good
+/// one for.
+pub(super) enum FrameRefusal {
+    /// The controller cannot take any frame now, or the text is no frame: nothing goes out.
+    Stop(String),
+    /// The frame misses the travel or its lines do not prepare: a loop keeps its last lap.
+    Lap(String),
+}
+
 impl GrblController {
     /// `ControllerCommand::Frame`: streams `job` (the frame, never the held job) with the laser
     /// off. A laser mode of `$32=0` or unknown does not refuse it: the frame holds no `M3`, `M4`
     /// or `S` above 0. Failures end the frame through `JobFailedWith`; no byte is written then.
-    pub(super) fn frame(&mut self, job: Option<&Job>, homed: bool, at: Duration) {
+    /// A `looped` frame raises `LapWritten` at each lap's last written line (ADR zc4t).
+    pub(super) fn frame(&mut self, job: Option<&Job>, homed: bool, looped: bool, at: Duration) {
         let Some(job) = job else {
             return;
         };
         if self.stop.is_some() {
             return;
         }
-        let fail = |this: &mut Self, detail: String| {
-            this.events.push(Event::JobFailedWith {
-                elapsed_ms: 0,
-                detail,
-            });
-        };
+        match self.frame_lines(job, homed) {
+            Err(FrameRefusal::Stop(detail) | FrameRefusal::Lap(detail)) => {
+                self.events.push(Event::JobFailedWith {
+                    elapsed_ms: 0,
+                    detail,
+                });
+            }
+            Ok(lines) => {
+                let lap = looped.then(|| lines.clone());
+                self.begin_stream(lines, at);
+                self.lap = lap.map(|lines| crate::grbl::frame_lap::LapRun::new(lines, homed));
+                self.note_lap();
+            }
+        }
+    }
+
+    /// The prepared lines of the frame `job`, after the second guard: the controller's state,
+    /// the words of a frame, and a homed machine's travel before the first byte.
+    pub(super) fn frame_lines(&self, job: &Job, homed: bool) -> Result<Vec<String>, FrameRefusal> {
         if let Some(word) = self
             .word
             .as_deref()
             .filter(|word| BUSY_WORDS.contains(word))
         {
-            let detail = format!("Controller state: {word}");
-            return fail(self, detail);
+            return Err(FrameRefusal::Stop(format!("Controller state: {word}")));
         }
         // Second guard behind the job machine: a frame may hold nothing that burns or cuts.
         let mode = if self.spindle {
@@ -47,7 +70,7 @@ impl GrblController {
             JobMode::Laser
         };
         let Ok(moves) = check_frame_in(&job.text, Some(mode)) else {
-            return fail(self, "Not a frame".to_owned());
+            return Err(FrameRefusal::Stop("Not a frame".to_owned()));
         };
         if let (true, Some(within), Some(mpos), true) =
             (homed, self.travel_box(), self.mpos, self.wco_seen)
@@ -57,15 +80,11 @@ impl GrblController {
                 [Millimetres(self.wco[0]), Millimetres(self.wco[1])],
             )
         {
-            return fail(self, outside_travel(over.0));
+            return Err(FrameRefusal::Lap(outside_travel(over.0)));
         }
-        match prepare(&job.text) {
-            Err(refused) => {
-                let detail = texts::failed_at(refused.line, refused.cause.text());
-                fail(self, detail);
-            }
-            Ok(lines) => self.begin_stream(lines, at),
-        }
+        prepare(&job.text).map_err(|refused| {
+            FrameRefusal::Lap(texts::failed_at(refused.line, refused.cause.text()))
+        })
     }
 }
 

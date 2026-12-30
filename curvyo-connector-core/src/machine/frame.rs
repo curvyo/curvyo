@@ -1,9 +1,10 @@
-//! How the job machine runs a frame job: its own slot beside the held job, the checks of its
-//! text, a member's wait for an owner, and the controller's events while it runs (`specs/0118`
-//! 2b, adrs F4, F5).
+//! How the job machine runs a frame job in its own slot beside the held job, from its text's
+//! checks and a member's wait to the controller's events while it runs (`specs/0118` 2b, adrs
+//! F4, F5; the loop is `frame_loop.rs`).
 
 use uuid::Uuid;
 
+use super::frame_loop::FrameLoop;
 use super::{BUSY_WORDS, ControllerCommand, Event, Machine, Output, Peer, StartRule, Waiting};
 use crate::MAX_CHUNK_BYTES;
 use crate::admin::Role;
@@ -14,13 +15,16 @@ use crate::message::{ErrorCode, JobKind, Message, RejectReason, State};
 /// A frame that is arriving, waits for a confirmation or runs.
 #[derive(Debug, Clone)]
 pub(super) struct FrameRun {
-    job_id: Uuid,
+    /// The frame that runs; a replacement of a loop takes its id at the lap end.
+    pub(super) job_id: Uuid,
     /// The sender: who has to be confirmed, and with which role.
-    peer: Peer,
+    pub(super) peer: Peer,
     /// The chunk still to come; `None` once assembled.
     assembly: Option<Assembly>,
     /// The checked frame.
-    job: Option<Job>,
+    pub(super) job: Option<Job>,
+    /// The loop of a looped frame (ADR zc4t); `None` for a frame that runs once.
+    pub(super) looped: Option<FrameLoop>,
 }
 
 /// A frame's failure without the line it names: "Failed at line 3: No feed rate (error 22)"
@@ -62,11 +66,12 @@ impl Machine {
 
     /// `SubmitJob` of kind `Frame`: assembled in the frame slot beside the held job, the state
     /// unchanged; a laser mode of the controller does not matter, the frame never fires.
+    /// `looped` makes it a loop (ADR zc4t).
     pub(super) fn submit_frame(
         &mut self,
         (job_id, name): (Uuid, String),
         (bytes, sha256): (u64, String),
-        peer: &Peer,
+        (peer, looped): (&Peer, bool),
         out: &mut Output,
     ) {
         let refusal = if self.state == State::NoController {
@@ -90,6 +95,7 @@ impl Machine {
                     peer: peer.clone(),
                     assembly: None,
                     job: None,
+                    looped: looped.then(|| FrameLoop::new(job_id)),
                 };
                 if assembly.is_full() {
                     self.frame = Some(run);
@@ -102,7 +108,8 @@ impl Machine {
         }
     }
 
-    /// A chunk of the frame; false when no frame is arriving under `job_id`.
+    /// A chunk of the frame or of a loop's replacement; false when no frame is arriving under
+    /// `job_id`.
     pub(super) fn chunk_frame(
         &mut self,
         job_id: Uuid,
@@ -110,6 +117,9 @@ impl Machine {
         text: &str,
         out: &mut Output,
     ) -> bool {
+        if self.chunk_replacement(job_id, index, text, out) {
+            return true;
+        }
         let Some(assembly) = self
             .frame
             .as_mut()
@@ -182,12 +192,14 @@ impl Machine {
 
     /// The frame goes to the controller.
     pub(super) fn run_frame(&mut self, out: &mut Output) {
-        let Some(job_id) = self.frame.as_ref().map(|f| f.job_id) else {
+        let Some((job_id, looped)) = self.frame.as_ref().map(|f| (f.job_id, f.looped.is_some()))
+        else {
             return;
         };
         out.commands.push(ControllerCommand::Frame {
             job_id,
             homed: self.homed,
+            looped,
         });
         self.set(State::Framing, out);
     }
@@ -237,6 +249,8 @@ impl Machine {
                 self.end_frame(Some(without_line(&detail).to_owned()), out);
             }
             Event::Stopped if self.stop_pending => self.end_frame(None, out),
+            Event::LapWritten => self.lap_written(out),
+            Event::LapRefused { detail } => self.lap_refused(detail, out),
             _ => {}
         }
     }
@@ -267,7 +281,6 @@ impl Machine {
             | Message::Home
             | Message::Jog { .. }
             | Message::JogBy { .. }
-            | Message::Pause
             | Message::Resume { .. } => {
                 Self::error(out, ErrorCode::WrongState, "Framing.");
                 true

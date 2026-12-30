@@ -418,6 +418,8 @@ fn d1_a_first_sigterm_lets_the_running_job_complete_then_exits() {
             sha256: String::new(),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         })
         .unwrap();
     loop {

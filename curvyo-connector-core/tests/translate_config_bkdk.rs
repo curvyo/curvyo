@@ -76,6 +76,8 @@ fn upload(m: &mut Machine, text: &str, tools: Vec<JobTool>) -> Vec<Message> {
             sha256: sha256_hex(text),
             step_um: None,
             tools,
+            looped: false,
+            replaces: None,
         },
         owner(),
     ));

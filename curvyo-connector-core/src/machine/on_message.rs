@@ -55,43 +55,7 @@ impl Machine {
         }
         match message {
             Message::GetStatus => out.messages.push(self.status()),
-            Message::SubmitJob {
-                job_id,
-                kind: JobKind::Frame,
-                dialect,
-                ..
-            } if dialect != Dialect::Gcode || self.speaks.0 != Dialect::Gcode => {
-                Self::reject(out, job_id, RejectReason::DialectMismatch);
-            }
-            Message::SubmitJob {
-                job_id,
-                name,
-                kind: JobKind::Frame,
-                bytes,
-                sha256,
-                ..
-            } => self.submit_frame((job_id, name), (bytes, sha256), peer, out),
-            Message::SubmitJob {
-                job_id,
-                name,
-                kind,
-                dialect,
-                mode,
-                bytes,
-                sha256,
-                // The plotter step is the hub's, for the maintenance counters (`specs/zxzg` MM14).
-                step_um: _,
-                tools,
-            } => {
-                let shape = JobShape {
-                    kind,
-                    dialect,
-                    mode,
-                };
-                self.announced_tools = tools;
-                self.submit(job_id, name, shape, (bytes, sha256), &peer.name, out);
-                self.announced_tools.clear();
-            }
+            submit @ Message::SubmitJob { .. } => self.on_submit(submit, peer, out),
             Message::MoveJob { .. } | Message::RemoveJob { .. } | Message::SetRunNext { .. } => {
                 self.list_message(&message, peer, out);
             }
@@ -133,6 +97,8 @@ impl Machine {
                 self.jog_message(&message, peer, out);
             }
             Message::MovePath { legs } => self.move_path(legs, peer, out),
+            Message::FrameKeep { job_id } => self.frame_keep(job_id, peer, out),
+            Message::FrameLoopEnd { job_id } => self.frame_loop_end(job_id, peer, out),
             Message::FireTest { s, dwell_ms } => self.fire_test(s, dwell_ms, peer, out),
             Message::Probe {
                 axis,
@@ -147,6 +113,71 @@ impl Machine {
                 ErrorCode::UnexpectedMessage,
                 "The connector does not accept this message.",
             ),
+        }
+    }
+
+    /// `SubmitJob`: a frame, a loop's replacement, or a job (ADR zc4t decision 1).
+    fn on_submit(&mut self, message: Message, peer: &Peer, out: &mut Output) {
+        match message {
+            Message::SubmitJob {
+                job_id,
+                kind: JobKind::Frame,
+                dialect,
+                ..
+            } if dialect != Dialect::Gcode || self.speaks.0 != Dialect::Gcode => {
+                Self::reject(out, job_id, RejectReason::DialectMismatch);
+            }
+            Message::SubmitJob {
+                job_id,
+                name,
+                kind: JobKind::Frame,
+                bytes,
+                sha256,
+                replaces: Some(replaces),
+                ..
+            } => self.submit_replacement((job_id, name), (bytes, sha256), (peer, replaces), out),
+            Message::SubmitJob {
+                job_id,
+                name,
+                kind: JobKind::Frame,
+                bytes,
+                sha256,
+                looped,
+                ..
+            } => self.submit_frame((job_id, name), (bytes, sha256), (peer, looped), out),
+            // A job never loops and replaces nothing (ADR zc4t decision 1).
+            Message::SubmitJob { looped: true, .. }
+            | Message::SubmitJob {
+                replaces: Some(_), ..
+            } => Self::error(
+                out,
+                ErrorCode::Malformed,
+                "Only a frame loops or replaces a frame.",
+            ),
+            Message::SubmitJob {
+                job_id,
+                name,
+                kind,
+                dialect,
+                mode,
+                bytes,
+                sha256,
+                // The plotter step is the hub's, for the maintenance counters (`specs/zxzg` MM14).
+                step_um: _,
+                tools,
+                looped: _,
+                replaces: _,
+            } => {
+                let shape = JobShape {
+                    kind,
+                    dialect,
+                    mode,
+                };
+                self.announced_tools = tools;
+                self.submit(job_id, name, shape, (bytes, sha256), &peer.name, out);
+                self.announced_tools.clear();
+            }
+            _ => {}
         }
     }
 }

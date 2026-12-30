@@ -146,6 +146,7 @@ impl Inner {
             | ControllerCommand::Stop
             | ControllerCommand::Unlock
             | ControllerCommand::Frame { .. }
+            | ControllerCommand::FrameLap { .. }
             | ControllerCommand::GoTo { .. }
             | ControllerCommand::ChangeRanges(_)
             | ControllerCommand::ChangeLine(_)

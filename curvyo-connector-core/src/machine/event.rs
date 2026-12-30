@@ -123,6 +123,17 @@ pub enum Event {
     Resumed,
     /// The controller confirms that a stop ended: the job is `Done { Stopped }`.
     Stopped,
+    /// The controller wrote the last line of a looped frame's lap (ADR zc4t decision 5): the
+    /// machine answers with `FrameLap` unless the loop ends.
+    LapWritten,
+    /// The controller refused the next lap's frame (outside the travel, `detail` says by how
+    /// much) and repeats the last good lap instead (ADR zc4t decision 5).
+    LapRefused {
+        /// The sentence ("Outside the travel by 12 mm").
+        detail: String,
+    },
+    /// The connection that holds the looped frame closed (ADR zc4t decision 3): the frame stop.
+    FrameLoopGone,
     /// A Stop ended a job the controller never ran (a Duet's gate, upload or read-back): the job is
     /// `Done { Stopped }` with no interrupted row, nothing ran to continue (`specs/bkdk` UX 8.5).
     StoppedBeforeStart,
@@ -427,6 +438,15 @@ pub enum ControllerCommand {
         job_id: Uuid,
         /// The controller has been homed since it was identified.
         homed: bool,
+        /// The frame loops: the controller raises `LapWritten` at each lap's last written line
+        /// and waits for no `Idle` (ADR zc4t decision 5).
+        looped: bool,
+    },
+    /// Append the next lap of the looped frame to its stream: `frame_job()`, the replacement
+    /// `job_id` or the same frame again; checked again by the controller (ADR zc4t decision 5).
+    FrameLap {
+        /// The frame of the next lap.
+        job_id: Uuid,
     },
     /// Move the head one step with the laser off; `homed` lets the controller clamp it.
     Jog {

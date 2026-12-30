@@ -38,6 +38,8 @@ fn s1_c38_submit_job_rs274ngc() {
             sha256: "afdfb1bfea4a611e31fc3372a8960825bb26d849ab5c4de252388c182ac1b7cd".into(),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
     );
 }
@@ -114,6 +116,7 @@ fn s1_c38_welcome_formats_and_dialect_keys() {
             }),
             log_heads: None,
             cloud: None,
+            frame: None,
         },
     );
 }
@@ -210,6 +213,8 @@ fn s1b_c09_submit_job_with_a_tool_table() {
                 description: Some("Flat 3.175 mm, 2 flutes".into()),
                 rpm: Some(12_000),
             }],
+            looped: false,
+            replaces: None,
         },
     );
 }

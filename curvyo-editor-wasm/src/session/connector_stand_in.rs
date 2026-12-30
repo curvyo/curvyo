@@ -79,6 +79,8 @@ pub(crate) fn connector_takes_with(
             sha256: sha256_hex(&text),
             step_um: sent.step_um,
             tools: sent.tools.clone(),
+            looped: false,
+            replaces: None,
         },
         peer.clone(),
     ));

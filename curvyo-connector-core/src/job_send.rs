@@ -40,6 +40,8 @@ pub fn job_messages(
         sha256,
         step_um,
         tools: tools.to_vec(),
+        looped: false,
+        replaces: None,
     };
     let parts = chunks(text)
         .into_iter()

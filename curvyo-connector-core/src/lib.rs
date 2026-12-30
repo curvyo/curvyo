@@ -149,14 +149,14 @@ pub use local_settings::{LocalSettings, NetworkMachine, SettingsIssue};
 pub use machine::HookDisarmCause;
 pub use machine::{
     ConfirmLog, Confirmation, Confirms, ControllerCommand, EXITS_AFTER_JOB, EntryKind, Event,
-    ListLog, Machine, Options, Output, PairLog, Peer, People, PointSource, ReferenceLog, StartRule,
-    ToolLog,
+    FRAME_LOOP_LEASE, ListLog, Machine, Options, Output, PairLog, Peer, People, PointSource,
+    ReferenceLog, StartRule, ToolLog,
 };
 pub use message::{
     ControllerInfo, ControllerSettings, Dialect, DroppedWord, EntryPoint, ErrorCode, Formats,
-    InterruptCause, JobKind, JobMode, JobResult, JobTool, ListEntry, Message, OffsetAxis,
-    OffsetChange, Progress, RejectDetail, RejectReason, RowNote, State, ToolChoice, ToolNeed, Wait,
-    WriteReason,
+    FrameTakes, InterruptCause, JobKind, JobMode, JobResult, JobTool, ListEntry, Message,
+    OffsetAxis, OffsetChange, Progress, RejectDetail, RejectReason, RowNote, State, ToolChoice,
+    ToolNeed, Wait, WriteReason,
 };
 pub use millimetres::Millimetres;
 pub use modal::distance_word;

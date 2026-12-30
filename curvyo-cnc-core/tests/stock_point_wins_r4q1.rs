@@ -72,6 +72,8 @@ fn held(
                     rpm: Some(tool.rpm.get()),
                 })
                 .collect(),
+            looped: false,
+            replaces: None,
         },
         peer.clone(),
     ));

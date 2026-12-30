@@ -63,9 +63,12 @@ impl Hub {
         for event in advance.events {
             self.apply(inner, event, now, &mut Vec::new());
         }
-        if matches!(inner.machine.state(), State::Jogging | State::Pulsing) {
-            // The dead-man of a held jog and the pulse's deadline count on the machine's clock
-            // (`specs/0118` J4, adrs P6).
+        if matches!(
+            inner.machine.state(),
+            State::Jogging | State::Pulsing | State::Framing
+        ) {
+            // The dead-man of a held jog, the pulse's deadline and a looped frame's lease count
+            // on the machine's clock (`specs/0118` J4, adrs P6; ADR zc4t decision 3).
             self.apply(inner, Event::Clock(at), now, &mut Vec::new());
         }
         inner.service_checkpoint(at);

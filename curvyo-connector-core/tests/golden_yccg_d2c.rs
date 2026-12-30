@@ -130,6 +130,7 @@ fn cloud_and_keyring() -> Vec<(&'static str, Message)> {
                     rotation_next: Some("5d".repeat(64)),
                     lan_spki_sha256: Some("cd".repeat(32)),
                 }),
+                frame: None,
             },
         ),
         (

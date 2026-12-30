@@ -253,6 +253,8 @@ fn another_ready_job_comes_before_not_homed() {
             sha256: sha256_hex(job),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
         &owner(),
     );
@@ -671,6 +673,8 @@ fn running(machine: Machine) -> Machine {
         sha256: sha256_hex(&text),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     };
     msg(&mut machine, submit, &owner());
     let chunk = Message::JobChunk {

@@ -172,7 +172,10 @@ impl Bench {
         let out = self.machine.handle(event);
         self.record(out.messages);
         for command in out.commands {
-            let job = if matches!(command, ControllerCommand::Frame { .. }) {
+            let job = if matches!(
+                command,
+                ControllerCommand::Frame { .. } | ControllerCommand::FrameLap { .. }
+            ) {
                 self.machine.frame_job()
             } else {
                 self.machine.held_job()
@@ -202,6 +205,8 @@ impl Bench {
             sha256: sha256_hex(text),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         });
         let mut index = 0;
         let mut rest = text;
@@ -221,6 +226,11 @@ impl Bench {
 
     /// Sends `text` as a frame (one chunk); the id it went under.
     pub fn frame(&mut self, text: &str) -> Uuid {
+        self.frame_with(text, false, None)
+    }
+
+    /// Sends `text` as a frame that loops, or (`replaces`) replaces the running loop.
+    pub fn frame_with(&mut self, text: &str, looped: bool, replaces: Option<Uuid>) -> Uuid {
         self.job += 1;
         let id = job_id(0x1000 + self.job);
         self.app(Message::SubmitJob {
@@ -233,6 +243,8 @@ impl Bench {
             sha256: sha256_hex(text),
             step_um: None,
             tools: Vec::new(),
+            looped,
+            replaces,
         });
         self.app(Message::JobChunk {
             job_id: id,

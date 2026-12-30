@@ -56,7 +56,8 @@ impl Controller for GrblController {
             ControllerCommand::Stop => self.begin_stop(None, at),
             ControllerCommand::Unlock => self.unlock(),
             ControllerCommand::Home => self.home(),
-            ControllerCommand::Frame { homed, .. } => self.frame(job, *homed, at),
+            ControllerCommand::Frame { homed, looped, .. } => self.frame(job, *homed, *looped, at),
+            ControllerCommand::FrameLap { .. } => self.frame_lap(job),
             ControllerCommand::Jog { .. }
             | ControllerCommand::JogHold { .. }
             | ControllerCommand::JogCancel => self.jog_command(command, at),
@@ -150,6 +151,7 @@ impl Controller for GrblController {
                 stream.finished_at_report = Some(self.reports);
             }
         }
+        self.note_lap();
         self.note_pins();
         if !self.closed {
             self.note_homing(at);

@@ -64,6 +64,8 @@ fn submit(job_id: Uuid, kind: JobKind, text: &str) -> Message {
         sha256: sha_hex(text.as_bytes()),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     }
 }
 
@@ -101,6 +103,7 @@ fn all_messages() -> Vec<Message> {
             mode: None,
             log_heads: None,
             cloud: None,
+            frame: None,
         },
         Message::Paired {
             token: "tok".into(),
@@ -786,6 +789,8 @@ fn p11_bytes_above_64_mib_refused_before_chunks() {
         sha256: "00".repeat(32),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     });
     assert!(rejected_with(&out, j1(), RejectReason::TooLarge));
     assert_eq!(f.state(), State::Idle);
@@ -806,6 +811,8 @@ fn p11_bytes_exactly_64_mib_is_accepted() {
         sha256: "00".repeat(32),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     });
     assert!(!has_error(&out));
     assert!(

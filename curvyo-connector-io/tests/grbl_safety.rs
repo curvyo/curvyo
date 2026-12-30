@@ -429,6 +429,8 @@ fn g34_no_job_is_taken_with_laser_mode_off() {
         sha256: "0".repeat(64),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     });
     assert_eq!(bench.state(), State::Idle, "refused, nothing held");
     assert!(bench.machine.held_job().is_none());

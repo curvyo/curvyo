@@ -466,6 +466,8 @@ fn q9_an_unpaired_client_gets_pairing_required_and_changes_nothing() {
             sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into(),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
         Message::Start { job_id: id },
         Message::Pause,
@@ -593,6 +595,8 @@ fn q13_refusals_name_the_reason_hold_nothing_and_are_logged() {
         sha256: "0".repeat(64),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     })
     .unwrap();
     c.send(&Message::JobChunk {

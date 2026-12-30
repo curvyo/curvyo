@@ -266,6 +266,10 @@ impl Session {
                 .hub
                 .client_disconnected(&session.submitted, Instant::now());
         }
+        // A closed connection that holds a looped frame stops it at once (ADR zc4t decision 3).
+        session
+            .hub
+            .frame_loop_gone(session.connection, Instant::now());
         if let Some(peer) = &session.peer {
             // A closed connection ends the fire step it started at once (ADR p4a3 decision 10).
             session
@@ -713,6 +717,17 @@ impl Session {
             | Message::CancelEnrol
             | Message::Reset { .. }
             | Message::Shutdown { .. }) => self.on_owner_call(socket, owner_call, peer),
+            frame_loop if crate::hub::is_frame_loop(&frame_loop) => {
+                if let Message::SubmitJob { job_id, .. } = &frame_loop {
+                    self.submitted.push(*job_id);
+                }
+                let answers = self
+                    .hub
+                    .frame_loop_on(self.connection, frame_loop, peer, now);
+                answers
+                    .into_iter()
+                    .all(|m| send(socket, self.addon_form(m)))
+            }
             other => {
                 if let Message::SubmitJob { job_id, .. } = &other {
                     self.submitted.push(*job_id);

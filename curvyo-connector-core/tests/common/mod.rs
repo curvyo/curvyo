@@ -41,6 +41,8 @@ pub fn submit(text: &str, kind: JobKind) -> Message {
         sha256: sha256_hex(text),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     }
 }
 
@@ -100,6 +102,7 @@ impl FakeController {
                 ControllerCommand::Unlock
                 | ControllerCommand::Home
                 | ControllerCommand::Frame { .. }
+                | ControllerCommand::FrameLap { .. }
                 | ControllerCommand::Jog { .. }
                 | ControllerCommand::JogHold { .. }
                 | ControllerCommand::JogCancel

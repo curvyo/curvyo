@@ -39,6 +39,8 @@ fn submit() -> Message {
         sha256: sha(FRAME),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     }
 }
 

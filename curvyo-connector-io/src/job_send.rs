@@ -163,8 +163,50 @@ impl Connection {
         text: &str,
         deadline: Instant,
     ) -> Result<SentJob, SendError> {
-        let (submit, parts) =
+        let messages =
             curvyo_connector_core::job_messages(job_id, shape, step_um, tools, name, text);
+        self.send_built(job_id, shape, messages, text, deadline)
+    }
+
+    /// A frame of a loop (ADR zc4t decision 1): without `replaces` it starts a loop, with it the
+    /// frame replaces the running loop `replaces` at its lap end. Answered with `JobAccepted`
+    /// once the connector has checked the frame's words. Only for a connector whose `Welcome`
+    /// announced the loop (`greeting.frame`); an older one would frame once.
+    ///
+    /// # Errors
+    /// As [`Self::send_kind`]; `Busy` when no loop of this connection runs to replace.
+    pub fn send_frame_loop(
+        &mut self,
+        job_id: Uuid,
+        replaces: Option<Uuid>,
+        text: &str,
+        deadline: Instant,
+    ) -> Result<SentJob, SendError> {
+        let shape = JobShape::laser(JobKind::Frame);
+        let (mut submit, parts) =
+            curvyo_connector_core::job_messages(job_id, shape, None, &[], "Frame", text);
+        if let Message::SubmitJob {
+            looped,
+            replaces: replaced,
+            ..
+        } = &mut submit
+        {
+            *looped = replaces.is_none();
+            *replaced = replaces;
+        }
+        self.send_built(job_id, shape, (submit, parts), text, deadline)
+    }
+
+    /// Sends the announcement and the chunks of a job built by `job_messages`, then waits for
+    /// the connector's `JobAccepted` or its refusal.
+    fn send_built(
+        &mut self,
+        job_id: Uuid,
+        shape: JobShape,
+        (submit, parts): (Message, Vec<Message>),
+        text: &str,
+        deadline: Instant,
+    ) -> Result<SentJob, SendError> {
         let bytes = text.len() as u64;
         self.send(&submit)?;
         if let Some(refusal) = self.early_rejection(job_id)? {
@@ -250,6 +292,8 @@ impl Connection {
             sha256: String::new(),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         })?;
         loop {
             let message = self.recv_message(deadline)?;

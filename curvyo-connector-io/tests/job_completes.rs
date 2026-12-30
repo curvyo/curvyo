@@ -261,6 +261,8 @@ fn j0_a_cut_transfer_and_a_changed_byte_are_refused_and_nothing_is_sent() {
         sha256: sha(JOB),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     };
     // Cut at 50 percent: the sender's link ends after the first half.
     let (_, mut sender) = bench.member("Tablet");

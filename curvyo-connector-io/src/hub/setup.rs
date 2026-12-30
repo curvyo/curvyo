@@ -161,6 +161,7 @@ impl Hub {
             mode: Some(mode),
             log_heads: Some(self.log_heads()),
             cloud: None,
+            frame: Some(curvyo_connector_core::FrameTakes::THIS_BUILD),
         }
     }
 

@@ -505,6 +505,8 @@ fn at_tool_out_hold() -> Machine {
             sha256: sha256_hex(TEXT),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
         Message::JobChunk {
             job_id: id(),
@@ -788,6 +790,8 @@ fn a_plan_whose_last_row_cannot_resume_or_whose_hold_is_no_m0_is_malformed() {
             sha256: sha256_hex(TEXT),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
     );
     send(

@@ -10,6 +10,7 @@ mod event;
 mod fire;
 mod focus;
 mod frame;
+mod frame_loop;
 mod home;
 mod hook_arm;
 mod interrupt;
@@ -32,6 +33,7 @@ mod zero;
 
 pub use confirm::{Confirmation, Confirms, Peer, People, StartRule};
 pub use event::{ControllerCommand, Event};
+pub use frame_loop::FRAME_LOOP_LEASE;
 pub use hook_arm::HookDisarmCause;
 pub use list::{EntryKind, ListLog};
 pub use tool::ToolLog;
@@ -468,6 +470,7 @@ impl Machine {
                 }
             }
             Event::Clock(now) => self.on_clock(now, &mut out),
+            Event::FrameLoopGone => self.frame_loop_gone(&mut out),
             Event::HookArm { by } => self.arm_hook(by, &mut out),
             Event::HookDisarm(cause) => self.disarm_hook(cause, &mut out),
             Event::TransferAbandoned { job_id } => self.abandon(job_id, &mut out),

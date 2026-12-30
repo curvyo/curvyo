@@ -541,6 +541,8 @@ mod hub_part {
                 sha256: sha(&text),
                 step_um: None,
                 tools: Vec::new(),
+                looped: false,
+                replaces: None,
             },
             &owner,
             t0 + ms(2_500),

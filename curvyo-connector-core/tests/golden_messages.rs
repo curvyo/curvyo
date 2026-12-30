@@ -22,6 +22,8 @@ fn submit(kind: JobKind, name: &str) -> Message {
         sha256: HASH.to_owned(),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     }
 }
 
@@ -165,6 +167,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 mode: None,
                 log_heads: None,
                 cloud: None,
+                frame: None,
             },
         ),
         (
@@ -176,6 +179,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 mode: None,
                 log_heads: None,
                 cloud: None,
+                frame: None,
             },
         ),
         (
@@ -213,6 +217,8 @@ fn all() -> Vec<(&'static str, Message)> {
                 sha256: HASH.to_owned(),
                 step_um: None,
                 tools: Vec::new(),
+                looped: false,
+                replaces: None,
             },
         ),
         (
@@ -233,6 +239,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 mode: None,
                 log_heads: None,
                 cloud: None,
+                frame: None,
             },
         ),
         (

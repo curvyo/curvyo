@@ -292,6 +292,8 @@ fn translated_by_core(config: &serde_json::Value, text: &str) -> String {
             sha256: sha,
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
         owner.clone(),
     ));

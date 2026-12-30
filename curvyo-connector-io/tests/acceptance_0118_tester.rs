@@ -770,6 +770,7 @@ impl Rig {
             mode: None,
             log_heads: None,
             cloud: None,
+            frame: None,
         });
         self.conn = Some(c);
     }
@@ -1386,6 +1387,8 @@ fn c5_home_refused_while_receiving() {
         sha256: hash,
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     });
     r.send(Message::JobChunk {
         job_id: id,

@@ -734,6 +734,7 @@ impl Rig {
             mode: None,
             log_heads: None,
             cloud: None,
+            frame: None,
         });
         self.conn = Some(c);
     }
