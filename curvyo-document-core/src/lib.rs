@@ -318,6 +318,7 @@ pub use test_grid_commands::{
 pub use test_grid_object::{
     DerivedPart, DerivedRow, GridStep, NewGridObject, PLACE_TEST_GRID_COMMIT_LABEL, TestGridWrite,
 };
+mod box_anchor;
 mod gradient_codec;
 mod gradient_commands;
 mod gradient_eval;
@@ -524,6 +525,7 @@ pub use thread_uses::{ColourUse, ThreadUse, ThreadUses};
 mod trace_mask_codec;
 mod trace_mask_commands;
 mod trace_mask_model;
+pub use box_anchor::BoxAnchor;
 pub use gradient_commands::EDIT_GRADIENT_LABEL;
 pub use gradient_eval::{GradientBox, PlacedGradient, PremultipliedRgba8, over_white_grey};
 pub use gradient_frame::{carry_gradient, outlines_gradient_box, primitive_gradient_box};
