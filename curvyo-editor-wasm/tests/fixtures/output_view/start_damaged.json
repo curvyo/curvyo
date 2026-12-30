@@ -36,6 +36,10 @@
       "enabled": false
     },
     "machine": "Diode 10 W · GRBL",
+    "pagePoints": {
+      "full": false,
+      "points": []
+    },
     "referenceMarks": {
       "on": false
     },

@@ -6,6 +6,7 @@ import { EntryField } from "@/components/panel/EntryField";
 import { OutputActions } from "@/components/panel/OutputActions";
 import { OutputChecks } from "@/components/panel/OutputChecks";
 import { OutputPick } from "@/components/panel/OutputPick";
+import { PagePointsBlock } from "@/components/panel/PagePointsBlock";
 import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
 import { ToolOrderList } from "@/components/panel/ToolOrderList";
 import { ToggleButton } from "@/components/ui/toggle-button";
@@ -14,6 +15,7 @@ import { useLinkEntry } from "@/hooks/useLinkEntry";
 import type { OutputApi } from "@/hooks/useOutput";
 import { sendLinkOf } from "@/lib/connectorLink";
 import type { OperationId } from "@/lib/operationsView";
+import { setOriginCause } from "@/lib/machineControls";
 import { EXPORT_NAME, START_DAMAGED, machineLineParts } from "@/lib/outputText";
 import type { Check, StartValue } from "@/lib/outputView";
 import { parseMeasure } from "@/lib/printAndCutView";
@@ -192,6 +194,18 @@ export function OutputGroup({
         <UserOriginRow point={start.userOrigin} api={api} onReturnFocus={onReturnFocus} />
       )}
       {start === null ? null : marksRow}
+      {view.pagePoints === null ? null : (
+        // `specs/0140-laser-positioning` LP12: after the Start block and Reference marks, before the checks.
+        <PagePointsBlock
+          view={view.pagePoints}
+          api={api}
+          head={{
+            present: usable && send !== null && entry.link === "paired",
+            cause: setOriginCause(entry),
+            at: entry.status?.position ? [entry.status.position[0], entry.status.position[1]] : null,
+          }}
+        />
+      )}
       {view.checks.length > 0 ? (
         <>
           <Divider />

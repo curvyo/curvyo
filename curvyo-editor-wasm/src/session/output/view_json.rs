@@ -26,6 +26,9 @@ pub struct OutputGroupView {
     /// absent on a family page.
     #[serde(rename = "referenceMarks", skip_serializing_if = "Option::is_none")]
     pub reference_marks: Option<super::reference_marks::ReferenceMarksView>,
+    /// The Page points block (`specs/0140-laser-positioning` LP12); absent on a family page.
+    #[serde(rename = "pagePoints", skip_serializing_if = "Option::is_none")]
+    pub page_points: Option<super::page_points::PagePointsView>,
     /// The checks: blocks first, then warns; empty when there is none.
     pub checks: Vec<CheckView>,
     /// The total, `None` when nothing runs.
@@ -379,6 +382,7 @@ impl Session {
                 user_origin: self.user_origin_view(),
             }),
             reference_marks: Some(Self::reference_marks_view(&job)),
+            page_points: self.page_points_view(),
             checks: gate
                 .issues
                 .iter()

@@ -28,6 +28,15 @@ export interface OutputApi {
   /** The typed User origin pair (`specs/0118` W43): one step; whether it changed. */
   setUserOrigin: (x: number, y: number) => boolean;
   typeUserOrigin: (x: number, y: number) => boolean;
+  /** The page's points (`specs/0140-laser-positioning` LP12): each one step; the empty text or the cause. */
+  addPagePoint: (name: string, x: number, y: number) => string;
+  /** Store position on the page list: "Point <n>" at the head's work position; whether it stored. */
+  storePagePoint: (x: number, y: number) => boolean;
+  renamePagePoint: (index: number, name: string) => string;
+  setPagePointHere: (index: number, x: number, y: number) => boolean;
+  deletePagePoint: (index: number) => boolean;
+  /** The eye of a page point: its cross on the canvas; session state, no step. */
+  setPagePointShown: (index: number, on: boolean) => boolean;
   /** The Reference marks switch of a laser or CNC page (`specs/x0k2-continue-job` criteria 35, 39): one step
    * "Reference marks on" or "Reference marks off"; whether it changed. */
   setReferenceMarks: (on: boolean) => boolean;
@@ -88,6 +97,22 @@ export function useOutput(
   const setStart = useCallback((value: StartValue) => run((s) => s.set_start(value)), [run]);
   const setUserOrigin = useCallback((x: number, y: number) => run((s) => s.set_user_origin(x, y)), [run]);
   const typeUserOrigin = useCallback((x: number, y: number) => run((s) => s.type_user_origin(x, y)), [run]);
+  const text = useCallback(
+    (call: (session: WasmSession) => string): string => {
+      const session = getSession();
+      if (!session) return "";
+      const answer = call(session);
+      sync();
+      return answer;
+    },
+    [getSession, sync],
+  );
+  const addPagePoint = useCallback((name: string, x: number, y: number) => text((s) => s.add_page_point(name, x, y)), [text]);
+  const renamePagePoint = useCallback((index: number, name: string) => text((s) => s.rename_page_point(index, name)), [text]);
+  const storePagePoint = useCallback((x: number, y: number) => run((s) => s.store_page_point(x, y)), [run]);
+  const setPagePointHere = useCallback((index: number, x: number, y: number) => run((s) => s.set_page_point_here(index, x, y)), [run]);
+  const deletePagePoint = useCallback((index: number) => run((s) => s.delete_page_point(index)), [run]);
+  const setPagePointShown = useCallback((index: number, on: boolean) => run((s) => s.set_page_point_shown(index, on)), [run]);
   const setReferenceMarks = useCallback((on: boolean) => run((s) => s.set_reference_marks(on)), [run]);
   const selectItems = useCallback(
     (ids: OperationId[]) => run((s) => s.select_output_items(JSON.stringify(ids.map(operationIdText)))),
@@ -124,6 +149,12 @@ export function useOutput(
     setStart,
     setUserOrigin,
     typeUserOrigin,
+    addPagePoint,
+    storePagePoint,
+    renamePagePoint,
+    setPagePointHere,
+    deletePagePoint,
+    setPagePointShown,
     setReferenceMarks,
     selectItems,
     scalePower,

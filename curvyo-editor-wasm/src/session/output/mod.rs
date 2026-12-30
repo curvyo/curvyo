@@ -25,6 +25,7 @@ mod leaf_geometry;
 pub(in crate::session) mod operation_outputs;
 mod output_lines;
 mod page_leaves;
+mod page_points;
 pub(in crate::session) use leaf_geometry::leaf_geometry;
 pub(in crate::session) use page_leaves::page_maps;
 mod pane_picture;
@@ -55,6 +56,7 @@ pub(in crate::session) use frame::FrameView;
 #[cfg(target_arch = "wasm32")]
 pub use frame::shape_of;
 pub(in crate::session) use job_cache::PageJob;
+pub(in crate::session) use page_points::{PointList, ShownPoint};
 pub(in crate::session) use play::PLAY_WHOLE_MS;
 pub use play::PlayView;
 pub use send::{SendView, SentJobFile, send_notice};
@@ -90,6 +92,8 @@ pub(in crate::session) struct OutputState {
     send: send::SendState,
     /// The last refusal of the outputs operations switch (`operation_outputs.rs`).
     refusals: operation_outputs::RefusalCache,
+    /// The points whose eye is on (`page_points.rs`); session state, never saved.
+    pub(in crate::session) shown_points: std::collections::HashSet<ShownPoint>,
     /// The head ring of a running frame (`frame.rs`); session state, never saved.
     frame_head: Option<frame::FrameHead>,
     /// The target ring of a go to point (`focus.rs`); session state, never saved.

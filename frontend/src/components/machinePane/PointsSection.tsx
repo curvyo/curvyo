@@ -2,11 +2,11 @@
 // work zeros G54 to G59 and the temporary offset, the controller's two stored positions, and the
 // own points of the machine profile, each with Go to. The rules (legs, travel, locks, bytes) are
 // Rust's; this draws what the session says and sends the presses.
-import { CircleAlert, Download, Info, Plus, ChevronDown, ChevronRight } from "lucide-react";
+import { CircleAlert, Download, Info, LocateFixed, Plus, ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import { JobReferences } from "@/components/machinePane/JobReferences";
-import { AddLine, AxisLine, type AxisPick, Cell, LockGlyph, PointRowLine, Trash } from "@/components/machinePane/PointRow";
+import { AddLine, AxisLine, type AxisPick, Cell, EyeCell, LockGlyph, PointRowLine, Trash } from "@/components/machinePane/PointRow";
 import { GLYPHS, LEADS } from "@/components/machinePane/pointGlyphs";
 import { Button } from "@/components/ui/button";
 import { RenameField } from "@/components/ui/rename-field";
@@ -15,6 +15,8 @@ import { SMALL } from "@/components/workbench/machineStyles";
 import { useDeleteArm } from "@/hooks/useDeleteArm";
 import type { MachineControlsModel } from "@/hooks/useMachineControls";
 import { type MachinePoints, type SetHow } from "@/hooks/useMachinePoints";
+import { setOriginCause } from "@/lib/machineControls";
+import { pointStoredWords } from "@/lib/outputView";
 import {
   HOMING_OFF_NOTE,
   type PointRow,
@@ -44,6 +46,7 @@ export function PointsSection({ points, model }: Props) {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<number | null>(null);
   const [folded, setFolded] = useState(true);
+  const [storedName, setStoredName] = useState<string | null>(null);
   if (view === null) return null;
   const entry = model.entry;
   const going = points.going?.name ?? null;
@@ -201,6 +204,15 @@ export function PointsSection({ points, model }: Props) {
     />
   );
 
+  // Store position (`specs/0140-laser-positioning` criterion 10, LP13): the head's machine position as
+  // "Point <n>" of this list; one press, the cause is the one of Set origin here.
+  const storePosition = () => {
+    const at = points.head;
+    if (at === null || view.own_full || setOriginCause(entry) !== null) return;
+    const name = addDefaults(view.own.length, at).name;
+    const error = points.own({ kind: "add", point: { name, x: at[0], y: at[1], ...(view.z ? { z: at[2] } : {}) } });
+    setStoredName(error === null ? name : null);
+  };
   const fold = foldRows(view.rows);
   const temp = view.rows.find((r) => r.group === "temp");
   const stored = view.rows.filter((r) => r.group === "stored");
@@ -215,6 +227,13 @@ export function PointsSection({ points, model }: Props) {
         <span className="flex-1" />
         <Cell label="Read points from the machine" cause={readCause} onPress={() => void points.read()}>
           <Download size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+        </Cell>
+        <Cell
+          label="Store position"
+          cause={view.own_full ? "100 points at most" : setOriginCause(entry)}
+          onPress={() => storePosition()}
+        >
+          <LocateFixed size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
         </Cell>
         <Button
           size="bar"
@@ -242,7 +261,7 @@ export function PointsSection({ points, model }: Props) {
         </p>
       ) : null}
       <p role="status" className="sr-only">
-        {points.going !== null ? `Going to ${points.going.name}` : arm.status}
+        {points.going !== null ? `Going to ${points.going.name}` : (storedName !== null ? pointStoredWords(storedName) : arm.status)}
       </p>
       <div role="grid" aria-label="Points" className="flex flex-col">
         <JobReferences model={model} />
@@ -277,7 +296,7 @@ export function PointsSection({ points, model }: Props) {
         </div>
         <div role="rowgroup" aria-label="Own points">
           <div role="row" className={CAPTION}>
-            <span role="columnheader">Own points {"·"} machine coordinates</span>
+            <span role="columnheader">Profile points {"·"} machine coordinates</span>
           </div>
           {view.own.map((own) => {
             const id = `own:${own.index}`;
@@ -320,6 +339,7 @@ export function PointsSection({ points, model }: Props) {
                 moving={isMoving(own.name)}
                 movingText={movingText(points.going?.zUp === true)}
                 armed={armed}
+                eye={<EyeCell name={own.name} shown={own.shown} onToggle={(on) => points.shown(own.index, on)} />}
                 go={goCell(id, ref, own.name, true, hasZ)}
                 set={
                   <Cell

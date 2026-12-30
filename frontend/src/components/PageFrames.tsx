@@ -11,6 +11,7 @@ import { DeleteButton, MachineButton, PageRename, RenameButton } from "@/compone
 import { PlayBar } from "@/components/PlayBar";
 import { MaterialMarkers } from "@/components/MaterialMarkers";
 import { RingLabels } from "@/components/RingLabels";
+import { PagePointMarks } from "@/components/PagePointMarks";
 import { UserOriginMarks } from "@/components/UserOriginMarks";
 import { Tooltip } from "@/components/ui/tooltip";
 import { GLYPH, ICON_PX } from "@/components/ui/looks";
@@ -231,6 +232,7 @@ export function PageFrames({
         {arm.status}
       </div>
       <UserOriginMarks getSession={getSession} />
+      <PagePointMarks getSession={getSession} />
       {addPage && (
         <AddPagePlus
           slot={readSlot(slotJson)}

@@ -179,6 +179,48 @@ impl WasmSession {
         self.session.type_user_origin(x_mm, y_mm)
     }
 
+    /// Add point (`specs/0140-laser-positioning` LP12): a typed point of the page list, one step.
+    /// The empty text when it took, else the cause.
+    pub fn add_page_point(&mut self, name: &str, x_mm: f64, y_mm: f64) -> String {
+        self.session.add_page_point(name, x_mm, y_mm)
+    }
+
+    /// Store position on the page list (criterion 10): the head's position as "Point <n>", one step.
+    pub fn store_page_point(&mut self, x_mm: f64, y_mm: f64) -> bool {
+        self.session.store_page_point(x_mm, y_mm)
+    }
+
+    /// Renames page point `index`, one step. The empty text when it took, else the cause.
+    pub fn rename_page_point(&mut self, index: u32, name: &str) -> String {
+        self.session.rename_page_point(index, name)
+    }
+
+    /// Set here on a page point: it moves to the head's position, one step.
+    pub fn set_page_point_here(&mut self, index: u32, x_mm: f64, y_mm: f64) -> bool {
+        self.session.set_page_point_here(index, x_mm, y_mm)
+    }
+
+    /// Deletes page point `index`, one step.
+    pub fn delete_page_point(&mut self, index: u32) -> bool {
+        self.session.delete_page_point(index)
+    }
+
+    /// The eye of page point `index` (session state, no step).
+    pub fn set_page_point_shown(&mut self, index: u32, on: bool) -> bool {
+        self.session.set_page_point_shown(index, on)
+    }
+
+    /// The eye of point `index` of machine profile record `id` (session state, no step).
+    pub fn set_profile_point_shown(&mut self, id: &str, index: u32, on: bool) -> bool {
+        self.session.set_profile_point_shown(id, index, on)
+    }
+
+    /// The crosses of the points whose eye is on, in canvas CSS px (`[{"at", "name"}]`).
+    #[must_use]
+    pub fn page_point_marks_json(&self) -> String {
+        self.session.page_point_marks_json()
+    }
+
     /// The user origin's cross and dashed burn box in canvas CSS px (`{"cross", "box"}`).
     #[must_use]
     pub fn user_origin_marks_json(&self) -> String {

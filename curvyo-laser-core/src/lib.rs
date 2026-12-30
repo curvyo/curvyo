@@ -134,6 +134,7 @@ mod operation_settings_rule;
 mod operation_summary;
 mod output_settings;
 mod overhang;
+mod page_points;
 mod power_curve;
 mod power_run;
 #[path = "print_and_cut.rs"]
@@ -282,6 +283,9 @@ pub mod job {
         DEFAULT_MATERIAL_FIELD, FIXTURE_MATERIAL_FIELD, OutputSettings, REFERENCE_MARKS_FIELD,
         ReferenceMarks, START_FIELD, Start, USER_ORIGIN_FIELD, USER_ORIGIN_LIMIT_UM,
         read_default_material, read_output_settings, register_key,
+    };
+    pub use crate::page_points::{
+        PAGE_POINTS_FIELD, PagePoint, PagePointError, PagePoints, checked_name,
     };
     pub use machine_formats_core::laser::{MarkSpan, Written, coordinate, s_value};
 }

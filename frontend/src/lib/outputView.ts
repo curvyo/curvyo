@@ -181,6 +181,8 @@ export interface OutputGroup {
   start: StartView | null;
   /** The Reference marks switch of a laser or CNC page; `null` on a family page. */
   referenceMarks: ReferenceMarksRow | null;
+  /** The Page points block of a laser page (`specs/0140-laser-positioning` LP12); `null` elsewhere. */
+  pagePoints: PagePointsView | null;
   checks: Check[];
   total: Total | null;
   export: ExportButton;
@@ -509,6 +511,7 @@ export function decodeOutputGroup(value: unknown): OutputGroup | null {
   const frame = value.frame === undefined ? undefined : asFrame(value.frame);
   // Only a laser or CNC page has the Reference marks row: the key is absent elsewhere.
   const referenceMarks = value.referenceMarks === undefined ? null : asReferenceMarks(value.referenceMarks);
+  const pagePoints = value.pagePoints === undefined ? null : asPagePoints(value.pagePoints);
   const controls = value.controls === "full" || value.controls === "cnc" || value.controls === "job" ? value.controls : null;
   if (
     controls === null ||
@@ -520,7 +523,8 @@ export function decodeOutputGroup(value: unknown): OutputGroup | null {
     exportButton === null ||
     send === undefined ||
     frame === null ||
-    (value.referenceMarks !== undefined && referenceMarks === null)
+    (value.referenceMarks !== undefined && referenceMarks === null) ||
+    (value.pagePoints !== undefined && pagePoints === null)
   ) {
     return null;
   }
@@ -528,6 +532,7 @@ export function decodeOutputGroup(value: unknown): OutputGroup | null {
     machine: value.machine,
     start: start ?? null,
     referenceMarks,
+    pagePoints,
     checks,
     total,
     export: exportButton,
@@ -542,6 +547,40 @@ export function decodeOutputGroup(value: unknown): OutputGroup | null {
     trimOver: typeof value.trim_over === "number" ? value.trim_over : null,
     notes: Array.isArray(value.notes) ? value.notes.filter((n): n is string => typeof n === "string") : [],
   };
+}
+
+/** One row of the page's points list: millimetres of the job file's coordinates. */
+export interface PagePointRow {
+  name: string;
+  x: number;
+  y: number;
+  shown: boolean;
+}
+
+/** The Page points block (`specs/0140-laser-positioning` LP12, LP16). */
+export interface PagePointsView {
+  points: PagePointRow[];
+  /** 100 points: Add point greys. */
+  full: boolean;
+  /** The fixed first row once a user origin is stored, in mm. */
+  userOrigin: [number, number] | null;
+}
+
+/** The Page points block; `null` when the page has none or the value is broken. */
+function asPagePoints(value: unknown): PagePointsView | null {
+  if (!isObject(value) || typeof value.full !== "boolean") return null;
+  const points = asList(value.points, (item) =>
+    isObject(item) &&
+    typeof item.name === "string" &&
+    Number.isFinite(item.x) &&
+    Number.isFinite(item.y) &&
+    typeof item.shown === "boolean"
+      ? { name: item.name, x: item.x as number, y: item.y as number, shown: item.shown }
+      : null,
+  );
+  if (points === null) return null;
+  const origin = numbers(value.userOrigin, 2);
+  return { points, full: value.full, userOrigin: origin === null ? null : [origin[0], origin[1]] };
 }
 
 /** The Reference marks row; `null` when the page has none. */
@@ -690,6 +729,33 @@ export function decodeUserOriginMarks(text: string): UserOriginMarks {
     cross: cross === null ? null : [cross[0], cross[1]],
     box: box === null ? null : [box[0], box[1], box[2], box[3]],
   };
+}
+
+/** One cross of a point whose eye is on, in canvas CSS px (`page_point_marks_json`). */
+export interface PointMark {
+  at: [number, number];
+  name: string;
+}
+
+/** `page_point_marks_json()` decoded; unreadable text is no marks. */
+export function decodePointMarks(text: string): PointMark[] {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  return (
+    asList(value, (item) => {
+      const at = isObject(item) ? numbers(item.at, 2) : null;
+      return isObject(item) && at !== null && typeof item.name === "string" ? { at: [at[0], at[1]], name: item.name } : null;
+    }) ?? []
+  );
+}
+
+/** "Point 4 stored" for the screen reader (`specs/0140-laser-positioning` LP13). */
+export function pointStoredWords(name: string): string {
+  return `${name} stored`;
 }
 
 /** The screen reader's words for a stored point (`specs/0118` W41). */

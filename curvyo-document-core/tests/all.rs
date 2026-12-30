@@ -367,6 +367,8 @@ mod laser_path_options_format;
 mod laser_reference_marks_format;
 #[path = "laser_settings_format.rs"]
 mod laser_settings_format;
+#[path = "laser_stored_points_format.rs"]
+mod laser_stored_points_format;
 #[path = "laser_watts_format.rs"]
 mod laser_watts_format;
 #[path = "layers_format.rs"]

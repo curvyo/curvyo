@@ -34,6 +34,15 @@ export function Cell(props: { label: string; cause: string | null; onPress: () =
   );
 }
 
+/** The eye of a point: pressed shows its cross on the canvas (LP14); the name stays "Show <name>". */
+export function EyeCell(props: { name: string; shown: boolean; onToggle: (on: boolean) => void }) {
+  return (
+    <Cell label={`Show ${props.name}`} cause={null} onPress={() => props.onToggle(!props.shown)} extra={{ "aria-pressed": String(props.shown) }}>
+      {props.shown ? GLYPHS.eye : GLYPHS.eyeOff}
+    </Cell>
+  );
+}
+
 /** The lock glyph that replaces a Set cell while its row is locked (UX 7.11). */
 export function LockGlyph({ words }: { words: string }) {
   return (
@@ -55,6 +64,9 @@ export interface RowProps {
   /** The "Going to" words that replace the coordinates while this row moves. */
   movingText: string;
   armed?: boolean;
+  /** The eye of an own point (`specs/0140-laser-positioning` LP14): a fixed column before Go to,
+   * empty in the other groups so the actions stay aligned. */
+  eye?: ReactNode;
   go: ReactNode;
   set: ReactNode;
   third: ReactNode;
@@ -80,6 +92,7 @@ export function PointRowLine(p: RowProps) {
       <span role="gridcell" className="shrink-0 text-xs tabular-nums text-[var(--panel-muted-fg)]">
         {p.moving ? <span className="text-[var(--toolbar-icon)]">{p.movingText}</span> : p.coords}
       </span>
+      <span role="gridcell" className="flex w-6 shrink-0 justify-center">{p.eye}</span>
       <span role="gridcell" className="flex w-6 shrink-0 justify-center">{p.go}</span>
       <span role="gridcell" className="flex w-6 shrink-0 justify-center">{p.set}</span>
       <span role="gridcell" className="flex w-6 shrink-0 justify-center">{p.third}</span>
