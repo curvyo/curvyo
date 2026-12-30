@@ -27,8 +27,11 @@ the pick moves to a second line under Frame and Loop, as the jog pad's step pick
 cross. Frame and Loop never move; the toolbar never moves (W28).
 
 **LP3 What Loop is.** A mode of the next Frame press, like the shape pick (W30): per-page session
-state, default off, not saved, not synced, not a History step, no notice, lost on reload. Never
-greyed (it moves nothing). Absent wherever the Frame row is absent: the browser build has no
+state, default off, not saved, not synced, not a History step, no notice, lost on reload.
+Greyed only when the connector does not announce the frame loop (an older connector without
+`Welcome.frame`, adrs P2): `aria-disabled`, 40 %, `aria-pressed="false"`, Tab stop kept,
+two-line tooltip "Loop" / **"Needs a newer connector"** (the `cac8` word), sr-only description;
+Frame keeps its one-shot frame. No other cause greys it (it moves nothing). Absent wherever the Frame row is absent: the browser build has no
 Machine controls toolbar and no Frame row ("Needs the desktop app", criterion 7), so nothing
 extra is built for it. Present in member and owner apps (W35).
 
@@ -44,11 +47,12 @@ extra is built for it. Present in member and owner apps (W35).
 | Loop released while looping | not pressed at once | busy until the lap ends | **"Framing · last lap"** until the state leaves Framing | once, polite |
 | Stop, Pause, alarm | keeps its state | as built | as built (W38: no line after Stop) | as built |
 | Connection lost | keeps its state | greyed "Connection lost" | "Connection lost" as built | as built |
+| The connector refuses the frame power (`FramePower`, adrs P1) | keeps its state | enabled | the built failure line: **"Frame power refused: above the controller's 5 % cap."** | once, alert |
 
 Pressing Loop while a one-shot frame runs changes nothing for that run; it applies to the next
 press. After a reconnect nothing restarts: a loop starts only from a Frame press (`0118`
 criterion 11). With Frame power above 0 % each Framing line ends with **" · laser 1.0 %"**
-("Framing · laser 1.0 %", "Framing · loop · laser 1.0 %"; one decimal, the profile copy's
+("Framing · laser 1.0 %", "Framing · loop · laser 1.0 %"; one decimal, the profile record's
 value); see LP8.
 
 **LP5 Outside the work area while looping (criterion 4).** The built second-line slot under the
@@ -70,10 +74,12 @@ regions.
 
 ## 2. Frame power in the machine profile (criterion 2)
 
-**LP8 Field.** In the Machine block of the laser page's Document tab, one row after **Pulse
-length**, before Motorised Z axis (`pulse_fields` order: Laser mode, Focus pulse, Pulse power,
-Pulse length, **Frame power**). GRBL profiles only, absent otherwise, as the pulse rows. Commit,
-clamp and notice rules of W60 word for word.
+**LP8 Field.** Frame power is in the profile **record only**, not in the page's profile copy
+(adrs P1), so it is edited in the **Machines tab's machine body** (`session/machines/fields.rs`),
+one row after **Pulse length** (`pulse_fields` order: Laser mode, Focus pulse, Pulse power, Pulse
+length, **Frame power**), and the Document tab's Machine block shows no Frame power row and no
+"Differs from profile" for it. GRBL profiles only, absent otherwise, as the pulse rows; a
+built-in shows it as a plain line. Commit, clamp and notice rules of W60 word for word.
 
 | Field | Control | Unit | Range, step | Accessible name | Default | History label |
 |---|---|---|---|---|---|---|
@@ -106,8 +112,10 @@ maker jogs in the pane and stores in the panel without switching. Both lists are
 the Start block (Start pick and the rows of section 4) and after Reference marks (x0k2 18.2 keeps
 Reference marks right after the Start block), before the checks:
 
-- **Heading row**, 28px: "Page points" in the panel's 12px label style, 6px, the count 11px
-  `--panel-muted-fg` ("3"; none at 0), flex, then two 24px `Cell`s 4px apart:
+- **Heading row**, 28px: "Page points" in the panel's 12px label style, 6px, then 11px
+  `--panel-muted-fg` "3 · work coordinates" (the count, none at 0; the unit words as the Jog
+  tab's captions, because page points are in the job file's work coordinates like the user
+  origin, adrs P3, and profile points are in machine coordinates), flex, then two 24px `Cell`s 4px apart:
   **Store position** (`LocateFixed`) and **Add point** (`Plus`). Greyed Add point at 100 points:
   "100 points at most".
 - **Rows**, a **new two-line form of `PointRowLine`** (the built row is one line; 3q0n 7.4 names
@@ -116,12 +124,13 @@ Reference marks right after the Start block), before the checks:
   24px cells: **eye**, **Set here**, **trash**. No Go to here (Go to is the Jog tab's, Out of
   scope).
 - **Add line**: the built `AddLine` (name "Point 4" selected, X and Y 88px prefilled with the
-  head's machine position when this app has one, else empty; tick "Add point", cross "Cancel"),
+  head's position (work coordinates, as Set origin here stores it) when this app has one, else empty; tick "Add point", cross "Cancel"),
   wrapped to two lines in 254px. No Z field on a page point (laser).
 - Empty list without a user origin: the heading row only.
 
-**LP13 Store position (criterion 10).** One press adds the head's machine position from the last
-status as "Point <n>" (n = the list's count plus one, duplicates allowed as 7.7) to the list the
+**LP13 Store position (criterion 10).** One press adds the head's position from the last status
+(on the page list in work coordinates, exactly what Set origin here stores; on the profile list in
+machine coordinates, as the Jog tab's Set here; adrs P3) as "Point <n>" (n = the list's count plus one, duplicates allowed as 7.7) to the list the
 button sits in, one undo step "Store position", no notice; the focus stays on the button and the
 sr-only status says "Point 4 stored" once. Present only in the desktop app with the page's
 machine paired; absent in the browser build and while unpaired (hidden, not disabled). Greyed in
@@ -156,7 +165,8 @@ With Frage wfxe B or C these notes change: B makes it an ordinary row, C drops t
 
 **LP17 Crosses on the canvas (criterion 13).** The User origin marker's cross (4px square, four
 6px arms, 2px `--toolbar-icon` over the 1px `--selection-casing`, screen-constant) at the point
-mapped to the page by the origin corner, plus its **name**: 11px `--toolbar-icon` with a 1px
+mapped to the page by the origin corner (a profile point first through the reported work offset,
+adrs P3), plus its **name**: 11px `--toolbar-icon` with a 1px
 `--selection-casing` text casing, 4px right of the right arm, vertically centred, at most 24
 characters then "…". Drawn for every point whose eye is on, and for the point the Start pick uses
 while it is picked (as W46 draws the user origin), both views, on the pasteboard when off the
@@ -185,6 +195,13 @@ is missing. Pick one above."** (the `led` form: "Start point" is the button and 
 pick; 39 characters). Never guessed. When the page gets another machine profile, the pick
 returns to Machine origin in the same undo step as the profile pick (W45, Frage 345 C), for
 profile and page points alike.
+
+**LP20a Work offset unknown (adrs P3).** While Start is Stored point with a **profile** point
+and this app holds no status with a work offset for the page's machine (Export without a
+connector, before the first status), a line in the Notice look of `0118` W9 sits under the point
+pick: **"Work offset unknown, taken as 0."** It is not announced on its own and leaves with the
+first status. With a reported non-zero offset the built W9 Notice "Work offset on the
+controller: X, Y" stays beside the pick; there is no extra confirmation (adrs P3 drops it).
 
 **LP21 Anchor.** The look, size and names of the design-system "Reference control": a 3 x 3 grid
 of 24px cells, 2px gaps (76 x 76px), each a 14px square outline with a 4px dot at the point it
@@ -225,7 +242,7 @@ text in the Loop or Frame tooltips (the playbook rule and W29: no shortcut text)
 found through the keyboard map, which gets this row (to be added to `docs/design-system.md`,
 "Keyboard shortcuts established so far", in the story's PR):
 
-| Nudge while framing (`0140`) | `Alt+Arrow` = 1 mm, `Ctrl+Alt+Arrow` = 0.1 mm (macOS: `Option+Arrow`, `Cmd+Option+Arrow`) in document millimetres, only while this app's frame runs (`Framing`, once or looped) on a laser page and the canvas is focused; otherwise not consumed | `0140` criteria 5 and 6; feedback as "Nudge" (the move readout, "Moved 0.1 mm right."); one undo step "Nudge", repeats within 400 ms coalesced; nothing selected: nothing happens, not consumed |
+| Nudge while framing (`0140`) | `Alt+Arrow` = 1 mm, `Ctrl+Alt+Arrow` = 0.1 mm (macOS: `Option+Arrow`, `Cmd+Option+Arrow`) in document millimetres, only while this app's frame runs (`Framing`, once or looped) on a laser page and the canvas is focused; otherwise not consumed | `0140` criteria 5 and 6; feedback as "Nudge" (the move readout, "Moved 0.1 mm right."); one undo step "Nudge", repeats within the built 600 ms window coalesced; nothing selected: nothing happens, not consumed |
 
 On macOS Ctrl maps to Cmd as everywhere in the keyboard map; this also keeps VoiceOver's
 Ctrl+Option keys free. Feedback is the built "Nudge" feedback (move readout "Δ 0.1, 0.0 mm",
@@ -248,7 +265,8 @@ the other kinds and in a read-only set (criterion 46 of `0113`); present on a lo
 only reads).
 
 **LP26 What it copies.** A grid: its Origin X and Y; a pin: the centre of its first pin (column 1,
-row 1). Converted to machine millimetres as the architect decides (criterion 12). A job fixture
+row 1). The page list takes it as it is (work coordinates); the profile list takes it plus the
+reported work offset (adrs P3, slice 5). A job fixture
 adds to the **page** list, a machine set's fixture to the **profile** list, named after the
 fixture ("Pin 1"), a plain copy (no link). One undo step "Use as reference point". No notice; the
 sr-only status says "Pin 1 added to the page points" (or "... profile points") once; greyed at
@@ -259,7 +277,9 @@ sr-only status says "Pin 1 added to the page points" (or "... profile points") o
 "Loop" · "Framing · loop" · "Framing · last lap" · " · laser 1.0 %" · "Outside the work area.
 Framing the last outline that fits." · "Frame · laser 1.0 %" · "Laser 1.0 %" · "Frame power" ·
 "Frame power (percent of max power)" · "Edit frame power" · "Frame power limited to 5 %." ·
-"Frame power limited to 0 %." · "Frame power rounded to 1.3 %." · "Laser mode is off" · "Profile
+"Frame power limited to 0 %." · "Frame power rounded to 1.3 %." · "Laser mode is off" · "Needs a
+newer connector" · "Frame power refused: above the controller's 5 % cap." · "Work offset unknown,
+taken as 0." · "3 · work coordinates" · "Profile
 points · machine coordinates" · "Page points" · "Store position" · "Add point" · "100 points at
 most" · "Point 4" · "Point 4 stored" · "Show Corner jig" · "Set Corner jig here" · "Delete Corner
 jig" · "Press again to delete Corner jig" · "Needs a name" · "User origin" · "Set origin here" ·
