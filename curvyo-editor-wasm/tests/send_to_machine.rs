@@ -418,6 +418,8 @@ fn s19_a_transfer_that_was_cut_commits_nothing_and_the_retry_commits_once() {
         sha256: "0".repeat(64),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     })
     .unwrap();
     cut.send(&Message::JobChunk {

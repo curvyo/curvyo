@@ -337,6 +337,19 @@ impl Stream {
         self.next == self.lines.len() && self.flow.is_idle()
     }
 
+    /// Whether every line was written, answered or not: a looped frame's lap end (ADR zc4t).
+    #[must_use]
+    pub fn all_written(&self) -> bool {
+        self.next == self.lines.len()
+    }
+
+    /// Appends `lines` to the end of the stream, as the next lap of a looped frame; they go out
+    /// with the next `fill`, behind what is in flight.
+    pub fn append(&mut self, lines: Vec<String>) {
+        self.lines.extend(lines);
+        self.finished_at_report = None;
+    }
+
     /// Whether every line was answered up to the end or up to a tool change's `M0`.
     #[must_use]
     pub fn drained(&self) -> bool {

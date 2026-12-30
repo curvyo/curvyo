@@ -211,6 +211,8 @@ impl Rig {
                 sha256,
                 step_um: None,
                 tools: Vec::new(),
+                looped: false,
+                replaces: None,
             },
             Message::JobChunk {
                 job_id: id,

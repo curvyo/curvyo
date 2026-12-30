@@ -234,6 +234,8 @@ fn connector_takes(
                     rpm: Some(tool.rpm.get()),
                 })
                 .collect(),
+            looped: false,
+            replaces: None,
         },
         peer.clone(),
     ));

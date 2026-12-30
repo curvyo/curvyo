@@ -55,6 +55,8 @@ fn frame_submit(text: &str) -> Message {
         sha256: sha256_hex(text),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     }
 }
 
@@ -212,7 +214,8 @@ fn a_frame_runs_from_idle_ready_and_done_and_returns_where_it_came_from() {
                 out.commands,
                 [ControllerCommand::Frame {
                     job_id: frame_id(),
-                    homed: false
+                    homed: false,
+                    looped: false
                 }]
             );
             assert_eq!(m.state(), State::Framing);
@@ -418,6 +421,8 @@ fn a_frame_refuses_its_checks_before_anything_moves() {
         sha256: sha256_hex("other"),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     };
     app(&mut m, wrong_hash);
     let out = app(
@@ -439,6 +444,8 @@ fn a_frame_refuses_its_checks_before_anything_moves() {
         sha256: sha256_hex(""),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     };
     assert_eq!(
         rejected(&app(&mut m, huge)),
@@ -460,14 +467,13 @@ fn the_laser_mode_of_the_controller_does_not_refuse_a_frame() {
 // ---- Framing: what is refused, Stop, alarm, loss ----------------------------------------------
 
 #[test]
-fn while_framing_start_home_jog_pause_resume_and_new_jobs_are_refused() {
+fn while_framing_start_home_jog_resume_and_new_jobs_are_refused() {
     for m in both(Options::default()) {
         let mut m = ready(m);
         frame_from(&mut m, &Peer::host(), FRAME);
         let refused = [
             Message::Start { job_id: job_id() },
             Message::Home,
-            Message::Pause,
             Message::Resume { skip_addons: false },
             Message::Jog {
                 axis: curvyo_connector_core::JogAxis::X,
@@ -613,7 +619,8 @@ fn the_homed_flag_travels_with_the_command() {
         out.commands,
         [ControllerCommand::Frame {
             job_id: frame_id(),
-            homed: true
+            homed: true,
+            looped: false
         }]
     );
 }
@@ -665,7 +672,8 @@ fn a_members_frame_waits_for_an_owner_who_confirms_it() {
             out.commands,
             [ControllerCommand::Frame {
                 job_id: frame_id(),
-                homed: false
+                homed: false,
+                looped: false
             }]
         );
         let confirmed = out.confirmed.unwrap();

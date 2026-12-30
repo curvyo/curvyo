@@ -316,6 +316,7 @@ impl Controller for GpglController {
             }],
             ControllerCommand::StartAt { .. }
             | ControllerCommand::Frame { .. }
+            | ControllerCommand::FrameLap { .. }
             | ControllerCommand::Unlock
             | ControllerCommand::JogCancel
             | ControllerCommand::ChangeRanges(_)

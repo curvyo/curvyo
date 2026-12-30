@@ -111,6 +111,8 @@ mod fire_3q0n_s12;
 mod focus_0118;
 #[path = "frame_0118.rs"]
 mod frame_0118;
+#[path = "frame_loop_0140.rs"]
+mod frame_loop_0140;
 #[path = "golden_0169.rs"]
 mod golden_0169;
 #[path = "golden_0174.rs"]

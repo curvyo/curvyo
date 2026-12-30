@@ -241,6 +241,7 @@ impl Machine {
         self.now = now;
         self.hook_clock(now, out);
         self.pulse_clock(now, out);
+        self.frame_loop_clock(now, out);
         let late = self
             .jog
             .as_ref()

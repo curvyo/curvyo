@@ -50,6 +50,8 @@ fn send(m: &mut Machine, n: u128) -> Vec<Message> {
         sha256: sha(TEXT),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     };
     let mut answers = run(m, Event::Message(submit, owner()));
     let chunk = Message::JobChunk {

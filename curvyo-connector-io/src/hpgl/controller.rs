@@ -232,6 +232,7 @@ impl Controller for HpglController {
             // Refused before they reach a cutter (frames are G-code) or nothing to do.
             ControllerCommand::StartAt { .. }
             | ControllerCommand::Frame { .. }
+            | ControllerCommand::FrameLap { .. }
             | ControllerCommand::Unlock
             | ControllerCommand::JogCancel
             | ControllerCommand::ChangeRanges(_)

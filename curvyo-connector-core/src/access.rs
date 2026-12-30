@@ -107,6 +107,8 @@ fn kind(message: &Message) -> Kind {
         | Message::Probed { .. }
         | Message::JogArm { .. }
         | Message::SubmitJob { .. }
+        | Message::FrameKeep { .. }
+        | Message::FrameLoopEnd { .. }
         | Message::SubmitChangePlan { .. }
         | Message::SubmitJobMap { .. }
         | Message::JobChunk { .. }
@@ -300,6 +302,8 @@ mod tests {
             ),
             ("JogKeep", Message::JogKeep),
             ("JogStop", Message::JogStop),
+            ("FrameKeep", Message::FrameKeep { job_id: id }),
+            ("FrameLoopEnd", Message::FrameLoopEnd { job_id: id }),
             (
                 "SetZero",
                 Message::SetZero {
@@ -457,6 +461,8 @@ mod tests {
             "JogBy: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "JogKeep: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "JogStop: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",
+            "FrameKeep: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",
+            "FrameLoopEnd: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",
             "SetZero: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "GoToPoint: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "MoveJob: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",

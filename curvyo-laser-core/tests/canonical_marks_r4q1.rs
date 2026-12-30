@@ -93,6 +93,8 @@ fn s1b_c36_case_5_the_marks_job_goes_canonical_with_the_dialect_bytes_and_the_di
             sha256: sha256_hex(&canonical.text),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
         peer.clone(),
     ));

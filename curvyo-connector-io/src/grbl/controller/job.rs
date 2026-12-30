@@ -87,6 +87,8 @@ impl GrblController {
 
     /// Streams `stream`: a job's, a frame's or a restart's.
     pub(in crate::grbl) fn begin(&mut self, mut stream: Stream) {
+        // A new stream ends any loop; a looped frame sets its own after this.
+        self.lap = None;
         self.spindle_off = false;
         self.clearing_length = false;
         if self.tool_length {

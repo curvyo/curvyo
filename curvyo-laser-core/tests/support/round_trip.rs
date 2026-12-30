@@ -141,6 +141,8 @@ fn connector_takes(
             sha256: sha256_hex(canonical_text),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
         peer.clone(),
     ));

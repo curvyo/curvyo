@@ -111,6 +111,8 @@ mod fluidnc_virtual_bkdk_s4;
 mod focus_hub;
 #[path = "frame_hub.rs"]
 mod frame_hub;
+#[path = "frame_loop_hub_0140.rs"]
+mod frame_loop_hub_0140;
 #[path = "frame_service_0118.rs"]
 mod frame_service_0118;
 #[path = "golden_frames.rs"]
@@ -125,6 +127,8 @@ mod grbl_controls_0161;
 mod grbl_focus;
 #[path = "grbl_frame.rs"]
 mod grbl_frame;
+#[path = "grbl_frame_loop_0140.rs"]
+mod grbl_frame_loop_0140;
 #[path = "grbl_hold_budget_0161.rs"]
 mod grbl_hold_budget_0161;
 #[path = "grbl_home.rs"]

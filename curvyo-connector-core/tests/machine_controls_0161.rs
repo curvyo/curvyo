@@ -45,6 +45,8 @@ fn held(m: Machine) -> Machine {
             sha256: sha256_hex(JOB),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
     );
     app(&mut m, chunk(0, JOB));

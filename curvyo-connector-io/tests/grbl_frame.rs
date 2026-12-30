@@ -175,6 +175,8 @@ fn f3_laser_mode_off_does_not_refuse_a_frame_but_still_refuses_a_job() {
             sha256: String::new(),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
         curvyo_connector_core::Peer::host(),
     ));

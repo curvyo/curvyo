@@ -129,6 +129,8 @@ fn submit(m: &mut Machine, text: &str, plan: &ChangePlan) -> Vec<Output> {
             sha256: sha256_hex(text),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
         owner("Laptop"),
     )));
@@ -898,6 +900,8 @@ fn s7_c23_a_job_without_a_plan_starts_unhomed_as_today() {
             sha256: sha256_hex(text),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
     );
     send(

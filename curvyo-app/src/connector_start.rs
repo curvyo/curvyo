@@ -152,6 +152,8 @@ mod tests {
                     .to_owned(),
                 step_um: None,
                 tools: Vec::new(),
+                looped: false,
+                replaces: None,
             },
             Peer::host(),
         )

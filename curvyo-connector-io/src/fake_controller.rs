@@ -24,6 +24,7 @@ pub fn alarm_text(line: u32) -> String {
 }
 
 #[derive(Debug, Clone, Copy)]
+#[allow(clippy::struct_excessive_bools)] // independent flags of one run, each read on its own
 struct Run {
     total: u32,
     /// Milliseconds the job has run, pauses not counted.
@@ -39,6 +40,10 @@ struct Run {
     travel_ms: u64,
     /// The travel is over (`EntryReached` was given).
     reached: bool,
+    /// A looped frame: each lap's end raises `LapWritten` (ADR zc4t decision 5).
+    looped: bool,
+    /// `LapWritten` was raised and no `FrameLap` followed: the loop ends with this lap.
+    lap_raised: bool,
 }
 
 /// The fake controller.
@@ -110,6 +115,8 @@ impl FakeController {
                     from: 0,
                     travel_ms: 0,
                     reached: true,
+                    looped: false,
+                    lap_raised: false,
                 });
             }
             ControllerCommand::StartAt {
@@ -133,6 +140,8 @@ impl FakeController {
                     )
                     .unwrap_or(u64::MAX),
                     reached: false,
+                    looped: false,
+                    lap_raised: false,
                 });
             }
             ControllerCommand::Pause => {
@@ -157,6 +166,7 @@ impl FakeController {
             // target (`go_to`); the fake has no work offset to set (`specs/0161` 97).
             ControllerCommand::Unlock
             | ControllerCommand::Frame { .. }
+            | ControllerCommand::FrameLap { .. }
             | ControllerCommand::GoTo { .. }
             | ControllerCommand::ChangeRanges(_)
             | ControllerCommand::ChangeLine(_)
@@ -209,6 +219,8 @@ impl FakeController {
             from: 0,
             travel_ms: 0,
             reached: true,
+            looped: false,
+            lap_raised: false,
         });
         if let Ok(moves) = check_frame(&job.text) {
             let head = self.head.position();
@@ -219,6 +231,20 @@ impl FakeController {
                 .map(|p| [p[0].0, p[1].0])
                 .collect();
             self.head.trace(&points, FRAME_FEED, at);
+        }
+    }
+
+    /// The next lap of a looped frame: the run starts again with `job`'s lines, still looped.
+    pub fn take_lap(&mut self, job: &Job, at: Duration) {
+        if !self
+            .run
+            .is_some_and(|run| run.frame && run.looped && run.lap_raised)
+        {
+            return;
+        }
+        self.take_frame(job, at);
+        if let Some(run) = self.run.as_mut() {
+            run.looped = true;
         }
     }
 
@@ -284,6 +310,11 @@ impl FakeController {
                 text: alarm_text(n),
             });
             self.run = None;
+        } else if line == run.total && run.looped && !run.lap_raised {
+            // The lap's last line: the job machine appends the next lap or lets it end.
+            run.lap_raised = true;
+            events.push(Event::LapWritten);
+            self.run = Some(run);
         } else if line == run.total {
             events.push(Event::JobFinished {
                 elapsed_ms: run.ran_ms,
@@ -307,9 +338,19 @@ impl Controller for FakeController {
         job: Option<&Job>,
         at: Duration,
     ) -> Vec<Event> {
-        if let (ControllerCommand::Frame { .. }, Some(job)) = (command, job) {
-            self.take_frame(job, at);
-            return Vec::new();
+        match (command, job) {
+            (ControllerCommand::Frame { looped, .. }, Some(job)) => {
+                self.take_frame(job, at);
+                if let Some(run) = self.run.as_mut() {
+                    run.looped = *looped;
+                }
+                return Vec::new();
+            }
+            (ControllerCommand::FrameLap { .. }, Some(job)) => {
+                self.take_lap(job, at);
+                return Vec::new();
+            }
+            _ => {}
         }
         if let ControllerCommand::SetPin { line } = command {
             return crate::controller::pin_refused(line, "The fake controller");

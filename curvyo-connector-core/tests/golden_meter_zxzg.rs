@@ -118,6 +118,8 @@ fn submit(step_um: Option<u32>) -> Message {
         sha256: "afdfb1bfea4a611e31fc3372a8960825bb26d849ab5c4de252388c182ac1b7cd".into(),
         step_um,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     }
 }
 

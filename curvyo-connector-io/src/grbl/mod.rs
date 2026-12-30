@@ -7,6 +7,7 @@ mod distance;
 pub mod flow;
 pub mod focus;
 mod frame;
+mod frame_lap;
 mod fresh;
 mod hold;
 pub mod home;

@@ -56,6 +56,8 @@ fn running() -> Machine {
         sha256: sha(TEXT),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     };
     run(&mut m, Event::Message(submit, laptop()));
     let chunk = Message::JobChunk {

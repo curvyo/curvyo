@@ -69,12 +69,13 @@ impl Machine {
                     self.job_ended(End::Stopped, out);
                 }
             }
+            // Pause while framing is the frame stop (ADR zc4t decision 3): a frame never holds.
+            (Message::Pause | Message::Stop, State::Framing) => self.stop_frame(out),
             (Message::Pause, State::Homing | State::Jogging) => {
                 Self::error(out, ErrorCode::WrongState, "No job to pause");
             }
             (Message::Stop, State::Jogging) => self.cancel_jog(true, out),
             (Message::Stop, State::Homing) => self.stop_homing(out),
-            (Message::Stop, State::Framing) => self.stop_frame(out),
             (Message::Stop, State::Focusing | State::Pulsing) => self.stop_focus(out),
             (Message::Stop, State::AwaitingLocalStart) if self.waiting == Waiting::Point => {
                 // Stop discards a waiting go to point; the held job stays.
@@ -270,6 +271,8 @@ impl Machine {
                 | Event::JobFailed { .. }
                 | Event::JobFailedWith { .. }
                 | Event::Stopped
+                | Event::LapWritten
+                | Event::LapRefused { .. }
                 | Event::Progress { .. }
                 | Event::Held
                 | Event::Resumed

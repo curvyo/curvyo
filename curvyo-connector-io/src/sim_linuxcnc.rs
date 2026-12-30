@@ -144,6 +144,8 @@ fn sim_linuxcnc() {
         sha256: sha(&job),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     };
     let now = Instant::now();
     eprintln!("submit: {:?}", hub.handle_message(submit, &me, now));

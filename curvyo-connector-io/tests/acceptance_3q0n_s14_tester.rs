@@ -337,6 +337,8 @@ fn run_job(r: &mut Rig, text: &str, last_line: &str) {
             sha256: sha256_hex(text),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         })
         .unwrap();
     r.app
@@ -437,6 +439,8 @@ fn start_long_job(r: &mut Rig) {
             sha256: sha256_hex(text),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         })
         .unwrap();
     r.app

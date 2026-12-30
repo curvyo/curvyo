@@ -142,6 +142,8 @@ fn q9_an_unpaired_client_gets_pairing_required_and_changes_nothing() {
             sha256: String::new(),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
     ] {
         connection.send(&message).unwrap();

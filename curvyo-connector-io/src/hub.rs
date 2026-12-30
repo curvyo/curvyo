@@ -6,10 +6,12 @@ mod change_rules;
 mod cloud;
 pub(crate) use change_rules::job_in_hand;
 pub use cloud::HandOver;
+pub use frame_loop::is_frame_loop;
 mod credentials;
 mod exit;
 mod fire;
 mod fixed;
+mod frame_loop;
 mod jog_arm;
 mod journal;
 mod link;
@@ -163,6 +165,9 @@ pub struct Hub {
     /// The connection whose held jog runs: only its keep-alives and release count (`specs/3q0n`
     /// S4-C7).
     jog_holder: Mutex<Option<u64>>,
+    /// The connection whose looped frame runs or waits: only it keeps, ends or replaces the
+    /// loop, and its close is the frame stop (ADR zc4t decision 3).
+    frame_holder: Mutex<Option<u64>>,
     settings: HubSettings,
     exit: Mutex<Option<Sender<ExitReason>>>,
     /// The folder `ListPorts` reads device names from (`/dev`; the tests give another).
@@ -259,6 +264,7 @@ fn machine_for(choice: &ControllerChoice, start_rule: StartRule, require_home: b
 impl Hub {
     /// A hub in foreground mode, and the receiver of its terminal notices (one line each).
     #[must_use]
+    #[allow(clippy::too_many_lines)] // one line per field of the hub's state
     pub fn new(settings: HubSettings, started: Instant) -> (Self, Receiver<String>) {
         let (notices, receiver) = channel();
         let rule = if settings.require_local_start {
@@ -328,6 +334,7 @@ impl Hub {
             admin_log: AdminLog::new(&settings.state_dir),
             jog_run: Mutex::new(None),
             jog_holder: Mutex::new(None),
+            frame_holder: Mutex::new(None),
             settings,
             exit: Mutex::new(None),
             ports_dir: Mutex::new(PathBuf::from("/dev")),
@@ -601,7 +608,7 @@ impl Hub {
                         .unwrap_or_default();
                     self.log_frame(inner, &client);
                 }
-                let job = if is_frame {
+                let job = if is_frame || matches!(command, ControllerCommand::FrameLap { .. }) {
                     inner.machine.frame_job()
                 } else {
                     inner.machine.held_job()

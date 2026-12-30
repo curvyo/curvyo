@@ -87,6 +87,8 @@ fn send(
             sha256: sha256_hex(text),
             step_um: None,
             tools,
+            looped: false,
+            replaces: None,
         },
         peer.clone(),
     ));

@@ -140,6 +140,8 @@ impl Rig {
                 sha256: sha_hex(text),
                 step_um: None,
                 tools: Vec::new(),
+                looped: false,
+                replaces: None,
             },
         );
         let b = self.msg(
@@ -310,6 +312,8 @@ fn a_frame_while_a_job_is_being_received_is_busy() {
             sha256: sha_hex(JOB),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
     );
     assert_eq!(state(&r.m), "Receiving");

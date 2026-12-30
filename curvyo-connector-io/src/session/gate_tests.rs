@@ -100,6 +100,8 @@ fn a3_in_maintenance_mode_no_message_reaches_the_controller() {
             ),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         },
         Message::JobChunk {
             job_id,

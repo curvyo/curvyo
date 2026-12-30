@@ -96,6 +96,9 @@ pub struct Greeting {
     /// What its text formats take (`specs/bkdk` S1-C38); `None` from an older connector and from
     /// one whose controller takes no canonical job.
     pub formats: Option<curvyo_connector_core::Formats>,
+    /// What its frames take (ADR zc4t decision 1); `None` from a connector before `specs/0140`,
+    /// which never loops a frame.
+    pub frame: Option<curvyo_connector_core::FrameTakes>,
 }
 
 /// One open connection, after `Hello` and `Welcome`.
@@ -285,6 +288,7 @@ pub fn connect_on_as(
             controller: None,
             mode: None,
             formats: None,
+            frame: None,
         },
         renewed: None,
         spki: verifier
@@ -414,6 +418,7 @@ impl Connection {
                 controller,
                 mode,
                 formats,
+                frame,
                 ..
             } => {
                 self.greeting = Greeting {
@@ -423,6 +428,7 @@ impl Connection {
                     controller,
                     mode,
                     formats,
+                    frame,
                 };
                 Ok(())
             }

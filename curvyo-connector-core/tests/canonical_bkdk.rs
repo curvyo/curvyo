@@ -56,6 +56,8 @@ fn submit_message(dialect: Dialect, mode: Option<JobMode>, text: &str) -> Messag
         sha256: sha256_hex(text),
         step_um: None,
         tools: Vec::new(),
+        looped: false,
+        replaces: None,
     }
 }
 

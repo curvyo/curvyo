@@ -101,6 +101,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 mode: Some(ConnectorMode::Maintenance { closes_in_s: 1680 }),
                 log_heads: None,
                 cloud: None,
+                frame: None,
             },
         ),
         (
@@ -114,6 +115,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 }),
                 log_heads: None,
                 cloud: None,
+                frame: None,
             },
         ),
         (
@@ -125,6 +127,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 mode: Some(ConnectorMode::Foreground),
                 log_heads: None,
                 cloud: None,
+                frame: None,
             },
         ),
         (

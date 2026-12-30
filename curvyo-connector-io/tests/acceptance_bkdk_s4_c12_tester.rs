@@ -139,6 +139,8 @@ impl Rig {
             sha256: sha(text),
             step_um: None,
             tools: Vec::new(),
+            looped: false,
+            replaces: None,
         });
         a.extend(self.msg(Message::JobChunk {
             job_id: Uuid::from_u128(0x88),

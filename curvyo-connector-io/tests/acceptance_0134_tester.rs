@@ -198,6 +198,8 @@ fn submit(bench: &mut Bench, n: u128, text: &str) -> Vec<Message> {
                 sha256: "0".repeat(64),
                 step_um: None,
                 tools: Vec::new(),
+                looped: false,
+                replaces: None,
             },
             Peer::host(),
         ))

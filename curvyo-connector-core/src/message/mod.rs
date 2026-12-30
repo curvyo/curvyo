@@ -18,7 +18,7 @@ mod job;
 mod job_list;
 mod reason;
 
-pub use controller::{ControllerInfo, ControllerSettings, Formats, State};
+pub use controller::{ControllerInfo, ControllerSettings, Formats, FrameTakes, State};
 pub use job::{DroppedWord, JobKind, JobMode, JobResult, JobTool, Progress, RejectDetail, Wait};
 pub use job_list::{
     EntryPoint, InterruptCause, ListEntry, OffsetAxis, OffsetChange, RowNote, ToolChoice, ToolNeed,
@@ -218,6 +218,14 @@ pub enum Message {
         /// header and change pauses use; left out when none, ignored for every other dialect.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         tools: Vec<JobTool>,
+        /// A frame that repeats lap after lap until it is stopped or ended (ADR zc4t decision
+        /// 1); kind `Frame` only, left out when false, ignored by an older connector.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        looped: bool,
+        /// The running looped frame this frame replaces at its lap end (ADR zc4t decision 1);
+        /// taken only from the loop's own sender, left out when none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        replaces: Option<Uuid>,
     },
     /// A piece of the job text.
     JobChunk {
@@ -281,6 +289,18 @@ pub enum Message {
     },
     /// Keeps a held jog alive; the connector stops it when none arrives for 300 ms.
     JogKeep,
+    /// Keeps the looped frame `job_id` alive; the connector stops it when none arrives for 1 s
+    /// (ADR zc4t decision 3). Taken only from the loop's own sender.
+    FrameKeep {
+        /// The looped frame that runs.
+        job_id: Uuid,
+    },
+    /// Ends the looped frame `job_id` after the lap that runs (the Loop toggle was released,
+    /// ADR zc4t decision 1). Taken only from the loop's own sender.
+    FrameLoopEnd {
+        /// The looped frame that runs.
+        job_id: Uuid,
+    },
     /// Makes the head's place the work zero of `axes` (GRBL `G10 L20 P1`); an owner only, in
     /// the states a jog is taken in and during the hold at a tool change (`specs/0161` 97).
     SetZero {
@@ -617,6 +637,10 @@ pub enum Message {
         /// connector and from one whose controller takes no canonical job.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         formats: Option<Formats>,
+        /// What the connector's frames take (ADR zc4t decision 1); absent from an older
+        /// connector, which frames once and never loops.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        frame: Option<FrameTakes>,
     },
     /// After `Paired` and after a valid `Auth`, before the `Status`: who this client is.
     Authenticated {

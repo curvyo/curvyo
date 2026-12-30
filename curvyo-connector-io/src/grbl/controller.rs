@@ -90,6 +90,8 @@ pub struct GrblController {
     /// An alarm came while the Home command's `$H` was in flight: its `ok` ends nothing.
     pub(super) home_alarmed: bool,
     pub(super) stream: Option<Stream>,
+    /// The looped frame whose laps the stream carries (ADR zc4t decision 5).
+    pub(super) lap: Option<crate::grbl::frame_lap::LapRun>,
     /// The job has a tool-change plan (`ChangeRanges`): its measuring lines, and whether the
     /// guide reads the reports.
     pub(super) change_planned: bool,
@@ -242,6 +244,7 @@ impl GrblController {
             pin_end: None,
             home_alarmed: false,
             stream: None,
+            lap: None,
             change_planned: false,
             change_ranges: Vec::new(),
             next_ranges: None,
