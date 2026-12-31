@@ -9,7 +9,9 @@ criteria 1 to 4, 7 and 8. Amends `specs/0118-machine-control/adrs.md` F3, F4 and
 [ADR e7py](e7py-open-connector-protocol.md) (an additive `Welcome` field before minors exist).
 Amended 2026-12-31 after the architect review of slice 3a: decisions 1, 3 and 5 and the
 Consequences follow the built code (the lease through the last lap and over every powered frame,
-the connection as holder, `looped` per controller); the decisions themselves stand.
+the connection as holder, `looped` per controller); the decisions themselves stand. Amended
+again 2026-12-31 after the final review of the branch: decisions 1, 3 and 4 and the Consequences
+name the built constant, check, holder and stop.
 Follows the held jog of `0118` adrs J8 and the keep-alive of
 [ADR sznq](sznq-jog-points-work-zeros-and-machine-moves.md) decision 4 (`MovePath`).
 
@@ -62,9 +64,10 @@ Options for the power cap:
      that runs (a replacement's) is taken too. Sender and connection are checked either way.
    - `Welcome.frame: Option<FrameTakes { looped: bool, power_cap_permille: u16 }>`: absent from
      an older connector. `looped` is true only for a controller that loops (GRBL and the fake
-     controller, decision 5); Smoothie, LinuxCNC and Duet send false. `power_cap_permille` is 0
-     until `specs/0140` slice 3b and 50 from then on; a cap of 0 means laser-off frames only, and
-     the app greys Frame power.
+     controller, decision 5); Smoothie, LinuxCNC and Duet send false. `power_cap_permille` is 50
+     for a controller that loops (GRBL and the fake) and 0 for any other (`FrameTakes::of`); a cap
+     of 0 means laser-off frames only, and the app greys Frame power. The announced cap does not
+     depend on `$32` or `$30`: those decide at submit, with `FramePower`.
    - `RejectReason::FramePower`: the frame's `S` is above the cap, laser mode is off or unknown,
      or `$30` is unknown. Only a client that read `Welcome.frame` sends a powered frame, so only
      such a client sees this reason.
@@ -78,8 +81,10 @@ Options for the power cap:
    - An old app with a new connector: it sends only `S0` frames without the new fields, which
      behave exactly as today.
 3. **The loop lives in the job machine and on keep-alives.**
-   - `FrameRun` gains `looped`, `deadline` and `next: Option<Job>`. A new module
-     `machine/frame_loop.rs` holds the lap end, the lease and the replacement.
+   - `FrameRun` gains `looped: Option<FrameLoop>`, which holds the deadline, `next` (the newest
+     replacement), `prior` (the lap before a replacement) and `ending`. A powered frame that runs
+     once is a `FrameLoop::once`, ending from the start. A new module `machine/frame_loop.rs`
+     holds the lap end, the lease and the replacement.
    - The lease is `FRAME_LOOP_LEASE = 1 s`, and the app's webview keeps it alive every 250 ms
      **(Proposal)**. As with J8, Rust sends no keep-alive of its own.
    - `on_clock` checks the deadline. A late keep-alive, or the close of the loop's connection,
@@ -92,7 +97,11 @@ Options for the power cap:
      whole, so a long transfer that holds the app's keep-alives back does not stop the loop.
    - The holder of a loop is the **connection** that started it (the hub's frame holder), not
      the client name: a second connection of the same app is answered "Another client holds the
-     frame."
+     frame." The hub keeps the holder as the connection with the leased frame's id and drops it
+     once that id is no longer the slot's leased frame. A loop's `SubmitJob` claims it; a
+     powered frame that runs once is claimed by its own `SubmitJob` or chunk, under the same
+     lock, in the message that made it the leased frame. Another connection's refused frame
+     never claims it.
    - `Pause` while `Framing` becomes the frame stop instead of `WrongState` (criterion 3), for
      every frame, once or looped. `Stop`, quit and a closed window reach the same path, because
      the connection closes.
@@ -104,19 +113,23 @@ Options for the power cap:
      criterion 12) is asked once, at the loop's start. A replacement from the same peer skips it.
      It has passed the word list, the cap and the travel check (criterion 8, Proposal).
 4. **Frame power: the exact rule (Frage pj7n, default A).**
-   - `frame_text::FRAME_POWER_CAP_PERMILLE = 50`. The highest frame `S` is
-     `floor($30 × 50 / 1000)`. `check_in` gains the cap in `S` units, and a cap of 0 is today's
-     list exactly.
+   - `frame_power::FRAME_POWER_CAP_PERMILLE = 50`. The highest frame `S` is
+     `floor($30 × 50 / 1000)` (`frame_power::frame_s_cap`). Both guards run
+     `frame_power::check_frame_power`, which uses `frame_text::check_with`; `check_in` is
+     unchanged. At a cap of `None` or 0, a frame passes exactly when today's list passes it, and
+     any `M4`, even at `S0`, is refused `FramePower`. Every frame with an `M4` runs under the
+     lease.
    - With a cap above 0, a frame may hold one `M4`, after its first `G1`. That first move, the
      approach, keeps `S0`. After the `M4`, each `G1` carries `S` from 0 up to the cap. The text's
      last spindle word is `M5`. No `M3` is allowed. A spindle frame (`check_spindle`) is unchanged.
-   - The job machine computes the cap from `ControllerInfo.s_max` and refuses with
-     `FramePower` when `laser_off || laser_unknown`. The GRBL driver checks again with `$30` and
-     `$32` as read (as `WireFacts`).
+   - The job machine computes the cap from `ControllerFacts.s_max` and only while laser mode
+     was reported on (`laser_read`, not `laser_off`, not `laser_unknown`); otherwise a powered
+     frame is refused `FramePower`. The GRBL driver checks again with `$30` and `$32=1` exactly as
+     read (grblHAL's `$32=2` is lathe mode), and names the cause in its refusal.
    - `M4` means the beam is off at standstill only with `$32=1`, which is why laser mode is a
      condition.
-   - Every end of a frame leaves the laser off. A normal end runs the lap's own `M5`. A stop or
-     a reset turns the spindle off, and the driver then writes `M5 S0`.
+   - Every end of a frame leaves the laser off. A normal end runs the lap's own `M5`. A stop is a hold and
+     a reset, then the driver writes `M5` and `M9` (`SAFETY`).
 5. **Seamless laps in the driver.**
    - `ControllerCommand::Frame` gains `looped`. In a looped stream, once the lap's last line is
      **written**, the driver raises `Event::LapWritten` and does not wait for `Idle`.
@@ -144,8 +157,9 @@ Options for the power cap:
 - The app holds one loop connection per profile in `connector_frame_loop.rs`, as `connector_jog.rs`
   holds the jog. It also keeps a latest-wins slot for replacements, so a frame older than the
   last change is never sent after a newer one is ready (criterion 4).
-- Frames with power above 0 depend on the controller's `$30` and `$32` being read. A profile
-  whose `S` scale is not the controller's (`zy8h` `Fraction`, `Fixed(255)`) greys Frame power.
+- Frames with power above 0 depend on the controller's `$30` and `$32` being read. Smoothie and
+  Marlin rows write no frame at all. A profile whose `S` maximum is above the controller's `$30`
+  is refused `FramePower` at submit (`specs/0140` adrs P1).
 - Not solved: a replacement that `--require-local-start` would otherwise confirm moves the box
   without a new press. It stays inside the travel and at most at the cap (criterion 8, Proposal).
 - Tests: goldens for every new message and field; connector-core simulator tests for the lease,

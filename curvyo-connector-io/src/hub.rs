@@ -165,12 +165,10 @@ pub struct Hub {
     /// The connection whose held jog runs: only its keep-alives and release count (`specs/3q0n`
     /// S4-C7).
     jog_holder: Mutex<Option<u64>>,
-    /// The connection whose looped frame runs or waits: only it keeps, ends or replaces the
-    /// loop, and its close is the frame stop (ADR zc4t decision 3).
-    frame_holder: Mutex<Option<u64>>,
-    /// The connection and id of the last frame sent to run once: it becomes the holder when
-    /// the frame lights the laser and so runs under the lease (`specs/0140` slice 3b).
-    frame_sender: Mutex<Option<(u64, Uuid)>>,
+    /// The connection whose leased frame (a loop, or a powered frame that runs once) runs or
+    /// waits, with that frame's id: only it keeps, ends or replaces the frame, and its close is
+    /// the frame stop (ADR zc4t decision 3). It holds only while the id is the leased frame's.
+    frame_holder: Mutex<Option<(u64, Uuid)>>,
     settings: HubSettings,
     exit: Mutex<Option<Sender<ExitReason>>>,
     /// The folder `ListPorts` reads device names from (`/dev`; the tests give another).
@@ -343,7 +341,6 @@ impl Hub {
             jog_run: Mutex::new(None),
             jog_holder: Mutex::new(None),
             frame_holder: Mutex::new(None),
-            frame_sender: Mutex::new(None),
             settings,
             exit: Mutex::new(None),
             ports_dir: Mutex::new(PathBuf::from("/dev")),
@@ -421,6 +418,18 @@ impl Hub {
     /// A message of a paired client `peer`; the answers for that client alone (statuses go to
     /// everyone subscribed, `GetStatus` is answered directly).
     pub fn handle_message(&self, message: Message, peer: &Peer, now: Instant) -> Vec<Message> {
+        self.handle_message_claiming(message, peer, now, None)
+    }
+
+    /// [`Hub::handle_message`], then `claim` (a connection and the frame it sent) becomes the
+    /// holder of the leased frame when that frame is now leased (`hub/frame_loop.rs`).
+    fn handle_message_claiming(
+        &self,
+        message: Message,
+        peer: &Peer,
+        now: Instant,
+        claim: Option<(u64, Uuid)>,
+    ) -> Vec<Message> {
         // A file-source controller refuses motion and, without the adapter, job messages here, so
         // every caller (the session, the simulator, the tests) meets the same gate (S1-C27).
         if let Some(answer) = self.stop_only_answer(&message, now) {
@@ -466,6 +475,9 @@ impl Hub {
             now,
             &mut direct,
         );
+        if let Some(claim) = claim {
+            self.claim_frame(&inner.machine, claim);
+        }
         direct
     }
 

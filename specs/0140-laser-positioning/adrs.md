@@ -47,7 +47,12 @@ a customer answer. One branch `story/laser-positioning`, one PR (customer, 2026-
   power; the shared check is `curvyo-connector-core/src/frame_power.rs` (`check_frame_power`,
   `frame_s_cap`), used by the job machine and the GRBL driver; the field sits in the Machines tab
   (`session/machines/fields.rs`, LP8). A frame with power runs under the lease of the connection that
-  sent it, once or looped (`FrameLoop::once`, hub `frame_sender`, app `FrameLoops::start(.., looped)`).
+  sent it, once or looped (`FrameLoop::once`, the hub's `frame_holder` keyed by the frame's id and
+  claimed in `Hub::handle_message_on`, app `FrameLoops::start(.., looped)`). Every frame with an
+  `M4` counts as powered, at `S0` too, and at a cap of `None` or 0 an `M4` is refused `FramePower`.
+- The powered list takes `M4` only after the laser-off approach move (`check_with` refuses an `M4`
+  before the first `G1`): that is intended, "M4 only after the approach move", so the head never
+  travels lit to the frame's start.
 
 **P2. The loop (criteria 1, 3, 4, 7, 8; zc4t decisions 1 to 3, 5).**
 - `curvyo-app/src/connector_frame.rs` keeps the one-shot path at 0 %. For a loop (and from slice
@@ -102,7 +107,8 @@ a customer answer. One branch `story/laser-positioning`, one PR (customer, 2026-
 
 **P4. The Start choice, the anchor and the point link in the file (criteria 11, 12, 15).**
 - `Start` gains `StoredPoint`. The anchor is a nine-value type. The type of the typed move
-  (`curvyo-ui-core/src/reference_point.rs`) moves to `curvyo-document-core` as `BoxPoint`, and
+  (`curvyo-ui-core/src/reference_point.rs`) moves to `curvyo-document-core` as `BoxAnchor` (built
+  under that name, the module doc says why; planned as `BoxPoint`), and
   `ui-core` re-exports it under its old name. This is one behaviour-preserving commit, so
   `laser-core` does not depend on `ui-core` and there is no second copy.
 - **Register shape.**
@@ -174,12 +180,13 @@ a customer answer. One branch `story/laser-positioning`, one PR (customer, 2026-
   - `S` as `u32` controller units, as `fire_test.rs` keeps them.
   - `PointUm` for page points and the WCO, and `MachineMm` for profile points.
   - One conversion function, `work_point_of(MachineMm, MachineMm, wco) -> PointUm`, rounds
-    explicitly.
+    explicitly; the fixture origin goes through `work_point_of_page(&Frame, Point)` and back
+    with `machine_mm_of_work(work, wco) -> (MachineMm, MachineMm)`.
 - Sizes: `frame_text.rs` is at 444 lines, so the power rules go into `frame_power.rs`.
   `machine/frame.rs` (280) gets `frame_loop.rs` beside it. Each module's doc comment says its one
   job.
 - Risk: the frame word list is a safety surface. Both guards (machine and driver) run the same
-  `check_in` with the cap, so they cannot drift.
+  `frame_power::check_frame_power` with the cap, so they cannot drift; `check_in` is unchanged.
 
 ## Slices: order and cut (one PR)
 

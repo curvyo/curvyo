@@ -9,18 +9,25 @@ use curvyo_connector_core::{ErrorCode, Event, JobKind, Machine, Message, Peer, U
 
 use super::Hub;
 
-/// The holder of the leased frame in `machine`'s slot: kept while the frame is leased, taken
-/// from the connection that sent a frame to run once when that frame turned out powered, and
-/// none without a lease.
-fn holder_now(machine: &Machine, holder: &mut Option<u64>, sender: Option<(u64, Uuid)>) {
-    let Some(leased) = machine.frame_loop_id() else {
+/// The connection that holds the leased frame in `machine`'s slot: the holder stays only while
+/// its frame id is the slot's leased frame, so a frame that ended holds nothing of the next.
+fn holder_now(machine: &Machine, holder: &mut Option<(u64, Uuid)>) -> Option<u64> {
+    if holder.is_some_and(|(_, id)| machine.frame_loop_id() != Some(id)) {
         *holder = None;
-        return;
-    };
-    if holder.is_none()
-        && let Some((connection, _)) = sender.filter(|(_, id)| *id == leased)
-    {
-        *holder = Some(connection);
+    }
+    holder.map(|(connection, _)| connection)
+}
+
+/// The frame a message of `connection` may make leased: a frame `SubmitJob` or a `JobChunk`.
+fn frame_of(message: &Message) -> Option<Uuid> {
+    match message {
+        Message::SubmitJob {
+            job_id,
+            kind: JobKind::Frame,
+            ..
+        }
+        | Message::JobChunk { job_id, .. } => Some(*job_id),
+        _ => None,
     }
 }
 
@@ -60,7 +67,7 @@ impl Hub {
             .frame_holder
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        holder_now(&inner.machine, &mut holder, self.sender());
+        let held = holder_now(&inner.machine, &mut holder);
         let starts = matches!(
             message,
             Message::SubmitJob {
@@ -69,7 +76,7 @@ impl Hub {
                 ..
             }
         );
-        if !starts && holder.is_some_and(|h| h != connection) {
+        if !starts && held.is_some_and(|h| h != connection) {
             return vec![Message::Error {
                 code: ErrorCode::WrongState,
                 message: "Another client holds the frame.".to_owned(),
@@ -86,29 +93,38 @@ impl Hub {
             now,
             &mut direct,
         );
-        let live = inner.machine.frame_loop_id();
-        if started.is_some() && live == started {
-            *holder = Some(connection);
-        } else if live.is_none() {
-            *holder = None;
+        if let Some(id) = started.filter(|id| inner.machine.frame_loop_id() == Some(*id)) {
+            *holder = Some((connection, id));
         }
+        holder_now(&inner.machine, &mut holder);
         direct
     }
 
-    /// A frame to run once was sent on `connection`: should it light the laser, that
-    /// connection holds it under the lease.
-    pub fn note_frame(&self, connection: u64, job_id: Uuid) {
-        *self
-            .frame_sender
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some((connection, job_id));
+    /// A message of the client `peer` on the connection `connection`, as
+    /// [`Hub::handle_message`]: when it is the `SubmitJob` or the chunk that makes its own frame
+    /// the leased one (a frame that lights the laser and runs once), that connection holds it,
+    /// claimed under the same lock as the message.
+    pub fn handle_message_on(
+        &self,
+        connection: u64,
+        message: Message,
+        peer: &Peer,
+        now: Instant,
+    ) -> Vec<Message> {
+        let claim = frame_of(&message).map(|id| (connection, id));
+        self.handle_message_claiming(message, peer, now, claim)
     }
 
-    fn sender(&self) -> Option<(u64, Uuid)> {
-        *self
-            .frame_sender
+    /// Makes `connection` the holder of the frame `job_id` when that frame is now the leased
+    /// one and nobody holds it.
+    pub(super) fn claim_frame(&self, machine: &Machine, (connection, job_id): (u64, Uuid)) {
+        let mut holder = self
+            .frame_holder
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .unwrap_or_else(PoisonError::into_inner);
+        if holder_now(machine, &mut holder).is_none() && machine.frame_loop_id() == Some(job_id) {
+            *holder = Some((connection, job_id));
+        }
     }
 
     /// The connection `connection` closed: when it holds the leased frame, the frame stop (or
@@ -119,8 +135,7 @@ impl Hub {
             .frame_holder
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        holder_now(&inner.machine, &mut holder, self.sender());
-        if *holder != Some(connection) {
+        if holder_now(&inner.machine, &mut holder) != Some(connection) {
             return;
         }
         *holder = None;

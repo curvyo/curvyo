@@ -60,12 +60,13 @@ pub fn check(text: &str) -> Result<FrameMoves, NotAFrame> {
 /// Checks `text` with the list of [`check`], and with `power` a powered frame's words too
 /// (`specs/0140` criterion 2, ADR zc4t decision 4): one `M4` after the first `G1` (the approach,
 /// which keeps `S0`), `S` of 0 or more on the moves after it, and `M5` after it as the last
-/// spindle word; never `M3`. The highest `S` comes back for the cap, which is the caller's.
+/// spindle word; never `M3`. For a frame that read its `M4`, the highest `S` comes back for the
+/// cap, which is the caller's; `None` for a frame without `M4`.
 ///
 /// # Errors
 /// [`NotAFrame`] with the first line that breaks the list; a powered frame without its closing
 /// `M5` names the line after its last.
-pub fn check_with(text: &str, power: bool) -> Result<(FrameMoves, f64), NotAFrame> {
+pub fn check_with(text: &str, power: bool) -> Result<(FrameMoves, Option<f64>), NotAFrame> {
     let mut modal = Modal::default();
     let mut targets = Vec::new();
     let mut highest: f64 = 0.0;
@@ -128,7 +129,8 @@ pub fn check_with(text: &str, power: bool) -> Result<(FrameMoves, f64), NotAFram
             line: u32::try_from(count + 1).unwrap_or(u32::MAX),
         });
     }
-    Ok((FrameMoves { targets }, highest))
+    let fired = (modal.beam != Beam::Unfired).then_some(highest);
+    Ok((FrameMoves { targets }, fired))
 }
 
 /// Checks `text` with the word list of `mode`: [`check`] for a laser (and a controller of no

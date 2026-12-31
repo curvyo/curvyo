@@ -70,12 +70,13 @@ impl GrblController {
         } else {
             JobMode::Laser
         };
-        // The cap from `$32` and `$30` as read, never the guarded laser mode (`specs/0140` 2).
-        let cap = frame_s_cap(self.settings.laser_mode(), self.settings.s_max());
-        let moves = match check_frame_power(&job.text, Some(mode), cap) {
+        // The cap from `$32=1` and `$30` as read, never the guarded laser mode (`specs/0140` 2).
+        let (laser, s_max) = (self.settings.frame_laser_mode(), self.settings.s_max());
+        let moves = match check_frame_power(&job.text, Some(mode), frame_s_cap(laser, s_max)) {
             Ok(checked) => checked.moves,
             Err(CheckRefusal::Power) => {
-                return Err(FrameRefusal::Stop(texts::FRAME_POWER_REFUSED.to_owned()));
+                let text = texts::frame_power_refused(laser, s_max);
+                return Err(FrameRefusal::Stop(text.to_owned()));
             }
             Err(CheckRefusal::Words(_)) => {
                 return Err(FrameRefusal::Stop("Not a frame".to_owned()));

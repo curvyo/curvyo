@@ -138,7 +138,10 @@ fn c11_the_start_values_are_the_four_old_ones_plus_stored_point() {
 fn c12_a_profile_point_becomes_machine_minus_the_work_offset() {
     // job = machine - WCO: machine (100, 50) mm with WCO (10, 20) mm is job (90, 30) mm.
     let wco = um(10, 20);
-    assert_eq!(work_point_of(100.0, 50.0, wco), um(90, 30));
+    assert_eq!(
+        work_point_of(MachineMm(100.0), MachineMm(50.0), wco),
+        um(90, 30)
+    );
 }
 
 #[test]

@@ -205,13 +205,38 @@ pub fn read_error(code: u16) -> String {
     format!("The controller answered error:{code} to $$.")
 }
 
-/// The driver's second guard refused a frame's power: above the controller's 5 % cap, or laser
-/// mode or `$30` not known on (`specs/0140` criterion 2, ux-notes LP4).
-pub const FRAME_POWER_REFUSED: &str = "Frame power refused: above the controller's 5 % cap.";
+/// The driver's second guard refused a frame's power, by its cause (`specs/0140` criterion 2,
+/// ux-notes LP4): laser mode not read as `$32=1`, `$30` not read, or above the 5 % cap.
+#[must_use]
+pub fn frame_power_refused(laser_mode: Option<bool>, s_max: Option<u32>) -> &'static str {
+    match (laser_mode, s_max) {
+        (Some(true), Some(_)) => "Frame power refused: above the controller's 5 % cap.",
+        (Some(true), None) => "Frame power refused: maximum S ($30) unknown.",
+        _ => "Frame power refused: laser mode ($32=1) is off.",
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_frame_power_names_its_own_cause() {
+        assert_eq!(
+            frame_power_refused(Some(true), Some(1_000)),
+            "Frame power refused: above the controller's 5 % cap."
+        );
+        for laser in [None, Some(false)] {
+            assert_eq!(
+                frame_power_refused(laser, Some(1_000)),
+                "Frame power refused: laser mode ($32=1) is off."
+            );
+        }
+        assert_eq!(
+            frame_power_refused(Some(true), None),
+            "Frame power refused: maximum S ($30) unknown."
+        );
+    }
 
     #[test]
     fn every_error_of_grbl_1_1_has_its_meaning_and_unknown_numbers_say_so() {
