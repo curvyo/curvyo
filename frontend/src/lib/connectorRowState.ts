@@ -19,6 +19,7 @@ const STATE_KEYS: Record<Exclude<CloudState, "ready">, string> = {
   connecting: "connecting",
   removed: "removed-word",
   cloudTooOld: "cloud-too-old",
+  connectorTooOld: "update-word",
 };
 
 /** The word key of line 2, or `null` for a reachable connector (the path line). `versionOk`

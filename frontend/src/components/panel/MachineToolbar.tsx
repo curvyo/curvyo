@@ -54,7 +54,13 @@ export function Toolbar({
   onCloseAsk,
   onStart,
   pathWord = null,
+  machine = null,
+  removed = false,
 }: {
+  /** The connector's name of the machine when it has several (`specs/0177` ux-notes 7). */
+  machine?: string | null;
+  /** The profile's machine is gone: every button is greyed with that cause (criterion 21). */
+  removed?: boolean;
   model: MachineControlsModel;
   /** The Start's checklist shows: it closes, starting nothing, when Start can no longer start. */
   asking: boolean;
@@ -138,7 +144,10 @@ export function Toolbar({
         model.command("stop");
       } },
   ];
-  const items = jobOnly ? all.filter((item) => ["start", "pause", "stop"].includes(item.key)) : all;
+  const shown = jobOnly ? all.filter((item) => ["start", "pause", "stop"].includes(item.key)) : all;
+  const items: Item[] = removed
+    ? shown.map((item) => ({ ...item, enabled: false, busy: false, cause: "Machine removed", describedBy: undefined }))
+    : shown;
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const [rover, setRover] = useState(0);
   const move = (event: KeyboardEvent, at: number) => {
@@ -154,11 +163,12 @@ export function Toolbar({
     refs.current[target]?.focus();
   };
   return (
-    <div ref={toolbarRef} role="toolbar" aria-label="Machine" aria-description={pathWord ?? undefined} className="flex gap-1">
+    <div ref={toolbarRef} role="toolbar" aria-label="Machine" {...(machine === null ? {} : { "aria-label": `Machine ${machine}` })} aria-description={pathWord ?? undefined} className="flex gap-1">
       {items.map((item, at) => (
         <div key={item.key} className={item.key === (jog === null ? "home" : "jog") ? "mr-1 flex" : "flex"}>
           <SymbolButton
             name={item.name}
+            label={item.key === "stop" && machine !== null ? `Stop ${machine}` : undefined}
             enabled={item.enabled}
             busy={item.busy}
             cause={item.cause}

@@ -1,6 +1,9 @@
 // The Find connectors list (`specs/0173-connector-network` slice 3, UX notes section 5): what the
 // host's search answers, the rows and the one muted line they make. No React and no `@/` import,
 // so the tests load it without a bundler.
+import { APP_PROTOCOL } from "./connectorText.ts";
+
+export { APP_PROTOCOL };
 
 /** One connector the host found on the local network. */
 export interface Discovered {
@@ -21,8 +24,6 @@ export interface Found {
   entries: Discovered[];
 }
 
-/** The connector protocol this app speaks (`curvyo-connector-core`'s `PROTOCOL_VERSION`). */
-export const APP_PROTOCOL = 1;
 /** How often the list is read while it is open (NW10). */
 export const READ_MS = 500;
 export const SEARCHING = "Searching";

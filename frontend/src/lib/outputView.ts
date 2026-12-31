@@ -223,6 +223,8 @@ export type SendCause =
   | "not_paired"
   | "no_longer_paired"
   | "key_changed"
+  | "no_machine"
+  | "machine_removed"
   | "sending"
   | "list_full";
 const SEND_CAUSES: readonly SendCause[] = [
@@ -232,6 +234,8 @@ const SEND_CAUSES: readonly SendCause[] = [
   "not_paired",
   "no_longer_paired",
   "key_changed",
+  "no_machine",
+  "machine_removed",
   "sending",
   "list_full",
 ];

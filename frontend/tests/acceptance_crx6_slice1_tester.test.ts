@@ -46,11 +46,11 @@ test("criterion 4: Laser never writes a spindle key, Mill writes it for serial a
 test("criterion 8: Apply is greyed for every state that holds a job or moves the machine", () => {
   for (const s of ["Receiving", "Ready", "Running", "Paused", "Jogging", "Framing", "Focusing", "Pulsing"]) {
     assert.equal(setupBlocked(s), true, s);
-    const moving = ["Jogging", "Framing", "Focusing", "Pulsing"].includes(s);
-    assert.equal(applyCause({ issue: null, stateName: s, linkLost: false }), moving ? "The machine is moving" : "A job is running", s);
   }
+  // The words for a state are the core's (`specs/0177` criterion 58); Apply shows them.
+  assert.equal(applyCause({ issue: null, wait: "The machine is moving", linkLost: false }), "The machine is moving");
   assert.equal(setupBlocked("Idle"), false);
-  assert.equal(applyCause({ issue: null, stateName: "Idle", linkLost: false }), null);
+  assert.equal(applyCause({ issue: null, wait: "", linkLost: false }), null);
 });
 
 test("criterion 3: a refusal keeps the connector's words and names the field; a busy answer shows its reason", () => {

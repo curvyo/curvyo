@@ -6,13 +6,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DocumentPanelApi } from "@/hooks/useDocumentPanel";
 import type { LocalJobApi } from "@/hooks/useLocalJob";
 import type { PanelOpenApi } from "@/hooks/usePanelOpen";
+import { connector_close_question } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 export const JOB_CHECK_SENTENCE = "A job is running on the connector. Stop it before Curvyo closes?";
 export const NOT_CONFIRMED_TEXT = "Could not confirm the machine stopped";
 
+/** The built words on a one-machine connector, else the core's that name the machines. */
+function questionOf(names: string[]): { sentence: string; stopLabel: string } {
+  if (names.length === 0) return { sentence: JOB_CHECK_SENTENCE, stopLabel: "Stop job" };
+  const { text, stop } = JSON.parse(connector_close_question(JSON.stringify(names))) as { text: string; stop: string };
+  return { sentence: text, stopLabel: stop };
+}
+
 export interface JobCheck {
   /** Changes with every request, so the block starts over (the focus, the 400 ms guard). */
   id: number;
+  /** The question and the stop button's word; with several machines they name them. */
+  sentence: string;
+  stopLabel: string;
   /** Stop job waits for the connector's answer. */
   stopping: boolean;
   /** Why the app stays open. */
@@ -49,7 +60,7 @@ export function useJobCheck(deps: Deps, quit: () => Promise<void>) {
       previous.current = inFileTab ? null : { tab: panel.view.activeTab, open: panelOpen.isOpen() };
     }
     counter.current += 1;
-    setCheck({ id: counter.current, stopping: false, failure: null });
+    setCheck({ id: counter.current, ...questionOf(localJob.names()), stopping: false, failure: null });
     if (!inFileTab) {
       panelOpen.setOpen(true, false);
       panel.pressTab("file");
@@ -85,7 +96,9 @@ export function useJobCheck(deps: Deps, quit: () => Promise<void>) {
       setCheck(null);
       await quit();
     } else {
-      setCheck({ ...shown, stopping: false, failure: NOT_CONFIRMED_TEXT });
+      const left = job.names();
+      const failure = left.length === 0 ? NOT_CONFIRMED_TEXT : `Could not confirm ${left.join(", ")} stopped`;
+      setCheck({ ...shown, stopping: false, failure });
     }
   }, [quit, setCheck]);
 

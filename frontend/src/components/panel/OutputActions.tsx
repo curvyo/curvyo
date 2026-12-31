@@ -3,6 +3,9 @@ import { useState } from "react";
 import { SafetyChecklist } from "@/components/panel/SafetyChecklist";
 import { SendToMachine } from "@/components/panel/SendToMachine";
 import { useSafetyNotices } from "@/hooks/useSafetyNotices";
+import { useLinkEntry } from "@/hooks/useLinkEntry";
+import { connectorMachine } from "@/lib/connectorMachine";
+import { machineNamed } from "@/lib/connectorViews";
 import type { OutputApi } from "@/hooks/useOutput";
 import type { OutputGroup } from "@/lib/outputView";
 import { armEnds, sendPress } from "@/lib/sendArm";
@@ -39,6 +42,8 @@ export function OutputActions({
   onReturnFocus: () => void;
 }) {
   const send = view.send;
+  const entry = useLinkEntry(send?.profileId ?? null, send?.address ?? "", false, false);
+  const machine = send === null ? null : machineNamed(entry.machines, connectorMachine(send.profileId));
   const safety = useSafetyNotices();
   const [open, setOpen] = useState<{ job: number } | null>(null);
   const notice = send === null ? null : safety.due(send.family);
@@ -86,6 +91,7 @@ export function OutputActions({
             onSend={(start) => api.send.press(start)}
             willStart={() => willStart(send.profileId)}
             onReturnFocus={onReturnFocus}
+            machine={machine}
           />
         )}
       </div>

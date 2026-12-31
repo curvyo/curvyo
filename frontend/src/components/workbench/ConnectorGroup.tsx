@@ -11,6 +11,7 @@ import { type Arrival, type PickRequest, usePickedTest } from "@/hooks/usePicked
 import { linkStore } from "@/hooks/useLinkEntry";
 import { isThisComputer, kindOfFamily } from "@/lib/connectorLaunch";
 import { useArm } from "@/hooks/useArm";
+import { machinePickName } from "@/lib/machineRows";
 import {
   type Line,
   codeComplete,
@@ -38,6 +39,14 @@ interface Props {
   pick?: PickRequest | null;
   /** The group took the pick; the pane body forgets it. */
   onPickTaken?: () => void;
+  /** The machine id the profile's record holds. */
+  machineId?: string | null;
+  /** The Machine pick when there is something to choose (`specs/0177` ux-notes 5). */
+  machinePick?: ReactNode;
+  /** No machine is bound: the machine's rows are absent. */
+  unbound?: boolean;
+  /** Another profile is on this connector too: no row forgets the pairing (criterion 40). */
+  shared?: boolean;
 }
 
 /**
@@ -50,7 +59,7 @@ export function ConnectorGroup(props: Props) {
   return <ConnectorGroupFor key={`${props.profileId ?? ""}|${props.address}`} {...props} />;
 }
 
-function ConnectorGroupFor({ profileId, address, reasonId, machine, pick, onPickTaken }: Props) {
+function ConnectorGroupFor({ profileId, address, reasonId, machine, pick, onPickTaken, machineId = null, machinePick, unbound = false, shared = false }: Props) {
   // A machine bound to a cloud connector reads it in the browser too (ux-notes 22.5).
   useSyncExternalStore(connectorsStore.subscribe, connectorsStore.get, connectorsStore.get);
   const room = profileId !== null && inCloudGroup() ? boundRoom(profileId) : "";
@@ -63,6 +72,14 @@ function ConnectorGroupFor({ profileId, address, reasonId, machine, pick, onPick
   // Where the focus goes once the pick's Test has answered: the form's Name or the Code field.
   const [arrival, setArrival] = useState<Arrival | null>(null);
   usePickedTest({ pick, onTaken: onPickTaken, address, usable, model, testButton, onArrive: setArrival });
+  // A pick that is due takes the focus from Test connection, or from a row that left.
+  useEffect(() => {
+    if (!unbound) return;
+    const active = document.activeElement;
+    if (active === document.body || (active !== null && active === testButton.current)) {
+      document.querySelector<HTMLElement>(`[data-pick-list="${machinePickName(profileId ?? "")}"]`)?.focus({ preventScroll: true });
+    }
+  }, [unbound, profileId]);
   return (
     <section aria-label="Connector" className="mt-1 flex flex-col gap-1">
       <div className="flex h-7 items-center justify-between">
@@ -95,6 +112,10 @@ function ConnectorGroupFor({ profileId, address, reasonId, machine, pick, onPick
           arrival={arrival}
           onArrived={() => setArrival(null)}
           room={room}
+          machineId={machineId}
+          machinePick={machinePick}
+          unbound={unbound}
+          shared={shared}
         />
       ) : null}
     </section>
@@ -110,7 +131,15 @@ function ConnectorBody({
   arrival,
   onArrived,
   room,
+  machineId,
+  machinePick,
+  unbound,
+  shared,
 }: {
+  shared: boolean;
+  machineId: string | null;
+  machinePick: ReactNode;
+  unbound: boolean;
   model: ConnectorLinkModel;
   address: string;
   testButton: RefObject<HTMLButtonElement | null>;
@@ -141,7 +170,7 @@ function ConnectorBody({
       {cloudOnly ? (
         row ? <CloudTrustBlock row={row} path={path} /> : null
       ) : model.paired ? (
-        <TrustBlock model={model} path={path} onForget={() => setFocusCode(true)} />
+        <TrustBlock model={model} path={path} shared={shared} onForget={() => setFocusCode(true)} />
       ) : null}
       {showPair ? (
         <PairRow model={model} focusOnMount={focusCode || arrival === "code"} onPaired={() => testButton.current?.focus({ preventScroll: true })} />
@@ -155,9 +184,12 @@ function ConnectorBody({
           machine={machine}
           focusFirst={arrival === "name"}
           onFocusedFirst={onArrived}
+          machineId={machineId}
+          machinePick={machinePick}
+          unbound={unbound}
         />
       ) : null}
-      {model.paired ? <ControllerBlock model={model} /> : null}
+      {model.paired && !unbound ? <ControllerBlock model={model} /> : null}
     </>
   );
 }
@@ -172,7 +204,13 @@ function SetupBlock({
   machine,
   focusFirst,
   onFocusedFirst,
+  machineId,
+  machinePick,
+  unbound,
 }: {
+  machineId: string | null;
+  machinePick: ReactNode;
+  unbound: boolean;
   model: ConnectorLinkModel;
   address: string;
   testButton: RefObject<HTMLButtonElement | null>;
@@ -181,14 +219,16 @@ function SetupBlock({
   focusFirst: boolean;
   onFocusedFirst: () => void;
 }) {
-  const firstRow = useRef<HTMLDivElement | null>(null);
   const setup = useConnectorSetup({
     profileId,
+    machineId,
+    unbound,
     profileName: machine.name,
     address,
     paired: model.paired !== null,
     maintenance: model.paired === null ? model.maintenanceInfo : null,
-    stateName: model.status?.state.name ?? "",
+    several: (linkStore.get(profileId).machines?.length ?? 0) > 1,
+    state: model.status?.state ?? null,
     linkLost: model.lost,
     tested: model.tested,
     kind: kindOfFamily(machine.family),
@@ -204,9 +244,10 @@ function SetupBlock({
   return (
     <ConnectorSetup
       model={setup}
+      pick={machinePick}
+      unbound={unbound}
       fingerprint={model.paired === null ? (model.maintenanceInfo?.fingerprint ?? null) : null}
-      firstRow={firstRow}
-      testButton={testButton}
+      fallback={() => testButton.current?.focus({ preventScroll: true })}
       focusFirst={focusFirst}
       onFocusedFirst={onFocusedFirst}
     />
@@ -300,7 +341,7 @@ function CloudTrustBlock({ row, path }: { row: ConnectorRow; path: "cloud" | "la
   );
 }
 
-function TrustBlock({ model, path, onForget }: { model: ConnectorLinkModel; path: "cloud" | "lan" | null; onForget: () => void }) {
+function TrustBlock({ model, path, shared, onForget }: { model: ConnectorLinkModel; path: "cloud" | "lan" | null; shared: boolean; onForget: () => void }) {
   const arm = useArm("forget-connector");
   const paired = model.paired;
   if (paired === null) return null;
@@ -317,7 +358,7 @@ function TrustBlock({ model, path, onForget }: { model: ConnectorLinkModel; path
           {paired.connectorName}
         </span>
         {/* This computer's connector is the app's own: no row forgets its pairing (`specs/crx6`). */}
-        {paired.thisComputer ? null : (
+        {paired.thisComputer || shared ? null : (
         <Tooltip side="left" content={name}>
           <button
             type="button"

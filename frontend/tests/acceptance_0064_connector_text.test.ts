@@ -53,7 +53,7 @@ test("q11: every failure has exactly its words", () => {
   assert.equal(words({ kind: "noLongerPaired" }), "No longer paired");
   assert.equal(words({ kind: "keyChanged", stored: "a", presented: "b" }), "This connector's key changed");
   // Protocol 1 since `specs/0159` criterion 94.
-  assert.equal(words({ kind: "protocolMismatch", connector: 0 }), "This connector is older than the app.");
+  assert.equal(words({ kind: "protocolMismatch", connector: 0 }), "Update the connector.");
   assert.equal(
     words({ kind: "protocolMismatch", connector: 3 }),
     "This connector is newer than the app. Update the app.",

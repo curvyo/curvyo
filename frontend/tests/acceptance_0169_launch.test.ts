@@ -15,9 +15,9 @@ import {
   addressPort,
   addressWithPort,
   advancedChanged,
-  appliesAtNextStart,
   fileNameFor,
   formOf,
+  formsDiffer,
   formatCount,
   hostOf,
   isThisComputer,
@@ -89,12 +89,12 @@ test("criterion 8 and 23: the ranges, with the fake controller exempt", () => {
   assert.equal(formatCount(4_000_000), "4,000,000");
 });
 
-test("criterion 7: a pending change shows only against a running connector, and a fake one ignores the baud rate", () => {
-  assert.equal(appliesAtNextStart(serial, null), false);
-  assert.equal(appliesAtNextStart(serial, serial), false);
-  assert.equal(appliesAtNextStart({ ...serial, requireHome: true }, serial), true);
+test("criterion 7: a change shows against the running connector's rows, and a fake one ignores the baud rate", () => {
+  // Which rows wait for the next start is the host's `nextStart` (`specs/0177` criterion 59).
+  assert.equal(formsDiffer(serial, serial), false);
+  assert.equal(formsDiffer({ ...serial, requireHome: true }, serial), true);
   const fake: Form = { ...DEFAULT_FORM, controller: "fake" };
-  assert.equal(appliesAtNextStart({ ...fake, baud: 9600 }, fake), false);
+  assert.equal(formsDiffer({ ...fake, baud: 9600 }, fake), false);
 });
 
 test("criterion 5: the port rows keep an unplugged choice first and the fake controller last", () => {
@@ -171,7 +171,7 @@ test("criterion 18: the copied text names the place of the file and only the cho
   assert.equal(tomlPlace("windows"), "%APPDATA%\\curvyo-connector\\connector.toml");
   assert.equal(tomlPlace("browser", "Mozilla/5.0 (Windows NT 10.0)"), "%APPDATA%\\curvyo-connector\\connector.toml");
   const text = tomlText(serial, "Diode laser", tomlPlace("linux"));
-  assert.ok(text?.startsWith("# ~/.local/share/curvyo-connector/connector.toml\nformat = 2\n"));
+  assert.ok(text?.startsWith("# ~/.local/share/curvyo-connector/connector.toml\nformat = 12\n"));
   assert.equal(tomlText(DEFAULT_FORM, "x", "p"), null);
   assert.equal(tomlString("Marc's laser"), '"Marc\'s laser"');
   assert.equal(tomlString('a"b'), `'a"b'`);
@@ -181,10 +181,10 @@ test("criterion 18: the copied text names the place of the file and only the cho
   assert.equal(Array.from(fileNameFor("x".repeat(100))).length, 64);
 });
 
-test("criterion 18 and 27: the browser build and another computer's address get the copy form, never Start", () => {
+test("criterion 18 and 27: the browser build gets the copy form, another computer's address none, never Start", () => {
   assert.equal(programForm(false, ""), "copy");
   assert.equal(programForm(false, "127.0.0.1"), "copy");
-  assert.equal(programForm(true, "laser.local:7447"), "copy");
+  assert.equal(programForm(true, "laser.local:7447"), null, "`specs/0177` criterion 60");
   assert.equal(programForm(true, ""), "start");
   assert.equal(programForm(true, "localhost:9000"), "start");
 });

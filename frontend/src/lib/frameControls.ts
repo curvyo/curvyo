@@ -98,7 +98,7 @@ export function headPlace(
 }
 
 /** Why Loop is greyed (`specs/0140` LP3): a connector that answered without announcing the loop
- * (an older one, `Welcome.frame` absent), or one whose controller does not loop (only GRBL does,
+ * (an older one, `frame` absent in `Machines`), or one whose controller does not loop (only GRBL does,
  * ADR zc4t decision 5); `null` otherwise, Loop moves nothing by itself. */
 export function loopCause(entry: LinkEntry): string | null {
   if (entry.status === null || entry.frameLoop === true) return null;

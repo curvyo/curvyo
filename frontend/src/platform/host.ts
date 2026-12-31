@@ -26,6 +26,7 @@ import {
 } from "@/lib/browserFonts";
 import { ARGS_HEADER, asciiJson } from "@/lib/binaryArgs";
 import { addBrowserSyncedFonts } from "@/lib/browserSyncedFonts";
+import { withMachine } from "@/lib/connectorMachine";
 import { browserDeviceName } from "@/lib/browserDevice";
 import { browserKeyStore, readDeviceKeys, writeRoomKeys } from "@/lib/deviceKeyStore";
 import { recordTextRefusal } from "@/lib/materialHostWrites";
@@ -451,13 +452,18 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   connector_discover_start: () => notInTheBrowser("connector_discover_start"),
   connector_discover_read: () => notInTheBrowser("connector_discover_read"),
   connector_discover_stop: () => undefined,
-  connector_local_ports: () => notInTheBrowser("connector_local_ports"),
   connector_local_settings: () => notInTheBrowser("connector_local_settings"),
   connector_local_other_kind: () => notInTheBrowser("connector_local_other_kind"),
   connector_setup_read: () => notInTheBrowser("connector_setup_read"),
   connector_setup_apply: () => notInTheBrowser("connector_setup_apply"),
   connector_setup_first: () => notInTheBrowser("connector_setup_first"),
+  connector_list_edit: () => notInTheBrowser("connector_list_edit"),
+  connector_local_list_edit: () => notInTheBrowser("connector_local_list_edit"),
+  connector_devices: () => notInTheBrowser("connector_devices"),
+  connector_local_devices: () => notInTheBrowser("connector_local_devices"),
   connector_local_status: () => notInTheBrowser("connector_local_status"),
+  connector_local_setup_read: () => notInTheBrowser("connector_local_setup_read"),
+  connector_local_setup_apply: () => notInTheBrowser("connector_local_setup_apply"),
   connector_local_start: () => notInTheBrowser("connector_local_start"),
   connector_local_stop: () => notInTheBrowser("connector_local_stop"),
   connector_send_page_job: () => notInTheBrowser("connector_send_page_job"),
@@ -689,6 +695,8 @@ export function invoke<T>(
   if (!windowAllows(WINDOW_ROLE, command)) {
     return Promise.reject(NOT_AVAILABLE_IN_THIS_WINDOW);
   }
+  // Every connector command names the machine its profile holds (`specs/0177` MM13).
+  args = withMachine(command, args);
   if (isTauri) {
     return bytes
       ? tauriInvoke<T>(command, bytes, { headers: { [ARGS_HEADER]: asciiJson(args ?? {}) } })

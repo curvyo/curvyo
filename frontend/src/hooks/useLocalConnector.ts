@@ -1,10 +1,13 @@
-// The Start form of the "Connector program" group (`specs/0169-connector-launch`, UX notes
-// sections 4 to 8): the rows, the status the host reads from the file, the lock and a pinned
-// `Hello`, and the Start and Stop presses. The host writes the file only at Start (ADR 0107
-// decision 4); the rows survive a restart of the app as a draft kept in the page's storage.
-import { useCallback, useEffect, useRef, useState } from "react";
+// The connector of this computer in the "Connector program" group (`specs/0169-connector-launch`,
+// UX notes sections 4 to 8; `specs/0177` 6.3): its status from the file, the lock and a pinned
+// `Hello`, the Start and Stop presses, and the rows while it is stopped. The host writes the file
+// only at Start (ADR 0107 decision 4); typed rows are drafts in the page's storage until then.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { linkStore, useLinkEntry } from "@/hooks/useLinkEntry";
+import { localStatus } from "@/hooks/useLocalStatus";
+import { useSeedKey } from "@/hooks/useSeedKey";
+import { type Drafts, afterStart, draftedForm, startDrafts, withDraft } from "@/lib/connectorDraft";
 import {
   DEFAULT_FORM,
   type Form,
@@ -15,172 +18,205 @@ import {
   addressPort,
   addressToFill,
   addressWithPort,
-  appliesAtNextStart,
-  jobRuns,
   formOf,
   hostOf,
   isThisComputer,
   issueOf,
+  jobRuns,
   kindOfFamily,
+  portBefore,
   seedForm,
 } from "@/lib/connectorLaunch";
-import { FROZEN_ISSUES, type SetupView, withFileFrozen } from "@/lib/connectorSetup";
+import { readDevices } from "@/lib/connectorListEdit";
+import { type DeviceOffer, type SetupView, withFileFrozen } from "@/lib/connectorSetup";
+import { readLocalDrafts, writeLocalDrafts } from "@/lib/localDrafts";
 import { invoke } from "@/platform/host";
 
-const DRAFT_KEY = "curvyo.connector-launch.draft";
 /** How often the status is read while the group is shown. */
 const POLL_MS = 2000;
-
-function readDraft(): Partial<Form> | null {
-  try {
-    const text = window.localStorage.getItem(DRAFT_KEY);
-    return text === null ? null : (JSON.parse(text) as Partial<Form>);
-  } catch {
-    return null;
-  }
-}
-
-function writeDraft(form: Form | null): void {
-  try {
-    if (form === null) window.localStorage.removeItem(DRAFT_KEY);
-    else window.localStorage.setItem(DRAFT_KEY, JSON.stringify(form));
-  } catch {
-    /* The draft is a convenience; without storage the rows start from the file. */
-  }
-}
+const NO_DEVICES: DeviceOffer = { ports: [], taken: [] };
 
 interface Params {
   profileId: string;
   profileName: string;
   address: string;
+  /** The address was typed while the group was open: its port is the maker's wish. */
+  typed: boolean;
   /** The profile's stored Controller port and Baud rate: they seed a first form (criterion 28). */
   stored: { port: string; baud: number };
   /** The machine's family: a fresh form is a Mill on a CNC body, else a Laser (`specs/crx6` X5). */
   family: string;
   /** Writes the Connector address of the machine (a library write, no History step). */
   onAddress: (address: string) => void;
+  /** The machine id the profile's record holds. */
+  machineId: string | null;
+  /** No machine is bound: the machine's rows are absent. */
+  unbound?: boolean;
+  /** The connector started (`specs/0177` criterion 59): its port, the one the app changed it
+   * from (0 when it did not) and its machines' ids. */
+  onStarted: (port: number, oldPort: number, machines: string[]) => void;
 }
 
 export interface LocalConnectorModel {
+  /** The rows of a stopped connector: its file's, and the drafts over them. */
   form: Form;
   setForm: (next: Form) => void;
   /** Commits the Listen port and rewrites a local address to the same port. */
   setListenPort: (port: number) => void;
-  ports: string[];
+  devices: DeviceOffer;
   detecting: boolean;
   detect: () => void;
   view: LocalView | null;
+  /** The connector runs, started here or elsewhere: its form is the running connector's. */
+  running: boolean;
   /** The status line's words, `Starting` and `Stopping` included. */
   statusText: string;
   working: "start" | "stop" | null;
-  /** "Applies at the next start". */
-  pending: boolean;
-  /** This computer's file names a controller of a family the form does not edit: its rows as text. */
+  /** The stopped connector's machine is fixed or of a family the form does not edit: its rows as text. */
   otherKind: SetupView | null;
   /** The first row the connector would refuse, or that was refused in place: Start waits. */
   issue: Issue | null;
   setRefused: (key: Issue, refused: boolean) => void;
   /** A job runs (the link store says so, or Stop was refused for one). */
   jobRunning: boolean;
+  /** The machines that run one, when the connector has several. */
+  runningNames: string[];
+  /** Another machine's form began: typed text that was refused is gone with the rows. */
+  seedKey: number;
   start: () => void;
   stop: (stopRunning: boolean) => void;
+  /** Reads the file and the status now. */
+  refresh: () => void;
 }
 
-export function useLocalConnector({ profileId, profileName, address, stored, family, onAddress }: Params): LocalConnectorModel {
-  const [form, setFormState] = useState<Form>(DEFAULT_FORM);
+export function useLocalConnector({ profileId, profileName, address, typed, stored, family, onAddress, machineId, unbound = false, onStarted }: Params): LocalConnectorModel {
+  const [seed, setSeed] = useState<Form>(DEFAULT_FORM);
   const [ready, setReady] = useState(false);
-  const [ports, setPorts] = useState<string[]>([]);
+  const [devices, setDevices] = useState<DeviceOffer>(NO_DEVICES);
   const [detecting, setDetecting] = useState(false);
-  const [view, setView] = useState<LocalView | null>(null);
+  const [view, setView] = useState<LocalView | null>(localStatus.get);
   const [fileForm, setFileForm] = useState<Form | null>(null);
+  const [drafts, setDraftState] = useState<Drafts>(readLocalDrafts);
   const [otherKind, setOtherKind] = useState<SetupView | null>(null);
   const [working, setWorking] = useState<"start" | "stop" | null>(null);
   const [refusedKeys, setRefusedKeys] = useState<ReadonlySet<Issue>>(new Set());
   const [jobSeen, setJobSeen] = useState(false);
   const workingRef = useRef(working);
   workingRef.current = working;
-  const formRef = useRef(form);
   const addressRef = useRef(address);
   addressRef.current = address;
+  const seedKey = useSeedKey(machineId, unbound);
+
+  const base = fileForm ?? seed;
+  const draftOf = unbound ? null : (machineId ?? "");
+  const form = useMemo(() => withFileFrozen(draftedForm(base, drafts, draftOf), otherKind), [base, drafts, draftOf, otherKind]);
+  const formRef = useRef(form);
+  formRef.current = form;
+
+  const setDrafts = useCallback((change: (old: Drafts) => Drafts) => {
+    // Another profile's form may have written since: the stored drafts are the current ones.
+    const next = change(readLocalDrafts());
+    writeLocalDrafts(next);
+    setDraftState(next);
+  }, []);
+  const setForm = useCallback(
+    (next: Form) => {
+      formRef.current = next;
+      setDrafts((old) => withDraft(old, draftOf, next, base));
+    },
+    [setDrafts, draftOf, base],
+  );
 
   const detect = useCallback(async () => {
     setDetecting(true);
-    const found = await invoke<string[]>("connector_local_ports").catch((): string[] => []);
-    setPorts(found);
+    const answer = await readDevices("here");
+    const found = answer.kind === "devices" ? { ports: answer.ports, taken: answer.taken } : NO_DEVICES;
+    setDevices(found);
     setDetecting(false);
     return found;
-  }, []);
-
-  const setForm = useCallback((next: Form) => {
-    formRef.current = next;
-    setFormState(next);
-    writeDraft(next);
   }, []);
 
   // Curvyo's own connector runs and the row names none: the row gets its address, as at Start,
   // so its link and jobs reach it too (`specs/crx6`).
   const fillAddress = useCallback(
     (status: LocalView | null) => {
-      const address = addressToFill(status?.status ?? null, addressRef.current, formRef.current.listenPort);
-      if (address === null) return;
-      addressRef.current = address;
-      onAddress(address);
+      const next = addressToFill(status?.status ?? null, addressRef.current, formRef.current.listenPort);
+      if (next === null) return;
+      addressRef.current = next;
+      onAddress(next);
     },
     [onAddress],
   );
 
-  const refresh = useCallback(async () => {
-    if (workingRef.current !== null) return;
-    const next = await invoke<LocalView>("connector_local_status").catch((): null => null);
-    const file = await invoke<HostSettings | null>("connector_local_settings").catch((): null => null);
-    const other = await invoke<SetupView | null>("connector_local_other_kind").catch((): null => null);
-    if (workingRef.current !== null) return;
-    setOtherKind(other);
-    if (next !== null) setView(next);
-    fillAddress(next);
-    setFileForm(file === null ? null : formOf(file));
-    if (other?.kind === "fixed") {
-      // A mark set while the app is open: the file's frozen values replace what was typed before.
-      const frozen = withFileFrozen(formRef.current, other);
-      if (JSON.stringify(frozen) !== JSON.stringify(formRef.current)) setForm(frozen);
-      setRefusedKeys((old) => (FROZEN_ISSUES.some((key) => old.has(key)) ? new Set([...old].filter((key) => !FROZEN_ISSUES.includes(key))) : old));
-    }
-  }, [setForm, fillAddress]);
+  // Every form shows the same reading; the answer of this form's own press comes from the press.
+  useEffect(
+    () =>
+      localStatus.subscribe(() => {
+        if (workingRef.current === null) setView(localStatus.get());
+      }),
+    [],
+  );
 
-  // The first read: the file's values, or the draft of a running connector, or the stored port.
+  const readFile = useCallback(async (changed = false) => {
+    const [status, file, other] = await Promise.all([
+      changed ? localStatus.readAgain() : localStatus.read(),
+      invoke<HostSettings | null>("connector_local_settings", { profileId }).catch((): null => null),
+      invoke<SetupView | null>("connector_local_other_kind", { profileId }).catch((): null => null),
+    ]);
+    return { status, file, other };
+  }, [profileId]);
+
+  const show = useCallback(
+    ({ status, file, other }: Awaited<ReturnType<typeof readFile>>) => {
+      setOtherKind(other);
+      if (status !== null) setView(status);
+      setFileForm((old) => {
+        const next = file === null ? null : formOf(file);
+        return JSON.stringify(next) === JSON.stringify(old) ? old : next;
+      });
+      // Another profile's form or its Start may have changed the drafts.
+      setDraftState((old) => {
+        const next = readLocalDrafts();
+        return JSON.stringify(next) === JSON.stringify(old) ? old : next;
+      });
+      fillAddress(status);
+    },
+    [fillAddress],
+  );
+
+  const refresh = useCallback(async (changed = false) => {
+    if (workingRef.current !== null) return;
+    const read = await readFile(changed);
+    if (workingRef.current === null) show(read);
+  }, [readFile, show]);
+
+  // The first read: the file's values, else the stored port.
   useEffect(() => {
     let live = true;
+    setRefusedKeys(new Set());
     void (async () => {
       const found = await detect();
-      const [file, first, other] = await Promise.all([
-        invoke<HostSettings | null>("connector_local_settings").catch((): null => null),
-        invoke<LocalView>("connector_local_status").catch((): null => null),
-        invoke<SetupView | null>("connector_local_other_kind").catch((): null => null),
-      ]);
+      const read = await readFile();
       if (!live) return;
-      setOtherKind(other);
-      const running = first?.status.kind === "running" || first?.status.kind === "ownerNeeded";
-      const draft = running ? readDraft() : null;
-      const fromFile = file === null ? seedForm(stored.port, stored.baud, found, kindOfFamily(family)) : formOf(file);
-      // A draft kept before the machine kind existed has none: the file's flag stays (a router's
-      // `spindle = true` is not lost by a Stop and a Start).
-      const initial: Form = withFileFrozen(
-        draft === null ? fromFile : { ...DEFAULT_FORM, ...draft, machineKind: draft.machineKind ?? fromFile.machineKind },
-        other,
-      );
-      formRef.current = initial;
-      setFormState(initial);
-      setFileForm(file === null ? null : formOf(file));
-      setView(first);
-      fillAddress(first);
+      setSeed(seedForm(stored.port, stored.baud, found.ports, kindOfFamily(family)));
+      show(read);
       setReady(true);
+      // A typed local address names the port; else the file does, which a Start brings to the address.
+      const port = addressPort(addressRef.current);
+      const runs = read.status?.status.kind === "running" || read.status?.status.kind === "ownerNeeded";
+      if (!runs && (typed || read.file === null) && port !== null) {
+        setDrafts((old) => {
+          const file = read.file === null ? { ...DEFAULT_FORM } : formOf(read.file);
+          return withDraft(old, null, { ...draftedForm(file, old, null), listenPort: port }, file);
+        });
+      }
     })();
     return () => {
       live = false;
     };
-    // The stored values seed the form once, when the group opens.
+    // The stored values seed the form once, when the group opens; a new pick starts it over.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileId, detect]);
+  }, [profileId, seedKey, detect]);
 
   useEffect(() => {
     if (!ready) return undefined;
@@ -188,13 +224,18 @@ export function useLocalConnector({ profileId, profileName, address, stored, fam
     return () => window.clearInterval(timer);
   }, [ready, refresh]);
 
-  // A local address with a port is the Listen port: the two never disagree (L6).
+  const kind = view?.status.kind ?? null;
+  const running = kind === "running" || kind === "ownerNeeded";
+
+  // A changed local address with a port is the Listen port of a stopped connector (L6); a running
+  // one keeps the port in use in every address (`specs/0177` criterion 59).
+  const seenAddress = useRef(address);
   useEffect(() => {
+    if (!ready || seenAddress.current === address) return;
+    seenAddress.current = address;
     const port = addressPort(address);
-    if (ready && port !== null && port !== formRef.current.listenPort) {
-      setForm({ ...formRef.current, listenPort: port });
-    }
-  }, [address, ready, setForm]);
+    if (!running && port !== null && port !== formRef.current.listenPort) setForm({ ...formRef.current, listenPort: port });
+  }, [address, ready, running, setForm]);
 
   const setListenPort = useCallback(
     (port: number) => {
@@ -216,65 +257,77 @@ export function useLocalConnector({ profileId, profileName, address, stored, fam
   }, []);
 
   const start = useCallback(async () => {
-    const settings = hostOf(formRef.current);
+    const shown = formRef.current;
+    const settings = hostOf(shown, shown.name !== "");
     if (settings === null || workingRef.current !== null) return;
     setWorking("start");
+    workingRef.current = "start";
     setJobSeen(false);
-    const answer = await invoke<LocalView>("connector_local_start", { profileId, profileName, settings }).catch(
+    const others = startDrafts(readLocalDrafts(), shown, machineId, view?.listed ?? []);
+    const answer = await invoke<LocalView>("connector_local_start", { profileId, profileName, settings, drafts: others }).catch(
       (): null => null,
     );
     setWorking(null);
+    workingRef.current = null;
     if (answer === null) return;
-    setView(answer);
+    localStatus.put(answer);
     if (answer.status.kind === "running") {
-      writeDraft(null);
-      const port = answer.status.port ?? formRef.current.listenPort;
+      if (!answer.alreadyRunning) setDrafts((old) => afterStart(old, machineId, others.map(([id]) => id)));
+      const port = answer.status.port ?? shown.listenPort;
+      // Every profile on this connector follows a changed Listen port.
+      const before = portBefore(addressRef.current, fileForm?.listenPort ?? null, port);
+      onStarted(port, answer.alreadyRunning ? 0 : before, answer.machines);
       const current = addressRef.current;
       if (current.trim() === "") onAddress(`127.0.0.1:${port}`);
       else void linkStore.reread(profileId, current);
     }
     await refresh();
-  }, [profileId, profileName, onAddress, refresh]);
+  }, [profileId, profileName, machineId, view, fileForm, onAddress, onStarted, refresh, setDrafts]);
 
   const stop = useCallback(
     async (stopRunning: boolean) => {
       if (workingRef.current !== null) return;
       setWorking("stop");
+      workingRef.current = "stop";
       const answer = await invoke<LocalView>("connector_local_stop", { stopRunning }).catch(
         (): null => null,
       );
       setWorking(null);
+      workingRef.current = null;
       if (answer === null) return;
-      setView(answer);
+      localStatus.put(answer);
       setJobSeen(answer.jobRunning);
       await refresh();
     },
     [refresh],
   );
 
-  const kind = view?.status.kind ?? null;
-  const running = kind === "running" || kind === "ownerNeeded";
-  const issue = issueOf(form);
-  const refused = [...refusedKeys][0] ?? null;
+  const issue = [...refusedKeys][0] ?? issueOf(form);
   const statusText = working === "stop" ? STOPPING : working === "start" ? "Starting" : (view?.text ?? "Not running");
   const entry = useLinkEntry(profileId, address, false, false);
   const entryState = entry.status?.state.name ?? "";
+  // With several machines the armed Stop counts every job on the connector (`specs/0177` 43).
+  const several = entry.machines !== null && entry.machines.length > 1;
+  const jobNames = several ? (entry.machines ?? []).filter((m) => jobRuns(m.state.name)).map((m) => m.name) : [];
   return {
     form,
     setForm,
     setListenPort,
-    ports,
+    devices,
     detecting,
     detect: () => void detect(),
     view,
+    running,
     statusText,
     working,
-    pending: running && appliesAtNextStart(form, fileForm),
     otherKind,
-    issue: refused ?? issue,
+    issue,
     setRefused,
-    jobRunning: jobSeen || jobRuns(entryState),
+    jobRunning: jobSeen || jobRuns(entryState) || jobNames.length > 0,
+    runningNames: jobNames,
+    seedKey,
     start: () => void start(),
     stop: (stopRunning) => void stop(stopRunning),
+    refresh: () => void refresh(true),
   };
 }

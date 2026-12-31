@@ -106,6 +106,8 @@ export function InlinePickList({
   describedBy,
   invalid = false,
   busy = false,
+  greyed,
+  labelFull,
 }: {
   /** The symbol left of the label (`docs/ui-elements.md` §0 Icon rule). */
   icon?: LucideIcon;
@@ -151,6 +153,11 @@ export function InlinePickList({
   invalid?: boolean;
   /** A write waits for its answer: `aria-busy` on the button, and a press opens nothing. */
   busy?: boolean;
+  /** Why the pick cannot be opened now: the button stays in the Tab order, greyed, and its tooltip
+   * and description say it. */
+  greyed?: string;
+  /** The whole label, the button's tooltip and accessible name, where the shown one may be cut. */
+  labelFull?: string;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const button = useRef<HTMLButtonElement>(null);
@@ -186,7 +193,7 @@ export function InlinePickList({
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [reopen]);
   const toggle = () => {
-    if (busy) return;
+    if (busy || greyed !== undefined) return;
     if (replacement) {
       replacement.onCancel();
       return;
@@ -267,11 +274,26 @@ export function InlinePickList({
           {trigger}
         </div>
       ) : (
+      <Tooltip
+        side="left"
+        content={
+          greyed === undefined ? (
+            labelFull
+          ) : (
+            <>
+              <div>{labelFull ?? label}</div>
+              <div className="text-muted-foreground">{greyed}</div>
+            </>
+          )
+        }
+      >
       <button
         ref={button}
         type="button"
-        className={className}
-        aria-label={ariaLabel}
+        className={greyed === undefined ? className : `${className} aria-disabled:opacity-40 aria-disabled:hover:bg-transparent`}
+        aria-label={ariaLabel ?? labelFull}
+        aria-disabled={greyed !== undefined || undefined}
+        aria-description={greyed}
         aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
         aria-busy={busy || undefined}
@@ -281,16 +303,17 @@ export function InlinePickList({
         onClick={toggle}
       >
         {Icon ? <Icon size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden /> : null}
-        {label}
+        <span className="min-w-0 truncate">{label}</span>
         {open ? (
-          <ChevronUp {...SMALL_GLYPH} aria-hidden />
+          <ChevronUp {...SMALL_GLYPH} aria-hidden className="shrink-0" />
         ) : (
-          <ChevronDown {...SMALL_GLYPH} aria-hidden />
+          <ChevronDown {...SMALL_GLYPH} aria-hidden className="shrink-0" />
         )}
       </button>
+      </Tooltip>
       )}
       {replacement ? <div id={boxId}>{replacement.content}</div> : null}
-      {open && !replacement && (
+      {open && greyed === undefined && !replacement && (
         <div
           ref={panelRef}
           className={listClassName ?? "max-h-[216px] overflow-y-auto rounded-[5px] p-1"}

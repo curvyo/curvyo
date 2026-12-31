@@ -31,12 +31,15 @@ import { ARM_TRASH, ARM_ZONE, type DeleteArm, useDeleteArm } from "@/hooks/useDe
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import type { LibrarySyncApi } from "@/lib/devicesApi";
 import { ConnectorsSection } from "@/components/workbench/ConnectorsSection";
+import { profileFacts } from "@/lib/connectorProfiles";
 import { EnrolContext } from "@/components/workbench/EnrolContext";
 import type { ConnectorsApi } from "@/hooks/useConnectors";
 import type { EnrolApi } from "@/hooks/useEnrol";
 import { pathOf as profilePath } from "@/lib/cloudConnectors";
 import { profileRowKey } from "@/lib/machineBlockKeys";
 import { librarySyncOn } from "@/lib/librarySyncView";
+import { bindProfile } from "@/lib/cloudConnectors";
+import type { ListedMachine } from "@/lib/connectorSetup";
 import { setMachineWriteFailureHandler } from "@/lib/machineProfilesFile";
 import {
   collapseAll,
@@ -565,6 +568,16 @@ export function MachinesTab({
     requestName(id);
     keep(withRow(open, id, true));
   };
+  // "Add to my machines" (`specs/0177` ux-notes 2.6): the new row opens with the focus on its name.
+  const mine = useRef<string | null>(null);
+  const addMine = (machine: ListedMachine, address: string, room: string) => {
+    const id = workbenches.machines.addConnectorMachine(machine, address);
+    if (id === "") return;
+    if (room !== "") bindProfile(id, room);
+    mine.current = machine.id;
+    requestRow(id);
+    keep(withRow(open, id, true));
+  };
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     setMachineWriteFailureHandler(() => setFailed(true));
@@ -572,6 +585,9 @@ export function MachinesTab({
   }, []);
   useEffect(() => {
     if (!failed) return;
+    // Not saved: its button is back and takes the focus.
+    if (mine.current !== null) document.querySelector<HTMLElement>(`[data-add-mine="${mine.current}"]`)?.focus();
+    mine.current = null;
     const timer = window.setTimeout(() => setFailed(false), NOTICE_MS);
     return () => window.clearTimeout(timer);
   }, [failed]);
@@ -659,9 +675,15 @@ export function MachinesTab({
       />
       {connectors && enrol ? (
       <ConnectorsSection
+        profiles={profileFacts(view, connectors.rows)}
         connectors={connectors}
         enrol={enrol}
         otherTab={otherTab}
+        acts={{
+          arm,
+          families: workbenches.machines.predefined().map((g) => g.family),
+          addMine,
+        }}
         pathOf={(room) => {
           const bound = connectors.rows.find((r) => r.room === room)?.profiles ?? [];
           return bound.some((p) => profilePath(p) === "lan") ? "lan" : "cloud";

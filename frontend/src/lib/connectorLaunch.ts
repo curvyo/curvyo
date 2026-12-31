@@ -95,6 +95,7 @@ export type Issue =
   | "hostInvalid"
   | "noPort"
   | "networkPort"
+  | "used"
   | "baud"
   | "homingTimeout";
 
@@ -106,6 +107,7 @@ const CAUSES: Record<Issue, string> = {
   hostInvalid: "Host is invalid",
   noPort: "No port",
   networkPort: "Port is invalid",
+  used: "Used by another machine",
   baud: "Baud rate is invalid",
   homingTimeout: "Homing timeout is invalid",
 };
@@ -117,6 +119,7 @@ const RANGES: Record<Issue, string> = {
   hostInvalid: "Enter a host name or IP address",
   noPort: "Enter a port",
   networkPort: "1 to 65535",
+  used: "Used by another machine",
   baud: "1 to 4,000,000",
   homingTimeout: "10 to 3600 seconds",
 };
@@ -274,11 +277,6 @@ export function formsDiffer(a: Form, b: Form): boolean {
   return comparable(a) !== comparable(b);
 }
 
-/** "Applies at the next start": a shown value differs from what the running connector started with. */
-export function appliesAtNextStart(shown: Form, started: Form | null): boolean {
-  return started !== null && comparable(shown) !== comparable(started);
-}
-
 /** The Advanced rows that differ from their defaults (the fold's dot, "Changed: ..."). */
 export function advancedChanged(form: Form): string[] {
   const changed: string[] = [];
@@ -300,17 +298,31 @@ export interface Row {
   id: string;
   name: string;
   detail: string;
+  /** "Used by Router": another machine of the connector drives this port, so no pick takes it. */
+  status?: string;
+  disabled?: boolean;
 }
+
+/** Who says that a device is another machine's: "Used by Router", else "" (`specs/0177` criterion 15). */
+export interface UsedBy {
+  port: (path: string) => string;
+  network: (host: string, port: string) => string;
+}
+
+export const NOBODY: UsedBy = { port: () => "", network: () => "" };
 
 /** The rows of the Controller list: a chosen port that is not detected first with "Not found",
  * the detected ports, "Other port…", the network machine, the fake controller last (UX notes
  * sections 2.1, 7). */
-export function portRows(detected: readonly string[], form: Form): Row[] {
+export function portRows(detected: readonly string[], form: Form, usedBy: UsedBy = NOBODY): Row[] {
   const rows: Row[] = [];
   if (form.controller === "serial" && form.port !== "" && !detected.includes(form.port)) {
     rows.push({ id: `port:${form.port}`, name: form.port, detail: NOT_FOUND });
   }
-  for (const path of detected) rows.push({ id: `port:${path}`, name: path, detail: "" });
+  for (const path of detected) {
+    const status = usedBy.port(path);
+    rows.push({ id: `port:${path}`, name: path, detail: "", ...(status === "" ? {} : { status, disabled: true }) });
+  }
   rows.push({ id: "other", name: OTHER_PORT_NAME, detail: "" });
   rows.push({ id: "network", name: NETWORK_NAME, detail: networkDetail(form) });
   rows.push({ id: "fake", name: FAKE_NAME, detail: "" });
@@ -331,6 +343,11 @@ export function pickPort(form: Form, id: string): Form {
 export function typePort(form: Form, text: string): Form {
   const port = text.trim();
   return port === "" ? form : { ...form, controller: "serial", port };
+}
+
+/** The whole value of the pick, for its tooltip and accessible name. */
+export function controllerFull(form: Form): string {
+  return form.controller === "serial" ? form.port : controllerValue(form);
 }
 
 /** The value in the button's label; a long path is cut at its start. */
@@ -410,9 +427,18 @@ export function addressToFill(
 }
 
 /** Which form the group takes (UX notes section 3): the Start form for the desktop app with an
- * empty or local Connector address, the copy form in the browser and for another computer. */
-export function programForm(desktop: boolean, address: string): "start" | "copy" {
-  return desktop && isThisComputer(address) ? "start" : "copy";
+ * empty or local Connector address, the copy form in the browser; for another computer's connector
+ * the desktop app has the form of the Connector group (`specs/0177` criterion 60). */
+export function programForm(desktop: boolean, address: string): "start" | "copy" | null {
+  if (!desktop) return "copy";
+  return isThisComputer(address) ? "start" : null;
+}
+
+/** The port the profiles of this computer's connector still name before a Start on `port`: the one
+ * of `address`, else the one the file had; 0 when neither differs (`specs/0177` criterion 59). */
+export function portBefore(address: string, filePort: number | null, port: number): number {
+  const own = address.trim() !== "" && isThisComputer(address) ? (addressPort(address) ?? DEFAULT_LISTEN_PORT) : null;
+  return [own, filePort].find((before) => before !== null && before !== port) ?? 0;
 }
 
 // -- Start and Stop ------------------------------------------------------------------------
@@ -515,14 +541,17 @@ export function fileNameFor(profileName: string): string {
 export function tomlBody(form: Form, profileName: string): string | null {
   if (issueOf(form) !== null) return null;
   const host = form.reachable ? "0.0.0.0" : "127.0.0.1";
-  const format = form.controller === "network" || !form.advertise ? 3 : 2;
-  const lines = [`format = ${format}`, `name = ${tomlString(fileNameFor(profileName))}`, `listen = "${host}:${form.listenPort}"`];
-  if (form.requireHome) lines.push("require_home = true");
+  const name = tomlString(fileNameFor(profileName));
+  const lines = ["format = 12", `name = ${name}`, `listen = "${host}:${form.listenPort}"`];
   if (form.logLevel !== "info") lines.push(`log_level = "${form.logLevel}"`);
   if (!form.advertise) lines.push("advertise = false");
-  lines.push("", "[controller]");
+  // The one machine of the file is named after the connector; the connector gives it its id.
+  lines.push("", "[[machines]]", `name = ${name}`);
+  if (form.requireHome) lines.push("require_home = true");
+  lines.push("", "[machines.controller]");
   if (form.controller === "fake") {
     lines.push('kind = "fake"', "lines_per_second = 20");
+    if (form.machineKind === "mill") lines.push("spindle = true");
   } else if (form.controller === "network") {
     lines.push('kind = "grbl-tcp"', `host = ${tomlString(form.host)}`, `port = ${parsePort(form.networkPort)}`);
     if (form.machineKind === "mill") lines.push("spindle = true");
@@ -550,6 +579,13 @@ export interface LocalView {
   look: "neutral" | "muted" | "failure";
   alreadyRunning: boolean;
   jobRunning: boolean;
+  /** The rows that show "Applies at the next start" (`specs/0177` criterion 59). */
+  nextStart: { listenPort: boolean; reachable: boolean; advertise: boolean };
+  /** The ids of the machines on this computer's connector. */
+  machines: string[];
+  /** The connector's name and what its file says of each machine, for one that does not answer. */
+  name: string;
+  listed: { id: string; name: string; kind: string; spindle: boolean; fixed: boolean; waiting: number }[];
 }
 
 /** The job states in which closing the app asks first and Stop arms (UX notes sections 5 and 10):

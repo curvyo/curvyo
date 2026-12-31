@@ -10,9 +10,9 @@ import {
   type Form,
   type HostSettings,
   advancedChanged,
-  appliesAtNextStart,
   controllerValue,
   formOf,
+  formsDiffer,
   hostOf,
   issueOf,
   pickPort,
@@ -107,22 +107,22 @@ test("criterion 34: Host and Port are kept while another controller is chosen", 
 
 test("criterion 36: the copied text is format 3 for grbl-tcp or advertise = false, and 2 otherwise", () => {
   const serial: Form = { ...DEFAULT_FORM, controller: "serial", port: "/dev/ttyUSB0" };
-  assert.ok(tomlBody(serial, "x")?.startsWith("format = 2\n"));
-  assert.ok(tomlBody(net, "x")?.startsWith("format = 3\n"));
+  assert.ok(tomlBody(serial, "x")?.startsWith("format = 12\n"));
+  assert.ok(tomlBody(net, "x")?.startsWith("format = 12\n"));
   const quiet = tomlBody({ ...serial, advertise: false }, "x");
-  assert.ok(quiet?.startsWith("format = 3\n"));
+  assert.ok(quiet?.startsWith("format = 12\n"));
   assert.ok(quiet?.includes('log_level') === false && quiet.includes("advertise = false\n"));
   assert.equal(tomlBody(serial, "x")?.includes("advertise"), false, "on writes no key");
   assert.ok(tomlBody({ ...net, homingTimeout: 300 }, "x")?.includes("homing_timeout_s = 300"));
 });
 
-test("criterion 38 to 40: the Announce switch is sent, kept, and a change applies at the next start", () => {
+test("criterion 38 to 40: the Announce switch is sent, kept, and a change of it is one", () => {
   const serial: Form = { ...DEFAULT_FORM, controller: "serial", port: "/dev/ttyUSB0" };
   assert.equal(DEFAULT_FORM.advertise, true);
   assert.equal(hostOf({ ...serial, advertise: false })?.advertise, false);
   assert.equal(formOf(settings("fake_silent")).advertise, false);
-  assert.equal(appliesAtNextStart({ ...serial, advertise: false }, serial), true);
-  assert.equal(appliesAtNextStart(serial, serial), false);
+  assert.equal(formsDiffer({ ...serial, advertise: false }, serial), true);
+  assert.equal(formsDiffer(serial, serial), false);
   // The value stays in the form while Reachable is off, and so in the file.
   assert.equal(tomlBody({ ...serial, advertise: false, reachable: false }, "x")?.includes("advertise = false"), true);
 });

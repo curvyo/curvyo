@@ -15,6 +15,7 @@ import { SECTION_HEADING } from "@/components/ui/looks";
 import { useLinkEntry } from "@/hooks/useLinkEntry";
 import { useMachineSettingsIo } from "@/hooks/useMachineSettingsIo";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
+import { machineNamed } from "@/lib/connectorViews";
 import { type SettingsView, decodeSettingsView, diffLines, footerText, groupCount, linkJson } from "@/lib/machineSettingsView";
 import { RESUMING, addonsAnswer, pinsAnswer } from "@/lib/addonsView";
 import { lostOutputsWrite } from "@/lib/outputsView";
@@ -70,7 +71,7 @@ export function SettingsTab({
   const address = row.connection?.connector_address.trim() ?? "";
   const entry = useLinkEntry(row.id, address, isTauri && address !== "", true);
   const machines = workbenches.machines;
-  const view = decodeSettingsView(machines.settingsView(row.id, linkJson(entry, isTauri))) ?? NO_VIEW;
+  const view = decodeSettingsView(machines.settingsView(row.id, linkJson(entry, isTauri, machineNamed(entry.machines, row.connection?.machine_id ?? null)))) ?? NO_VIEW;
   const io = useMachineSettingsIo(row.id, row.name, address, workbenches);
   const { send } = io;
   const read = useRef<HTMLButtonElement>(null);

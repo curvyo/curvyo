@@ -11,6 +11,8 @@ const ACTIVE = "bg-[var(--toolbar-icon-active-bg)] text-[var(--toolbar-icon-acti
 
 interface SymbolButtonProps {
   name: string;
+  /** The accessible name where it says more than the tooltip's ("Stop Router"). */
+  label?: string;
   enabled: boolean;
   busy?: boolean;
   /** The tooltip's second line and the button's description: why it does not apply. */
@@ -40,6 +42,7 @@ interface SymbolButtonProps {
  * (`specs/0064` UX notes §3, `specs/0118` UX notes §3). */
 export function SymbolButton({
   name,
+  label,
   enabled,
   busy = false,
   cause = null,
@@ -72,7 +75,7 @@ export function SymbolButton({
         <button
           type="button"
           ref={buttonRef}
-          aria-label={name}
+          aria-label={label ?? name}
           aria-disabled={!enabled}
           aria-busy={busy || undefined}
           aria-expanded={toggle?.expanded}

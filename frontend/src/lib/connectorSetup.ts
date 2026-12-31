@@ -4,8 +4,8 @@
 // controller the form does not edit) is the host's (`setup_access` in `curvyo-connector-core`);
 // this file only words it. No React and no `@/` import, so the tests load it without a bundler.
 
-import { type Form, type HostSettings, type Issue, fileNameFor, formOf, setupBlocked, startCause } from "./connectorLaunch.ts";
-import { type LinkError, errorLine } from "./connectorText.ts";
+import { type Form, type HostSettings, type Issue, fileNameFor, formOf, startCause } from "./connectorLaunch.ts";
+import { type LinkError, type MachineSummary, errorLine } from "./connectorText.ts";
 
 /** One label and value of a text form. */
 export interface SetupRow {
@@ -13,18 +13,42 @@ export interface SetupRow {
   value: string;
 }
 
+/** `SetupRead` of the host: what it read for a form. The page only hands it back with Apply, so a
+ * change somebody else made in between is refused (`specs/0177` criterion 50). */
+export type SetupRead = Readonly<Record<string, unknown>>;
+
+/** A device a machine of the connector drives (`TakenDevice` of the core). */
+export interface TakenDevice {
+  id: string;
+  name: string;
+  ports: string[];
+  network: [string, number] | null;
+}
+
+/** What a controller pick offers. */
+export interface DeviceOffer {
+  ports: string[];
+  taken: TakenDevice[];
+}
+
+/** A machine as a list names it; the file of a stopped connector knows no state. */
+export type ListedMachine = Pick<MachineSummary, "id" | "name" | "kind" | "spindle" | "fixed" | "waiting"> & Partial<Pick<MachineSummary, "state">>;
+
 /** `SetupView` of the host. */
 export type SetupView =
-  | { kind: "form"; settings: HostSettings; ports: string[] }
-  | { kind: "fixed"; settings: HostSettings; rows: SetupRow[]; line: string }
+  | ({ kind: "form"; settings: HostSettings; from: SetupRead | null } & DeviceOffer)
+  | { kind: "fixed"; settings: HostSettings; from: SetupRead; rows: SetupRow[]; line: string }
   | { kind: "text"; cause: "ownerNeeded" | "otherKind"; line: string; rows: SetupRow[] }
   | { kind: "absent" };
 
 /** `SetupAnswer` of the host. */
 export type SetupAnswer =
   | { kind: "shown"; view: SetupView }
+  | { kind: "edited"; added: string | null; machines: ListedMachine[] | null }
+  | ({ kind: "devices" } & DeviceOffer)
   | { kind: "refused"; field: string | null; text: string }
   | { kind: "busy"; text: string }
+  | { kind: "changed" }
   | { kind: "ownerRequired" }
   | { kind: "maintenanceClosed" }
   | { kind: "failed"; error: LinkError };
@@ -38,13 +62,11 @@ export interface MaintenanceInfo {
 
 export const NOT_APPLIED = "Not applied";
 export const NOT_SET_UP_YET = "Not set up yet";
-export const JOB_RUNNING = "A job is running";
-export const MACHINE_MOVING = "The machine is moving";
-/** The states in which the machine moves for a jog, a frame, a go to point or a pulse. */
-const MOVING = ["Jogging", "Framing", "Focusing", "Pulsing"];
 export const NOT_CONNECTED = "Not connected";
 export const WINDOW_CLOSED = "Setup window closed: restart the connector to open it again";
 export const NO_ANSWER = "No answer from the connector in 10 s";
+/** The connector refused an Apply because the values it started from are no longer current. */
+export const SETUP_CHANGED = "The setup was changed meanwhile";
 export const READ_FAILED = "Could not read the connector setup";
 
 /** What the slot's state text says: nothing, "Not applied", or "Not set up yet" for a fresh connector. */
@@ -54,18 +76,19 @@ export function slotText(input: { maintenance: boolean; changed: boolean }): str
 }
 
 /** Why Apply is greyed, `null` when it is not, in the order of the UX notes section 3: a lost link,
- * the machine moving or a job, then the first invalid row. The words are the connector's. */
+ * what the change waits for, then the first invalid row. */
 export function applyCause(input: {
   issue: Issue | null;
-  stateName: string;
+  /** What the machine does that a change of its rows would disturb, in the core's words; empty for
+   * nothing (`specs/0177` criterion 58). */
+  wait: string;
   linkLost: boolean;
   /** Test answered maintenance mode with the setup window already closed (`specs/crx6` X19). */
   windowClosed?: boolean;
 }): string | null {
   if (input.linkLost) return NOT_CONNECTED;
   if (input.windowClosed === true) return WINDOW_CLOSED;
-  if (MOVING.includes(input.stateName)) return MACHINE_MOVING;
-  if (setupBlocked(input.stateName)) return JOB_RUNNING;
+  if (input.wait !== "") return input.wait;
   return input.issue === null ? null : startCause(input.issue);
 }
 
@@ -152,6 +175,8 @@ export function failureText(answer: SetupAnswer): string | null {
     }
     case "busy":
       return answer.text;
+    case "changed":
+      return SETUP_CHANGED;
     case "ownerRequired":
       // The form is read again and turns to the member view, whose line says it.
       return null;
@@ -160,6 +185,8 @@ export function failureText(answer: SetupAnswer): string | null {
     case "failed":
       return answer.error.kind === "timedOut" ? NO_ANSWER : errorLine(answer.error).text;
     case "shown":
+    case "edited":
+    case "devices":
       return null;
   }
 }

@@ -19,6 +19,8 @@ import { useFrameLoop } from "@/hooks/useFrameLoop";
 import { LOOP_OUTSIDE_TEXT, loopStateText } from "@/lib/frameControls";
 import { type MachineControlsModel, useMachineControls } from "@/hooks/useMachineControls";
 import { notStartedLine } from "@/lib/connectorLink";
+import { connectorMachine } from "@/lib/connectorMachine";
+import { machineNamed } from "@/lib/connectorViews";
 import { toolPressCause } from "@/lib/continueTool";
 import { senderText } from "@/lib/jobList";
 import { TOOL_WAIT_TEXT, countUnit, formatCount, formatElapsed } from "@/lib/connectorText";
@@ -112,6 +114,10 @@ function MachineControlsFor({ profileId, address, family, profile, frame, cnc = 
   const path = room === "" ? null : pathOf(profileId);
   const pathKey = footerPathKey(path, model.entry);
   const pathWord = pathKey === null ? null : connector_cloud_word(pathKey);
+  // With several machines on the connector the footer says which one it drives (`specs/0177`
+  // ux-notes 7).
+  const machine = machineNamed(model.entry.machines, connectorMachine(profileId));
+  const removed = paired && model.entry.machineError?.kind === "machineRemoved";
   return (
     <section aria-labelledby={heading} data-machine-controls className="flex shrink-0 flex-col gap-2 px-3 pb-3">
       <div
@@ -123,9 +129,16 @@ function MachineControlsFor({ profileId, address, family, profile, frame, cnc = 
         <h3 id={heading} className={`${SECTION_HEADING} leading-4`}>
           Machine controls
         </h3>
-        {pathWord !== null ? <span className="text-xs text-[var(--panel-muted-fg)]">{pathWord}</span> : null}
+        {pathWord !== null && machine === null ? <span className="text-xs text-[var(--panel-muted-fg)]">{pathWord}</span> : null}
       </div>
-      {notice !== null ? (
+      {machine !== null ? (
+        <p data-machine-line className="-mt-1 truncate text-xs text-[var(--toolbar-icon)]">
+          {pathWord === null ? machine : `${machine} · ${pathWord}`}
+        </p>
+      ) : null}
+      {removed ? (
+        <RemovedMachine model={model} controls={controls} profileId={profileId} />
+      ) : notice !== null ? (
         <p className={`text-xs ${notice.failure ? "text-[var(--destructive)]" : "text-[var(--panel-muted-fg)]"}`}>
           {notice.text}
         </p>
@@ -141,6 +154,7 @@ function MachineControlsFor({ profileId, address, family, profile, frame, cnc = 
             cnc={cnc}
             controls={controls}
             pathWord={pathWord}
+            machine={machine}
             outputsView={outputsView}
           />
         </>
@@ -194,8 +208,10 @@ function ControlsBody({
   cnc,
   controls,
   pathWord,
+  machine: machineName,
   outputsView,
 }: {
+  machine: string | null;
   model: MachineControlsModel;
   outputsView: Props["outputsView"];
   pathWord: string | null;
@@ -394,6 +410,7 @@ function ControlsBody({
         jog={jogs ? { profileId } : null}
         jobOnly={controls === "job"}
         pathWord={pathWord}
+        machine={machineName}
       />
     </>
   );
@@ -521,5 +538,21 @@ function JobName({ name, sender = null }: { name: string; sender?: string | null
         {sender !== null ? <span className="shrink-0">, {sender}</span> : null}
       </span>
     </Tooltip>
+  );
+}
+
+/** The footer of a profile whose machine was removed (`specs/0177` criterion 21): the line and
+ * the toolbar with every button greyed. */
+function RemovedMachine({ model, controls, profileId }: { model: MachineControlsModel; controls: NonNullable<Props["controls"]>; profileId: string }) {
+  const jogs = model.entry.session?.role !== "Member" && controls !== "job";
+  const toolbar = useRef<HTMLDivElement>(null);
+  return (
+    <>
+      <p role="status" className="flex items-start gap-1 text-xs text-[var(--destructive)]">
+        <CircleAlert {...SMALL} className="mt-0.5 shrink-0" />
+        <span>Machine removed</span>
+      </p>
+      <Toolbar model={model} asking={false} onCloseAsk={() => undefined} onStart={() => undefined} toolbarRef={toolbar} jog={jogs ? { profileId } : null} jobOnly={controls === "job"} removed />
+    </>
   );
 }

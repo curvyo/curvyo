@@ -10,7 +10,7 @@ import { type PickState, type PickView, START, nextPickStep } from "../src/lib/c
 const marked = (address: string, over: Partial<Discovered> = {}): Discovered => ({
   name: "workshop-pi",
   address,
-  proto: 1,
+  proto: 2,
   local: false,
   setupOpen: true,
   ...over,
@@ -42,16 +42,16 @@ test("13.1 row: an entry on this computer never reads the mark", () => {
 });
 
 test("13.1 X17: a newer or older protocol shows only the version detail, never both", () => {
-  assert.equal(detailOf(marked("10.0.0.1:7447", { proto: 2 })), "10.0.0.1:7447 · newer version");
+  assert.equal(detailOf(marked("10.0.0.1:7447", { proto: 3 })), "10.0.0.1:7447 · newer version");
   assert.equal(detailOf(marked("10.0.0.1:7447", { proto: 0 })), "10.0.0.1:7447 · older version");
-  for (const proto of [0, 2, 7]) {
+  for (const proto of [0, 3, 7]) {
     const text = detailOf(marked("10.0.0.1:7447", { proto }));
     assert.ok(!text.includes("not set up yet"), `proto ${proto}: ${text}`);
   }
 });
 
 test("13.1 X17: a version-detail row picks as an unmarked row (no Test)", () => {
-  const f = found([marked("10.0.0.1:7447", { proto: 2 }), marked("10.0.0.2:7447", { proto: 0 })]);
+  const f = found([marked("10.0.0.1:7447", { proto: 3 }), marked("10.0.0.2:7447", { proto: 0 })]);
   for (const row of rowsOf(f)) {
     assert.equal(runsTestOnPick(f, row.id), false, row.detail);
   }

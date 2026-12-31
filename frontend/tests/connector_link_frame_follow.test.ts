@@ -1,23 +1,27 @@
 // `specs/0140-laser-positioning` UX review F1: the frame capabilities of the page (`frameLoop`,
-// `framePowerCap`, from `Welcome.frame`) follow the controller the connector has attached now, not
-// the one of the last connection test. The hub builds `Welcome.frame` from the controller of that
-// moment, so a `controller` watch event re-reads it.
+// `framePowerCap`) follow the controller the machine has attached now, not the one of the last
+// connection test. Since `specs/0177` the profile's machine in `Machines` carries them, and the
+// connector tells a new list when they change: nothing is dialled for it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createLinkStore } from "../src/lib/connectorLink.ts";
+import { setConnectorMachines } from "../src/lib/connectorMachine.ts";
 import type { ControllerInfo } from "../src/lib/connectorText.ts";
 
 const STATUS = { type: "Status", state: { name: "Idle" }, job: null, position: null, alarm: null };
 const GRBL: ControllerInfo = { name: "GRBL", firmware: "1.1h" };
 const OTHER: ControllerInfo = { name: "Marlin", firmware: "2.1" };
+const MINE = "11111111-1111-4111-8111-111111111111";
+const ITS_NEIGHBOUR = "22222222-2222-4222-8222-222222222222";
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-type Welcome = { controller: ControllerInfo | null; frameLoop: boolean; framePowerCap: number };
+type Machine = { controller: ControllerInfo | null; frameLoop: boolean; framePowerCap: number };
 
-/** A store whose `connector_test` answers with the `welcome` that is current at the time. */
-function rig(first: Welcome) {
-  let welcome = first;
+/** A store whose `connector_test` answers with what the machine takes at the time. */
+function rig(first: Machine) {
+  setConnectorMachines([{ id: "p", connection: { machine_id: MINE } }]);
+  const now = first;
   let tests = 0;
   let push: (payload: unknown) => void = () => undefined;
   const store = createLinkStore({
@@ -27,14 +31,14 @@ function rig(first: Welcome) {
         tests += 1;
         return {
           kind: "connected",
-          controller: welcome.controller?.name ?? null,
-          controllerInfo: welcome.controller,
+          controller: now.controller?.name ?? null,
+          controllerInfo: now.controller,
           protocol: 2,
           version: "1",
           connectorName: "navi",
           status: STATUS,
-          frameLoop: welcome.frameLoop,
-          framePowerCap: welcome.framePowerCap,
+          frameLoop: now.frameLoop,
+          framePowerCap: now.framePowerCap,
         };
       }
       return undefined;
@@ -47,8 +51,13 @@ function rig(first: Welcome) {
   return {
     store,
     tests: () => tests,
-    set: (next: Welcome) => (welcome = next),
     controller: (controller: ControllerInfo | null) => push({ profileId: "p", kind: "controller", controller }),
+    list: (id: string, looped: boolean, cap: number) => {
+      const frame = { looped, power_cap_permille: cap };
+      const other = { id: id === MINE ? ITS_NEIGHBOUR : MINE, name: "Other", kind: "fake", state: { name: "Idle" } };
+      const unchanged = { looped: true, power_cap_permille: 50 };
+      push({ profileId: "p", kind: "machines", machines: [{ ...other, frame: unchanged }, { ...other, id, frame }] });
+    },
   };
 }
 
@@ -58,7 +67,7 @@ test("F1: a controller that attaches after the test brings its frame capabilitie
   await flush();
   assert.equal(r.store.get("p").frameLoop, false);
   assert.equal(r.store.get("p").framePowerCap, 0);
-  r.set({ controller: GRBL, frameLoop: true, framePowerCap: 50 });
+  r.list(MINE, true, 50);
   r.controller(GRBL);
   await flush();
   assert.equal(r.store.get("p").frameLoop, true);
@@ -71,16 +80,16 @@ test("F1: a changed controller brings its own frame capabilities, a detached one
   r.store.acquire("p", "laser.local:7447", true);
   await flush();
   assert.equal(r.store.get("p").frameLoop, true);
-  r.set({ controller: OTHER, frameLoop: false, framePowerCap: 0 });
+  r.list(MINE, false, 0);
   r.controller(OTHER);
   await flush();
   assert.equal(r.store.get("p").frameLoop, false);
   assert.equal(r.store.get("p").framePowerCap, 0);
-  r.set({ controller: GRBL, frameLoop: true, framePowerCap: 50 });
+  r.list(MINE, true, 50);
   r.controller(GRBL);
   await flush();
   assert.equal(r.store.get("p").frameLoop, true);
-  r.set({ controller: null, frameLoop: false, framePowerCap: 0 });
+  r.list(MINE, false, 0);
   r.controller(null);
   await flush();
   assert.equal(r.store.get("p").frameLoop, false);
@@ -88,7 +97,7 @@ test("F1: a changed controller brings its own frame capabilities, a detached one
   assert.equal(r.store.get("p").controller, null);
 });
 
-test("F1: the same controller again asks the connector nothing", async () => {
+test("F1: a controller event asks the connector nothing", async () => {
   const r = rig({ controller: GRBL, frameLoop: true, framePowerCap: 50 });
   r.store.acquire("p", "laser.local:7447", true);
   await flush();
@@ -99,15 +108,11 @@ test("F1: the same controller again asks the connector nothing", async () => {
   assert.equal(r.store.get("p").frameLoop, true);
 });
 
-test("F1: a late answer of an older controller does not overwrite the newer one", async () => {
-  const r = rig({ controller: null, frameLoop: false, framePowerCap: 0 });
+test("F1: a changed controller of another machine leaves this one's capabilities", async () => {
+  const r = rig({ controller: GRBL, frameLoop: true, framePowerCap: 50 });
   r.store.acquire("p", "laser.local:7447", true);
   await flush();
-  r.set({ controller: GRBL, frameLoop: true, framePowerCap: 50 });
-  r.controller(GRBL);
-  r.set({ controller: null, frameLoop: false, framePowerCap: 0 });
-  r.controller(null);
-  await flush();
-  assert.equal(r.store.get("p").frameLoop, false);
-  assert.equal(r.store.get("p").controller, null);
+  r.list(ITS_NEIGHBOUR, false, 0);
+  assert.equal(r.store.get("p").frameLoop, true);
+  assert.equal(r.store.get("p").framePowerCap, 50);
 });

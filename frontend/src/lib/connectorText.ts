@@ -4,7 +4,7 @@
 // tests load it without a bundler.
 
 /** The connector protocol this app speaks (`PROTOCOL_VERSION` of `curvyo-connector-core`). */
-export const APP_PROTOCOL = 1;
+export const APP_PROTOCOL = 2;
 
 /** What a job's progress counts: G-code lines, or HPGL and GP-GL commands (`specs/0159` criterion 94). */
 export type CountUnit = "lines" | "commands";
@@ -153,7 +153,6 @@ export interface ControllerInfo {
   mode?: string | null;
   /** The dialect keys it takes (`mill-linuxcnc`, `mill-grbl`, ...); absent on an older connector. */
   dialect_keys?: string[] | null;
-  port?: string | null;
   baud?: number | null;
   settings?: ControllerSettings | null;
 }
@@ -184,7 +183,35 @@ export type LinkError =
   | { kind: "protocolMismatch"; connector: number }
   | { kind: "inMaintenance" }
   | { kind: "memberOnly" }
+  /** The profile holds no machine of its connector: nothing was sent (`specs/0177` criterion 41). */
+  | { kind: "noMachinePicked" }
+  /** The connector no longer has the profile's machine (`specs/0177` criterion 21). */
+  | { kind: "machineRemoved" }
   | { kind: "other"; message: string };
+
+/** One machine in a connector's `Machines` (`curvyo-connector-core::MachineSummary`). */
+export interface MachineSummary {
+  id: string;
+  name: string;
+  /** The controller's kind as the config names it, for example `grbl-serial`. */
+  kind: string;
+  spindle?: boolean;
+  fixed?: boolean;
+  controller?: ControllerInfo | null;
+  formats?: { version: string; canonical: number[]; config?: number[] } | null;
+  /** What its frames take (`specs/0140`, ADR zc4t): the loop and the power cap of the attached
+   * controller; absent from an older connector. */
+  frame?: { looped: boolean; power_cap_permille: number } | null;
+  jobs_head?: { n: number; hash: string } | null;
+  state: JobState;
+  /** The controller's alarm text. */
+  alarm?: string | null;
+  detail?: string | null;
+  /** Progress of the held job. */
+  job?: { job_id: string; line: number; lines: number; elapsed_ms: number } | null;
+  job_name?: string | null;
+  waiting?: number;
+}
 
 export type TestAnswer =
   | {
@@ -194,18 +221,24 @@ export type TestAnswer =
       protocol: number;
       version: string;
       connectorName: string;
-      status: StatusMessage;
+      /** The connector's machines (`specs/0177` criterion 19). */
+      machines?: MachineSummary[];
+      /** The profile's machine as it stands; `null` while `machineError` says why. */
+      status: StatusMessage | null;
+      /** `noMachinePicked` or `machineRemoved`: the connector answers, the profile has no machine
+       * there. */
+      machineError?: LinkError | null;
       /** This app's role and name, and the owner label; absent from a connector before `0128`. */
       role?: "Owner" | "Member" | null;
       clientName?: string | null;
       ownerLabel?: string | null;
-      /** `Welcome.formats.canonical`: the canonical versions the connector reads (`specs/bkdk`
+      /** `formats.canonical` in `Machines`: the canonical versions the connector reads (`specs/bkdk`
        * S1b-C36); absent from an older connector and from one whose controller takes none. */
       canonical?: number[] | null;
-      /** `Welcome.formats.config`: the machine config versions the connector reads (`specs/bkdk`
+      /** `formats.config` in `Machines`: the machine config versions the connector reads (`specs/bkdk`
        * S2-C13); absent for format 1 only. */
       configFormats?: number[] | null;
-      /** `Welcome.frame.looped`: the connector loops a frame with its controller (`specs/0140`,
+      /** `frame.looped` in `Machines`: the connector loops a frame with its controller (`specs/0140`,
        * ADR zc4t); false for a controller that does not, absent or null from an older connector. */
       frameLoop?: boolean | null;
       framePowerCap?: number | null;
@@ -215,7 +248,9 @@ export type TestAnswer =
   | { kind: "failed"; error: LinkError };
 
 export type PairAnswer =
-  | { kind: "paired"; connectorName: string; fingerprint: string }
+  /** `machines`: the ids of the connector's machines; `newKey` when it shows another key than the
+   * pairing before (`specs/0177` MM13). */
+  | { kind: "paired"; connectorName: string; fingerprint: string; machines: string[]; newKey: boolean }
   | { kind: "wrongCode"; attemptsLeft: number }
   | { kind: "codeSpent" }
   | { kind: "codeExpired" }
@@ -272,16 +307,20 @@ export function errorLine(error: LinkError): Line {
     case "noLongerPaired":
       return neutral("No longer paired");
     case "protocolMismatch":
-      // `specs/0159` criterion 94: the app speaks protocol 1.
+      // `specs/0177` criterion 17: a connector of another protocol lists nothing.
       return failure(
         error.connector < APP_PROTOCOL
-          ? "This connector is older than the app."
+          ? "Update the connector."
           : "This connector is newer than the app. Update the app.",
       );
     case "inMaintenance":
       return failure("Connector in maintenance mode");
     case "memberOnly":
       return failure("This app is a member");
+    case "noMachinePicked":
+      return neutral("No machine picked");
+    case "machineRemoved":
+      return failure("Machine removed");
     case "other":
       return failure(error.message);
   }
@@ -295,6 +334,7 @@ export function testLine(answer: TestAnswer): Line {
   if (answer.kind === "maintenance") {
     return neutral(`Connected, maintenance mode, protocol ${answer.protocol}, connector ${answer.version}`);
   }
+  if (answer.machineError) return errorLine(answer.machineError);
   const controller = answer.controller ?? "none";
   return neutral(
     `Connected, controller answered: ${controller}, protocol ${answer.protocol}, connector ${answer.version}`,
@@ -701,11 +741,9 @@ function millimetres(value: number): string {
  * not report has no row. */
 export function controllerRows(info: ControllerInfo, status: StatusMessage | null): [string, string][] {
   const rows: [string, string][] = [["Controller", `${info.name} ${info.firmware}`]];
-  if (info.port) {
-    rows.push(["Port", info.baud ? `${info.port}, ${info.baud} baud` : info.port]);
-  }
   const word = controllerWord(status);
   if (word !== null) rows.push(["State", word]);
+  if (info.baud) rows.push(["Baud rate", formatCount(info.baud)]);
   const settings = info.settings;
   if (settings?.laser_mode != null) rows.push(["Laser mode", settings.laser_mode ? "On" : "Off"]);
   if (settings?.s_max != null) rows.push(["Max power", formatCount(Math.round(settings.s_max))]);
