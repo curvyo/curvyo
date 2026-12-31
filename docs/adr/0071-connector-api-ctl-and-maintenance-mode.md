@@ -507,3 +507,15 @@ explicit move to another owner that spec criterion 77 asks for (owner only, refu
 held, running or paused; it rotates the LAN credentials and leaves the old machine room).
 Decision 7 is the member start rule through the cloud as well: a machine room member's start
 waits for an owner's `Start`, an admin of the machine room is an owner.
+
+## Note 2026-12-30: several machines (ADR r7rs, accepted 2026-12-31)
+
+ADR [r7rs](r7rs-several-machines-on-one-connector.md) touches these decisions:
+- **Configuration.** `connector.toml` format 12 holds a list of machines. An empty list is configured, not maintenance mode.
+- **State directory.** What belongs to a machine is in `machines/<id>/`. Reset keeps each machine's config and tool table
+  with its name; `removed/` is deleted.
+- **Messages.** An owner changes a part of the configuration with `EditConfig`; `ApplyConfig` stays for a whole file.
+- **`admin.log`** gains `machine-added`, `machine-renamed` and `machine-removed`.
+- **Shutdown and Reset** ask every machine, after new starts are closed.
+
+Roles, the setup window and pairing stay one per connector (Frage 555 A).

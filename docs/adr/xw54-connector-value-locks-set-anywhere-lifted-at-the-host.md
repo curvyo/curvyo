@@ -138,3 +138,9 @@ Options for "local access":
 - Tests need no hardware. The core rule is a table test. The io tests inject a non-loopback peer
   (the `session/gate_tests.rs` pattern), and a recording controller shows zero bytes for a locked
   row.
+
+## Note 2026-12-30: several machines (ADR r7rs, accepted 2026-12-31)
+
+ADR [r7rs](r7rs-several-machines-on-one-connector.md) carries out decision 1's last point: `[locks]` becomes `[machines.locks]`, one table per machine. `EditConfig`, the
+app's way to change the setup, cannot carry locks, so it never sets or lifts one. `ApplyConfig` compares the locks machine
+by machine with decision 6's rule.

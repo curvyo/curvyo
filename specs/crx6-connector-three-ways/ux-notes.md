@@ -16,6 +16,10 @@ Rules applied: no dialog and no popup of our own; no toast, no notice after a su
 
 ## 1. One form, two carriers, the order of the way in
 
+> **Amended by `specs/0177` (ux-notes 6, 15):** this computer's running connector has the Apply slot too (criterion 58),
+> the desktop Copy form is gone (X2, criterion 60), the connector's Name row stands on this computer once the Machine
+> pick shows (X3), and a fixed machine is also marked in its row of the Connectors section (X9).
+
 The spec's "Setup group" **is the existing "Connector program" group** (`ConnectorProgram`), widened. One component, one heading ("Connector program"), one row set (`ProgramRows` plus the Machine kind row). What differs is the **carrier**, which decides where the group stands and how a change reaches the connector:
 
 | Carrier | When | Where it stands in the Connection group | How a change gets to the connector |

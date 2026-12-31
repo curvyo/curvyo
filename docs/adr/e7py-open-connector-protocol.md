@@ -116,4 +116,9 @@ Options for versioning:
 
 Note 2026-12-27: ADR [nht4](nht4-machine-tool-table-held-by-the-connector.md) adds three minor messages, `GetToolTable`, `SetToolTable` and `ToolTable`, as additions under decision 2.
 
-Note 2026-12-30: ADR [zc4t](zc4t-looping-frame-and-frame-power-in-the-connector.md) adds the optional fields `SubmitJob.looped`, `SubmitJob.replaces` and `Welcome.frame`, the messages `FrameKeep` and `FrameLoopEnd` and the variant `RejectReason::FramePower`. Until the minors are built, `Welcome.frame` is how a client knows them; they become one minor then.
+## Note 2026-12-30: several machines (ADR r7rs, accepted 2026-12-31)
+
+ADR [r7rs](r7rs-several-machines-on-one-connector.md) takes major **2** before this ADR's ranges are built. Refusing a client that cannot name a machine is not an
+addition, so it cannot be a minor (decision 2). When the ranges are built, the lowest major is 2.
+
+Note 2026-12-30: ADR [zc4t](zc4t-looping-frame-and-frame-power-in-the-connector.md) adds the optional fields `SubmitJob.looped`, `SubmitJob.replaces` and `Welcome.frame`, the messages `FrameKeep` and `FrameLoopEnd` and the variant `RejectReason::FramePower`. Until the minors are built, `Welcome.frame` is how a client knows them; they become one minor then. Since protocol 2 the capability is per machine: `frame` of the machine's entry in `Machines` (`specs/0177` MM5) instead of `Welcome.frame`.

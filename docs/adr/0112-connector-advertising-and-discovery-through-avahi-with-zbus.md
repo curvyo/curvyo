@@ -216,3 +216,8 @@ wire message, and `curvyo-dnssd-io` is unchanged.
 - **Consequences, "What appears on the network".** A fresh connector on Linux that listens beyond
   this computer tells the link, for at most 30 minutes after its start, that it is waiting to be set
   up, under its host name.
+
+## Note 2026-12-30: several machines (ADR r7rs, accepted 2026-12-31)
+
+ADR [r7rs](r7rs-several-machines-on-one-connector.md): a connector still announces itself once, whatever the number of machines, and says nothing about them (Frage 554 A).
+`proto` reads 2.

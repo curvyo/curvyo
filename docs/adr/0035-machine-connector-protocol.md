@@ -228,3 +228,9 @@ left out when not reported; every earlier golden stays byte-identical. The conne
 equality by a range of majors in `Hello` and a minor number per major, records `Hello.software`
 per client as information, and publishes the spec under CC0. The decision above is unchanged until
 e7py is accepted.
+
+## Note 2026-12-30: several machines (ADR r7rs, accepted 2026-12-31)
+
+ADR [r7rs](r7rs-several-machines-on-one-connector.md) makes the protocol major 2. Decision 6's exact equality stays and protocol 1 is refused with "Update Curvyo". Each
+message about a machine carries that machine's id beside `type`, and `Welcome` no longer describes a controller. Pairing,
+key pinning and TLS stay one per connector.

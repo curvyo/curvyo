@@ -223,7 +223,7 @@ other connection is closed, and `admin.log` gets one `rotated` line with the num
 must pair again. A running job is not touched; Rotate is allowed while it runs (customer decision, Frage yhjb A, 2026-12-26). A
 failure before `clients.json` is written leaves the old tokens; the new key is then already in
 place. Deletion: `--reset` empties the state directory. Built: `curvyo-connector-io/src/identity.rs`,
-`state_dir.rs`, `hub/credentials.rs` `Hub::rotate`.
+`state_dir.rs`, `connector/credentials.rs` `Connector::rotate`.
 
 **K15 Connector pairing code.** 8 characters of Crockford base 32 (40 bits) from `SystemRandom`;
 valid 10 minutes, one use, 3 wrong attempts. Memory only. Built:
@@ -251,12 +251,12 @@ macOS login Keychain, Windows Credential Manager, or without one the passphrase 
 connection it opens, the standing status connection included, which reads the stored record again
 at every connection try; a failed store is written to the app's standard error, never the token
 (`curvyo-app/src/connector_token.rs` `open_record`, `keeper`; `curvyo-connector-io/src/watch.rs`
-`watch_with`). The webview never sees a token. `Hub::login` and Rotate credentials hold one lock
-(`Hub.credentials`), so two logins at the same moment never make two successors. An input hook's token (ADR 2sak) is neither renewed nor expired: it never
+`watch_with`). The webview never sees a token. `Connector::login` and Rotate credentials hold one lock
+(`Common.access`), so two logins at the same moment never make two successors. An input hook's token (ADR 2sak) is neither renewed nor expired: it never
 leaves the host and is made new at each start (**Proposal**). Revocation: `RevokeClient` by an
 owner or `--revoke`, which also closes that client's connections; Rotate credentials (K14) removes
-all. Built: `curvyo-connector-io/src/token.rs`, `clients.rs`, `hub/credentials.rs` `Hub::login`,
-`hub/owner.rs` `Hub::revoke`.
+all. Built: `curvyo-connector-io/src/token.rs`, `clients.rs`, `connector/credentials.rs`
+`Connector::login`, `connector/owner.rs` `Connector::revoke`.
 
 **K18 Connector key pin.** SHA-256 of the connector's DER `SubjectPublicKeyInfo`, stored by the
 app in E18; public value, integrity-relevant. Printed as 8 groups of 4 upper-case hex characters
@@ -1418,7 +1418,7 @@ my devices, a removed device) and is written again at the next Back up or passke
   `{"admin": {"n": <u64>, "hash": "<64 hex>"}, "jobs": {...}}`, per log the `n` of its last line
   (0 for the header) and the SHA-256 of that line; a log without a header yet has no field, and
   `log_heads` is absent from older connectors (see §11 item 8). `keyring_heads` (Built in slice
-  d, `curvyo-connector-io/src/hub/cloud.rs`, read back in `session/channel.rs`: array of 64 lower-case hex, the SHA-256 entry hashes (E3) of the machine room keyring's
+  d, `curvyo-connector-io/src/connector/cloud.rs`, read back in `session/channel.rs`: array of 64 lower-case hex, the SHA-256 entry hashes (E3) of the machine room keyring's
   heads, ascending; absent outside a machine room).
 - Through the cloud (Built in stage d2b, adrs.md §d.2.5): `Hello` gains `client_name` (optional;
   only an app through a channel sends it, absent on the LAN and then the bytes of before); the
@@ -1449,7 +1449,7 @@ my devices, a removed device) and is written again at the next Back up or passke
   connections per source address and `UNAUTHENTICATED_TOTAL` (16) in all; a connection over
   either limit is closed right after accept. An unauthenticated connection is closed
   `UNAUTHENTICATED_MS` (10 s) after accept, the TLS handshake included. At most `MAX_CONNECTIONS`
-  (8) authenticated connections, the 8th place kept for an owner; an `Auth`, a pairing or a
+  (32) authenticated connections, the last place kept for an owner; an `Auth`, a pairing or a
   maintenance `ApplyConfig` without a place is answered `Error{Busy}` and closed. Nothing open is
   ever closed for a newcomer (ADR m3wr J7).
 
@@ -1601,9 +1601,12 @@ delete, replace or move the listing of the recovery record, but not read it (§8
 ### 5.4 Connector state directory (Built)
 
 `identity.pem` (K14, `0600`), `clients.json` (E10, token hashes), `connector.toml`
-(configuration), `admin.log` and `jobs.log` (`0600`, append only, hash-chained since slice d1,
-E10), `jobs/<job id>.gcode` (job texts in **cleartext**, `0600`) and `jobs/list.json`,
-`lock`. Directory `0700`. Nothing of it leaves the host except over an authenticated connection
+(configuration), `admin.log` (`0600`, append only, hash-chained since slice d1, E10), `lock`, and per machine
+`machines/<id>/` (`specs/0177`) with `machine.json`, `jobs.log` (as `admin.log`), `jobs/<job id>.gcode` (job texts in
+**cleartext**, `0600`), `jobs/list.json`, `service.json`, `machine-config.json`, `tool-table.json` and `backups/`.
+`removed/<id>/` keeps the name, config, tool table and controller backups of a removed machine until a Reset; its
+queue, job log and tasks are deleted, and the `admin.log` line of the removal carries the last head of that job log.
+Directory `0700`. Nothing of it leaves the host except over an authenticated connection
 to an owner.
 
 `cloud/` (Built in stage d2b of slice d, `curvyo-connector-io/src/cloud/files.rs`; written by the
@@ -3276,14 +3279,14 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-connector-io/src/slots.rs` | `UNAUTHENTICATED_PER_ADDRESS` | `2` |
 | `curvyo-connector-io/src/slots.rs` | `UNAUTHENTICATED_TOTAL` | `16` |
 | `curvyo-connector-io/src/slots.rs` | `UNAUTHENTICATED_MS` | `10_000` |
-| `curvyo-connector-io/src/slots.rs` | `MAX_CONNECTIONS` | `8` |
+| `curvyo-connector-io/src/slots.rs` | `MAX_CONNECTIONS` | `32` |
 | `curvyo-connector-io/src/clients.rs` | `FORMAT` | `3` |
 | `curvyo-connector-io/src/clients.rs` | `TOKEN_LIFETIME_DAYS` | `90` |
 | `curvyo-connector-io/src/clients.rs` | `TOKEN_RENEW_AFTER_DAYS` | `45` |
 | `curvyo-connector-core/src/log_chain.rs` | `CHAIN_HEADER` | `"#chain v1 id="` |
 | `curvyo-connector-core/src/log_chain.rs` | `CHAIN_ID_BYTES` | `16` |
-| `curvyo-connector-io/src/hub/journal.rs` | `LOG_FAILURE_EVERY` | `Duration::from_secs(60)` |
-| `curvyo-connector-io/src/hub/exit.rs` | `EXIT_STOP` | `Duration::from_secs(6)` |
+| `curvyo-connector-io/src/connector/common.rs` | `LOG_FAILURE_EVERY` | `Duration::from_secs(60)` |
+| `curvyo-connector-io/src/connector/exit.rs` | `EXIT_STOP` | `Duration::from_secs(6)` |
 | `curvyo-connector-core/src/machine/mod.rs` | `EXITS_AFTER_JOB` | `"The connector exits after this job"` |
 | `curvyo-connector-core/src/machine/mod.rs` | `SEEN_JOBS` | `4_096` |
 | `curvyo-sync-core/src/machine_member/mod.rs` | `CHANNELS_PENDING` | `4` |

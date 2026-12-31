@@ -147,3 +147,9 @@ Options weighed:
 - No undo on the controller beyond Load of a saved file. Save before Write is the maker's choice.
   No success notice either way.
 - No new crate and no new dependency. The project file does not change.
+
+## Note 2026-12-30: several machines (ADR r7rs, accepted 2026-12-31)
+
+ADR [r7rs](r7rs-several-machines-on-one-connector.md) replaces decision 10's last point. The machine is not an additive field of the settings messages but the envelope
+of protocol 2, for every message of a machine. `curvyoctl settings --machine` then names the machine; today it is an alias
+of `--connector`.
