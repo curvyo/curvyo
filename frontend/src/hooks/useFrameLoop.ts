@@ -1,0 +1,107 @@
+// The looped frame of the Frame row (`specs/0140` slice 3a, criteria 1, 3, 4, 8; adrs P2; UX notes
+// LP1 to LP7): the Loop toggle's mode, the keep-alive every 250 ms while this app's loop runs, a
+// replacement whenever the page's frame text changes, and the release that finishes the lap.
+// Nothing restarts by itself: a loop starts only from a Frame press.
+import { useEffect, useRef, useState } from "react";
+
+import { type FramePage } from "@/hooks/useFramePage";
+import { type MachineControlsModel } from "@/hooks/useMachineControls";
+import { LOOP_KEEP_MS, type LoopPhase, loopCause, loopOutside, replacementOf } from "@/lib/frameControls";
+
+/** What the Frame row and the state line need of the loop. */
+export interface FrameLoop {
+  /** Loop is pressed and the connector takes it: the next Frame press loops. */
+  on: boolean;
+  /** Why Loop is greyed, `null` when it is not (LP3). */
+  cause: string | null;
+  phase: LoopPhase;
+  /** The newest plan does not fit: the loop traces the last good outline (LP5). */
+  outside: boolean;
+  /** A press on Loop: toggles the page's mode; releasing it while looping finishes the lap. */
+  toggle: () => void;
+  /** A Frame press with Loop on. */
+  start: () => void;
+}
+
+export function useFrameLoop(model: MachineControlsModel, frame: FramePage): FrameLoop {
+  const status = model.entry.status;
+  const framing = status?.state.name === "Framing";
+  const cause = loopCause(model.entry);
+  const on = frame.loop && cause === null;
+  const [phase, setPhase] = useState<LoopPhase>("off");
+  const sent = useRef<Uint8Array | null>(null);
+  const seenFraming = useRef(false);
+  const api = model.frameLoop;
+  const latest = useRef(api);
+  useEffect(() => {
+    latest.current = api;
+  });
+
+  // The loop of this app ends with the frame: Stop, Pause, an alarm, the lease or a lost link.
+  const waits = status?.state.name === "AwaitingLocalStart";
+  useEffect(() => {
+    if (phase === "off") {
+      seenFraming.current = false;
+      return;
+    }
+    if (framing) seenFraming.current = true;
+    const over = model.entry.lost || (!framing && !waits && (seenFraming.current || phase === "lastLap"));
+    if (!over) return;
+    setPhase("off");
+    sent.current = null;
+    // Closes the loop's connection here; the connector has already stopped or finished it.
+    latest.current.end();
+  }, [phase, framing, waits, model.entry.lost]);
+
+  // The keep-alive (adrs P2): the webview's own calls, so a frozen page stops the loop.
+  useEffect(() => {
+    if (phase !== "looping") return;
+    const timer = setInterval(() => {
+      void latest.current.keep().then((alive) => {
+        if (!alive) setPhase((now) => (now === "looping" ? "off" : now));
+      });
+    }, LOOP_KEEP_MS);
+    return () => clearInterval(timer);
+  }, [phase]);
+
+  // A changed page while looping: the new frame replaces the old at the lap end (criterion 4).
+  const { bytes, revision, shape } = frame;
+  useEffect(() => {
+    if (phase !== "looping" || !framing) return;
+    const next = replacementOf(sent.current, bytes());
+    if (next === null) return;
+    sent.current = next;
+    void latest.current.replace(next);
+  }, [phase, framing, bytes, revision, shape]);
+
+  // The footer leaves (another page, the tab closes): the lap is finished, the laser stays off.
+  useEffect(
+    () => () => {
+      if (sent.current !== null) latest.current.end();
+    },
+    [],
+  );
+
+  const start = () => {
+    const text = bytes();
+    if (text === undefined) return;
+    void latest.current.start(() => text).then((taken) => {
+      if (!taken) return;
+      sent.current = text;
+      setPhase("looping");
+    });
+  };
+
+  const toggle = () => {
+    if (cause !== null) return;
+    const next = !frame.loop;
+    frame.setLoop(next);
+    // Released while this app loops: the lap that runs is the last (criterion 1, LP4).
+    if (!next && phase === "looping") {
+      setPhase("lastLap");
+      latest.current.end();
+    }
+  };
+
+  return { on, cause, phase, outside: loopOutside(status, phase, frame.view), toggle, start };
+}

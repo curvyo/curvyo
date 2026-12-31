@@ -603,6 +603,7 @@ export function PropertiesPanel({
     page.id ?? "",
     output.view?.frame ?? { enabled: false, cause: "Nothing to frame" },
     output.view?.start?.value === "head_position",
+    editor.syncRevision,
   );
   // The kind chip sits in the header of the page-scoped tabs only (`specs/0098` criterion 6).
   const pageScoped = ["document", "style", "layers", "snapping", "grid", "sketches", "parameters", "materials", "fabrics", "fixtures"].includes(

@@ -1,4 +1,4 @@
-import { Scan } from "lucide-react";
+import { Repeat, Scan } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useSyncExternalStore } from "react";
 
 import { GLYPH } from "@/components/workbench/machineStyles";
@@ -6,6 +6,7 @@ import { SymbolButton } from "@/components/workbench/SymbolButton";
 import { useFocusMode } from "@/hooks/useFocusPoint";
 import { useContinueFlow } from "@/lib/continueFlow";
 import { type MachineControlsModel } from "@/hooks/useMachineControls";
+import { type FrameLoop } from "@/hooks/useFrameLoop";
 import { type FramePage } from "@/hooks/useFramePage";
 import { FRAME_SHAPES, frameSlot, headPlace, nextShape } from "@/lib/frameControls";
 import { activeMap, throughInverse } from "@/lib/headRing";
@@ -15,9 +16,10 @@ import { machinePaneState, subscribeMachinePane } from "@/lib/machinePaneStore";
  * The Frame row of the Machine controls footer (`specs/0118` slice 2b, UX notes W28 to W38): the
  * Frame button, which traces the page's outline with the laser off, and its pick Rectangle |
  * Rubber band, directly above the toolbar. While this app's frame runs it also gives the head
- * ring on the canvas the controller's position (W33).
+ * ring on the canvas the controller's position (W33). Loop between them makes the next Frame press
+ * trace lap after lap until it is released (`specs/0140` LP1 to LP7).
  */
-export function FrameRow({ model, frame }: { model: MachineControlsModel; frame: FramePage }) {
+export function FrameRow({ model, frame, loop }: { model: MachineControlsModel; frame: FramePage; loop: FrameLoop }) {
   const { entry } = model;
   const status = entry.status;
   const slot = frameSlot(entry, frame.view);
@@ -60,10 +62,18 @@ export function FrameRow({ model, frame }: { model: MachineControlsModel; frame:
   };
   const press = () => {
     if (slot.name === "Confirm frame") model.confirmFrame();
+    else if (loop.on) loop.start();
     else model.frame(frame.bytes);
   };
+  // Enter or Space toggles on key down, a held key once (LP7).
+  const loopKey = (event: KeyboardEvent) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    if (!event.repeat) loop.toggle();
+  };
   return (
-    <div role="group" aria-label="Frame" className="flex items-center gap-2">
+    <div role="group" aria-label="Frame" className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <div className="flex items-center gap-1">
       <SymbolButton
         name={slot.name}
         enabled={slot.enabled}
@@ -75,6 +85,18 @@ export function FrameRow({ model, frame }: { model: MachineControlsModel; frame:
       >
         <Scan {...GLYPH} />
       </SymbolButton>
+      <SymbolButton
+        name="Loop"
+        enabled={loop.cause === null}
+        cause={loop.cause}
+        pressed={loop.cause === null && frame.loop}
+        side="top"
+        onKeyDown={loopKey}
+        onPress={loop.toggle}
+      >
+        <Repeat {...GLYPH} />
+      </SymbolButton>
+      </div>
       <div role="radiogroup" aria-label="Frame shape" className="flex overflow-hidden rounded-[5px] border border-[var(--field-border)]">
         {FRAME_SHAPES.map(({ value, label }, at) => (
           <button

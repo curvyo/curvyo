@@ -100,6 +100,8 @@ pub(crate) enum TestAnswer {
         /// The machine config versions the connector reads (`Welcome.formats.config`); absent
         /// from a connector before bkdk slice 2, which reads format 1 only.
         config_formats: Option<Vec<u32>>,
+        /// The connector loops a frame (`Welcome.frame`, ADR zc4t); false from an older one.
+        frame_loop: bool,
     },
     /// A connector in maintenance mode, reached without a pairing (`specs/0128` UX notes 8.4): the
     /// key it shows, how long its setup window stays open and the ports of its computer

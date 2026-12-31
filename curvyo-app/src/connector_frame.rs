@@ -31,7 +31,7 @@ struct FrameArgs {
 
 /// What a refusal of the frame means to the page: a busy or absent machine is a state that does
 /// not allow it ("Connector busy"); the rest is a damaged frame, which the page cannot explain.
-fn answer_of(error: SendError) -> CommandAnswer {
+pub(crate) fn answer_of(error: SendError) -> CommandAnswer {
     match error {
         SendError::Rejected(RejectReason::Busy | RejectReason::NoController) => {
             CommandAnswer::WrongState

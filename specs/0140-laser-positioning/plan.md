@@ -60,14 +60,28 @@ and "Anchor: <name>" (no point name in the step: the label table is static).
 
 ## Slice 3a: the loop at 0 % (C1, C3, C4, C7, C8, C17)
 
-- [ ] 3a.1 `curvyo-connector-core`: `SubmitJob.looped`, `.replaces`, `FrameLoopEnd`, `Welcome.frame`,
+- [x] 3a.1 `curvyo-connector-core`: `SubmitJob.looped`, `.replaces`, `FrameLoopEnd`, `Welcome.frame`,
       `FrameKeep` lease, `machine/frame_loop.rs`; simulator tests (laps, replace at lap end, `M5` last,
       stop paths). Golden messages. (zc4t 1 to 3, 5; C1, C3, C4)
-- [ ] 3a.2 `curvyo-connector-io` GRBL driver (`LapWritten`, `FrameLap`), fake controller. (zc4t)
-- [ ] 3a.3 `curvyo-app/src/connector_frame.rs` loop commands. (P2)
-- [ ] 3a.4 Frontend: Loop toggle, keep-alive, replacement on a changed `frame_bytes`, greyed without
+- [x] 3a.2 `curvyo-connector-io` GRBL driver (`LapWritten`, `FrameLap`), fake controller. (zc4t)
+- [x] 3a.3 `curvyo-app/src/connector_frame_loop.rs` loop commands. (P2)
+- [x] 3a.4 Frontend: Loop toggle, keep-alive, replacement on a changed `frame_bytes`, greyed without
       `Welcome.frame`, absent in the browser. (C1, C7, C8, LP1 to LP7)
-- [ ] 3a.5 CPU-time test `tests/frame_loop_0140_cpu_time.rs` (C4, P5).
+- [x] 3a.5 CPU-time test `tests/frame_loop_0140_cpu_time.rs` (C4, P5).
+
+Notes on 3a (Proposal, vetoable at the demo):
+- `Welcome.frame.power_cap_permille` is 0 in this build: frame power is slice 3b, which raises it.
+- Pause stops every frame (one-shot too) with the laser off, as Stop does (zc4t 3); `frame_0118`'s
+  "refused while framing" test lost its Pause row.
+- After `FrameLoopEnd` the lease ends: the last lap finishes even when the app closes its connection.
+- A replacement refreshes the lease, as a keep does. `FrameKeep`, `FrameLoopEnd` and `replaces`
+  take the loop's first id or the id of the lap that runs.
+- The holder of a loop is the connection (hub `frame_holder`), not only the client name: a second
+  connection of the same app is "Another client holds the frame."
+- Only GRBL raises `LapWritten`; Smoothie, LinuxCNC and Duet trace one lap and finish (safe).
+- A lap the travel check refuses traces the last good lap again, its status detail names the miss.
+- The GRBL loop test runs the simulator at 30 steps per motion: it parses one line per step, a real
+  GRBL plans ahead, so 3 steps idle between laps.
 
 ## Slice 4: nudging while the frame runs (C5, C6)
 

@@ -97,6 +97,45 @@ export function headPlace(
   return { x: at[0] - from[0], y: at[1] - from[1] };
 }
 
+/** Why Loop is greyed (`specs/0140` LP3): only a connector that answered without announcing the
+ * loop (an older one, `Welcome.frame` absent); `null` otherwise, Loop moves nothing by itself. */
+export function loopCause(entry: LinkEntry): string | null {
+  return entry.status !== null && !entry.frameLoop ? "Needs a newer connector" : null;
+}
+
+/** Where this app's loop stands (LP4): none, tracing lap after lap, or finishing its last lap. */
+export type LoopPhase = "off" | "looping" | "lastLap";
+
+/** How often the webview keeps the loop alive; the connector's lease is 1 s (ADR zc4t). */
+export const LOOP_KEEP_MS = 250;
+
+/** The state line while this app's loop runs (LP4); `null` when the plain line stands. */
+export function loopStateText(status: StatusMessage | null, phase: LoopPhase): string | null {
+  if (status?.state.name !== "Framing") return null;
+  if (phase === "looping") return "Framing · loop";
+  if (phase === "lastLap") return "Framing · last lap";
+  return null;
+}
+
+/** The second line while the loop keeps the last good outline (LP5). */
+export const LOOP_OUTSIDE_TEXT = "Outside the work area. Framing the last outline that fits.";
+
+/** Whether the loop traces an older outline because the newest plan does not fit (criterion 4):
+ * the page names a cause, or the connector refused the lap for its travel. */
+export function loopOutside(status: StatusMessage | null, phase: LoopPhase, page: PageFrame | null): boolean {
+  if (phase !== "looping" || status?.state.name !== "Framing") return false;
+  const travel = status.detail?.startsWith("Outside the travel") === true;
+  return travel || (page !== null && !page.enabled);
+}
+
+/** Whether `next` is a frame text other than the one sent last: only then a replacement goes out
+ * (adrs P2); no text (the page cannot be framed) sends nothing. */
+export function replacementOf(last: Uint8Array | null, next: Uint8Array | undefined): Uint8Array | null {
+  if (next === undefined) return null;
+  if (last !== null && last.length === next.length && last.every((byte, at) => byte === next[at])) return null;
+  return next;
+}
+
 /** The next pick value for an arrow key in the radiogroup: no wrap (W37). */
 export function nextShape(current: FrameShape, key: string): FrameShape {
   const at = FRAME_SHAPES.findIndex((shape) => shape.value === current);
