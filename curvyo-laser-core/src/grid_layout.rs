@@ -387,6 +387,12 @@ impl Lattice {
         }
     }
 
+    /// The grid's origin in page coordinates (criterion 14 of `0140`: the point a fixture hands over).
+    #[must_use]
+    pub const fn origin(&self) -> Point {
+        self.origin
+    }
+
     /// The intersection nearest to `p`, rounded per axis and kept inside the work area. A lattice
     /// with no line inside the area returns `p` unchanged.
     #[must_use]
@@ -646,5 +652,17 @@ mod tests {
                 height: 80.0
             }
         );
+    }
+
+    #[test]
+    fn the_lattice_origin_is_the_grid_origin_in_page_coordinates() {
+        let mut s = spec(10.0, 5, OriginCorner::BottomLeft);
+        s.origin_x = Length::from_mm(12.0);
+        s.origin_y = Length::from_mm(7.0);
+        let at = Lattice::new(s, area(400.0, 300.0)).origin();
+        assert!((at.x - 12.0).abs() < 1e-9 && (at.y - 293.0).abs() < 1e-9);
+        s.corner = OriginCorner::TopRight;
+        let at = Lattice::new(s, area(400.0, 300.0)).origin();
+        assert!((at.x - 388.0).abs() < 1e-9 && (at.y - 7.0).abs() < 1e-9);
     }
 }

@@ -245,6 +245,7 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("rename_page_point", "Rename point"),
     ("set_page_point", "Set point here"),
     ("delete_page_point", "Delete point"),
+    ("use_fixture_point", "Use as reference point"),
     ("reference_marks_on", "Reference marks on"),
     ("reference_marks_off", "Reference marks off"),
     ("move_reference_mark", "Move reference mark"),

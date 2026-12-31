@@ -246,6 +246,7 @@ const DOCUMENT_LEVEL_LABELS: &[&str] = &[
     "rename_page_point",
     "set_page_point",
     "delete_page_point",
+    "use_fixture_point",
     // `specs/x0k2-continue-job` slice 7: the laser page's Reference marks.
     "reference_marks_on",
     "reference_marks_off",

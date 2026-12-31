@@ -2,6 +2,7 @@ import { Crosshair, Diameter } from "lucide-react";
 
 import { NumberField } from "@/components/workbench/FixtureFields";
 import { Tooltip } from "@/components/ui/tooltip";
+import { UseAsPointButton } from "@/components/workbench/UseAsPointButton";
 import type { FixturesApi } from "@/hooks/useFixtures";
 import { type JobToggle, type RoundField, roundBody } from "@/lib/fixtureRound";
 import type { FixtureRow } from "@/lib/fixturesView";
@@ -57,6 +58,7 @@ export function PinScrewBody({ row, api, readOnly = false }: { row: FixtureRow; 
           ))}
         </>
       ) : null}
+      <UseAsPointButton row={row} api={api} />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { SlotGlyph } from "@/components/workbench/FixtureGlyphs";
 import { NumberField, TextField } from "@/components/workbench/FixtureFields";
 import { PinScrewBody } from "@/components/workbench/PinScrewBody";
 import { ARMED_TRASH, ICON_BUTTON } from "@/components/workbench/rowKeys";
+import { UseAsPointButton } from "@/components/workbench/UseAsPointButton";
 import { ARM_TRASH, ARM_ZONE, type DeleteArm } from "@/hooks/useDeleteArm";
 import type { FixturesApi } from "@/hooks/useFixtures";
 import { MAX_SLOTS, slotCountText } from "@/lib/fixtureRows";
@@ -128,6 +129,7 @@ function GridFields({ row, grid, api, locked }: { row: FixtureRow; grid: NonNull
       <NumberField fill readOnly={locked} label="Origin X" unit="mm" value={grid.originXMm} onCommit={(mm) => api.setLength(row.id, "origin_x_mm", mm)} />
       <NumberField fill readOnly={locked} label="Origin Y" unit="mm" value={grid.originYMm} onCommit={(mm) => api.setLength(row.id, "origin_y_mm", mm)} />
       <PaddingFields row={row} grid={grid} api={api} locked={locked} />
+      <UseAsPointButton row={row} api={api} />
     </div>
   );
 }

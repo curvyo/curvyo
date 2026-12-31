@@ -7,6 +7,11 @@ use wasm_bindgen::prelude::*;
 
 use crate::wasm_api::WasmSession;
 
+#[allow(clippy::cast_possible_truncation)] // a Unix time in milliseconds
+fn millis(now_ms: f64) -> i64 {
+    now_ms as i64
+}
+
 #[wasm_bindgen]
 impl WasmSession {
     /// The Fixtures block of the active laser page as JSON; `null` on another page.
@@ -22,6 +27,21 @@ impl WasmSession {
     /// The fit cue of the move in flight as JSON (`{slot, name, turned}`); `null` without one.
     pub fn fixture_fit_cue_json(&self) -> String {
         serde_json::to_string(&self.session.fixture_fit_cue()).unwrap_or_else(|_| "null".to_owned())
+    }
+
+    /// The "Use as reference point" buttons of the active laser page as JSON, by fixture id
+    /// (`specs/0140-laser-positioning` criterion 14): `{"<id>": {"list", "full"}}`.
+    pub fn fixture_point_offers_json(&self) -> String {
+        self.session.fixture_point_offers_json()
+    }
+
+    /// "Use as reference point" on the pin or grid `id` (criterion 14): the sentence for the status
+    /// line, empty when nothing was offered. `now_ms` stamps a profile's record.
+    pub fn use_fixture_as_reference_point(&mut self, id: &str, now_ms: f64) -> String {
+        self.part(id).map_or_else(String::new, |id| {
+            self.session
+                .use_fixture_as_reference_point(id, millis(now_ms))
+        })
     }
 
     /// Selects the fixture `id` (its row in the Fixtures block or Layers, criterion 10).

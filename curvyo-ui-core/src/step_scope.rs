@@ -282,6 +282,7 @@ pub const FREE_STEPS: &[&str] = &[
     "rename_page_point",
     "set_page_point",
     "delete_page_point",
+    "use_fixture_point",
     "reference_marks_on",
     "reference_marks_off",
     "move_reference_mark",

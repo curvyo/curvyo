@@ -18,6 +18,7 @@ mod fixture_grid;
 mod fixture_kind;
 mod fixture_marks;
 mod fixture_part;
+mod fixture_point;
 mod fixture_sets;
 mod fixture_slot;
 mod fixture_snap;
@@ -224,6 +225,7 @@ pub mod analysis {
 /// move list one page runs, its order, time and gate, the output registers of ADR 0065 §1 and the
 /// one entry point to every output format.
 pub mod job {
+    pub use crate::fixture_point::{machine_mm_of_work, work_point_of_page};
     pub use crate::job_anchor::{BurnBox, anchor, burn_box};
     pub use crate::job_anchor::{anchor_of, shift_from};
     pub use crate::job_build::{Built, build_frame_job, build_job, prepare_job};
