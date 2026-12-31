@@ -85,8 +85,15 @@ Notes on 3a (Proposal, vetoable at the demo):
 
 ## Slice 4: nudging while the frame runs (C5, C6)
 
-- [ ] 4.1 `NudgeEvent.fine`, `KeyAction::FrameNudge`, `Session::set_frame_running`, ignored otherwise. (P6)
-- [ ] 4.2 Frontend wiring of `set_frame_running`, no `preventDefault` when ignored. Tests. (C5, C6)
+- [x] 4.1 `NudgeEvent.fine`, `KeyAction::FrameNudge`, `Session::set_frame_running`, ignored otherwise. (P6)
+- [x] 4.2 Frontend wiring of `set_frame_running`, no `preventDefault` when ignored. Tests. (C5, C6)
+
+Notes on 4 (Proposal, vetoable at the demo): the canvas key handler is unchanged (it already forwards Alt and
+Ctrl+Alt and prevents the default only for an outcome other than "ignored"); `FrameRow` pushes
+`pageFrameRunning(status, sentFrame)` (this app's frame, `Framing`) and clears it on unmount or a page change.
+The session also requires a laser page (`active_laser`) and the Select tool with a selection; Shift+Alt+Arrow is
+not matched. The nudge announcement now names tenths ("Moved 0.1 mm right."). A text on a path moves along its
+carrier by 1 mm or 0.1 mm as with the plain arrow. No hint in the UI (Frage rcy7 A); the design-system row exists.
 
 ## Slice 3b: frame power (C2, C15 for the profile field)
 

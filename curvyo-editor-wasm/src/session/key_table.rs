@@ -55,6 +55,9 @@ pub(super) struct KeyState {
     /// The canvas text editor has the caret: Ctrl+C and Ctrl+V are the text's, Ctrl+D is consumed
     /// (`0175` criterion 40, UX notes U5).
     pub(super) text_editing: bool,
+    /// This laser page's frame runs (`Session::set_frame_running`): Alt+Arrow nudges
+    /// (`0140` criteria 5 and 6).
+    pub(super) frame_running: bool,
 }
 
 /// What the key table decided.
@@ -71,6 +74,12 @@ pub(super) enum KeyAction {
     ObjectHistory(Direction),
     SelectAll,
     Nudge(Arrow),
+    /// Alt+Arrow (1 mm) or Ctrl+Alt+Arrow (`fine`, 0.1 mm) while this page's frame runs (`0140`
+    /// criterion 5).
+    FrameNudge {
+        arrow: Arrow,
+        fine: bool,
+    },
     /// An arrow in the Node tool with nodes selected: they move (`0172` criteria 10 to 14).
     NudgeNodes(Arrow),
     /// Ctrl+Delete or Ctrl+Backspace (Cmd+Backspace) in the Node tool with nodes selected: Delete,
@@ -128,6 +137,7 @@ impl KeyAction {
                 | Self::DeleteKeepShape
                 | Self::NudgeNodes(_)
                 | Self::Nudge(_)
+                | Self::FrameNudge { .. }
                 | Self::Paste { .. }
                 | Self::Duplicate
         )
@@ -384,7 +394,24 @@ fn decide_unguarded(input: &KeyInput<'_>, state: KeyState) -> KeyAction {
     let gate_open =
         !input.dom_blocked && !state.operation_in_flight && !state.pen_open && !state.entry_open;
     if let Some(arrow) = Arrow::from_key(input.key) {
-        let plain = gate_open && !input.ctrl && !input.alt;
+        // While this page's frame runs Alt (1 mm) and Ctrl+Alt (0.1 mm) nudge the selection; with
+        // no frame running they are not ours and stay unprevented (`0140` criteria 5 and 6).
+        if input.alt {
+            let acts = state.frame_running
+                && gate_open
+                && !input.shift
+                && selects(state)
+                && state.selected != Selected::None;
+            return if acts {
+                KeyAction::FrameNudge {
+                    arrow,
+                    fine: input.ctrl,
+                }
+            } else {
+                KeyAction::Ignore
+            };
+        }
+        let plain = gate_open && !input.ctrl;
         // In the Node tool the arrow edits nodes and never moves objects (`0172` criterion 14).
         return if plain && state.tool == Tool::Node && state.nodes_selected {
             KeyAction::NudgeNodes(arrow)
@@ -541,6 +568,7 @@ mod tests {
             preview_open: false,
             node_editing: false,
             text_editing: false,
+            frame_running: false,
         }
     }
 
@@ -708,6 +736,60 @@ mod tests {
         assert_eq!(
             decide(&plain, state(Tool::Select)),
             KeyAction::Flip(FlipAxis::Vertical)
+        );
+    }
+
+    /// `0140` criteria 5 and 6: Alt+Arrow and Ctrl+Alt+Arrow nudge only while this page's frame
+    /// runs, in the Select tool with a selection; otherwise they stay the page's own.
+    #[test]
+    fn alt_arrows_nudge_only_while_the_frame_runs() {
+        let arrow = |ctrl, shift| KeyInput {
+            key: "ArrowLeft",
+            alt: true,
+            ctrl,
+            shift,
+            ..KeyInput::default()
+        };
+        let mut running = state(Tool::Select);
+        running.selected = Selected::One;
+        running.frame_running = true;
+        assert_eq!(
+            decide(&arrow(false, false), running),
+            KeyAction::FrameNudge {
+                arrow: Arrow::Left,
+                fine: false
+            }
+        );
+        assert_eq!(
+            decide(&arrow(true, false), running),
+            KeyAction::FrameNudge {
+                arrow: Arrow::Left,
+                fine: true
+            }
+        );
+        assert_eq!(decide(&arrow(false, true), running), KeyAction::Ignore);
+        let idle = KeyState {
+            frame_running: false,
+            ..running
+        };
+        assert_eq!(decide(&arrow(false, false), idle), KeyAction::Ignore);
+        assert_eq!(decide(&arrow(true, false), idle), KeyAction::Ignore);
+        let nothing = KeyState {
+            selected: Selected::None,
+            ..running
+        };
+        assert_eq!(decide(&arrow(false, false), nothing), KeyAction::Ignore);
+        let typing = KeyInput {
+            dom_blocked: true,
+            ..arrow(false, false)
+        };
+        assert_eq!(decide(&typing, running), KeyAction::Ignore);
+        assert!(
+            KeyAction::FrameNudge {
+                arrow: Arrow::Left,
+                fine: false
+            }
+            .writes_document()
         );
     }
 }

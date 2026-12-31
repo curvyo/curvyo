@@ -556,6 +556,7 @@ fn the_object_undo_needs_one_object_and_works_on_a_member_inside_a_group() {
     session.nudge_selection(curvyo_ui_core::NudgeEvent {
         arrow: curvyo_ui_core::Arrow::Right,
         shift: false,
+        fine: false,
         repeat: false,
         time_ms: 0.0,
     });

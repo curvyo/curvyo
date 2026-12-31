@@ -146,6 +146,19 @@ impl Session {
         true
     }
 
+    /// The frontend says whether this page's frame runs (`Framing`, sent by this app): while it
+    /// does, Alt+Arrow and Ctrl+Alt+Arrow nudge the selection (`0140` adrs P6). Session state,
+    /// never saved.
+    pub fn set_frame_running(&mut self, running: bool) {
+        self.output.frame_running = running;
+    }
+
+    /// Whether a frame of the active laser page runs; the flag alone is not enough on another
+    /// kind of page.
+    pub(in crate::session) fn frame_running(&self) -> bool {
+        self.output.frame_running && self.active_laser().is_some()
+    }
+
     /// The frame ended: the ring leaves. Whether one was shown.
     pub fn clear_frame_head(&mut self) -> bool {
         self.output.frame_head.take().is_some()
