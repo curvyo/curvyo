@@ -3,6 +3,7 @@
 
 use loro::{LoroMap, LoroValue, ValueOrContainer};
 
+use crate::BoxAnchor;
 use crate::document::{Document, OBJECTS_TREE};
 use crate::manufacturing_codec::{KEY_PROCESS, string};
 use crate::operation::OperationError;
@@ -88,6 +89,31 @@ const STARTS: [(&str, &str); 4] = [
 /// The stored form of the user origin `point`.
 fn origin_value(point: [i64; 2]) -> LoroValue {
     LoroValue::from(vec![LoroValue::I64(point[0]), LoroValue::I64(point[1])])
+}
+
+/// The Start register once its value is `start`: what is stored besides the value (the pressed
+/// anchor, a point link) stays, so picking a value never drops the anchor (`specs/0140` criterion
+/// 11, UX LP23). The plain spelling stays the form while nothing else is stored, so old files stay
+/// byte-identical; a damaged or absent register is rewritten as the plain spelling.
+pub(crate) fn start_register_value(
+    stored: Option<&serde_json::Value>,
+    start: &str,
+) -> serde_json::Value {
+    let mut object = match stored {
+        Some(serde_json::Value::Object(object)) => object.clone(),
+        _ => serde_json::Map::new(),
+    };
+    let readable =
+        |anchor: &serde_json::Value| anchor.as_str().and_then(BoxAnchor::from_key).is_some();
+    if object.get("anchor").is_some_and(|anchor| !readable(anchor)) {
+        object.remove("anchor");
+    }
+    object.insert("start".to_owned(), serde_json::Value::from(start));
+    if object.len() == 1 {
+        serde_json::Value::from(start)
+    } else {
+        serde_json::Value::Object(object)
+    }
 }
 
 /// Whether `value` is a readable user origin: two integers within the limit.
@@ -274,10 +300,16 @@ impl Document {
                 return Err(OperationError::NoUserOrigin);
             }
         }
+        let (_, key) = self.output_register(manufacturing, START_FIELD)?;
+        let stored = self
+            .manufacturing(manufacturing)
+            .ok_or(OperationError::NoSuchManufacturing)?
+            .process_values;
+        let next = start_register_value(stored.get(&key), value);
         self.write_output_register(
             manufacturing,
             START_FIELD,
-            Some(LoroValue::from(value)),
+            Some(crate::manufacturing_codec::loro_of(&next)),
             label,
         )
     }
@@ -323,11 +355,18 @@ impl Document {
         let (meta, origin_key) = self.output_register(manufacturing, USER_ORIGIN_FIELD)?;
         let (_, start_key) = self.output_register(manufacturing, START_FIELD)?;
         let value = origin_value(point);
+        let registers = self
+            .manufacturing(manufacturing)
+            .ok_or(OperationError::NoSuchManufacturing)?
+            .process_values;
+        let start = crate::manufacturing_codec::loro_of(&start_register_value(
+            registers.get(&start_key),
+            USER_ORIGIN_START,
+        ));
         let stored = |key: &str| match meta.get(key) {
             Some(ValueOrContainer::Value(value)) => Some(value),
             _ => None,
         };
-        let start = LoroValue::from(USER_ORIGIN_START);
         if stored(&origin_key) == Some(value.clone()) && stored(&start_key) == Some(start.clone()) {
             return Ok(false);
         }

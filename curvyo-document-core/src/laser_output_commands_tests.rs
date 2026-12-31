@@ -246,3 +246,88 @@ fn c28_an_export_with_nothing_to_change_writes_no_step_and_gone_ids_are_skipped(
     assert!(!d.export_job(EXPORT_JOB_COMMIT_LABEL, &[job, m], &refreshed));
     assert_eq!(d.own_step_count(), steps);
 }
+
+const START_KEY: &str = "x.curvyo.laser.start";
+
+fn with_anchor(d: &Document, m: NodeId, start: &str) {
+    let value = json!({ "start": start, "anchor": "bottom_left" });
+    assert_eq!(
+        d.set_process_register(m, "start", Some(&value), "test_anchor"),
+        Ok(true)
+    );
+}
+
+fn anchored(start: &str) -> Value {
+    json!({ "start": start, "anchor": "bottom_left" })
+}
+
+#[test]
+fn set_origin_here_keeps_the_anchor_in_one_undo_step() {
+    let d = Document::new(1);
+    let m = laser(&d);
+    with_anchor(&d, m, "head_position");
+    let steps = d.own_step_count();
+    assert_eq!(d.set_user_origin(m, [5_000, 6_000]), Ok(true));
+    assert_eq!(d.own_step_count(), steps + 1);
+    assert_eq!(last_label(&d), SET_USER_ORIGIN_COMMIT_LABEL);
+    assert_eq!(
+        registers(&d, m).get(START_KEY),
+        Some(&anchored("user_origin"))
+    );
+    assert_eq!(
+        d.set_user_origin(m, [5_000, 6_000]),
+        Ok(false),
+        "no step twice"
+    );
+    undo(&d);
+    assert_eq!(
+        registers(&d, m).get(START_KEY),
+        Some(&anchored("head_position"))
+    );
+    assert!(!registers(&d, m).contains_key("x.curvyo.laser.user_origin_um"));
+}
+
+#[test]
+fn the_typed_user_origin_keeps_the_anchor_in_one_undo_step() {
+    let d = Document::new(1);
+    let m = laser(&d);
+    with_anchor(&d, m, "user_origin");
+    assert_eq!(d.type_user_origin(m, [1_000, 2_000]), Ok(true));
+    let steps = d.own_step_count();
+    assert_eq!(d.type_user_origin(m, [3_000, 4_000]), Ok(true));
+    assert_eq!(d.own_step_count(), steps + 1);
+    assert_eq!(last_label(&d), TYPE_USER_ORIGIN_COMMIT_LABEL);
+    assert_eq!(
+        registers(&d, m).get(START_KEY),
+        Some(&anchored("user_origin"))
+    );
+    undo(&d);
+    assert_eq!(
+        registers(&d, m).get("x.curvyo.laser.user_origin_um"),
+        Some(&json!([1_000, 2_000]))
+    );
+    assert_eq!(
+        registers(&d, m).get(START_KEY),
+        Some(&anchored("user_origin"))
+    );
+}
+
+#[test]
+fn without_an_anchor_the_start_stays_the_plain_spelling() {
+    let d = Document::new(1);
+    let m = laser(&d);
+    assert_eq!(d.set_user_origin(m, [5_000, 6_000]), Ok(true));
+    assert_eq!(registers(&d, m).get(START_KEY), Some(&json!("user_origin")));
+}
+
+#[test]
+fn a_start_pick_keeps_the_anchor() {
+    let d = Document::new(1);
+    let m = laser(&d);
+    with_anchor(&d, m, "head_position");
+    assert_eq!(d.set_start(m, "home_then_origin"), Ok(true));
+    assert_eq!(
+        registers(&d, m).get(START_KEY),
+        Some(&anchored("home_then_origin"))
+    );
+}
