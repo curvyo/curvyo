@@ -60,6 +60,8 @@ pub struct FakeController {
     pulse_until: Option<Duration>,
     /// A probing leg was asked for: the fake has no probe and refuses it at the next step.
     probe_asked: bool,
+    /// The machine entry's `spindle` key: it stands for a mill, not a laser.
+    spindle: bool,
 }
 
 impl FakeController {
@@ -75,22 +77,15 @@ impl FakeController {
             head: FakeHead::default(),
             pulse_until: None,
             probe_asked: false,
+            spindle: false,
         }
     }
 
-    /// What the controller reports about itself.
+    /// The fake of a mill: it reports the spindle mode.
     #[must_use]
-    pub fn info() -> ControllerInfo {
-        ControllerInfo {
-            dialect_keys: None,
-            name: "Fake controller".to_owned(),
-            firmware: "curvyo-fake 0".to_owned(),
-            dialect: curvyo_connector_core::Dialect::Gcode,
-            mode: Some(curvyo_connector_core::JobMode::Laser),
-            port: None,
-            baud: None,
-            settings: None,
-        }
+    pub fn with_spindle(mut self, spindle: bool) -> Self {
+        self.spindle = spindle;
+        self
     }
 
     fn catch_up(run: &mut Run, at: Duration) {
@@ -332,7 +327,21 @@ pub const FAKE_S_MAX: u32 = 1_000;
 
 impl Controller for FakeController {
     fn info(&self) -> Option<ControllerInfo> {
-        Some(Self::info())
+        use curvyo_connector_core::{Dialect, JobMode};
+        Some(ControllerInfo {
+            dialect_keys: None,
+            name: "Fake controller".to_owned(),
+            firmware: "curvyo-fake 0".to_owned(),
+            dialect: Dialect::Gcode,
+            mode: Some(if self.spindle {
+                JobMode::Spindle
+            } else {
+                JobMode::Laser
+            }),
+            port: None,
+            baud: None,
+            settings: None,
+        })
     }
 
     fn loops_frames(&self) -> bool {

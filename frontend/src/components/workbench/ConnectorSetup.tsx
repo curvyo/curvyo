@@ -147,6 +147,12 @@ export function FixedLine({ line }: { line: string }) {
   );
 }
 
+/** Focuses `row` and scrolls the panel no further than it takes to show it. */
+function focusInView(row: HTMLElement | null | undefined) {
+  row?.focus({ preventScroll: true });
+  row?.scrollIntoView({ block: "nearest" });
+}
+
 function Fields({
   model,
   fixed,
@@ -173,12 +179,12 @@ function Fields({
   // The rows take the focus only once they are drawn without `inert` again.
   const [settled, setSettled] = useState(0);
   useEffect(() => {
-    if (settled > 0) firstRow.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+    if (settled > 0) focusInView(firstRow.current?.querySelector<HTMLElement>("input, button"));
   }, [settled]);
   // The form mounts after Test's answer, so the focus waits for it here (as after an Apply).
   useEffect(() => {
     if (!focusFirst) return;
-    firstRow.current?.querySelector<HTMLElement>("input")?.focus({ preventScroll: true });
+    focusInView(firstRow.current?.querySelector<HTMLElement>("input"));
     onFocusedFirst?.();
     // Only a new request counts.
     // oxlint-disable-next-line react-hooks/exhaustive-deps

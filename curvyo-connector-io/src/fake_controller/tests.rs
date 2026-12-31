@@ -111,7 +111,7 @@ fn home_after_its_alarm_ends_in_homed() {
 
 #[test]
 fn it_reports_itself_without_a_position() {
-    let info = FakeController::info();
+    let info = FakeController::new(20, None).info().unwrap();
     assert_eq!(info.name, "Fake controller");
     assert_eq!(info.firmware, "curvyo-fake 0");
 }

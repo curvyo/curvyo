@@ -375,10 +375,9 @@ pub(super) fn controller_of(
     machine_dir: &std::path::Path,
 ) -> Option<Box<dyn Controller>> {
     match choice {
-        ControllerChoice::Fake(f) => Some(Box::new(FakeController::new(
-            f.lines_per_second,
-            f.alarm_at_line,
-        ))),
+        ControllerChoice::Fake(f) => Some(Box::new(
+            FakeController::new(f.lines_per_second, f.alarm_at_line).with_spindle(f.spindle),
+        )),
         ControllerChoice::Linuxcnc(l) => Some(Box::new(
             LinuxcncController::new(
                 &l.tcp.link_name(),

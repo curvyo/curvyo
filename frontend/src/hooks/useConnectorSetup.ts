@@ -34,8 +34,10 @@ import {
   slotText,
   windowClosedOf,
 } from "@/lib/connectorSetup";
+import { announceApplied, followApplies } from "@/lib/connectorApplied";
 import { applyLocalSetup, readLocalSetup } from "@/lib/connectorLocalSetup";
 import { movedDraft } from "@/lib/connectorDraft";
+import { THIS_KEY, connectorKey } from "@/lib/connectorViews";
 import type { JobState } from "@/lib/connectorText";
 import { invoke } from "@/platform/host";
 import { connector_apply_wait } from "@/wasm-bindings/curvyo_editor_wasm.js";
@@ -170,6 +172,12 @@ export function useConnectorSetup(params: Params): ConnectorSetupModel {
     [profileId, address, here, showAnswer],
   );
 
+  // Another form of this connector applied: its values are taken, a draft stays. So the next
+  // Apply here is not refused as changed meanwhile.
+  const key = here ? THIS_KEY : connectorKey({ address, room: "" });
+  const reread = useCallback(() => void read("untouched"), [read]);
+  useEffect(() => (paired ? followApplies(key, reread) : undefined), [paired, key, reread]);
+
   // A paired connector: the form is its setup. A connector in maintenance mode: a fresh form.
   useEffect(() => {
     if (paired) {
@@ -249,6 +257,7 @@ export function useConnectorSetup(params: Params): ConnectorSetupModel {
     setApplying(false);
     const before = baselineRef.current?.name;
     if (showAnswer(answer, "all")) {
+      announceApplied(key, reread);
       onApplied?.();
       if (!paired) onConfigured?.();
       else if (answer.kind === "shown" && (answer.view.kind === "form" || answer.view.kind === "fixed") && answer.view.settings.name !== before) {
@@ -270,7 +279,7 @@ export function useConnectorSetup(params: Params): ConnectorSetupModel {
       return base !== null && formsDiffer(formRef.current, base) ? "refused" : "settled";
     }
     return answer.kind;
-  }, [applying, paired, here, profileId, profileName, address, showAnswer, onConfigured, onApplied, read]);
+  }, [applying, paired, here, profileId, profileName, address, showAnswer, onConfigured, onApplied, read, key, reread]);
 
   const cancel = useCallback(() => {
     const base = baselineRef.current;

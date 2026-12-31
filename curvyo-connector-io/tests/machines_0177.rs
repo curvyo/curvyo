@@ -646,6 +646,9 @@ fn a_fake_mill_takes_spindle_jobs() {
     )]);
     let mut client = shop.open(&shop.owner);
     let id = client.listed[0].id;
+    // The app greys Send by what the machine's entry says it drives.
+    let told = client.listed[0].controller.as_ref().and_then(|c| c.mode);
+    assert_eq!(told, Some(JobMode::Spindle));
     client.submit_as(id, JobMode::Laser, "G21\n");
     client.next(|_, m| matches!(m, Message::JobRejected { .. }));
     let job = client.submit_as(id, JobMode::Spindle, "G21\n");

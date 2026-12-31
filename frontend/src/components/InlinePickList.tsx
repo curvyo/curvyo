@@ -108,6 +108,7 @@ export function InlinePickList({
   busy = false,
   greyed,
   labelFull,
+  cutStartAfter,
 }: {
   /** The symbol left of the label (`docs/ui-elements.md` §0 Icon rule). */
   icon?: LucideIcon;
@@ -158,6 +159,8 @@ export function InlinePickList({
   greyed?: string;
   /** The whole label, the button's tooltip and accessible name, where the shown one may be cut. */
   labelFull?: string;
+  /** The start of `label` that stays whole; what follows is cut at its start, not at its end. */
+  cutStartAfter?: string;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const button = useRef<HTMLButtonElement>(null);
@@ -303,7 +306,17 @@ export function InlinePickList({
         onClick={toggle}
       >
         {Icon ? <Icon size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden /> : null}
-        <span className="min-w-0 truncate">{label}</span>
+        {cutStartAfter === undefined ? (
+          <span className="min-w-0 truncate">{label}</span>
+        ) : (
+          <span className="flex min-w-0">
+            <span className="shrink-0 whitespace-pre">{cutStartAfter}</span>
+            {/* Right to left puts the ellipsis before the text; `bdi` keeps the text's own order. */}
+            <span className="min-w-0 truncate" dir="rtl">
+              <bdi dir="ltr">{label.slice(cutStartAfter.length)}</bdi>
+            </span>
+          </span>
+        )}
         {open ? (
           <ChevronUp {...SMALL_GLYPH} aria-hidden className="shrink-0" />
         ) : (

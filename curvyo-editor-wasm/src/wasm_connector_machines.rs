@@ -94,6 +94,7 @@ pub fn connector_machine_free_name(wanted: &str, others: &str) -> String {
 /// empty when no machine but `own` drives it.
 #[wasm_bindgen]
 #[must_use]
+#[allow(clippy::needless_pass_by_value)] // wasm-bindgen takes an optional string by value
 pub fn connector_used_by(
     taken: &str,
     own: &str,
