@@ -2,7 +2,8 @@
 //! end after the lap that runs (ADR zc4t decisions 1, 3 and 5).
 //!
 //! Only the loop's own sender keeps, ends or replaces it; a late keep-alive or the close of its
-//! connection is the frame stop of `frame.rs`, which never waits for the lap.
+//! connection is the frame stop of `frame.rs`, which never waits for the lap. The lease holds
+//! until the stream ends, through the last lap after `FrameLoopEnd` too (`specs/0140` adrs P2).
 
 use std::time::Duration;
 
@@ -24,8 +25,7 @@ pub(super) struct FrameLoop {
     /// The id the loop started with: `FrameKeep`, `FrameLoopEnd` and `replaces` may name it or
     /// the frame that runs.
     first: Uuid,
-    /// When the loop stops without a keep-alive; `None` until the first clock while it runs,
-    /// and after `FrameLoopEnd`.
+    /// When the loop stops without a keep-alive; `None` until the first clock while it runs.
     deadline: Option<Duration>,
     /// The replacement that is still arriving.
     incoming: Option<Assembly>,
@@ -33,7 +33,7 @@ pub(super) struct FrameLoop {
     next: Option<Job>,
     /// The frame of the lap before a replacement, until the controller took the replacement.
     prior: Option<Job>,
-    /// `FrameLoopEnd` was taken: the lap that runs is the last.
+    /// `FrameLoopEnd` was taken: the lap that runs is the last, under the lease still.
     ending: bool,
 }
 
@@ -56,14 +56,13 @@ impl FrameLoop {
 }
 
 impl Machine {
-    /// The first id of the looped frame in the slot, arriving, waiting or running, until
-    /// `FrameLoopEnd`; `None` without a live loop.
+    /// The first id of the looped frame in the slot, arriving, waiting or running, its last
+    /// lap too; `None` without a loop.
     #[must_use]
     pub fn frame_loop_id(&self) -> Option<Uuid> {
         self.frame
             .as_ref()
             .and_then(|f| f.looped.as_ref())
-            .filter(|lp| !lp.ending)
             .map(|lp| lp.first)
     }
 
@@ -78,7 +77,7 @@ impl Machine {
             return Err("Another client holds the frame.");
         }
         match run.looped.as_mut() {
-            Some(lp) if lp.names(running, job_id) && !lp.ending => Ok(lp),
+            Some(lp) if lp.names(running, job_id) => Ok(lp),
             _ => Err("No looped frame runs."),
         }
     }
@@ -95,13 +94,12 @@ impl Machine {
         }
     }
 
-    /// `FrameLoopEnd`: the lap that runs is the last, then the stream ends as a frame that runs
-    /// once; a loop that still waits for its confirmation is discarded.
+    /// `FrameLoopEnd`: the lap that runs is the last, then the stream ends; the lease holds
+    /// until then. A loop that still waits for its confirmation is discarded.
     pub(super) fn frame_loop_end(&mut self, job_id: Uuid, peer: &Peer, out: &mut Output) {
         match self.own_loop(job_id, peer) {
             Ok(lp) => {
                 lp.ending = true;
-                lp.deadline = None;
                 lp.incoming = None;
                 lp.next = None;
             }
@@ -115,14 +113,10 @@ impl Machine {
         }
     }
 
-    /// The loop's connection closed: the frame stop while it runs, the waiting loop discarded.
+    /// The loop's connection closed: the frame stop while it runs (its last lap too), the
+    /// waiting loop discarded.
     pub(super) fn frame_loop_gone(&mut self, out: &mut Output) {
-        let live = self
-            .frame
-            .as_ref()
-            .and_then(|f| f.looped.as_ref())
-            .is_some_and(|lp| !lp.ending);
-        if !live {
+        if self.frame_loop_id().is_none() {
             return;
         }
         if self.state == State::Framing {
@@ -133,7 +127,7 @@ impl Machine {
     }
 
     /// The clock while a loop runs: the lease starts at the first tick, a late keep-alive is
-    /// the frame stop.
+    /// the frame stop, in the last lap too.
     pub(super) fn frame_loop_clock(&mut self, now: Duration, out: &mut Output) {
         if self.state != State::Framing || self.stop_pending {
             return;
@@ -141,9 +135,6 @@ impl Machine {
         let Some(lp) = self.frame.as_mut().and_then(|f| f.looped.as_mut()) else {
             return;
         };
-        if lp.ending {
-            return;
-        }
         match lp.deadline {
             None => lp.deadline = Some(now + FRAME_LOOP_LEASE),
             Some(deadline) if now >= deadline => self.stop_frame(out),
@@ -164,7 +155,7 @@ impl Machine {
         let framing = self.state == State::Framing && !self.stop_pending;
         let refusal = if bytes > MAX_CHUNK_BYTES as u64 {
             Some(RejectReason::TooLarge)
-        } else if known || !framing || self.own_loop(replaces, peer).is_err() {
+        } else if known || !framing || self.own_loop(replaces, peer).map_or(true, |lp| lp.ending) {
             Some(RejectReason::Busy)
         } else {
             None
@@ -177,14 +168,17 @@ impl Machine {
             Err(reason) => Self::reject(out, job_id, reason),
             Ok(assembly) if assembly.is_full() => self.complete_replacement(assembly, out),
             Ok(assembly) => {
+                let now = self.now;
                 if let Ok(lp) = self.own_loop(replaces, peer) {
                     lp.incoming = Some(assembly);
+                    lp.deadline = Some(now + FRAME_LOOP_LEASE);
                 }
             }
         }
     }
 
-    /// A chunk of the replacement that arrives; false when none arrives under `job_id`.
+    /// A chunk of the replacement that arrives; false when none arrives under `job_id`. Each
+    /// chunk renews the lease: a long replacement holds the app's keep-alives back.
     pub(super) fn chunk_replacement(
         &mut self,
         job_id: Uuid,
@@ -198,6 +192,7 @@ impl Machine {
         let Some(assembly) = lp.incoming.as_mut().filter(|a| a.job_id() == job_id) else {
             return false;
         };
+        lp.deadline = Some(self.now + FRAME_LOOP_LEASE);
         match assembly.push(job_id, index, text) {
             Ok(()) if assembly.is_full() => {
                 if let Some(assembly) = lp.incoming.take() {

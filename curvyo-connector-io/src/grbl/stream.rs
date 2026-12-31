@@ -48,6 +48,9 @@ pub enum Hold {
 pub struct Stream {
     lines: Vec<String>,
     next: usize,
+    /// Answered lines a looped frame dropped from the front (`append`): `lines[0]` is line
+    /// `dropped` of the stream.
+    dropped: usize,
     flow: Flow,
     /// The hold state.
     pub hold: Hold,
@@ -98,6 +101,7 @@ impl Stream {
     pub fn new(lines: Vec<String>, at: Duration) -> Self {
         Self {
             lines,
+            dropped: 0,
             next: 0,
             flow: Flow::default(),
             hold: Hold::Running,
@@ -176,7 +180,7 @@ impl Stream {
 
     /// The job line of the line at `index` of the stream; an entry line is its restart line's.
     fn job_line(&self, index: usize) -> u32 {
-        let past = index.saturating_sub(self.entry);
+        let past = (index + self.dropped).saturating_sub(self.entry);
         let past = u32::try_from(past).unwrap_or(u32::MAX);
         self.first_line.saturating_add(past)
     }
@@ -344,10 +348,24 @@ impl Stream {
     }
 
     /// Appends `lines` to the end of the stream, as the next lap of a looped frame; they go out
-    /// with the next `fill`, behind what is in flight.
+    /// with the next `fill`, behind what is in flight. The lines GRBL already answered are
+    /// dropped first, so a long loop holds about two laps, never every lap it ran.
     pub fn append(&mut self, lines: Vec<String>) {
+        let answered = usize::try_from(self.flow.answered()).unwrap_or(usize::MAX);
+        let done = answered.saturating_sub(self.dropped).min(self.next);
+        if self.entry == 0 && self.markers.is_empty() && done > 0 {
+            self.lines.drain(..done);
+            self.next -= done;
+            self.dropped += done;
+        }
         self.lines.extend(lines);
         self.finished_at_report = None;
+    }
+
+    /// How many lines the stream holds now (a looped frame drops its answered laps).
+    #[must_use]
+    pub fn held_lines(&self) -> usize {
+        self.lines.len()
     }
 
     /// Whether every line was answered up to the end or up to a tool change's `M0`.

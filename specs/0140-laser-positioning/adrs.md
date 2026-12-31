@@ -45,9 +45,12 @@ a customer answer. One branch `story/laser-positioning`, one PR (customer, 2026-
   `job_write_frame.rs`, `curvyo-editor-wasm/src/session/output/frame.rs`.
 
 **P2. The loop (criteria 1, 3, 4, 7, 8; zc4t decisions 1 to 3, 5).**
-- `curvyo-app/src/connector_frame.rs` keeps the one-shot path. For a loop it holds one
+- `curvyo-app/src/connector_frame.rs` keeps the one-shot path at 0 %. For a loop (and from slice
+  3b for every frame with power above 0) `curvyo-app/src/connector_frame_loop.rs` holds one
   connection per profile, as `connector_jog.rs` does. Its commands are `frame_loop_start`,
-  `frame_loop_replace` (a latest-wins slot), `frame_loop_keep` and `frame_loop_end`.
+  `frame_loop_replace` (a latest-wins slot), `frame_loop_keep`, `frame_loop_end` (the release;
+  the connection stays open and kept alive through the last lap) and `frame_loop_close` (once
+  the state leaves Framing, or as the stop when the footer leaves).
 - The frontend (`frameControls.ts`) sends the keep-alive every 250 ms while the loop runs. After
   every document version change it calls `frame_bytes`, and sends a replacement only when the
   bytes differ. A page cause ("Outside the work area") sends nothing, so the connector keeps the
@@ -56,8 +59,10 @@ a customer answer. One branch `story/laser-positioning`, one PR (customer, 2026-
   cause when `Welcome.frame` is absent. This amends LP3 "never greyed", and the wording is UX's.
 - Files: `curvyo-connector-core/src/machine/{frame,frame_loop,mod}.rs` (`frame_loop.rs` new),
   `message/mod.rs`, `access.rs`, `curvyo-connector-io/src/grbl/{frame,controller/job}.rs`,
-  `fake_controller.rs`, `curvyo-connector-core/src/virtual_grbl/`, `curvyo-app/src/connector_frame.rs`,
-  `frontend/src/lib/frameControls.ts`, `FrameRow.tsx`.
+  `grbl/frame_lap.rs`, `grbl/stream.rs`, `hub/frame_loop.rs`, `hub/setup.rs`, `fake_controller.rs`,
+  `curvyo-app/src/connector_frame_loop.rs`, `frontend/src/lib/frameControls.ts`,
+  `frontend/src/hooks/useFrameLoop.ts`, `FrameRow.tsx`. `virtual_grbl` is unchanged (zc4t
+  decision 5 as amended).
 
 **P3. Coordinate spaces (criteria 9 to 13).** Three spaces and one rule each.
 - **Profile points: machine millimetres** (`MachineMm`, as built). Go to uses `G53`.

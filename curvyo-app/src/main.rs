@@ -272,6 +272,7 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector_frame_loop::connector_frame_loop_replace,
         connector_frame_loop::connector_frame_loop_keep,
         connector_frame_loop::connector_frame_loop_end,
+        connector_frame_loop::connector_frame_loop_close,
         connector_jog::connector_jog_hold,
         connector_jog::connector_jog_keep,
         connector_jog::connector_jog_release,

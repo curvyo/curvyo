@@ -7,6 +7,9 @@ max). If the customer says no to frame power, decision 4 is dropped and nothing 
 Asked by [`specs/0140-laser-positioning`](../../specs/0140-laser-positioning/specification.md)
 criteria 1 to 4, 7 and 8. Amends `specs/0118-machine-control/adrs.md` F3, F4 and F6 and
 [ADR e7py](e7py-open-connector-protocol.md) (an additive `Welcome` field before minors exist).
+Amended 2026-12-31 after the architect review of slice 3a: decisions 1, 3 and 5 and the
+Consequences follow the built code (the lease through the last lap and over every powered frame,
+the connection as holder, `looped` per controller); the decisions themselves stand.
 Follows the held jog of `0118` adrs J8 and the keep-alive of
 [ADR sznq](sznq-jog-points-work-zeros-and-machine-moves.md) decision 4 (`MovePath`).
 
@@ -48,14 +51,20 @@ Options for the power cap:
 
 1. **Wire additions (all optional, all golden in `tests/golden_messages.rs`).**
    - `SubmitJob.looped: bool`: default false, left out when false, kind `Frame` only. A job of
-     kind `Job` with `looped` is refused `Malformed`.
+     kind `Job` with `looped` or `replaces` is answered `Error { Malformed }` (not a
+     `JobRejected`).
    - `SubmitJob.replaces: Option<Uuid>`: a frame for the running looped frame. It is taken only
      from the same peer, on the same connection, while that frame runs. Otherwise it is refused
      `Busy`. A second replacement before the lap end overwrites the first, so the last one wins.
    - New client messages `FrameKeep { job_id }` (the keep-alive) and `FrameLoopEnd { job_id }`
      (the toggle is released: finish the lap, then end).
+   - `replaces`, `FrameKeep` and `FrameLoopEnd` name the loop by its first id; the id of the lap
+     that runs (a replacement's) is taken too. Sender and connection are checked either way.
    - `Welcome.frame: Option<FrameTakes { looped: bool, power_cap_permille: u16 }>`: absent from
-     an older connector. This build sends `{ looped: true, power_cap_permille: 50 }`.
+     an older connector. `looped` is true only for a controller that loops (GRBL and the fake
+     controller, decision 5); Smoothie, LinuxCNC and Duet send false. `power_cap_permille` is 0
+     until `specs/0140` slice 3b and 50 from then on; a cap of 0 means laser-off frames only, and
+     the app greys Frame power.
    - `RejectReason::FramePower`: the frame's `S` is above the cap, laser mode is off or unknown,
      or `$30` is unknown. Only a client that read `Welcome.frame` sends a powered frame, so only
      such a client sees this reason.
@@ -75,8 +84,18 @@ Options for the power cap:
      **(Proposal)**. As with J8, Rust sends no keep-alive of its own.
    - `on_clock` checks the deadline. A late keep-alive, or the close of the loop's connection,
      is the **frame stop** (`stop_frame`: hold, reset, `M5`, `M9`). It never waits for the lap.
-   - `Pause` while `Framing` becomes the frame stop instead of `WrongState` (criterion 3).
-     `Stop`, quit and a closed window reach the same path, because the connection closes.
+   - The lease holds until the stream ends: through the last lap after `FrameLoopEnd` too (the
+     app keeps sending keep-alives until the state leaves `Framing`, then closes). From slice 3b
+     every frame with `S` above 0, looped or not, runs over a held connection under the lease;
+     0 % frames that run once keep today's fresh connection and have none.
+   - A replacement renews the lease, at its `SubmitJob`, at each of its chunks and when it is
+     whole, so a long transfer that holds the app's keep-alives back does not stop the loop.
+   - The holder of a loop is the **connection** that started it (the hub's frame holder), not
+     the client name: a second connection of the same app is answered "Another client holds the
+     frame."
+   - `Pause` while `Framing` becomes the frame stop instead of `WrongState` (criterion 3), for
+     every frame, once or looped. `Stop`, quit and a closed window reach the same path, because
+     the connection closes.
    - Access (`access.rs`, its role-by-mode table and test): `FrameKeep`, `FrameLoopEnd` and a
      `SubmitJob` with `replaces` are taken only from the loop's own peer on its connection; from
      anyone else they are answered `WrongState` and change nothing. A looped `SubmitJob` has the
@@ -111,14 +130,18 @@ Options for the power cap:
      detail ("Outside the travel by 12 mm") in `Status.detail` while it stays `Framing`.
    - After `FrameLoopEnd`, the next `LapWritten` gets no `FrameLap`. The stream then ends as a
      one-shot frame does (`Idle`, `JobFinished`, `end_frame`).
-   - The virtual GRBL, the pty simulator and `fake_controller.rs` implement `LapWritten` and
-     `FrameLap`.
+   - Only the GRBL driver (`grbl/frame_lap.rs`) and `fake_controller.rs` raise `LapWritten` and
+     take `FrameLap`; the driver does the laps, `virtual_grbl` is unchanged. Smoothie, LinuxCNC
+     and Duet announce `looped: false` and frame once.
+   - The driver drops the lines GRBL already answered when it appends a lap, so a long loop holds
+     about two laps of lines.
 
 ## Consequences
 
 - One mechanism, the existing frame slot, carries both the one-shot frame and the loop. A
-  one-shot frame keeps today's fresh connection and has no lease.
-- The app holds one loop connection per profile in `connector_frame.rs`, as `connector_jog.rs`
+  one-shot frame at 0 % keeps today's fresh connection and has no lease; a frame with `S` above
+  0 runs over a held connection under the lease until its stream ends (decision 3).
+- The app holds one loop connection per profile in `connector_frame_loop.rs`, as `connector_jog.rs`
   holds the jog. It also keeps a latest-wins slot for replacements, so a frame older than the
   last change is never sent after a newer one is ready (criterion 4).
 - Frames with power above 0 depend on the controller's `$30` and `$32` being read. A profile

@@ -11,7 +11,7 @@ use super::Hub;
 /// Whether `message` belongs to a looped frame: a looped `SubmitJob`, a replacement, a
 /// keep-alive or the end of the loop.
 #[must_use]
-pub fn is_frame_loop(message: &Message) -> bool {
+pub(crate) fn is_frame_loop(message: &Message) -> bool {
     match message {
         Message::SubmitJob {
             kind: JobKind::Frame,
@@ -25,7 +25,7 @@ pub fn is_frame_loop(message: &Message) -> bool {
 }
 
 impl Hub {
-    /// A message of a looped frame (see [`is_frame_loop`]) from the client `peer` on the
+    /// A message of a looped frame (see `is_frame_loop`) from the client `peer` on the
     /// connection `connection`. The machine's clock is set to now first, so the lease counts
     /// from this message. While a loop is held, another connection's keep-alive, end or
     /// replacement is refused and changes nothing, even under the same client name.

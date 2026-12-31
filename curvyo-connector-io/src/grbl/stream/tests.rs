@@ -170,3 +170,25 @@ fn a_tool_hold_names_the_m6_line_it_stands_at() {
     );
     assert_eq!(stream.hold, Hold::Tool);
 }
+
+#[test]
+fn a_looped_frame_drops_its_answered_laps_and_counts_on() {
+    let lap = lines(&["G1X1", "G1X2", "G1X3"]);
+    let mut stream = Stream::new(lap.clone(), Duration::ZERO);
+    let mut out = Vec::new();
+    for _ in 0..100 {
+        stream.fill(0, &mut out);
+        assert!(stream.all_written());
+        while stream.answer().is_some() {}
+        stream.append(lap.clone());
+    }
+    assert!(
+        stream.held_lines() <= 2 * lap.len(),
+        "{}",
+        stream.held_lines()
+    );
+    stream.fill(0, &mut out);
+    let answered = std::iter::from_fn(|| stream.answer()).last();
+    assert_eq!(answered, Some(303), "the line count runs on across laps");
+    assert!(stream.all_answered());
+}

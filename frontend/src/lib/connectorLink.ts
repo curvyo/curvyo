@@ -111,9 +111,9 @@ export interface LinkEntry {
   /** The machine config versions the connector reads (`Welcome.formats.config`, `specs/bkdk`
    * S2-C13); `null` while unknown or for format 1 only. */
   configFormats: number[] | null;
-  /** The connector loops a frame (`Welcome.frame`, ADR zc4t); false while unknown and from an
-   * older connector, which greys Loop (`specs/0140` LP3). */
-  frameLoop: boolean;
+  /** Whether the connector loops a frame with its controller (`Welcome.frame.looped`, ADR
+   * zc4t); `null` while unknown and from an older connector. Loop greys unless true (`specs/0140` LP3). */
+  frameLoop: boolean | null;
   /** The connection dropped while a job was in flight; the last values stay. */
   lost: boolean;
   held: HeldJob | null;
@@ -212,7 +212,7 @@ const EMPTY: LinkEntry = {
   controller: null,
   canonical: null,
   configFormats: null,
-  frameLoop: false,
+  frameLoop: null,
   lost: false,
   held: null,
   pageJobId: null,
@@ -493,7 +493,7 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
         answer.role && answer.clientName
           ? { role: answer.role, clientName: answer.clientName, ownerLabel: answer.ownerLabel ?? null }
           : get(profileId).session;
-      patch(profileId, { controller: answer.controllerInfo ?? null, canonical: answer.canonical ?? null, configFormats: answer.configFormats ?? null, frameLoop: answer.frameLoop ?? false, session, discarded: null });
+      patch(profileId, { controller: answer.controllerInfo ?? null, canonical: answer.canonical ?? null, configFormats: answer.configFormats ?? null, frameLoop: answer.frameLoop ?? null, session, discarded: null });
       setStatus(profileId, answer.status);
       void host.invoke("connector_watch", { profileId, address }).catch(() => undefined);
     } else if (answer.kind === "failed") {

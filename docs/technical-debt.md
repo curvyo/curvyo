@@ -4904,3 +4904,19 @@ then a test did not compile).
   deceleration, so the 20 s is not reached; if it were (a board that never shows `paused`), no `M0` goes out and the board stands
   paused, not moving. No production change.
   Resolution: let the double's `M25` drop the queued blocks as RRF does (core crate, with its own tests), then re-run D3.
+
+- **Sizes 0140 slices 3a and 4 grew (architect review of 3a, 2026-12-31).** The looped frame adds two messages, three events, one
+  command and the `Welcome.frame` capability to modules that were already over 500 lines (the rows above give their history):
+  `curvyo-connector-core/src/message/mod.rs` (939, was 915), `curvyo-connector-io/src/session.rs` (813, was 797),
+  `curvyo-connector-io/src/hub.rs` (745, was 736) and `curvyo-connector-core/src/machine/event.rs` (546, was 519). The slice's own
+  rules are in new modules (`machine/frame_loop.rs`, `grbl/frame_lap.rs`, `hub/frame_loop.rs`, `curvyo-app/src/connector_frame_loop.rs`);
+  `fake_controller.rs` went back under 500 (407) by moving its tests to `fake_controller/tests.rs`. `Hub::new` keeps
+  `#[allow(clippy::too_many_lines)]` (101 lines: one initialiser per field of the hub's state, the frame holder added one).
+  Resolution: split each with the next change in that file; no behaviour change.
+
+- **A loop's replacement may run a few laps late on a real GRBL (0140 criterion 4, architect review of 3a, 2026-12-31).** The GRBL
+  driver appends the next lap as soon as the last line of a lap is written (`grbl/frame_lap.rs`), so GRBL's planner (about 15
+  moves) and its 128-byte input buffer can hold up to about three rectangle laps ahead; a replacement then starts after those,
+  not at the end of the lap that runs. The simulator plans nothing ahead, so it cannot show this, and no board was measured.
+  Resolution: measure on a real GRBL; if too slow, hold the next lap back by the planner's free blocks (`Bf:` in the status
+  report) so at most one lap waits.

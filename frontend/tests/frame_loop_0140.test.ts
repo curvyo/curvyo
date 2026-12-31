@@ -26,8 +26,12 @@ const entry = (s: StatusMessage | null, extra: Partial<LinkEntry> = {}): LinkEnt
 });
 const framing = status({ name: "Framing" });
 
-test("Loop greys only for a connector that answered without the loop", () => {
+test("Loop greys for a connector without the loop and for a controller that does not loop", () => {
   assert.equal(loopCause(entry(status({ name: "Idle" }))), "Needs a newer connector");
+  const smoothie = { name: "Smoothieware", firmware: "edge" } as LinkEntry["controller"];
+  assert.equal(loopCause(entry(status({ name: "Idle" }), { frameLoop: false, controller: smoothie })), "Not for Smoothieware yet");
+  assert.equal(loopCause(entry(status({ name: "Idle" }), { frameLoop: false })), "Not for this controller yet");
+  assert.equal(loopCause(entry(status({ name: "NoController" }), { frameLoop: false })), null);
   assert.equal(loopCause(entry(status({ name: "Idle" }), { frameLoop: true })), null);
   // Before the first answer nothing is known: no cause yet, Frame is greyed by its own.
   assert.equal(loopCause(entry(null)), null);

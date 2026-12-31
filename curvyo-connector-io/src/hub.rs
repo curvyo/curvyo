@@ -6,7 +6,7 @@ mod change_rules;
 mod cloud;
 pub(crate) use change_rules::job_in_hand;
 pub use cloud::HandOver;
-pub use frame_loop::is_frame_loop;
+pub(crate) use frame_loop::is_frame_loop;
 mod credentials;
 mod exit;
 mod fire;
@@ -264,7 +264,9 @@ fn machine_for(choice: &ControllerChoice, start_rule: StartRule, require_home: b
 impl Hub {
     /// A hub in foreground mode, and the receiver of its terminal notices (one line each).
     #[must_use]
-    #[allow(clippy::too_many_lines)] // one line per field of the hub's state
+    // One field initialiser per line of the hub's state (the lint counts 101 lines): split
+    // into helpers it would only move the struct literal, so the allow stays (`specs/0140` PR).
+    #[allow(clippy::too_many_lines)]
     pub fn new(settings: HubSettings, started: Instant) -> (Self, Receiver<String>) {
         let (notices, receiver) = channel();
         let rule = if settings.require_local_start {

@@ -205,9 +205,9 @@ export type TestAnswer =
       /** `Welcome.formats.config`: the machine config versions the connector reads (`specs/bkdk`
        * S2-C13); absent for format 1 only. */
       configFormats?: number[] | null;
-      /** `Welcome.frame.looped`: the connector loops a frame (`specs/0140`, ADR zc4t); absent
-       * or false from an older connector. */
-      frameLoop?: boolean;
+      /** `Welcome.frame.looped`: the connector loops a frame with its controller (`specs/0140`,
+       * ADR zc4t); false for a controller that does not, absent or null from an older connector. */
+      frameLoop?: boolean | null;
     }
   /** A connector in maintenance mode, reached without a pairing (`specs/0128` UX notes 8.4). */
   | { kind: "maintenance"; protocol: number; version: string; fingerprint: string; closesInS: number; ports: string[] }

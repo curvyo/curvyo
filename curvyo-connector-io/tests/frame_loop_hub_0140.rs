@@ -25,11 +25,16 @@ fn ms(n: u64) -> Duration {
 }
 
 fn hub(dir: &tempfile::TempDir, started: Instant) -> Hub {
+    hub_at(dir, started, 20)
+}
+
+/// A hub whose fake controller runs `lines_per_second`.
+fn hub_at(dir: &tempfile::TempDir, started: Instant, lines_per_second: u32) -> Hub {
     let (hub, _notices) = Hub::new(
         HubSettings {
             state_dir: dir.path().to_owned(),
             controller: ControllerChoice::Fake(FakeSettings {
-                lines_per_second: 20,
+                lines_per_second,
                 alarm_at_line: None,
             }),
             require_local_start: false,
@@ -220,7 +225,7 @@ fn c3_stop_from_a_fresh_connection_ends_the_loop() {
 }
 
 #[test]
-fn c1_the_release_finishes_the_lap_and_the_connection_may_close() {
+fn c1_c3_the_release_finishes_the_lap_under_the_lease_and_then_frees_the_connection() {
     let dir = tempfile::tempdir().unwrap();
     let t0 = Instant::now();
     let hub = hub(&dir, t0);
@@ -230,13 +235,81 @@ fn c1_the_release_finishes_the_lap_and_the_connection_may_close() {
     let peer = Peer::new("Laptop", Role::Owner);
     let end = Message::FrameLoopEnd { job_id: id };
     assert!(hub.frame_loop_on(MINE, end, &peer, t0 + ms(600)).is_empty());
-    hub.frame_loop_gone(MINE, t0 + ms(600));
-    assert_eq!(
-        hub.state(),
-        State::Framing,
-        "the lap is finished, not stopped"
-    );
-    hub.tick(t0 + ms(5_000));
-    hub.tick(t0 + ms(5_100));
+    // The app keeps the last lap alive until the state leaves Framing, then closes.
+    let mut t = 750;
+    while hub.state() == State::Framing {
+        assert!(t < 5_000, "the last lap ends");
+        hub.tick(t0 + ms(t));
+        assert!(keep(&hub, MINE, id, t0 + ms(t)).is_empty() || hub.state() != State::Framing);
+        t += 250;
+    }
+    hub.tick(t0 + ms(t + 100));
+    assert_eq!(hub.state(), State::Idle, "finished, not stopped");
+    hub.frame_loop_gone(MINE, t0 + ms(t + 200));
     assert_eq!(hub.state(), State::Idle);
+}
+
+#[test]
+fn c3_a_lost_connection_in_the_last_lap_is_the_frame_stop() {
+    let dir = tempfile::tempdir().unwrap();
+    let t0 = Instant::now();
+    let hub = hub(&dir, t0);
+    let id = Uuid::from_u128(1);
+    send(&hub, (MINE, id), FRAME, (true, None), t0);
+    run_kept(&hub, MINE, id, (t0, 250, 500));
+    let peer = Peer::new("Laptop", Role::Owner);
+    let end = Message::FrameLoopEnd { job_id: id };
+    assert!(hub.frame_loop_on(MINE, end, &peer, t0 + ms(600)).is_empty());
+    hub.frame_loop_gone(MINE, t0 + ms(650));
+    hub.tick(t0 + ms(700));
+    hub.tick(t0 + ms(800));
+    assert_ne!(hub.state(), State::Framing, "the close stops the last lap");
+}
+
+#[test]
+fn c3_a_silent_app_in_the_last_lap_is_stopped_by_the_lease() {
+    let dir = tempfile::tempdir().unwrap();
+    let t0 = Instant::now();
+    // Two lines a second: one lap takes 4 s, the last lap outlives the lease.
+    let hub = hub_at(&dir, t0, 2);
+    let id = Uuid::from_u128(1);
+    send(&hub, (MINE, id), FRAME, (true, None), t0);
+    run_kept(&hub, MINE, id, (t0, 250, 500));
+    let peer = Peer::new("Laptop", Role::Owner);
+    let end = Message::FrameLoopEnd { job_id: id };
+    assert!(hub.frame_loop_on(MINE, end, &peer, t0 + ms(510)).is_empty());
+    let mut stopped = false;
+    for t in (550..=1_600).step_by(50) {
+        hub.tick(t0 + ms(t));
+        if hub.state() != State::Framing {
+            stopped = true;
+            break;
+        }
+    }
+    assert!(stopped, "the lease ends the last lap long before its 4 s");
+}
+
+#[test]
+fn c1_a_controller_that_does_not_loop_announces_no_loop() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _notices) = Hub::new(
+        HubSettings {
+            state_dir: dir.path().to_owned(),
+            controller: ControllerChoice::None,
+            require_local_start: false,
+            connector_name: "Test".into(),
+            spki: SpkiHash::of_spki_der(b"test"),
+        },
+        Instant::now(),
+    );
+    assert!(matches!(
+        hub.welcome(),
+        Message::Welcome {
+            frame: Some(FrameTakes {
+                looped: false,
+                power_cap_permille: 0
+            }),
+            ..
+        }
+    ));
 }

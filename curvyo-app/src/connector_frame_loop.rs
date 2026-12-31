@@ -1,10 +1,11 @@
 //! The looped frame (`specs/0140` slice 3a, adrs P2, ADR zc4t): one connection per profile,
 //! opened by a Frame press with Loop on and kept alive by the webview's own calls, that carries
-//! the newest replacement and closes on the release. Rust sends no keep-alive of its own, so a
-//! frozen webview or a closed app stops the loop at the connector.
+//! the newest replacement and the release, and stays open through the last lap until the
+//! webview closes it. Rust sends no keep-alive of its own, so a frozen webview or a closed app
+//! stops the frame at the connector, its last lap too.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -32,6 +33,8 @@ struct LoopLink {
     /// Counts the replacements asked; one that a newer one overtook before it went out is
     /// dropped, so no frame older than the last change is sent after a newer one is ready.
     wanted: AtomicU64,
+    /// The release went out: the lap that runs is the last, nothing replaces it.
+    released: AtomicBool,
 }
 
 /// The open loops, by profile.
@@ -65,6 +68,7 @@ impl FrameLoops {
                     connection: Mutex::new(connection),
                     loop_id,
                     wanted: AtomicU64::new(0),
+                    released: AtomicBool::new(false),
                 };
                 self.map().insert(profile_id.to_owned(), Arc::new(link));
                 CommandAnswer::Done
@@ -76,7 +80,10 @@ impl FrameLoops {
     /// The frame `text` replaces the loop's at its next lap end; a replacement that a newer one
     /// overtook is dropped unsent (`Done`). Without a loop, `WrongState`.
     pub(crate) fn replace(&self, profile_id: &str, text: &str) -> CommandAnswer {
-        let Some(link) = self.get(profile_id) else {
+        let Some(link) = self
+            .get(profile_id)
+            .filter(|l| !l.released.load(Ordering::SeqCst))
+        else {
             return CommandAnswer::WrongState;
         };
         let mine = link.wanted.fetch_add(1, Ordering::SeqCst) + 1;
@@ -127,12 +134,16 @@ impl FrameLoops {
         }
     }
 
-    /// The release: `FrameLoopEnd` at once (the connector finishes the lap), then the
-    /// connection closes. No loop answers `Done`.
+    /// The release: `FrameLoopEnd` at once (the connector finishes the lap). The connection
+    /// stays open, kept alive, until the webview closes it once the state leaves Framing. No
+    /// loop answers `Done`.
     pub(crate) fn end(&self, profile_id: &str) -> CommandAnswer {
-        let Some(link) = self.map().remove(profile_id) else {
+        let Some(link) = self.get(profile_id) else {
             return CommandAnswer::Done;
         };
+        if link.released.swap(true, Ordering::SeqCst) {
+            return CommandAnswer::Done;
+        }
         let mut connection = link
             .connection
             .lock()
@@ -140,11 +151,26 @@ impl FrameLoops {
         let sent = connection.send(&Message::FrameLoopEnd {
             job_id: link.loop_id,
         });
-        connection.close();
-        match sent {
+        match sent.and_then(|()| crate::connector_jog::drain(&mut connection)) {
             Ok(()) => CommandAnswer::Done,
-            Err(e) => CommandAnswer::from_error(e),
+            Err(e) => {
+                drop(connection);
+                self.map().remove(profile_id);
+                CommandAnswer::from_error(e)
+            }
         }
+    }
+
+    /// The loop's connection closes: after its last lap ended, or as the frame stop when the
+    /// footer leaves while it runs. No loop answers `Done`.
+    pub(crate) fn close(&self, profile_id: &str) -> CommandAnswer {
+        if let Some(link) = self.map().remove(profile_id) {
+            link.connection
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .close();
+        }
+        CommandAnswer::Done
     }
 }
 
@@ -221,7 +247,7 @@ pub(crate) fn connector_frame_loop_keep(
     connector.frame_loops.keep(&profile_id)
 }
 
-/// The Loop toggle was released: the lap that runs is the last.
+/// The Loop toggle was released: the lap that runs is the last, kept alive still.
 #[tauri::command(async)]
 #[allow(clippy::needless_pass_by_value)]
 pub(crate) fn connector_frame_loop_end(
@@ -229,6 +255,16 @@ pub(crate) fn connector_frame_loop_end(
     profile_id: String,
 ) -> CommandAnswer {
     connector.frame_loops.end(&profile_id)
+}
+
+/// The loop's connection closes (the state left Framing, or the footer left).
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn connector_frame_loop_close(
+    connector: State<'_, ConnectorState>,
+    profile_id: String,
+) -> CommandAnswer {
+    connector.frame_loops.close(&profile_id)
 }
 
 #[cfg(test)]
@@ -298,13 +334,31 @@ mod tests {
         assert_eq!(loops.keep("p"), CommandAnswer::Done);
         assert_eq!(open(&server, &record).1, JobState::Framing);
         assert_eq!(loops.end("p"), CommandAnswer::Done);
-        // After the release nothing is held here; the connector finishes the lap by itself.
-        assert_eq!(loops.keep("p"), CommandAnswer::WrongState);
+        // After the release the last lap is kept alive here until it ends; nothing replaces it.
         assert_eq!(loops.replace("p", MOVED), CommandAnswer::WrongState);
         assert_eq!(loops.end("p"), CommandAnswer::Done);
         let until = Instant::now() + CONNECT_TIMEOUT;
         while open(&server, &record).1 == JobState::Framing {
             assert!(Instant::now() < until, "the last lap ended");
+            assert_eq!(loops.keep("p"), CommandAnswer::Done);
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(loops.close("p"), CommandAnswer::Done);
+        assert_eq!(loops.keep("p"), CommandAnswer::WrongState);
+        assert_eq!(open(&server, &record).1, JobState::Idle);
+    }
+
+    #[test]
+    fn c3_closing_in_the_last_lap_is_the_frame_stop() {
+        let (server, _dir, record) = rig();
+        let loops = FrameLoops::default();
+        let (connection, _) = open(&server, &record);
+        assert_eq!(loops.start("p", connection, FRAME), CommandAnswer::Done);
+        assert_eq!(loops.end("p"), CommandAnswer::Done);
+        assert_eq!(loops.close("p"), CommandAnswer::Done);
+        let until = Instant::now() + CONNECT_TIMEOUT;
+        while open(&server, &record).1 == JobState::Framing {
+            assert!(Instant::now() < until, "the close stopped the last lap");
         }
     }
 
