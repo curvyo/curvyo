@@ -11,6 +11,12 @@
     "automergeType": "pr",
     "automergeStrategy": "rebase",
     "platformAutomerge": false,
+    "description": [
+        "constraints.npm stays below 12: npm 12 refuses the registry tarball of a package with bundleDependencies (@tailwindcss/oxide-wasm32-wasi) with EALLOWREMOTE when it only writes the lock file (npm/cli#9800), so no frontend lock file update got a branch. CI installs with the npm of Node 22. Lifted when npm fixes it."
+    ],
+    "constraints": {
+        "npm": "<12"
+    },
     "customManagers": [
         {
             "description": "The vendored machine database (specs/cac8, ADR 5wxg): a new release tag is a PR that runs scripts/update_machine_database.py; it never merges by itself.",
