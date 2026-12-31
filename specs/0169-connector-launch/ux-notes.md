@@ -1,5 +1,8 @@
 # 0169 Connector launch: UX notes
 
+> **Amended by `specs/0177` (criteria 58 to 60):** criterion 7 holds for Listen port, Reachable and Announce only, every
+> other row is applied at once while the connector runs; criterion 27's Copy form is the browser's only.
+
 ux-engineer, 2026-12-01. Covers `specification.md` (criteria 1 to 25) with the customer's answers 486 A, 487 A, 488 B and the decision of 2026-12-01 that every setting lives in the connector's `connector.toml` (the app writes the file and starts the connector, which reads it). Checked against `specs/0064-machine-connector/ux-notes.md` (Connector group), `specs/0118-machine-control/ux-notes.md` (Machine controls footer, section 9), `docs/design-drafts/2026-11-machine-families/ux-unify.md` §4.1 to 4.5 (the Connection group now lives in the machine's body in the **Machines tab**, no longer in a page's Machine block), the built `frontend/src/components/workbench/MachineBody.tsx` (`ConnectionGroup`), `ConnectorGroup.tsx`, `MachinesTab.tsx`, `InlinePickList.tsx`, `ShareInviteJoin.tsx`, `curvyo-connector-core/src/config.rs`, `curvyo-connector-server/src/args.rs`, and `docs/design-system.md` (rows "Connector group (`0064`)", "Machine block (profile picker)", "Hidden, not disabled", "Properties panel: File tab" Inline check; conventions "No notice after a success", "Bar overflow", "Inline confirm", "Armed action"). Customer rules applied: no popups and no dialog of our own, labels name a control or a state only, no operating tips or hint labels (2026-10-16), no notice after a success (2026-10-31). Choices marked (Proposal) are vetoable at the demo; section 13 lists them as L1 to L16.
 
 ## 1. Where it lives

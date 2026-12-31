@@ -26,9 +26,13 @@ connector's host is needed after the install. The serial port itself is covered 
    leaves the list and the form is read-only; `systemctl restart curvyo-connector` opens the
    window again. `curvyoctl` does the same from a shell (below).
 
+   A connector with several machines announces itself once, not once for each machine, and says
+   nothing about its machines: Find connectors lists it once, and the app reads its machines over
+   the paired connection. `advertise` is the connector's.
+
 The unit runs under `DynamicUser=yes`; its state lives in `/var/lib/curvyo-connector`
-(`StateDirectoryMode=0700`): `connector.toml`, `identity.pem`, `clients.json`, `jobs.log`,
-`admin.log` and `lock`. A value set in `connector.toml` wins over a flag; there is no other
+(`StateDirectoryMode=0700`): `connector.toml`, `identity.pem`, `clients.json`, `admin.log`,
+`lock` and the machine's folder `machines/<id>/` ([below](#configuration-format-and-the-state-directory)). A value set in `connector.toml` wins over a flag; there is no other
 configuration file.
 
 ## Groups
@@ -79,11 +83,32 @@ A second computer becomes an owner with `curvyoctl login 192.168.1.20 --code <co
 from `curvyoctl pair --name <any name> --owner` on the first one; the second computer is listed as
 `curvyoctl@<its host name>`.
 
+## Several machines
+
+A connector runs the machines of the `[[machines]]` list in `connector.toml`. The commands about one
+machine take `--machine <name|id>`, before or after the command: `status`, `confirm-start`, `stop`,
+`unlock`, `jobs`, `points`, `goto`, `hook`, `jog`, `settings`, `tools` and `fixed`. With one machine
+it is not needed.
+
+```text
+curvyoctl status                          # every machine: name, id, kind, state, job, lines
+curvyoctl status --machine Router
+curvyoctl --machine Router stop
+curvyoctl tools apply table.json --machine Router
+```
+
+With several machines, `status` without `--machine` prints all of them; every other command about a
+machine refuses with "Name a machine with --machine" and the names. A name is matched without regard
+to case. The other commands are about the connector and refuse `--machine`; `<connector>` and
+`--connector` name the connector. `get-config` and `apply-config` carry the whole list: an entry
+matches by `id`, without one by name; a dropped entry removes its machine and a new one adds one.
+`log verify` checks `admin.log` and the job log of every machine.
+
 ## A fixed machine
 
 A connector built into one machine (a mill's embedded Linux) can be fixed to it. On the connector's
-own computer run `curvyoctl fixed on`, or put `fixed = true` into `connector.toml` (format 10).
-From then on the connector refuses a change of what it is: its name and the whole `[controller]`
+own computer run `curvyoctl fixed on` (with `--machine <name>` when it runs several), or put `fixed = true` under the machine in `connector.toml`.
+From then on the connector refuses a change of what it is: the machine's name and its whole `[machines.controller]`
 table except `homing_timeout_s`, that is the kind, the port or host, the baud rate and the Laser or
 Mill flag. The refusal is `InvalidConfig` naming the field ("controller.baud: fixed to this machine
 at the connector"), and the whole message is refused, so nothing is half done.
@@ -97,7 +122,7 @@ The mark is set and lifted only on the connector's own computer, with `curvyoctl
 editing the file: the app, also the one on that computer, and `curvyoctl` from another computer are
 refused. Each change is one `config-changed` line in `admin.log`. An older connector refuses the
 file as written by a newer version. A reset deletes the mark with the rest of the state. The app notices a mark set while it is open
-at its next read (Test connection, reconnect). Lifting the mark keeps `format = 10`.
+at its next read (Test connection, reconnect).
 
 ## Network machines (`grbl-tcp`): read this first
 
@@ -121,7 +146,7 @@ Wi-Fi, `specs/0173-connector-network`) is reached over plain TCP. **Warning:**
 
 While a job runs or waits for its start, the connector takes further jobs into a list of at most
 20 jobs and 256 MiB together; owners reorder it and press Start, members add and remove their own
-jobs. The list is kept in `<state dir>/jobs/` and comes back after a restart: a job that ran shows
+jobs. The list is kept in `<state dir>/machines/<id>/jobs/` and comes back after a restart: a job that ran shows
 "Interrupted at line <n>" and is never restarted by itself. A job is on disk a moment after the
 connector answered that it holds it, so a crash in that moment loses it. The waiting texts also
 stay in RAM (about 320 MiB at most); a Pi needs 512 MB.
@@ -129,7 +154,7 @@ stay in RAM (about 320 MiB at most); a Pi needs 512 MB.
 ## Maintenance tasks
 
 The connector counts the time its jobs ran (a pause and Frame, Jog and Home do not count) into the
-maintenance tasks its owners add in the app, and keeps them in `<state dir>/service.json` (mode
+maintenance tasks its owners add in the app, and keeps them in `<state dir>/machines/<id>/service.json` (mode
 0600). It is written when a job stops, whenever a task changes and once a minute while a job runs,
 so a power cut loses at most a minute of counting. A job exported as a file and run elsewhere is
 not counted. A file that cannot be read is moved to `service.json.damaged`, the connector starts
@@ -155,7 +180,7 @@ measured" until the next job that can.
 
 An air pump (or another add-on) can be driven from the connector's host by a **hook**, a program
 root installs in `/usr/lib/curvyo-connector/hooks/` or `/etc/curvyo-connector/hooks/` and an owner
-enables by name in `connector.toml` (`[[addons]]`, configuration format 4). The shipped
+enables by name in `connector.toml` (`[[machines.addons]]`). The shipped
 `pwm-sysfs` hook is the binary `curvyo-hook-pwm-sysfs`; install it with
 `sudo install -o root -g root -m 0755 curvyo-hook-pwm-sysfs /usr/lib/curvyo-connector/hooks/pwm-sysfs`.
 The contract, the trust rule and the Raspberry Pi PWM setup are in
@@ -207,7 +232,7 @@ pair the others again.
 
 ## The logs and `curvyoctl log verify`
 
-`admin.log` and `jobs.log` are append only and hash-chained: each line written since this version
+`admin.log` and the `jobs.log` of each machine (`machines/<id>/jobs.log`) are append only and hash-chained: each line written since this version
 ends with ` n=<n> prev=<SHA-256 of the line before>`, after one header line `#chain v1 id=...`.
 Older lines stay before the header, unchained. On the host,
 `sudo curvyoctl log verify --state-dir /var/lib/private/curvyo-connector` (the default is
@@ -224,7 +249,7 @@ cloud server sees and the app's rows are in [The connector through the cloud](co
 
 ## The machine config
 
-`machine-config.json` in the state directory is the config the connector translates canonical jobs with (heights, tool-change
+`machine-config.json` in the machine's folder (`machines/<id>/`) is the config the connector translates canonical jobs with (heights, tool-change
 description, program lines; `specs/bkdk-canonical-machine-interface`, ADR x7wr). An owner stores it with `SetMachineConfig`, any paired
 client reads it with `GetMachineConfig`; every store is one `admin.log` line `machine-config-set` with the client and the file's
 SHA-256 (`base`). The file is written atomically (a temporary file, then a rename) and never edited by hand: a file that is not JSON or
@@ -235,7 +260,7 @@ re-pairing; delete it by hand to forget them.
 
 ## The tool table
 
-`tool-table.json` in the state directory is the machine's tool table (tool number, library link, pocket, length, cutting values;
+`tool-table.json` in the machine's folder is the machine's tool table (tool number, library link, pocket, length, cutting values;
 `specs/cac8-machine-follows-the-controller`, ADR nht4). An owner stores it with `SetToolTable`, any paired
 client reads it with `GetToolTable`; every store is one `admin.log` line `tool-table-set` with the client and the file's SHA-256 (`base`). The file is
 written atomically and never edited by hand: a file that is not JSON or breaks a rule of its format is kept as
@@ -249,3 +274,39 @@ left as it is and read as "needs a newer Curvyo". **Reset keeps this file** as w
 `curvyo-connector-server --reset --state-dir /var/lib/curvyo-connector` does the same while the
 service is stopped. If every owner credential is lost on every computer, the only way back is that
 host-side reset.
+
+## Configuration format and the state directory
+
+`connector.toml` is written in **format 12**: the connector's own keys (`name`, `owner`, `listen`,
+`log_level`, `advertise`) at the top and each machine under `[[machines]]` with `name`,
+`require_home`, `fixed` and its `[machines.controller]`, `[[machines.addons]]`, `[machines.locks]`
+and `[[machines.inputs]]`. A file may list several machines or none. Two machines on one device (the
+same port under any of its names, the same address, the same USB device) are refused with both names.
+Files of format 1 to 11 are still read (their one machine is named after the connector) and
+are not rewritten until something changes. The connector writes each machine's `id` into the file; an
+id is never given again, and one from `removed/` is refused.
+
+A serial port the connector writes gets the name that stays with the adapter: `/dev/serial/by-id/...`
+when the adapter has a serial number of its own, else `/dev/serial/by-path/...` (the USB socket). A port
+you do not change is left as it is written, except once: the change that turns a file of format 1 to
+11 into format 12 gives its port the stable name when the adapter is plugged in.
+
+What belongs to the machine lives in `machines/<id>/`: `machine.json` (name and controller kind),
+`jobs/`, `jobs.log`, `service.json`, `machine-config.json`, `tool-table.json`, `backups/` and
+`linuxcnc/`. A state directory of an older version is moved there once at the first start; a stopped
+move finishes at the next one. A reset keeps `machine-config.json` and `tool-table.json` in the
+folder. If the connector had one machine, the next setup's machine takes them over (of several the one
+of its name, else the first); if it had several, only a machine of the same name does, then or later.
+
+`running.json` exists while the connector runs: the address it is bound to and whether it announces
+itself. A changed `listen` or `advertise` counts from the next start, and this file tells the app on the
+same computer what is in use until then. A file left by a crash is ignored; do not edit it.
+
+**Machines come and go while the connector runs.** An owner's app adds, renames and removes them;
+the other machines and their jobs go on. A rename changes the name only: id, folder and paired apps
+stay. A machine with a job, with waiting jobs or in motion is not removed. Each change is one
+`admin.log` line (`machine-added`, `machine-renamed`, `machine-removed`). A removed machine's config,
+tool table and `backups/` go to `removed/<id>/`, which the connector never reads again and a Reset
+deletes; its queue, job log and tasks are deleted, and the log line carries the last head of its job
+log. A machine deleted by hand from `connector.toml` is treated the same at the next start (address
+`local file`). With several machines the journal's lines about one begin with its name.

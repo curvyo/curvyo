@@ -194,3 +194,21 @@ never end a job silently), and the reach of a spawn command in a webview app.
 > nothing is published (workflow artifacts only). AppImage is not built: decision 1's copy to
 > `<app data>/connector-bin/<version>/` is still open. The dev start (`cargo tauri dev`) builds the connector into
 > `target/<profile>` next to the dev app (`frontend/scripts/tauri-dev.mjs`).
+
+## Note 2026-12-30: several machines (ADR r7rs, accepted 2026-12-31)
+
+ADR [r7rs](r7rs-several-machines-on-one-connector.md): the Start form writes format 12 with one machine, and edits only the machines it shows. While the local connector
+runs, Add, Rename and Remove go over its protocol; while it is stopped, the same edit function changes `connector.toml`
+under the state lock. Decision 7's Require Home belongs to a machine. The pairing record of this computer is unchanged.
+
+## Note 2026-12-31: a running local connector is changed at once (Frage fy9f A)
+
+Decided for spec `0177` (criteria 58 to 60, build note MM17 in its `adrs.md`):
+
+- **Decision 4** said "restart only, no live `ApplyConfig`". The form of a running connector gets Apply: the app sends
+  `EditConfig` as its owner, and only a machine whose controller changed reconnects. The app writes `connector.toml` only
+  while it can take the state lock, that is, while the connector is stopped. Draft and Start stay for that case.
+- **Still at the next start:** `listen` (Listen port, Reachable) and `advertise`. They are written at once.
+- **Decision 6** said `Hello` on the configured port. The connector writes `running.json` with the address it listens on,
+  valid while the lock is held. Status, Stop and Apply use that port, else the one of `connector.toml`.
+- **Decision 5** stands: an app that is not owner of the running connector gets a read-only form.

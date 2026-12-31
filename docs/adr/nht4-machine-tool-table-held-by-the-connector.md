@@ -157,3 +157,8 @@ The code was read on `story/cac8-tool-table` at `14101bba3`, together with the c
   still checks every run against the changer.
 - Swapping pockets from the table edits the machine config. Each such edit is one `SetMachineConfig` in `admin.log`.
 - The cutting-value ranges are copied into `connector-core` and guarded by a test (`docs/technical-debt.md`).
+
+## Note 2026-12-30: several machines (ADR r7rs, accepted 2026-12-31)
+
+ADR [r7rs](r7rs-several-machines-on-one-connector.md): the tool table is one per machine, in `machines/<id>/tool-table.json`. Reset keeps it with the machine's name.
+Remove sets it aside in `removed/<id>/`, where nothing reads it (Frage f4j7 B).

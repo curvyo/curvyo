@@ -9,6 +9,18 @@ Most entries are costs an accepted ADR chose to pay; some are shortcuts a featur
 (each names its slice). An entry is removed when its resolution lands, or stays with the note that
 it is accepted for good.
 
+## Two USB adapters without a serial number are told apart by their socket only (`specs/0177-connector-multi-machine`, ADR r7rs decision 6, 2026-12-30)
+
+Many cheap adapters (CH340) have no serial number. The connector then stores the `/dev/serial/by-path/` name, which means
+the USB socket. A restart no longer swaps two machines, but swapping their plugs does, and a job then goes to the wrong
+machine. Moving one plug gives "Port not found" until the port is picked again. Adapters that all ship with the same serial
+number are treated alike, but only when both are plugged in while the port is saved: a twin plugged in later can take over
+the `by-id` name of the first. Two cutters of the same model on `gpgl-usb`
+cannot be told apart at all, so only one may be on a connector (criterion 15). On macOS and Windows the port name is kept
+as the system gives it. GRBL reports no identity of its own, so a check on connect would not catch two boards of one kind.
+**Resolution:** none planned. A name the maker writes to the board could be compared on connect once somebody asks (GRBL's
+`$I=` text is a candidate, not checked for the supported firmware).
+
 ## The tool table copies the library's step-down range and name limit (`specs/cac8-machine-follows-the-controller` slice 4, ADR nht4, 2026-12-27)
 
 `curvyo-connector-core::tool_table` checks a row's step-down (0.1 to 25 mm) and name (1 to 40 characters) with its own
@@ -59,20 +71,6 @@ macOS signing and notarising of the connector with the app, Windows signing with
 GitHub Release are not built and are the customer's decision. **Resolution:** the copy in the app when AppImage is wanted; the
 signing steps in `release.yml` once certificates exist.
 
-## `curvyo-app/src/connector.rs` is over 1000 lines (`specs/crx6` slice 1, CLAUDE.md §5, 2026-12-21)
-
-The file was 971 lines on `main` before crx6 and is 1039 now; §5 says ~500. The cut: the pairing and Test commands go into
-`connector_pairing.rs`, the watch block into `connector_watch.rs`, and the tests into a `#[path]` file; no behaviour changes.
-**Resolution:** a `refactorer` chore after the crx6 slices, not inside a story PR.
-**2026-12-24:** 1152 lines after x0k2 (its `SetJobReference` and `Continue` arms added 88). Same resolution.
-
-## `curvyo-app/src/connector_local_run.rs` (505 lines) and `connector_setup.rs` (532 lines) are over ~500 (`specs/crx6` slice 2, CLAUDE.md §5, 2026-12-21)
-
-Both grew by the fixed-machine checks of slice 2; no cheap behaviour-preserving move brought them under ~500 inside the slice
-(`curvyo-connector-io/src/hub/setup.rs` was split: `hub/change_rules.rs`). The cut: the start-time checks of `connector_local_run.rs`
-and the view builders of `connector_setup.rs` go into sibling modules; no behaviour changes.
-**Resolution:** a `refactorer` chore after the crx6 slices, with `connector.rs` above.
-
 ## A failed token save after a first setup leaves a connector owned by a token nobody holds (`specs/crx6` slice 1, ADR 0071, 2026-12-21)
 
 The token comes back once, with `ConfigApplied`, and the first applier becomes owner. When storing it fails after the apply
@@ -84,8 +82,7 @@ change, a customer decision).
 ## The Machine pane's Settings tab is slice 1 only (`specs/3q0n` slice 1, ADR fv64 and me2y, 2026-12-13)
 
 Accepted gaps: (1) `curvyoctl settings` names the connector with `--connector <name>` (the other
-verbs take it as a positional, which would clash with the keys); the spec's `--machine` (several
-machines on one connector) is absent until `specs/0177` is built; (2) no value locks, no
+verbs take it as a positional, which would clash with the keys); (2) no value locks, no
 `Locked` outcome and no client kind in `Hello` (slice 2, ADR xw54); (3) the profile fill (rapid,
 acceleration, laser mode, max power, bed size) exists for the laser profile only, a CNC profile has
 no such fields yet; (4) Read stays offered in an alarm, because GRBL answers `$$` there and the
@@ -3869,7 +3866,7 @@ record; the key store cannot keep a deleted record, so a durable mark would be a
 
 ## Locks have gaps in their first version (`3q0n` slice 2)
 
-- **Per connector, not per machine.** Locks live in `connector.toml` (config format 5) for the one controller of the connector; when `specs/0177` gives a connector several machines they move into each machine's section, and "a reset of one machine removes only its locks" (S2-C10, second half) is built and tested then.
+- **A reset of one machine** (S2-C10, second half: it removes only its locks) does not exist; locks are kept per machine since `specs/0177`, and a machine that is removed takes its own with it.
 - **Foreground mode** holds locks in memory only; they end with the program.
 - **The test-run level and calibration** do not exist yet; they will send `WriteSettings` and meet the same check in the hub (S2-C3, S2-C12 name them), their own tests come with slices 4b and 11.
 - **"Local" is the peer address**, loopback or the host's own address, and the client kind is `Hello.software`; a tunnel on the host or a program that says `curvyoctl` passes (ADR xw54, documented in `docs/guides/connector-settings.md`). A local Unix socket would be stronger and is not built.
@@ -4570,12 +4567,6 @@ reasons are logged (`curvyo-connector-core/tests/end_reasons_yccg_d1.rs`), and t
   **Resolution:** Rotate credentials ends every pairing.
 - **`enrol --replace` with the old cloud unreachable** leaves the old group's row "Offline", not
   "Enrolled elsewhere". **Resolution:** none planned.
-- **`curvyo-connector-io/src/session.rs` holds the accept path** (architect review 2 S2): the module
-  is 742 lines (717 on `main`); the connection loop and its dispatch (`run`, `on_text`, `on_core`,
-  `on_logged_in`, about 95 lines, over §5's 60) stay together on purpose, but the accept path
-  (`not_found`, `accept_path`, `serve`, `serve_in`) is a responsibility of its own.
-  **Resolution:** move the accept path to `session/accept.rs` and split `on_logged_in` by message
-  kind, a behaviour-preserving move.
 - **Jog stays pressable while a job runs and while the connection is lost** (UX review S5): as
   `0118` built it, opening the Jog tab moves nothing, so the button is never greyed; the pad's
   steps are refused by the connector during a job. **Resolution:** none planned unless the UX
@@ -4644,9 +4635,9 @@ reasons are logged (`curvyo-connector-core/tests/end_reasons_yccg_d1.rs`), and t
   `v0.1.0`.
 - **The guide lines ("Paused at line n") are kept without comparing the formats version (bkdk slice 1b, architect should 9,
   closing round 4).** The page keeps the lines of its own dialect text as what the connector streams when its copy equals the
-  connector's section (`config_holds_copy`), but not when the connector's `Welcome.formats.version` differs from this build's
+  connector's section (`config_holds_copy`), but not when the machine's `formats.version` in `Machines` differs from this build's
   formats version (a connector built from another cut of `machine-formats-core` can translate the same section to other
-  lines). `Welcome.formats` stops in `curvyo-connector-io`'s `Connection`: the LAN host (`curvyo-app`), the link store
+  lines). `MachineSummary.formats` stops in `curvyo-connector-io`'s `Connection`: the LAN host (`curvyo-app`), the link store
   (`connectorLink.ts`), `machine_config_take` and the cloud transport each need the version passed along (about 100 lines in
   four places, over the 60 the architect allowed). Until then a connector of another formats version can show guide lines that
   are off by the lines its other cut writes. Trigger: the first release that ships a connector and an app with different
@@ -4719,8 +4710,8 @@ then a test did not compile).
 - **A restart after any pin word is refused** (the modal reader's word refusal, `M67` of the air included, as before
   slice 2). Resolution: the modal reader learns the pin words, or bkdk's canonical interpreter replaces `modal`.
 - **The io hub's add-on part reads the machine config** (`hub/addons/outputs.rs` takes the safe values from
-  `inner.machine.machine_config()`, the stored config the hub's machine holds): two parts of the hub that were apart now share it. Accepted while one
-  connector serves one machine; 0177's machine key splits both.
+  `inner.machine.machine_config()`, the stored config the hub's machine holds): two parts of the hub that were apart now share it. Accepted: since `specs/0177`
+  a hub is one machine, so both are that machine's.
 - **`Switch` carries bare percent.** `Switch::Pin.level`, `Switch::Hook.value` and `BlockChange::Flow(u8)` (`laser/program.rs`) are `u8` and `HookUse.output` is `OutputNo`
   but a `Switch::Pin` analog word has no required level in the type (`lines()` reads a missing `Q` as 0; the resolver always gives
   one). Resolution: a `Percent` type with the analog pin word holding it: owed by `curvyo/machine-formats` (the "Percent stays `u8`" row of its debt list does not yet carry the missing-`Q` and required-level part; a docs PR there adds it, then this row goes; a 0.x minor release there, then a tag bump here).
@@ -4761,7 +4752,7 @@ then a test did not compile).
 - **Sizes over the CLAUDE.md §5 guides, kept for now.** Files: `curvyo-connector-io/src/duet/run.rs` (512 lines, its end and Stop phases are in
   `run/end.rs`), `curvyo-editor-wasm/src/session/output/send.rs` (612, slice 4 added the laser key matrix and the dialect refusal), `curvyo-connector-core/src/machine/event.rs` (501, one
   enum of the machine's events, which grew by the two events of the UX 8.5 fix round) and, over 500 before this slice and grown by it,
-  `curvyo-connector-io/src/hub.rs` (724), `curvyo-connector-core/src/machine/mod.rs` (582) and
+  `curvyo-connector-core/src/machine/mod.rs` (582) and
   `curvyo-editor-wasm/src/session/machines/fields.rs` (756, the one table of the machine's fields; slice 4 added the dialect pick rows and the Max power grey). Functions: `virtual_duet/http.rs`
   `receive` (63 lines) and `respond` (about 61: one `match` on the request line) and `smoothie/mod.rs` `command` (65, one `match` on the
   command). Each is one table or one state machine; splitting would scatter it. Resolution: split with the next change in that file.
@@ -4867,23 +4858,25 @@ then a test did not compile).
   `M0` of the job, which the hub treats as a program stop; a hold under a changer plan with two tools has its own tests
   (`acceptance_3q0n_s9_tester.rs`) but none that also switches an output by hand. Resolution: one test when a board needs it.
 - **Sizes slice 2b left over 500 lines or 60 lines (architect review, 2026-12-27).** Modules: `curvyo-editor-wasm/src/session/machines/config_link/outputs.rs`
-  (581), `curvyo-editor-wasm/src/session/operations/settings_view.rs` (633, was 622), `curvyo-connector-core/src/message/mod.rs` (915, was 885; 890 before cac8 slice 4),
+  (581), `curvyo-editor-wasm/src/session/operations/settings_view.rs` (633, was 622), `curvyo-connector-core/src/message/mod.rs` (936, was 885; 890 before cac8 slice 4),
   `curvyo-editor-wasm/src/session/machines/config_link/mod.rs` (521, was 518), `curvyo-editor-wasm/src/session/output/view_json.rs` (516, was 506),
-  `curvyo-editor-wasm/src/session/output/operation_outputs.rs` (502), `curvyo-connector-io/src/hub/addons.rs` (534), `curvyo-connector-io/src/session.rs` (797, was 788 before cac8 slice 4),
-  `curvyo-connector-core/src/machine/event.rs` (519), `curvyo-connector-io/src/hub.rs` (736, was 730 before cac8 slice 4), `curvyo-connector-io/src/grbl/replies.rs` (504, was 476), `curvyo-connector-core/src/virtual_grbl/parse.rs` (652, was 578). Functions: `cnc/view_json.rs`
+  `curvyo-editor-wasm/src/session/output/operation_outputs.rs` (502),
+  `curvyo-connector-core/src/machine/event.rs` (519), `curvyo-connector-io/src/grbl/replies.rs` (504, was 476), `curvyo-connector-core/src/virtual_grbl/parse.rs` (652, was 578). Functions: `cnc/view_json.rs`
   `cnc_view` (117), `output/view_json.rs` `output_group_view` (100, was 76 on main), `config_link/outputs.rs` `machine_outputs` (about 110) and `row_of` (about 92), `cnc/export.rs` `cnc_written` (about
-  80, down from 111 by moving the outputs block to `cnc_with_outputs`), `session.rs` `flush_statuses` (73),
+  80, down from 111 by moving the outputs block to `cnc_with_outputs`),
   `connector_stand_in.rs` `connector_takes_with` (80), `grbl/replies.rs` `on_answer` (74, was 71), `virtual_grbl/parse.rs` `parse_line_for` (91) and `read_block` (83). `switch_output` and `translate_outputs` were split in the fix rounds.
   Resolution: split each with the next change in that file (the rule of the row above); no behaviour change.
 
 - **Sizes cac8 slice 4 grew (architect review, 2026-12-27).** The tool table adds one message family, its hub arm, its
   `curvyoctl` verb and its admin-log lines to modules that were already over 500 lines: `curvyo-connector-io/src/admin_log.rs`
-  (677 to 702), `curvyo-connector-ctl/src/args.rs` (620 to 637), `curvyo-app/src/connector.rs` (1193 to 1201; the `crx6` entry
-  above), `frontend/src/hooks/useWorkbenches.ts` (554 to 568) and `frontend/src/lib/connectorLink.ts` (670 to 682). The slice's
+  (677 to 702, 784 since `0177` with its three machine lines), `curvyo-connector-ctl/src/args.rs` (620 to 637), `curvyo-app/src/connector.rs` (1193 to 1201; `0177` split both, to `args/` and `connector_pairing.rs` with
+  `connector_watch.rs`), `frontend/src/hooks/useWorkbenches.ts` (554 to 568) and `frontend/src/lib/connectorLink.ts` (670 to 682). The slice's
   own code is split for size (`record_calls.rs`, `tool_table/{edit,numbers,view}.rs`, the four ToolsTab files).
   Counts of the other modules the slice touched, each one more arm, call or wiring line in a flat table: `curvyo-editor-wasm/src/session/machines/config_link/mod.rs`
   (521 to 522; the row above), `curvyo-editor-wasm/src/session/machines/mod.rs` (537; the row above gives 533), `curvyo-app/src/main.rs`
   (552, the `connector_tool_table_command` registration; no older row) and `curvyo-editor-wasm/src/session/mod.rs` (2629 to 2634; the older rows give its history).
+  `0177` tasks 3.6 and 3.7 moved these again: `connectorLink.ts` 598 (split with task 3.7b), `connectorTransport.ts` 621,
+  `connectorText.ts` 792, `useWorkbenches.ts` 591, `curvyo-connector-io/src/client.rs` 623 (its machine part is `client/machines.rs`).
   Resolution: the refactorer chores named for each file above; no behaviour change.
 
 - **grblHAL's Tool state is tested on the bench's double only (0161 CN41, 2026-12-27).** A grblHAL job's `T<n> M6` now shows as the
@@ -4905,8 +4898,14 @@ then a test did not compile).
   paused, not moving. No production change.
   Resolution: let the double's `M25` drop the queued blocks as RRF does (core crate, with its own tests), then re-run D3.
 
+- **A session's socket has no write timeout (0177 architect review, 2026-12-31; older than the story).** A client that never
+  reads fills its TCP window; the connection's thread then blocks in the write, keeps its slot, and a revoke of its token
+  cannot close it before the client goes. It holds no lock of a machine, so jobs run on. Trigger: the first report of a
+  connector that has no free slot. Resolution: a write timeout on the LAN socket that ends the session, with a test whose
+  client does not read.
+
 - **Sizes 0140 grew (architect reviews of 3a and of the branch, 2026-12-31).** The looped frame adds two messages, three events, one
-  command and the `Welcome.frame` capability to modules that were already over 500 lines (the rows above give their history):
+  command and the frame capability to modules that were already over 500 lines (the rows above give their history):
   `curvyo-connector-core/src/message/mod.rs` (939, was 915), `curvyo-connector-io/src/session.rs` (816, was 798),
   `curvyo-connector-io/src/hub.rs` (764, was 736; the frame holder's claim under the message's lock) and
   `curvyo-connector-core/src/machine/event.rs` (546, was 526). Slices 1, 2, 4 and 5 crossed 500 in
@@ -4920,8 +4919,8 @@ then a test did not compile).
   `machine_profile.rs` (975, was 963), `lib.rs` (517, was 504), `job_gate.rs` (512, was 508), `machine_profiles.rs` (581, was 579);
   app `connector.rs` (1209, was 1205), `main.rs` (559, was 553). The slice's own
   rules are in new modules (`machine/frame_loop.rs`, `grbl/frame_lap.rs`, `hub/frame_loop.rs`, `curvyo-app/src/connector_frame_loop.rs`);
-  `fake_controller.rs` went back under 500 (407) by moving its tests to `fake_controller/tests.rs`. `Hub::new` keeps
-  `#[allow(clippy::too_many_lines)]` (101 lines: one initialiser per field of the hub's state, the frame holder added one).
+  `fake_controller.rs` went back under 500 (407) by moving its tests to `fake_controller/tests.rs`. The merge with `0177` split
+  `hub.rs`, `session.rs` and the app's `connector.rs`, so their counts above no longer hold.
   Resolution: split each with the next change in that file; no behaviour change.
 
 - **A loop's replacement may run a few laps late on a real GRBL (0140 criterion 4, architect review of 3a, 2026-12-31).** The GRBL

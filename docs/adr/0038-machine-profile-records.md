@@ -153,3 +153,8 @@ Decision 2: record format 8 writes `"focus_pulse"` (boolean), `"focus_pulse_powe
 of the keys in a format 5 to 7 record damages it; above 8 is newer. Details: `specs/0118-machine-control/adrs.md` P7.
 
 Note 2026-12-27: ADR [nht4](nht4-machine-tool-table-held-by-the-connector.md) takes the CNC record to format 21 with a record-only `tool_table` (the app's copy of the connector's table, opaque to `cnc-core`).
+
+## Note 2026-12-30: several machines (ADR r7rs, accepted 2026-12-31)
+
+ADR [r7rs](r7rs-several-machines-on-one-connector.md) decision 8 adds an optional machine id to the record's connection fields: laser format 19 (18 is the frame power of `specs/0140`), CNC 22, cutter 15. It is
+in the library record only, never in the project's copy (ADR 0039 decision 2).

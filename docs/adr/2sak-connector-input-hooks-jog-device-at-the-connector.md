@@ -148,3 +148,9 @@ Options:
 ADR gy9m (folders, verdict, spawn, audit, contract versioning), xw54 (same-host rule,
 `ClientKind`), w7dv (`ArmClock`), 3yy1 (`JogBy`), 0071 decisions 2, 5, 9; `specs/0118`
 criterion 18 (dead man).
+
+## Note 2026-12-30: several machines (ADR r7rs, accepted 2026-12-31)
+
+ADR [r7rs](r7rs-several-machines-on-one-connector.md): `[[inputs]]` moves into `[[machines]]`, at most one per machine, with ids unique in the whole file. Arming is per
+machine. The hook gets `CURVYO_MACHINE` with the machine's id. The connector shows it only that machine, so its messages need
+no machine name and cannot reach another one.

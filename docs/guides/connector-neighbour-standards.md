@@ -17,12 +17,15 @@ the machine config, Frage 3drq C), [connector hooks](connector-hooks.md), [contr
 - **Southbound**: the connector talks to a machine or controller (today GRBL and grblHAL over serial or TCP; HPGL and
   GPGL plotters; LinuxCNC, Smoothieware and Duet for settings and Stop).
 
-What a northbound bridge would read already exists in the connector's protocol (`curvyo-connector-core/src/message.rs`):
+What a northbound bridge would read already exists in the connector's protocol (`curvyo-connector-core/src/message/`).
+Every request about a machine and every event of one names it: `{"type":"Stop","machine":"<id>"}` (protocol 2,
+ADR r7rs); a request without `machine` addresses the only machine.
 
 | Connector piece | Holds |
 |---|---|
 | `Status` | `state` (NoController, Idle, Receiving, Ready, AwaitingLocalStart, Homing, Jogging, Framing, Focusing, Pulsing, Running, Paused, Done, Alarm), `job` progress (`line` of `lines`, elapsed time), `position` in mm, `alarm` text, `detail`, `job_name`, `sent_by` |
-| `Welcome` | connector name; controller name, firmware, dialect, mode |
+| `Welcome` | connector name |
+| `Machines` | per machine: id, name, kind, controller name, firmware, dialect and mode, state, job, waiting jobs |
 | Service tasks | maintenance counters and due tasks (`GetServiceTasks`) |
 | Machine config (bkdk slice 1b) | dialect key, tool-change strategy, outputs; machine identity through its database entry (1n95 slice A) |
 

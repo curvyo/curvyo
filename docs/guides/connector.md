@@ -69,7 +69,8 @@ it: the connector dials out.
   otherwise `Connecting...`, `Offline`, `Connection lost`, `Not verified`, `Owner
   disabled`, `Deleted on the server`, `Enrolled elsewhere`, `Removed from your devices` or `This
   cloud must be updated for machines`. A machine profile's Connection group starts with **Connector**: `By address`
-  (the local network as before) or one enrolled connector, one machine per connector; the choice
+  (the local network as before) or one enrolled connector; a connector with several machines has one
+  row per machine (`Laser PC · Router`), each listed under the connector with its state. The choice
   is stored in the group's devices list, so every device of the group sees it. A browser always
   goes through the cloud; the desktop app takes the local network when the same connector (its
   pinned key equals the one the enrolment recorded) answers there within 2 s, otherwise the cloud.
@@ -99,6 +100,10 @@ it: the connector dials out.
 - **Signals and the service.** SIGTERM and SIGINT never interrupt a started job; the systemd unit's
   values (`TimeoutStopSec`, `KillMode`, the restart policy) and why are in
   [Stopping the service while a job runs](connector-service-linux.md#stopping-the-service-while-a-job-runs).
+- **Controller failed.** A fault in the code that talks to the controller does not end the
+  connector: the job ends as after a lost link, a GRBL or Smoothieware machine is sent its stop,
+  the machine shows "Controller failed" and is tried again after 1, 2, 4 up to 60 s. No job
+  resumes by itself.
 - **Log verification.** `curvyoctl log verify` checks the chained `admin.log` and `jobs.log`, the
   cloud's lines included: [The logs and `curvyoctl log verify`](connector-service-linux.md#the-logs-and-curvyoctl-log-verify).
 - **Rotate credentials** on the local network: [Tokens and Rotate credentials](connector-service-linux.md#tokens-and-rotate-credentials).

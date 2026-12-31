@@ -12,6 +12,9 @@ Consequences follow the built code (the lease through the last lap and over ever
 the connection as holder, `looped` per controller); the decisions themselves stand. Amended
 again 2026-12-31 after the final review of the branch: decisions 1, 3 and 4 and the Consequences
 name the built constant, check, holder and stop.
+**Protocol 2 ([ADR r7rs](r7rs-several-machines-on-one-connector.md), 2026-12-31):** the capability this ADR calls
+`Welcome.frame` is `frame` of the machine's entry in `Machines`, because the controller belongs to one machine;
+`FrameKeep` and `FrameLoopEnd` name their machine, and slot, lease and holder are each machine's own.
 Follows the held jog of `0118` adrs J8 and the keep-alive of
 [ADR sznq](sznq-jog-points-work-zeros-and-machine-moves.md) decision 4 (`MovePath`).
 

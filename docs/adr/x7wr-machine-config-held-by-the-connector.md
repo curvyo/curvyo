@@ -338,3 +338,9 @@ Options:
       command, not a job.
     - **Wire.** No `SubmitJob` field, message or error code changes. The connector wire stays additive: the grammar
       gains three lines and one version.
+
+## Note 2026-12-30: several machines (ADR r7rs, accepted 2026-12-31)
+
+ADR [r7rs](r7rs-several-machines-on-one-connector.md): "one connector drives one controller" (decision 1) becomes one controller per machine. The record is one per
+machine, in `machines/<id>/machine-config.json`. Reset keeps it with the machine's name. Remove sets it aside in
+`removed/<id>/`, where nothing reads it (Frage f4j7 B).

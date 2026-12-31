@@ -357,3 +357,8 @@ What is an installable hook on the connector? (Your 908s answer A+B stands whate
 - C: Both.
 - Recommendation: A. Default if unanswered: A.
 - Answer (customer, 2026-12-11): A. Options B and C are not built.
+
+## Note 2026-12-30: several machines (ADR r7rs, accepted 2026-12-31)
+
+ADR [r7rs](r7rs-several-machines-on-one-connector.md): `[[addons]]` moves into `[[machines]]` and add-on ids are unique per machine. The hook environment gains
+`CURVYO_MACHINE` with the machine's id, an addition that decision 7 allows. An add-on is off or on for its machine only.

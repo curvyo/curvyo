@@ -314,3 +314,10 @@ Details: `specs/yccg-cloud/adrs.md`, "Slices d and e, build design (2026-12-23)"
 - Decision 1 and ADR 0070 decision 9: Noise `KK` is the `snow` crate (0.10, audited, Apache-2.0 OR
   MIT, no new transitive package) behind a pure wrapper in `curvyo-crypto-core`, with a
   hand-written fallback only if it fails its `cargo deny` and wasm32 gate (§d.2.2).
+
+## Note 2026-12-30: several machines (ADR r7rs, accepted 2026-12-31)
+
+ADR [r7rs](r7rs-several-machines-on-one-connector.md): one enrolment, one room and one channel serve all machines of a connector. The machine's id is inside the sealed
+frames, so the relay and the server do not change. A Stop or Pause on the priority path acts on the machine it names. J9,
+J10 and J12 ask every machine. The log heads are one for `admin.log` and one per machine for its job log. The web app
+that the cloud serves speaks protocol 2 only after its image is updated.

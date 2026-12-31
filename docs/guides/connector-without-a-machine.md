@@ -92,7 +92,7 @@ cargo run -p curvyo-connector-server --bin curvyo-connector-server -- --serial /
 The connector prints, for the virtual GRBL:
 
 ```text
-Curvyo connector 0.1.0, protocol 1
+Curvyo connector 0.1.0, protocol 2
 Listening on 0.0.0.0:7447
 Key fingerprint: 5A78 BE95 4297 B145 E6BB 0607 D1A8 B94D
 Pairing code: FBEG-M03J, valid for 10 minutes

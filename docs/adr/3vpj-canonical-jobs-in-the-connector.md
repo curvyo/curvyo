@@ -291,3 +291,9 @@ Options for how an older connector meets canonical text:
 - The `M6` wait needs a working `halcmd` on the LinuxCNC host. `halcmd` is part of LinuxCNC, but
   only 2.9.9 in the simulator was checked. Where it is missing or cannot reach HAL (for example
   under another user), the job shows Running throughout and S1-C31 is reported as not met there.
+
+## Note 2026-12-30: several machines (ADR r7rs, accepted 2026-12-31)
+
+ADR [r7rs](r7rs-several-machines-on-one-connector.md): the formats a connector takes differ from machine to machine, so they
+move from `Welcome.formats` into each machine's entry of the new message `Machines`, which follows the login. The job files,
+`blocks.json` included, are in `machines/<id>/jobs/`.

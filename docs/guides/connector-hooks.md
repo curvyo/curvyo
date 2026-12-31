@@ -26,9 +26,8 @@ An owner enables an installed hook **by name** in `connector.toml` with up to fo
 applies it with `curvyoctl apply-config` (no shell):
 
 ```toml
-format = 4
-
-[[addons]]            # at most 2 entries
+# under [[machines]]
+[[machines.addons]]   # at most 2 entries
 id = "air"            # [a-z0-9-]{1,32}: the id the app picks and the job's markers name
 kind = "air-pump"     # or "switch": a relay or a light, on/off only (needs flow = false)
 flow = true           # percent steps; false: only on/off (0 and 100)
@@ -36,9 +35,7 @@ hook = "pwm-sysfs"    # an installed hook's file name, [a-z0-9-]{1,32}, no "/"
 args = [0, 0, 40000]  # at most 4 integers 0 to 1,000,000 (here: chip, channel, period in ns)
 ```
 
-A file with `[[addons]]` needs configuration format 4, and 11 when an add-on has kind `switch`
-(`specs/bkdk` slice 2); a connector before it refuses the file ("written by a newer version", or
-the `kind` by its key). A hook that is not installed or not safe is refused with
+A connector that does not know format 12 refuses the file ("written by a newer version"). A hook that is not installed or not safe is refused with
 `InvalidConfig` naming the field (`addons[0].hook`). The app shows the announced add-ons in the
 Machines tab's Connection group, read-only.
 
@@ -56,6 +53,7 @@ stdin `/dev/null`, stdout and stderr to the connector's journal (the first 4 KiB
 | `CURVYO_ADDON` | the add-on's id (`air`) |
 | `CURVYO_VALUE` | `set`: an integer 0 to 100; `end`: `done`, `stopped` or `failed`; absent for `start` |
 | `CURVYO_ARGS` | the configured integers, space-separated |
+| `CURVYO_MACHINE` | the id of the machine the hook belongs to (`id` in `connector.toml`); input hooks get it too |
 
 No string from a project, a job, a file name or a client name ever reaches a hook.
 
@@ -64,7 +62,8 @@ No string from a project, a job, a file name or a client name ever reaches a hoo
   connector waits for the dwell's `ok`, runs `set`, and never sends the marker to the
   controller); `end` after the job ended, with its result. A Restart from line first sets each
   add-on's last value before the restart line. A Pause runs no event. At every connector start
-  each add-on gets `end stopped` once, so a pump left on by a crash is turned off. An add-on whose
+  each add-on gets `end stopped` once, so a pump left on by a crash is turned off; the add-ons of a
+  machine that is removed get it too. An add-on whose
   output has a safe value above 0 then gets `start` and `set <safe>` after every `end` the connector
   makes (job end, alarm, lost link, its own start), never a `set` without that `start`. A job's `start` is then not sent again: an add-on is started once between two `end`s, so `start` and `end` stay paired. A hand switch
   (`SetOutput`) runs `start` first when the add-on has had none since its last `end`.
@@ -139,14 +138,15 @@ Unlike an add-on hook it runs as long as the connector does and sends jogs as a 
 2. **Enable by name, on the connector's computer or from any owner's:**
 
    ```text
-   curvyoctl hook add jog-input [--id dial] [--arg 2]
-   curvyoctl hook remove dial
+   curvyoctl hook add jog-input [--id dial] [--arg 2] [--machine <name|id>]
+   curvyoctl hook remove dial [--machine <name|id>]
    ```
 
-   This edits `[[inputs]]` of `connector.toml` (configuration format 7; at most one per machine):
+   This edits `[[machines.inputs]]` of `connector.toml` (at most one per machine; ids are unique in
+   the whole file):
 
    ```toml
-   [[inputs]]
+   [[machines.inputs]]
    id = "dial"           # [a-z0-9-]{1,32}; the hook's client is called hook-dial
    hook = "jog-input"    # an installed hook's name
    args = [2]            # the first jog step: 0 = 0.01 mm, 1 = 0.1, 2 = 1, 3 = 10, 4 = 50
@@ -164,6 +164,9 @@ Unlike an add-on hook it runs as long as the connector does and sends jogs as a 
    curvyoctl jog status
    curvyoctl jog disarm
    ```
+
+   On a connector with several machines each of these takes `--machine <name|id>`: hooks and arming
+   belong to one machine.
 
    From another computer, from the app, or from the hook itself `arm` is refused with `ArmLocalOnly`.
    The arm ends after 10 minutes without a jog (any jog renews it), at a job start, a Hold, an alarm or

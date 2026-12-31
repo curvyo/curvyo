@@ -4515,6 +4515,10 @@ After Words differ or a failure nothing is written on either side; `curvyoctl` p
 
 ### 22.4 The Connectors section (criteria 67, 69, 85, 90, 92)
 
+> **Amended by `specs/0177` (ux-notes 2, 15):** the section also stands without a device group, with the connectors
+> paired by address and this computer's. The "New machine" button (D4, never built) became **Add to my machines** at
+> the machine's row, without the rename field.
+
 **Place and presence.** In the Machines tab after the machine list, 24px above: `h3` "Connectors"
 (`CONNECTORS_HEADING`, `SECTION_HEADING`) with **Enrol** at the right (22.3). Present only while this device
 is in a device group on a cloud (criterion 90: absent, with no trace, otherwise); with no connector the
@@ -4566,6 +4570,8 @@ enrolment moved it and an owner pressed **Remove** in row 2a's state, 22.8, or *
 "forget connector" in d (no criterion) **(Proposal D5)**.
 
 ### 22.5 A machine through the cloud: the Connector pick and the Connector group (criteria 69, 73, 92)
+
+> **Amended by `specs/0177`:** one row per machine, "Laser PC · Router"; a one-machine connector stays "Laser PC".
 
 **The Connector pick.** While this device is in a device group on a cloud, a maker's machine's Connection
 group starts with one row: an `InlinePickList` trigger 228 x 28 **"Connector: by address"** /
