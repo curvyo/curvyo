@@ -311,6 +311,8 @@ mod tests {
     const FRAME: &str = "G21\nG90\nM5\nM9\nG1 X5.000 Y0.000 F3000 S0\nG1 X0.000 Y0.000 F3000 S0\n";
     /// `S50` is 5 % of the fake's `$30=1000`, the cap.
     const LIT: &str = "G21\nG90\nM5\nM9\nG1 X5.000 Y0.000 F3000 S0\nM4\nG1 X9.000 Y0.000 F3000 S50\nG1 X9.000 Y4.000 F3000 S50\nM5\n";
+    /// The webview's keep-alive cadence (`useFrameLoop.ts`), a quarter of the lease.
+    const KEEP_CADENCE: Duration = Duration::from_millis(250);
     const MOVED: &str = "G21\nG90\nM5\nM9\nG1 X6.000 Y0.000 F3000 S0\nG1 X0.000 Y0.000 F3000 S0\n";
 
     fn rig() -> (RunningServer, tempfile::TempDir, PairingRecord) {
@@ -373,12 +375,21 @@ mod tests {
         // After the release the last lap is kept alive here until it ends; nothing replaces it.
         assert_eq!(loops.replace("p", MOVED), CommandAnswer::WrongState);
         assert_eq!(loops.end("p"), CommandAnswer::Done);
+        // Kept alive at the app's cadence over the held connection alone until the connector
+        // answers that no loop runs: the last lap ended. A state read over a new connection
+        // before each keep-alive raced the lap's end (the keep-alive after it is `WrongState`)
+        // and put a handshake into the lease.
         let until = Instant::now() + CONNECT_TIMEOUT;
-        while open(&server, &record).1 == JobState::Framing {
+        let ended = loop {
+            let answer = loops.keep("p");
+            if answer != CommandAnswer::Done {
+                break answer;
+            }
             assert!(Instant::now() < until, "the last lap ended");
-            assert_eq!(loops.keep("p"), CommandAnswer::Done);
-            std::thread::sleep(Duration::from_millis(100));
-        }
+            std::thread::sleep(KEEP_CADENCE);
+        };
+        assert_eq!(ended, CommandAnswer::WrongState, "no loop runs any more");
+        assert_eq!(open(&server, &record).1, JobState::Idle);
         assert_eq!(loops.close("p"), CommandAnswer::Done);
         assert_eq!(loops.keep("p"), CommandAnswer::WrongState);
         assert_eq!(open(&server, &record).1, JobState::Idle);
