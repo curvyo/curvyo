@@ -363,7 +363,7 @@ Windows x86_64 NSIS, macOS arm64 app and dmg) `scripts/build-app.sh` builds the 
 and the app installers with it inside (crx6 criterion 19, ADR 0107 decision 1); the bundles are
 uploaded as workflow artifacts only. No GitHub Release, no signing, no secrets.
 
-**`renovate.yml`** — self-hosted Renovate on an hourly cron, reading the
+**`renovate.yml`** — self-hosted Renovate, started when CI ends green on a `renovate/` branch (an hourly cron is the fallback), reading the
 repo-root `renovate.json` (`{"extends": ["config:recommended"]}` is a
 perfectly good starting point).
 In Curvyo Renovate merges its own pull requests (`automerge`, rebase): at its next
