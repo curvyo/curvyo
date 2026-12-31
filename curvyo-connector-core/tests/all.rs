@@ -265,3 +265,6 @@ mod acceptance_bkdk_s4_tester;
 mod bkdk_s4_fix2_continue_laser;
 #[path = "bkdk_s4_fix2_wire_additive.rs"]
 mod bkdk_s4_fix2_wire_additive;
+
+#[path = "acceptance_0140_tester.rs"]
+mod acceptance_0140_tester;

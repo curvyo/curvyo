@@ -63,3 +63,6 @@ fn every_test_file_is_in_a_test_binary() {
     }
     assert!(missing.is_empty(), "in no test binary: {missing:?}");
 }
+
+#[path = "acceptance_0140_tester.rs"]
+mod acceptance_0140_tester;
