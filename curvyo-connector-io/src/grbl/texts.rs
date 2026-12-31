@@ -205,6 +205,10 @@ pub fn read_error(code: u16) -> String {
     format!("The controller answered error:{code} to $$.")
 }
 
+/// The driver's second guard refused a frame's power: above the controller's 5 % cap, or laser
+/// mode or `$30` not known on (`specs/0140` criterion 2, ux-notes LP4).
+pub const FRAME_POWER_REFUSED: &str = "Frame power refused: above the controller's 5 % cap.";
+
 #[cfg(test)]
 mod tests {
     use super::*;

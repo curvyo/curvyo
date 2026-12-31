@@ -43,6 +43,11 @@ a customer answer. One branch `story/laser-positioning`, one PR (customer, 2026-
 - Files: `curvyo-connector-core/src/frame_text.rs`, `machine/frame.rs`, `message/{mod,reason}.rs`,
   `curvyo-connector-io/src/grbl/frame.rs`, `curvyo-laser-core/src/{machine_profile,machine_profile_file}.rs`,
   `job_write_frame.rs`, `curvyo-editor-wasm/src/session/output/frame.rs`.
+- As built (2026-12-31): `write_frame` keeps its three arguments (0 %) and `write_frame_at` takes the
+  power; the shared check is `curvyo-connector-core/src/frame_power.rs` (`check_frame_power`,
+  `frame_s_cap`), used by the job machine and the GRBL driver; the field sits in the Machines tab
+  (`session/machines/fields.rs`, LP8). A frame with power runs under the lease of the connection that
+  sent it, once or looped (`FrameLoop::once`, hub `frame_sender`, app `FrameLoops::start(.., looped)`).
 
 **P2. The loop (criteria 1, 3, 4, 7, 8; zc4t decisions 1 to 3, 5).**
 - `curvyo-app/src/connector_frame.rs` keeps the one-shot path at 0 %. For a loop (and from slice

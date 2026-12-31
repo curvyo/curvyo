@@ -302,7 +302,10 @@ impl Hub {
         inner.serial_port = serial_port_of(choice);
         inner.pending_write.clear();
         inner.job_name.clear();
-        if inner.controller.is_some() {
+        if let Some(controller) = inner.controller.as_ref() {
+            for event in controller.attach_events() {
+                inner.machine.handle(event);
+            }
             inner.machine.handle(Event::ControllerConnected);
         }
         inner.info = inner.controller.as_ref().and_then(|c| c.info());

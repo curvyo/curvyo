@@ -105,6 +105,8 @@ mod focus_pulse_0118;
 mod formats_edge_bkdk;
 #[path = "frame_goldens_0118.rs"]
 mod frame_goldens_0118;
+#[path = "frame_power_0140.rs"]
+mod frame_power_0140;
 #[path = "gcode_dialects_bkdk_s4.rs"]
 mod gcode_dialects_bkdk_s4;
 #[path = "image_adjust_goldens.rs"]

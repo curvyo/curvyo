@@ -185,11 +185,19 @@ fn c1_an_old_frame_and_an_old_welcome_decode_as_a_frame_once_and_no_loop() {
     ));
     let welcome = decode(&fixture("messages/welcome.json")).unwrap();
     assert!(matches!(welcome, Message::Welcome { frame: None, .. }));
-    // A looping controller loops; this build takes laser-off frames only (slice 3b).
+    // A looping controller loops and takes frame power up to 5 % (slice 3b); any other takes
+    // laser-off frames only.
     assert_eq!(
         FrameTakes::of(true),
         FrameTakes {
             looped: true,
+            power_cap_permille: 50
+        }
+    );
+    assert_eq!(
+        FrameTakes::of(false),
+        FrameTakes {
+            looped: false,
             power_cap_permille: 0
         }
     );

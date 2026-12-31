@@ -498,6 +498,7 @@ impl Session {
             read_from_machine: std::collections::BTreeSet::new(),
             entered_over_read: std::collections::BTreeSet::new(),
             travel_taken: None,
+            frame_power: curvyo_laser_core::FramePermille::default(),
         };
         if profile.is_builtin() || profiles.is_skipped(&profile.id) {
             return None;

@@ -70,7 +70,7 @@ and "Anchor: <name>" (no point name in the step: the label table is static).
 - [x] 3a.5 CPU-time test `tests/frame_loop_0140_cpu_time.rs` (C4, P5).
 
 Notes on 3a (Proposal, vetoable at the demo):
-- `Welcome.frame.power_cap_permille` is 0 in this build: frame power is slice 3b, which raises it.
+- `Welcome.frame.power_cap_permille` was 0 in 3a; 3b raises it to 50 for GRBL and the fake.
 - Pause stops every frame (one-shot too) with the laser off, as Stop does (zc4t 3); `frame_0118`'s
   "refused while framing" test lost its Pause row.
 - After `FrameLoopEnd` the lease ends: the last lap finishes even when the app closes its connection.
@@ -97,11 +97,29 @@ carrier by 1 mm or 0.1 mm as with the plain arrow. No hint in the UI (Frage rcy7
 
 ## Slice 3b: frame power (C2, C15 for the profile field)
 
-- [ ] 3b.1 `FramePermille`, profile record format 18 `frame_power_permille`, goldens. (P1)
-- [ ] 3b.2 Connector: `frame_power.rs`, `M4` after the approach, cap, `RejectReason::FramePower`, both
+- [x] 3b.1 `FramePermille`, profile record format 18 `frame_power_permille`, goldens. (P1)
+- [x] 3b.2 Connector: `frame_power.rs`, `M4` after the approach, cap, `RejectReason::FramePower`, both
       guards, tests that no line sets `S` above the cap. (zc4t 4; C2, C3)
-- [ ] 3b.3 Profile field in the Machine block, greyed without laser mode; `write_frame` gets the power;
-      golden frame files at 0 % and at a power. (C2, LP8 to LP10)
+- [x] 3b.3 Profile field in the Machines tab after Pulse length, greyed without laser mode; `write_frame_at`
+      gets the power; golden frame files at 0 % and at a power. (C2, LP8 to LP10)
+- [x] 3b.4 A powered frame runs under the lease of the connection that sent it, once or looped (review of 3a,
+      must-fix 3): hub `frame_sender`, core `FrameLoop::once`, app `FrameLoops::start(.., looped)`, frontend
+      phase `once` with keep-alives until Framing ends. (zc4t 3; C2, C3)
+
+Notes on 3b (Proposal, vetoable at the demo):
+- The cap is `FRAME_POWER_CAP_PERMILLE = 50` in `curvyo-connector-core`; `S` at most `floor($30 × 50 / 1000)`,
+  only with `$32=1` read and `$30` known, else a frame with `S` above 0 is `FramePower`. GRBL and the fake
+  announce 50 in `Welcome.frame`, every other controller 0.
+- The app writes `S = floor(permille × profile max power / 1000)`; a profile max power above the machine's
+  `$30` can exceed the connector's cap, which refuses it with the row's alert (no silent clamp).
+- With a cap of 0 or no `Welcome.frame` a page whose record has frame power greys Frame: "Frame power needs a
+  newer connector" / "No frame power for <controller> yet" (new causes). At 0 % nothing changes anywhere.
+- Laser mode off on the page's copy runs the frame at 0 % (LP9); the field greys on the record's Laser mode.
+- The field's accessible name is its label "Frame power", as every Machines tab number field; LP8's longer
+  name needs a generic accessible-name column in the field view (not built).
+- The pty simulator now keeps the parser's spindle and `S` ahead of the planner (GRBL's modal state); before,
+  a `G1 S50` behind a queued `M4` read the spindle as off.
+- Tests that used record format 18 as "newer" now use 19.
 
 ## Slice 5: fixture adoption (C14)
 

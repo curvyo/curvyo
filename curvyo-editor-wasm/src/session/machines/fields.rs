@@ -123,7 +123,7 @@ pub(super) fn laser_fields(
             None
         };
     }
-    out.extend(pulse_fields(v, builtin));
+    out.extend(pulse_fields(p, builtin));
     out.extend([
         field(
             "motorised_z",
@@ -223,7 +223,8 @@ fn laser_pick_row(
 
 /// The Focus point mode's pulse (`specs/0118` 35 a, W60 to W62), greyed while Laser mode is off;
 /// the pulse is a setting of the machine, whatever its dialect.
-fn pulse_fields(v: &curvyo_laser_core::ProfileValues, builtin: bool) -> [MachineFieldView; 3] {
+fn pulse_fields(p: &MachineProfile, builtin: bool) -> [MachineFieldView; 4] {
+    let v = &p.values;
     let (s, n) = (FieldKind::Switch, FieldKind::Number);
     let pulse = |mut f: MachineFieldView| {
         if !v.laser_mode && f.kind != FieldKind::Text {
@@ -253,6 +254,15 @@ fn pulse_fields(v: &curvyo_laser_core::ProfileValues, builtin: bool) -> [Machine
             "Pulse length",
             v.focus_pulse.length.get().to_string(),
             "ms",
+            n,
+            builtin,
+        )),
+        // `specs/0140` LP8: the record's Frame power, after Pulse length, greyed as the pulse.
+        pulse(field(
+            "frame_power",
+            "Frame power",
+            super::number(f64::from(p.frame_power.get()) / 10.0),
+            "%",
             n,
             builtin,
         )),

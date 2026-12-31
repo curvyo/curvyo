@@ -86,12 +86,17 @@ pub struct FrameTakes {
 
 impl FrameTakes {
     /// What this build takes with a controller that does (`loops`) or does not loop a frame:
-    /// laser-off frames only either way (frame power is `specs/0140` slice 3b).
+    /// a controller that loops (GRBL) also takes frame power up to the cap; any other takes
+    /// laser-off frames only.
     #[must_use]
     pub const fn of(loops: bool) -> Self {
         Self {
             looped: loops,
-            power_cap_permille: 0,
+            power_cap_permille: if loops {
+                crate::frame_power::FRAME_POWER_CAP_PERMILLE
+            } else {
+                0
+            },
         }
     }
 }

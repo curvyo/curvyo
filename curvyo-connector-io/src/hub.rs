@@ -168,6 +168,9 @@ pub struct Hub {
     /// The connection whose looped frame runs or waits: only it keeps, ends or replaces the
     /// loop, and its close is the frame stop (ADR zc4t decision 3).
     frame_holder: Mutex<Option<u64>>,
+    /// The connection and id of the last frame sent to run once: it becomes the holder when
+    /// the frame lights the laser and so runs under the lease (`specs/0140` slice 3b).
+    frame_sender: Mutex<Option<(u64, Uuid)>>,
     settings: HubSettings,
     exit: Mutex<Option<Sender<ExitReason>>>,
     /// The folder `ListPorts` reads device names from (`/dev`; the tests give another).
@@ -280,7 +283,10 @@ impl Hub {
             &settings.state_dir,
             &settings.connector_name,
         );
-        if controller.is_some() {
+        if let Some(controller) = controller.as_ref() {
+            for event in controller.attach_events() {
+                machine.handle(event);
+            }
             machine.handle(Event::ControllerConnected);
         }
         let info = controller.as_ref().and_then(|c| c.info());
@@ -337,6 +343,7 @@ impl Hub {
             jog_run: Mutex::new(None),
             jog_holder: Mutex::new(None),
             frame_holder: Mutex::new(None),
+            frame_sender: Mutex::new(None),
             settings,
             exit: Mutex::new(None),
             ports_dir: Mutex::new(PathBuf::from("/dev")),

@@ -268,15 +268,15 @@ pub mod job {
         Head, Timeline, duration_text, estimate_text, length_text, lengths_text, readout_text,
     };
     pub use crate::job_write::{
-        dialect, extension, file_type, name, takes_hook, write, write_frame, write_with_air,
-        write_with_marks,
+        dialect, extension, file_type, name, takes_hook, write, write_frame, write_frame_at,
+        write_with_air, write_with_marks,
     };
     pub use crate::job_write_addon::{AirOut, block_flow, marker_line};
     pub use crate::job_write_canonical::{
         CanonicalJob, CanonicalMarks, canonical_job, canonical_job_outputs, canonical_program,
         canonical_program_with, canonical_version, write_canonical,
     };
-    pub use crate::job_write_frame::FRAME_FEED;
+    pub use crate::job_write_frame::{FRAME_FEED, frame_s};
     pub use crate::job_write_lacks::{
         format_lacks, job_refusals, lack_sentence, lack_short, stated_max,
     };
@@ -447,12 +447,13 @@ pub use machine_config::{
 };
 pub use machine_db_profile::{output_format_of, pick_state, profile_from};
 pub use machine_profile::{
-    Acceleration, BaudRate, Connection, DefaultNumbers, FeedRate, FocusPulse, GENERIC_LASER_ID,
-    GENERIC_LASER_NAME, Limited, MAX_CONNECTION_CHARS, MAX_NAME_CHARS, MAX_WORK_MM, MIN_WORK_MM,
-    MachineProfile, OriginCorner, OutputFormat, PowerValue, ProfileValues, PulseMs, PulsePermille,
-    clamp_acceleration, clamp_address, clamp_baud, clamp_default_power, clamp_default_speed,
-    clamp_feed, clamp_name, clamp_port, clamp_power, clamp_rapid, clamp_work_area, clamp_work_side,
-    edit_max_feed, grouped, is_valid_work_side, save_as_name,
+    Acceleration, BaudRate, Connection, DefaultNumbers, FeedRate, FocusPulse, FramePermille,
+    GENERIC_LASER_ID, GENERIC_LASER_NAME, Limited, MAX_CONNECTION_CHARS, MAX_NAME_CHARS,
+    MAX_WORK_MM, MIN_WORK_MM, MachineProfile, OriginCorner, OutputFormat, PowerValue,
+    ProfileValues, PulseMs, PulsePermille, clamp_acceleration, clamp_address, clamp_baud,
+    clamp_default_power, clamp_default_speed, clamp_feed, clamp_name, clamp_port, clamp_power,
+    clamp_rapid, clamp_work_area, clamp_work_side, edit_max_feed, grouped, is_valid_work_side,
+    save_as_name,
 };
 pub use machine_profile_addons::{
     Addon, AddonError, AirPump, AnalogOutput, Drive, FlowPercent, HookAddonId, MAX_ADDONS,
@@ -466,7 +467,7 @@ pub use machine_profile_file::{
     MAX_RECORD_BYTES, RecordError, read_choice, read_record, write_choice, write_record,
 };
 pub use machine_profile_heads::{Head, HeadError, MAX_HEADS, OpticalPower, add_head};
-pub use machine_profile_pulse::{clamp_pulse_length, clamp_pulse_power};
+pub use machine_profile_pulse::{clamp_frame_power, clamp_pulse_length, clamp_pulse_power};
 pub use machine_profile_read::{
     Amount, Difference, ReadField, ReadOutcome, ReadValues, differences, take_from_machine,
 };

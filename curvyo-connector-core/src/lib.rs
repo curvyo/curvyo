@@ -29,6 +29,7 @@ mod file_model;
 mod fire_test;
 mod fixed_machine;
 mod focus;
+mod frame_power;
 mod frame_text;
 pub mod gcode_line;
 mod gcode_words;
@@ -106,6 +107,9 @@ pub use fire_test::{
 pub use fixed_machine::{FIXED_REASON, identity_change};
 pub use focus::{
     ARRIVED, MAX_TARGET, PULSE_GRACE, Pulse, PulseLength, PulsePower, arrived, clamp_target,
+};
+pub use frame_power::{
+    CheckedFrame, FRAME_POWER_CAP_PERMILLE, FrameRefusal, check_frame_power, frame_s_cap,
 };
 pub use frame_text::{
     FrameMoves, NotAFrame, check as check_frame, check_in as check_frame_in, check_spindle,

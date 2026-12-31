@@ -113,6 +113,8 @@ mod focus_0118;
 mod frame_0118;
 #[path = "frame_loop_0140.rs"]
 mod frame_loop_0140;
+#[path = "frame_power_0140.rs"]
+mod frame_power_0140;
 #[path = "golden_0169.rs"]
 mod golden_0169;
 #[path = "golden_0174.rs"]

@@ -68,6 +68,9 @@ pub enum RejectReason {
     ListFull,
     /// A frame holds a line a frame may not (`specs/0118` 2b, adrs F3): the laser could turn on.
     NotAFrame,
+    /// A frame sets `S` above the connector's frame power cap, or above 0 while laser mode is
+    /// off or unknown or `$30` is unknown (`specs/0140` criterion 2, ADR zc4t decision 1).
+    FramePower,
     /// The job's dialect is not the controller's (`specs/0159` criterion 95).
     DialectMismatch,
     /// The G-code job's mode is not the controller's, or it names none (`specs/0161` 101).

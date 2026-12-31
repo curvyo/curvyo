@@ -308,6 +308,7 @@ export function createCloudTransport(profileId: string, channel: CloudChannel, d
       // The connector's word, as on the LAN: a loop's press through the cloud is refused there
       // with "Use the local network", as Frame's is (`specs/0140` adrs P2).
       frameLoop: opened.frame ? opened.frame.looped : null,
+      framePowerCap: opened.frame ? opened.frame.power_cap_permille : null,
     } as TestAnswer;
   };
 

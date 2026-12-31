@@ -6,7 +6,6 @@ use crate::job_moves::Job;
 use machine_formats_core::laser::{CannotWrite, Dialect, Written, write as write_program};
 
 use crate::job_write_addon::AirOut;
-use crate::job_write_frame::write_frame_grbl;
 use crate::job_write_program::program_of;
 use crate::machine_profile::OutputFormat;
 
@@ -67,9 +66,26 @@ pub fn write_with_marks(
 /// frame yet (`None`, S4-C8).
 #[must_use]
 pub fn write_frame(format: OutputFormat, job: &Job, shape: FrameShape) -> Option<Vec<u8>> {
+    write_frame_at(
+        format,
+        job,
+        shape,
+        crate::machine_profile::FramePermille::default(),
+    )
+}
+
+/// [`write_frame`] at the frame power `power` (`specs/0140` criterion 2, adrs P1): GRBL dialects
+/// only; at 0 % the bytes of [`write_frame`].
+#[must_use]
+pub fn write_frame_at(
+    format: OutputFormat,
+    job: &Job,
+    shape: FrameShape,
+    power: crate::machine_profile::FramePermille,
+) -> Option<Vec<u8>> {
     match format {
         OutputFormat::Grbl | OutputFormat::GrblHal | OutputFormat::FluidNc => {
-            write_frame_grbl(job, shape)
+            crate::job_write_frame::write_frame_grbl_at(job, shape, power)
         }
         OutputFormat::Smoothie | OutputFormat::Marlin => None,
     }

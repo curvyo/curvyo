@@ -2,9 +2,10 @@
 //! view, the frame text for the connector, and the head ring on the canvas while it runs.
 
 use curvyo_document_core::{Point, ViewTransform};
+use curvyo_laser_core::FramePermille;
 use curvyo_laser_core::job::{
     Cause, FrameShape, Job, PointUm, Severity, Start, build_frame_job, mm_of_um, outside_the_bed,
-    um_of_mm, write_frame,
+    um_of_mm, write_frame_at,
 };
 use curvyo_render_core::{DrawList, head_ring, target_ring};
 use serde::Serialize;
@@ -112,6 +113,12 @@ impl Session {
     /// The frame text of the active laser page for the connector, `shape` read now; `None` while
     /// the page cannot be framed. Nothing is written to the project and no history step is made.
     pub fn frame_bytes(&self, shape: FrameShape) -> Option<Vec<u8>> {
+        self.frame_bytes_at(shape, false)
+    }
+
+    /// [`Self::frame_bytes`] at the record's Frame power when `powered` (the connector announces
+    /// a cap above 0, `specs/0140` criterion 2); at 0 % or without `powered` today's dark frame.
+    pub fn frame_bytes_at(&self, shape: FrameShape, powered: bool) -> Option<Vec<u8>> {
         // A CNC page frames its toolpath at the safe height (`specs/0161` criterion 98).
         if self.active_cnc().is_some() {
             return self.cnc_frame_bytes(shape);
@@ -120,7 +127,29 @@ impl Session {
         let frame = self.frame_of(&job);
         frame_cause(&job, frame).is_none().then_some(())?;
         let format = job.input.machine.values.output_format;
-        write_frame(format, frame.0, shape)
+        let power = if powered {
+            self.frame_power()
+        } else {
+            FramePermille::default()
+        };
+        write_frame_at(format, frame.0, shape, power)
+    }
+
+    /// The Frame power of the active laser page's machine record (`specs/0140` adrs P1, LP9): 0 %
+    /// while the page's copy has Laser mode off, for a CNC page, and without a record.
+    #[must_use]
+    pub fn frame_power(&self) -> FramePermille {
+        if self.active_cnc().is_some() {
+            return FramePermille::default();
+        }
+        self.laser_job()
+            .filter(|job| job.input.machine.values.laser_mode)
+            .and_then(|job| {
+                self.machine_profiles()
+                    .find(&job.input.machine.profile_id)
+                    .map(|record| record.frame_power)
+            })
+            .unwrap_or_default()
     }
 
     /// The head ring at the controller's position; whether the page has a job to place it on.

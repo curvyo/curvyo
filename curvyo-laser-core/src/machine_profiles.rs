@@ -201,6 +201,7 @@ impl MachineProfiles {
             read_from_machine: source.read_from_machine,
             entered_over_read: source.entered_over_read,
             travel_taken: source.travel_taken,
+            frame_power: source.frame_power,
         };
         self.add(profile)
     }
@@ -266,6 +267,7 @@ impl MachineProfiles {
         profile.read_from_machine = next.read_from_machine;
         profile.entered_over_read = next.entered_over_read;
         profile.travel_taken = next.travel_taken;
+        profile.frame_power = next.frame_power;
         profile.modified = modified;
         Some(write_of(profile))
     }
@@ -417,7 +419,7 @@ mod tests {
         let (name, text) = record(4, "newer");
         entries.push((
             name,
-            text.replace("\"format_version\": 11", "\"format_version\": 18"),
+            text.replace("\"format_version\": 11", "\"format_version\": 19"),
         ));
         entries.push(("notes.txt".to_owned(), "{".to_owned()));
         let library = MachineProfiles::load(&entries);

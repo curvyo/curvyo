@@ -406,7 +406,7 @@ fn s3_c7_record_numbers_and_round_trip() {
     assert_eq!(
         read_record(
             &name(),
-            &t.replacen("\"format_version\": 13", "\"format_version\": 18", 1)
+            &t.replacen("\"format_version\": 13", "\"format_version\": 19", 1)
         ),
         Err(RecordError::Newer)
     );

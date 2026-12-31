@@ -8,7 +8,7 @@ import { useContinueFlow } from "@/lib/continueFlow";
 import { type MachineControlsModel } from "@/hooks/useMachineControls";
 import { type FrameLoop } from "@/hooks/useFrameLoop";
 import { type FramePage } from "@/hooks/useFramePage";
-import { FRAME_SHAPES, frameSlot, headPlace, nextShape, pageFrameRunning } from "@/lib/frameControls";
+import { FRAME_SHAPES, framePowerCause, framePowerText, frameSlot, headPlace, nextShape, pageFrameRunning } from "@/lib/frameControls";
 import { activeMap, throughInverse } from "@/lib/headRing";
 import { machinePaneState, subscribeMachinePane } from "@/lib/machinePaneStore";
 
@@ -22,7 +22,11 @@ import { machinePaneState, subscribeMachinePane } from "@/lib/machinePaneStore";
 export function FrameRow({ model, frame, loop }: { model: MachineControlsModel; frame: FramePage; loop: FrameLoop }) {
   const { entry } = model;
   const status = entry.status;
-  const slot = frameSlot(entry, frame.view);
+  const base = frameSlot(entry, frame.view);
+  // A page whose frame lights the laser on a connector that takes no frame power is greyed (3b).
+  const powerCause = base.enabled ? framePowerCause(entry, frame.power()) : null;
+  const slot = powerCause === null ? base : { ...base, enabled: false, cause: powerCause };
+  const powerText = framePowerText(loop.power);
   const shape = frame.shape;
   const radios = useRef<(HTMLButtonElement | null)[]>([]);
   // The ring follows the status while the frame this app sent runs; the first position of a
@@ -70,6 +74,7 @@ export function FrameRow({ model, frame, loop }: { model: MachineControlsModel; 
   const press = () => {
     if (slot.name === "Confirm frame") model.confirmFrame();
     else if (loop.on) loop.start();
+    else if (loop.power > 0) loop.once();
     else model.frame(frame.bytes);
   };
   // Enter or Space toggles on key down, a held key once (LP7).
@@ -86,6 +91,7 @@ export function FrameRow({ model, frame, loop }: { model: MachineControlsModel; 
         enabled={slot.enabled}
         busy={slot.busy}
         cause={slot.cause}
+        note={slot.name === "Frame" && powerText !== null ? powerText : undefined}
         describedBy={slot.name === "Confirm frame" ? "machine-controls-state" : undefined}
         side="top"
         onPress={press}

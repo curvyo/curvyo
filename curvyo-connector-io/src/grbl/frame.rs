@@ -4,7 +4,8 @@
 
 use std::time::Duration;
 
-use curvyo_connector_core::{Event, Job, JobMode, Millimetres, check_frame_in};
+use curvyo_connector_core::FrameRefusal as CheckRefusal;
+use curvyo_connector_core::{Event, Job, JobMode, Millimetres, check_frame_power, frame_s_cap};
 
 use crate::grbl::controller::{BUSY_WORDS, GrblController};
 use crate::grbl::prepare::prepare;
@@ -69,8 +70,16 @@ impl GrblController {
         } else {
             JobMode::Laser
         };
-        let Ok(moves) = check_frame_in(&job.text, Some(mode)) else {
-            return Err(FrameRefusal::Stop("Not a frame".to_owned()));
+        // The cap from `$32` and `$30` as read, never the guarded laser mode (`specs/0140` 2).
+        let cap = frame_s_cap(self.settings.laser_mode(), self.settings.s_max());
+        let moves = match check_frame_power(&job.text, Some(mode), cap) {
+            Ok(checked) => checked.moves,
+            Err(CheckRefusal::Power) => {
+                return Err(FrameRefusal::Stop(texts::FRAME_POWER_REFUSED.to_owned()));
+            }
+            Err(CheckRefusal::Words(_)) => {
+                return Err(FrameRefusal::Stop("Not a frame".to_owned()));
+            }
         };
         if let (true, Some(within), Some(mpos), true) =
             (homed, self.travel_box(), self.mpos, self.wco_seen)
