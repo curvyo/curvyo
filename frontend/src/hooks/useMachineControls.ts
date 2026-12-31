@@ -294,7 +294,7 @@ export function useMachineControls(
     if (answer.kind === "failed") {
       fail(answer.error);
     } else if (answer.kind === "refused") {
-      // "Frame power refused: above the controller's 5 % cap." (`specs/0140` criterion 2).
+      // "Frame power refused: laser mode off, or above the controller's 5 % cap." (`specs/0140` criterion 2).
       show({ text: answer.text, failure: true });
     } else if (answer.kind === "wrongState") {
       show({ text: BUSY_TEXT, failure: true });

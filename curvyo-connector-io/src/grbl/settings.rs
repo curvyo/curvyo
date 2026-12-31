@@ -43,6 +43,15 @@ impl Settings {
         self.number(32).map(|v| v != 0.0)
     }
 
+    /// Laser mode as a frame's power needs it (`specs/0140` criterion 2, ADR zc4t decision 4):
+    /// `$32=1` exactly; grblHAL's `$32=2` is lathe mode, where `M4` is no dynamic power.
+    #[must_use]
+    pub fn frame_laser_mode(&self) -> Option<bool> {
+        self.values
+            .get(&32)
+            .map(|v| v.trim().parse::<u32>() == Ok(1))
+    }
+
     /// The S value of full power, `$30`, rounded.
     #[must_use]
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // clamped just before
@@ -196,6 +205,19 @@ mod tests {
         assert!((s.to_mm(1.0) - 25.4).abs() < 1e-9);
         s.set(32, "0");
         assert_eq!(s.laser_mode(), Some(false));
+    }
+
+    #[test]
+    fn frame_power_reads_laser_mode_as_32_equal_to_1_exactly() {
+        let mut s = Settings::default();
+        assert_eq!(s.frame_laser_mode(), None);
+        s.set(32, "1");
+        assert_eq!(s.frame_laser_mode(), Some(true));
+        // grblHAL's lathe mode: `M4` is no dynamic power there.
+        s.set(32, "2");
+        assert_eq!(s.frame_laser_mode(), Some(false));
+        s.set(32, "0");
+        assert_eq!(s.frame_laser_mode(), Some(false));
     }
 
     #[test]

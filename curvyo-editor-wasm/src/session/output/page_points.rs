@@ -314,7 +314,7 @@ impl Session {
             for p in own.all() {
                 let machine = PointUm::new(um_of_mm(p.x.0), um_of_mm(p.y.0));
                 if shown.contains(&eye_key(PointList::Profile(id.clone()), &p.name, machine)) {
-                    out.push((p.name.clone(), work_point_of(p.x.0, p.y.0, wco)));
+                    out.push((p.name.clone(), work_point_of(p.x, p.y, wco)));
                 }
             }
         }

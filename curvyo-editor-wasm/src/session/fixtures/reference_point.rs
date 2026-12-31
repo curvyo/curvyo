@@ -120,7 +120,7 @@ impl Session {
         ) else {
             return String::new();
         };
-        let work = work_point_of_page(&frame, origin.x, origin.y);
+        let work = work_point_of_page(&frame, origin);
         let name = fixture.name.clone();
         let result: Result<&str, String> = match &target {
             Target::Page => self
@@ -143,7 +143,7 @@ impl Session {
         &mut self,
         profile: &str,
         name: &str,
-        (x, y): (f64, f64),
+        (x, y): (MachineMm, MachineMm),
         now_ms: i64,
     ) -> Result<(), String> {
         let mut list = self
@@ -151,8 +151,8 @@ impl Session {
             .ok_or_else(|| NO_PROFILE.to_owned())?;
         let point = ReferencePoint {
             name: name.to_owned(),
-            x: MachineMm(x),
-            y: MachineMm(y),
+            x,
+            y,
             z: None,
         };
         list.add(point).map_err(|e| e.to_string())?;

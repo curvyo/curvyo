@@ -18,9 +18,11 @@ use crate::connector_link::{CommandAnswer, LinkError};
 use crate::device_keys::OpenStore;
 use crate::raw_ipc::call_args;
 
-/// The Frame row's alert when the connector refuses a frame above its power cap (`specs/0140`
-/// criterion 2).
-pub(crate) const FRAME_POWER_REFUSED: &str = "Frame power refused: above the controller's 5 % cap.";
+/// The Frame row's alert when the connector refuses a frame's power (`specs/0140` criterion 2):
+/// `FramePower` does not say whether laser mode is off or the power above the cap, so it names
+/// both.
+pub(crate) const FRAME_POWER_REFUSED: &str =
+    "Frame power refused: laser mode off, or above the controller's 5 % cap.";
 
 /// The longest the connector may take to answer a frame (the page shows "Timed out" after it).
 const FRAME_TIMEOUT: Duration = Duration::from_secs(5);

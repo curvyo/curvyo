@@ -58,7 +58,6 @@ fn peer() -> Peer {
 
 /// A frame to run once sent on `connection` as the session sends it.
 fn send_once(hub: &Hub, connection: u64, id: Uuid, text: &str, now: Instant) -> Vec<Message> {
-    hub.note_frame(connection, id);
     let submit = Message::SubmitJob {
         job_id: id,
         name: "frame".into(),
@@ -72,13 +71,13 @@ fn send_once(hub: &Hub, connection: u64, id: Uuid, text: &str, now: Instant) -> 
         looped: false,
         replaces: None,
     };
-    let mut answers = hub.handle_message(submit, &peer(), now);
+    let mut answers = hub.handle_message_on(connection, submit, &peer(), now);
     let chunk = Message::JobChunk {
         job_id: id,
         index: 0,
         text: text.to_owned(),
     };
-    answers.extend(hub.handle_message(chunk, &peer(), now));
+    answers.extend(hub.handle_message_on(connection, chunk, &peer(), now));
     answers
 }
 
@@ -157,5 +156,80 @@ fn c3_a_dark_frame_that_runs_once_outlives_its_client_as_before() {
         hub.state(),
         State::Framing,
         "no lease, a closing client does not end it"
+    );
+}
+
+#[test]
+fn c3_another_connections_refused_frame_leaves_the_holder_and_the_close_stops_the_frame() {
+    // Architect review of 0140, must-fix 2a.
+    let dir = tempfile::tempdir().unwrap();
+    let t0 = Instant::now();
+    let hub = hub(&dir, t0);
+    let mine = Uuid::from_u128(1);
+    assert_eq!(rejected(&send_once(&hub, MINE, mine, LIT, t0)), None);
+    let theirs = send_once(&hub, OTHER, Uuid::from_u128(2), LIT, t0 + ms(50));
+    assert_eq!(rejected(&theirs), Some(RejectReason::Busy));
+    assert_ne!(
+        keep(&hub, OTHER, mine, t0 + ms(100)),
+        Vec::new(),
+        "not the holder"
+    );
+    assert_eq!(
+        keep(&hub, MINE, mine, t0 + ms(150)),
+        Vec::new(),
+        "kept by its holder"
+    );
+    hub.frame_loop_gone(MINE, t0 + ms(200));
+    hub.tick(t0 + ms(250));
+    assert_ne!(
+        hub.state(),
+        State::Framing,
+        "the holder's close is the frame stop, well before the lease"
+    );
+}
+
+#[test]
+fn c3_a_holder_whose_frame_ended_holds_nothing_of_the_next_one() {
+    // Architect review of 0140, must-fix 2b.
+    let dir = tempfile::tempdir().unwrap();
+    let t0 = Instant::now();
+    let hub = hub(&dir, t0);
+    let first = Uuid::from_u128(1);
+    send_once(&hub, MINE, first, LIT, t0);
+    let mut t = 0;
+    while hub.state() == State::Framing {
+        t += 250;
+        assert!(t < 10_000, "the first frame ends");
+        // Kept at the instant of the tick, so the frame ends on the tick (a controller event)
+        // and no keep-alive sees it end.
+        hub.tick(t0 + ms(t));
+        if hub.state() == State::Framing {
+            assert_eq!(keep(&hub, MINE, first, t0 + ms(t)), Vec::new(), "{t} ms");
+        }
+    }
+    let next = Uuid::from_u128(2);
+    t += 250;
+    assert_eq!(
+        rejected(&send_once(&hub, OTHER, next, LIT, t0 + ms(t))),
+        None
+    );
+    assert_eq!(hub.state(), State::Framing);
+    assert!(
+        keep(&hub, OTHER, next, t0 + ms(t + 50)).is_empty(),
+        "kept by its own sender"
+    );
+    hub.frame_loop_gone(MINE, t0 + ms(t + 100));
+    hub.tick(t0 + ms(t + 150));
+    assert_eq!(
+        hub.state(),
+        State::Framing,
+        "the old holder's close stops nothing"
+    );
+    hub.frame_loop_gone(OTHER, t0 + ms(t + 200));
+    hub.tick(t0 + ms(t + 250));
+    assert_ne!(
+        hub.state(),
+        State::Framing,
+        "its own close is the frame stop"
     );
 }

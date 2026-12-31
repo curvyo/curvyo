@@ -5,7 +5,7 @@
 
 use curvyo_document_core::BoxAnchor;
 use curvyo_geometry_core::um_of_mm;
-use curvyo_library_core::ReferencePoints;
+use curvyo_library_core::{MachineMm, ReferencePoints};
 use serde_json::{Map, Value, json};
 
 use crate::job_input::PointUm;
@@ -150,11 +150,11 @@ fn link_of(value: &Value) -> Option<PointLink> {
     })
 }
 
-/// The job file's coordinates of a profile point at machine `(x_mm, y_mm)` under the work offset
+/// The job file's coordinates of a profile point at machine `(x, y)` under the work offset
 /// `wco` of the controller: `job = machine - WCO` (`adrs.md` P3), rounded to whole µm.
 #[must_use]
-pub fn work_point_of(x_mm: f64, y_mm: f64, wco: PointUm) -> PointUm {
-    PointUm::new(um_of_mm(x_mm) - wco.x, um_of_mm(y_mm) - wco.y)
+pub fn work_point_of(x: MachineMm, y: MachineMm, wco: PointUm) -> PointUm {
+    PointUm::new(um_of_mm(x.0) - wco.x, um_of_mm(y.0) - wco.y)
 }
 
 /// The notice under the point pick for a profile point without a reported work offset (`LP20a`).
@@ -214,7 +214,7 @@ pub fn resolve(
                 p.name == link.name && PointUm::new(um_of_mm(p.x.0), um_of_mm(p.y.0)) == link.at
             })
             .map_or(StartPoint::Missing, |p| {
-                StartPoint::At(work_point_of(p.x.0, p.y.0, wco))
+                StartPoint::At(work_point_of(p.x, p.y, wco))
             }),
     }
 }

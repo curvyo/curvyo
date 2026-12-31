@@ -4905,10 +4905,20 @@ then a test did not compile).
   paused, not moving. No production change.
   Resolution: let the double's `M25` drop the queued blocks as RRF does (core crate, with its own tests), then re-run D3.
 
-- **Sizes 0140 slices 3a and 4 grew (architect review of 3a, 2026-12-31).** The looped frame adds two messages, three events, one
+- **Sizes 0140 grew (architect reviews of 3a and of the branch, 2026-12-31).** The looped frame adds two messages, three events, one
   command and the `Welcome.frame` capability to modules that were already over 500 lines (the rows above give their history):
-  `curvyo-connector-core/src/message/mod.rs` (939, was 915), `curvyo-connector-io/src/session.rs` (813, was 797),
-  `curvyo-connector-io/src/hub.rs` (745, was 736) and `curvyo-connector-core/src/machine/event.rs` (546, was 519). The slice's own
+  `curvyo-connector-core/src/message/mod.rs` (939, was 915), `curvyo-connector-io/src/session.rs` (816, was 798),
+  `curvyo-connector-io/src/hub.rs` (764, was 736; the frame holder's claim under the message's lock) and
+  `curvyo-connector-core/src/machine/event.rs` (546, was 526). Slices 1, 2, 4 and 5 crossed 500 in
+  `curvyo-editor-wasm/src/wasm_output.rs` (531, was 456) and `curvyo-laser-core/src/job_moves.rs` (502, was 500), and grew
+  modules already over it: editor-wasm `session/key_table.rs` (795, was 713), `session/keys.rs` (1601, was 1582),
+  `session/output/view_json.rs` (539, was 516), `session/machine_pane/points.rs` (551, was 537), `session/machines/fields.rs`
+  (766, was 756), `session/machines/values.rs` (546, was 540), `session/manufacturing/machine.rs` (618, was 617); ui-core
+  `nudge.rs` (645, was 596), `history_names.rs` (855, was 833), `step_scope.rs` (632, was 614); connector-core `machine/mod.rs`
+  (602, was 589); connector-io `client.rs` (605, was 599), `gpgl/controller.rs` (518, was 517); document-core `history/rows.rs`
+  (590, was 572), `lib.rs` (702, was 694), `manufacturing.rs` (808, was 800); laser-core `grid_layout.rs` (668, was 650),
+  `machine_profile.rs` (975, was 963), `lib.rs` (517, was 504), `job_gate.rs` (512, was 508), `machine_profiles.rs` (581, was 579);
+  app `connector.rs` (1209, was 1205), `main.rs` (559, was 553). The slice's own
   rules are in new modules (`machine/frame_loop.rs`, `grbl/frame_lap.rs`, `hub/frame_loop.rs`, `curvyo-app/src/connector_frame_loop.rs`);
   `fake_controller.rs` went back under 500 (407) by moving its tests to `fake_controller/tests.rs`. `Hub::new` keeps
   `#[allow(clippy::too_many_lines)]` (101 lines: one initialiser per field of the hub's state, the frame holder added one).

@@ -47,7 +47,7 @@ extra is built for it. Present in member and owner apps (W35).
 | Loop released while looping | not pressed at once | busy until the lap ends | **"Framing · last lap"** until the state leaves Framing | once, polite |
 | Stop, Pause, alarm | keeps its state | as built | as built (W38: no line after Stop) | as built |
 | Connection lost | keeps its state | greyed "Connection lost" | "Connection lost" as built | as built |
-| The connector refuses the frame power (`FramePower`, adrs P1) | keeps its state | enabled | the built failure line: **"Frame power refused: above the controller's 5 % cap."** | once, alert |
+| The connector refuses the frame power (`FramePower`, adrs P1) | keeps its state | enabled | the built failure line: **"Frame power refused: laser mode off, or above the controller's 5 % cap."** (`FramePower` does not say which); the GRBL driver's own refusal names its cause: "Frame power refused: above the controller's 5 % cap.", "Frame power refused: laser mode ($32=1) is off." or "Frame power refused: maximum S ($30) unknown." | once, alert |
 
 Pressing Loop while a one-shot frame runs changes nothing for that run; it applies to the next
 press. After a reconnect nothing restarts: a loop starts only from a Frame press (`0118`
@@ -268,7 +268,9 @@ only reads).
 row 1). The page list takes it as it is (work coordinates); the profile list takes it plus the
 reported work offset (adrs P3, slice 5). A job fixture
 adds to the **page** list, a machine set's fixture to the **profile** list, named after the
-fixture ("Pin 1"), a plain copy (no link). One undo step "Use as reference point". No notice; the
+fixture ("Pin 1"), a plain copy (no link). Adding to the page list is one undo step "Use as
+reference point"; adding to the profile list has no undo step, as the Jog tab's library writes
+(review of 0140, accepted Proposal). No notice; the
 sr-only status says "Pin 1 added to the page points" (or "... profile points") once; greyed at
 100 points with "100 points at most". Focus stays on the button.
 
@@ -278,7 +280,9 @@ sr-only status says "Pin 1 added to the page points" (or "... profile points") o
 Framing the last outline that fits." · "Frame · laser 1.0 %" · "Laser 1.0 %" · "Frame power" ·
 "Frame power (percent of max power)" · "Edit frame power" · "Frame power limited to 5 %." ·
 "Frame power limited to 0 %." · "Frame power rounded to 1.3 %." · "Laser mode is off" · "Needs a
-newer connector" · "Frame power refused: above the controller's 5 % cap." · "Work offset unknown,
+newer connector" · "Frame power refused: laser mode off, or above the controller's 5 % cap." ·
+"Frame power refused: above the controller's 5 % cap." · "Frame power refused: laser mode ($32=1)
+is off." · "Frame power refused: maximum S ($30) unknown." · "Work offset unknown,
 taken as 0." · "3 · work coordinates" · "Profile
 points · machine coordinates" · "Page points" · "Store position" · "Add point" · "100 points at
 most" · "Point 4" · "Point 4 stored" · "Show Corner jig" · "Set Corner jig here" · "Delete Corner

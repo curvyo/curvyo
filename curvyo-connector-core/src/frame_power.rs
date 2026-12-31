@@ -26,7 +26,8 @@ pub fn frame_s_cap(laser_mode: Option<bool>, s_max: Option<u32>) -> Option<u32> 
 pub struct CheckedFrame {
     /// The moves, for the travel check.
     pub moves: FrameMoves,
-    /// The frame lights the laser (`M4` with `S` above 0): it runs only under a lease.
+    /// The frame holds an `M4` (lit, or at `S0` with the enable asserted): it runs only under a
+    /// lease.
     pub powered: bool,
 }
 
@@ -41,11 +42,12 @@ pub enum FrameRefusal {
 
 /// Checks a frame for a controller of `mode` whose highest frame `S` is `cap` (see
 /// [`frame_s_cap`]). A spindle frame keeps its own list and never takes power; at a cap of
-/// `None` or 0 a laser frame passes exactly when [`crate::check_frame`] passes it.
+/// `None` or 0 a laser frame passes exactly when [`crate::check_frame`] passes it, and one that
+/// only the powered list takes (any `M4`) is [`FrameRefusal::Power`].
 ///
 /// # Errors
 /// [`FrameRefusal::Words`] for a word outside the list or a frame without a move,
-/// [`FrameRefusal::Power`] for an `S` above the cap.
+/// [`FrameRefusal::Power`] for an `S` above the cap, or an `M4` where no power is allowed.
 pub fn check_frame_power(
     text: &str,
     mode: Option<JobMode>,
@@ -55,12 +57,21 @@ pub fn check_frame_power(
         let moves = check_spindle(text).map_err(FrameRefusal::Words)?;
         return no_move_or(moves, false);
     }
-    let (moves, highest) = check_with(text, true).map_err(FrameRefusal::Words)?;
-    let allowed = f64::from(cap.unwrap_or(0));
-    if highest > allowed {
+    let Some(allowed) = cap.filter(|c| *c > 0) else {
+        // No power allowed: the built list decides, and a frame that only the powered list
+        // takes (an `M4`, even at `S0`) is refused for its power.
+        return match check_with(text, false) {
+            Ok((moves, _)) => no_move_or(moves, false),
+            Err(_) if check_with(text, true).is_ok() => Err(FrameRefusal::Power),
+            Err(words) => Err(FrameRefusal::Words(words)),
+        };
+    };
+    let (moves, fired) = check_with(text, true).map_err(FrameRefusal::Words)?;
+    if fired.is_some_and(|highest| highest > f64::from(allowed)) {
         return Err(FrameRefusal::Power);
     }
-    no_move_or(moves, highest > 0.0)
+    // Every frame with an `M4` runs under the lease, at `S0` too: the `M4` asserts the enable.
+    no_move_or(moves, fired.is_some())
 }
 
 fn no_move_or(moves: FrameMoves, powered: bool) -> Result<CheckedFrame, FrameRefusal> {
@@ -133,10 +144,31 @@ mod tests {
         ));
     }
 
+    /// An `M4` whose moves all keep `S0`: it still asserts the enable (review of 0140,
+    /// must-fix 1).
+    const M4_DARK: &str = "G21\nG90\nM5\nG1 X1 Y1 F3000 S0\nM4\nG1 X2 Y1 F3000 S0\nM5\n";
+
     #[test]
     fn the_word_list_without_power_is_the_built_one() {
         assert!(crate::check_frame(LIT).is_err());
         assert!(crate::check_frame(DARK).is_ok());
+        // (A text without a move is the one difference: never a frame here.)
+        for text in [DARK, LIT, M4_DARK, "G21\nG90\nM3\nG1 X1 Y1 F3000 S0\n"] {
+            for cap in [None, Some(0)] {
+                assert_eq!(
+                    check_frame_power(text, Some(JobMode::Laser), cap).is_ok(),
+                    crate::check_frame(text).is_ok(),
+                    "{text:?} at {cap:?}"
+                );
+            }
+        }
+        assert_eq!(power(M4_DARK, None), Err(FrameRefusal::Power));
+        assert_eq!(power(M4_DARK, Some(0)), Err(FrameRefusal::Power));
+    }
+
+    #[test]
+    fn every_frame_with_m4_is_powered_even_at_s0() {
+        assert_eq!(power(M4_DARK, Some(50)), Ok(true));
     }
 
     #[test]
