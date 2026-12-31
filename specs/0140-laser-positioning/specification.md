@@ -1,6 +1,6 @@
 # Laser positioning: a looping frame with fine nudging, and stored zero and reference points as the job's start
 
-Status: Ready (2026-12-30; open customer questions wfxe, mkjm, pj7n, rcy7 run on their defaults)
+Status: Done (PR #797; open customer questions wfxe, mkjm, pj7n, rcy7 run on their defaults)
 Priority: Should
 Origin: Customer (2026-11-19, translated): (12) the laser boundary run (frame) gets a loop mode with a toggle button so the laser keeps tracing the outline continuously to position the work, and the object can be nudged finely meanwhile; (13) store a zero point or several reference points and use them as the start origin of a job. Customer, 2026-12-30: "Do 0140, everything one after another together in one PR": all slices below are built consecutively on one branch (`story/laser-positioning`) and shipped as ONE PR. Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 
