@@ -122,6 +122,7 @@ mod tests {
         NudgeEvent {
             arrow,
             shift,
+            fine: false,
             repeat: false,
             time_ms: 0.0,
         }

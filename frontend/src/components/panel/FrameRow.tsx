@@ -8,7 +8,7 @@ import { useContinueFlow } from "@/lib/continueFlow";
 import { type MachineControlsModel } from "@/hooks/useMachineControls";
 import { type FrameLoop } from "@/hooks/useFrameLoop";
 import { type FramePage } from "@/hooks/useFramePage";
-import { FRAME_SHAPES, frameSlot, headPlace, nextShape } from "@/lib/frameControls";
+import { FRAME_SHAPES, frameSlot, headPlace, nextShape, pageFrameRunning } from "@/lib/frameControls";
 import { activeMap, throughInverse } from "@/lib/headRing";
 import { machinePaneState, subscribeMachinePane } from "@/lib/machinePaneStore";
 
@@ -53,6 +53,13 @@ export function FrameRow({ model, frame, loop }: { model: MachineControlsModel; 
     }
   }, [status, framing, sent, relative, head, clearHead, focusing, continuing, jogShown, entry.jobList, continueFlow]);
   useEffect(() => clearHead, [clearHead]);
+  // Alt+Arrow nudges only while this app's frame of this page runs (`specs/0140` criteria 5, 6).
+  const { setRunning, pageId } = frame;
+  const running = pageFrameRunning(status, sent);
+  useEffect(() => {
+    setRunning(running);
+    return () => setRunning(false);
+  }, [running, pageId, setRunning]);
   const move = (event: KeyboardEvent, at: number) => {
     const to = FRAME_SHAPES.findIndex((s) => s.value === nextShape(shape, event.key));
     if (to === at) return;

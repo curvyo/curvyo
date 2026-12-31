@@ -422,6 +422,7 @@ impl Session {
             preview_open: self.path_preview_held(),
             node_editing: self.tool == Tool::Node && self.node_has_editable_nodes(),
             text_editing: self.text_editing(),
+            frame_running: self.frame_running(),
         }
     }
 
@@ -543,13 +544,7 @@ impl Session {
             KeyAction::SelectAll => self.select_all(),
             KeyAction::Group => self.grouping_key(true),
             KeyAction::Ungroup => self.grouping_key(false),
-            KeyAction::OpenOffsetChip => {
-                if self.open_offset_chip() {
-                    KeyOutcome::OffsetChipOpened
-                } else {
-                    KeyOutcome::Ignored
-                }
-            }
+            KeyAction::OpenOffsetChip => self.offset_chip_key(),
             KeyAction::StepOffsetCornerStyle => {
                 if self.offset_step_drag_join() {
                     KeyOutcome::OffsetCornerStyle
@@ -560,8 +555,9 @@ impl Session {
             KeyAction::Flip(axis) => KeyOutcome::Flipped(axis, self.flip_selection(axis)),
             KeyAction::EnterGroup => self.enter_key(),
             KeyAction::Reorder(how) => self.reorder_selection(how),
-            KeyAction::NudgeNodes(arrow) => self.nudge_key(arrow, &input, true),
-            KeyAction::Nudge(arrow) => self.nudge_key(arrow, &input, false),
+            nudge @ (KeyAction::NudgeNodes(_)
+            | KeyAction::Nudge(_)
+            | KeyAction::FrameNudge { .. }) => self.nudge_action(nudge, &input),
             KeyAction::StepNode { forward } => self.node_tab_walk(forward),
             KeyAction::FocusPosition => KeyOutcome::FocusPosition,
             KeyAction::Copy => self.copy_key(),
@@ -570,16 +566,38 @@ impl Session {
         }
     }
 
-    /// An arrow key of the table: nodes in the Node tool, else the selected objects.
+    /// O or Enter in the Offset tool: the entry chip opens, or the key was not for it.
+    fn offset_chip_key(&mut self) -> KeyOutcome {
+        if self.open_offset_chip() {
+            KeyOutcome::OffsetChipOpened
+        } else {
+            KeyOutcome::Ignored
+        }
+    }
+
+    /// An arrow action of the table: nodes in the Node tool, else the selected objects; fine
+    /// while a frame runs (Ctrl+Alt).
+    fn nudge_action(&mut self, action: KeyAction, input: &KeyInput<'_>) -> KeyOutcome {
+        match action {
+            KeyAction::NudgeNodes(arrow) => self.nudge_key(arrow, input, true, false),
+            KeyAction::FrameNudge { arrow, fine } => self.nudge_key(arrow, input, false, fine),
+            KeyAction::Nudge(arrow) => self.nudge_key(arrow, input, false, false),
+            _ => KeyOutcome::Ignored,
+        }
+    }
+
+    /// One arrow key: nodes in the Node tool, else the selected objects.
     fn nudge_key(
         &mut self,
         arrow: curvyo_ui_core::Arrow,
         input: &KeyInput<'_>,
         nodes: bool,
+        fine: bool,
     ) -> KeyOutcome {
         let event = NudgeEvent {
             arrow,
             shift: input.shift,
+            fine,
             repeat: input.repeat,
             time_ms: input.time_ms,
         };
@@ -982,6 +1000,7 @@ mod tests {
             preview_open: false,
             node_editing: false,
             text_editing: false,
+            frame_running: false,
         }
     }
 

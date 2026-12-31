@@ -101,6 +101,8 @@ pub(in crate::session) struct OutputState {
         std::collections::HashMap<String, curvyo_laser_core::job::PointUm>,
     /// The head ring of a running frame (`frame.rs`); session state, never saved.
     frame_head: Option<frame::FrameHead>,
+    /// This page's frame runs (`frame.rs`, `set_frame_running`); session state, never saved.
+    frame_running: bool,
     /// The target ring of a go to point (`focus.rs`); session state, never saved.
     focus_ring: Option<frame::FrameHead>,
     /// The Continue job's entry ring (`entry_ring.rs`); session state, never saved.

@@ -17,6 +17,9 @@ pub(crate) const NUDGE: Length = Length::from_mm(1.0);
 /// One Shift+arrow key moves the selection this far.
 pub(crate) const NUDGE_LARGE: Length = Length::from_mm(10.0);
 
+/// One Ctrl+Alt+arrow key moves the selection this far while a frame runs (`0140` criterion 5).
+pub(crate) const NUDGE_FINE: Length = Length::from_mm(0.1);
+
 /// A repeat event joins the run of the previous nudge only when it arrives within this many
 /// milliseconds of it.
 pub const CONTINUATION_WINDOW_MS: f64 = 600.0;
@@ -55,6 +58,8 @@ pub struct NudgeEvent {
     pub arrow: Arrow,
     /// Shift is down: the large distance.
     pub shift: bool,
+    /// The fine distance (Ctrl+Alt+arrow while a frame runs, `0140`); never together with `shift`.
+    pub fine: bool,
     /// The event is an auto-repeat of a held key.
     pub repeat: bool,
     /// `KeyboardEvent.timeStamp`, milliseconds on the DOM's own clock.
@@ -65,7 +70,14 @@ impl NudgeEvent {
     /// How far this event moves the selection.
     #[must_use]
     pub fn offset(self) -> Vec2 {
-        let distance = if self.shift { NUDGE_LARGE } else { NUDGE }.as_mm();
+        let distance = if self.fine {
+            NUDGE_FINE
+        } else if self.shift {
+            NUDGE_LARGE
+        } else {
+            NUDGE
+        }
+        .as_mm();
         match self.arrow {
             Arrow::Left => Vec2::new(-distance, 0.0),
             Arrow::Right => Vec2::new(distance, 0.0),
@@ -111,6 +123,7 @@ impl NudgeRun {
         event.repeat
             && event.arrow == run.last.arrow
             && event.shift == run.last.shift
+            && event.fine == run.last.fine
             && (0.0..=CONTINUATION_WINDOW_MS).contains(&gap)
             && *version == run.version
     }
@@ -142,8 +155,8 @@ impl NudgeRun {
         self.total
     }
 
-    /// What a screen reader hears when the run ends: "Moved 11 mm right." or "Moved 3 mm right,
-    /// 1 mm down.".
+    /// What a screen reader hears when the run ends: "Moved 11 mm right.", "Moved 3 mm right,
+    /// 1 mm down." or, after a fine nudge, "Moved 0.1 mm right.".
     #[must_use]
     pub fn announcement(&self) -> String {
         let mut parts = Vec::new();
@@ -151,10 +164,16 @@ impl NudgeRun {
             (self.total.x, "right", "left"),
             (self.total.y, "down", "up"),
         ] {
-            let mm = value.abs().round();
-            if mm >= 1.0 {
+            // Tenths of a millimetre are heard too: a fine nudge is 0.1 mm (`0140`).
+            let mm = (value.abs() * 10.0).round() / 10.0;
+            if mm >= 0.1 {
                 let side = if value > 0.0 { positive } else { negative };
-                parts.push(format!("{mm:.0} mm {side}"));
+                let number = if mm.fract() < 0.05 {
+                    format!("{mm:.0}")
+                } else {
+                    format!("{mm:.1}")
+                };
+                parts.push(format!("{number} mm {side}"));
             }
         }
         format!("Moved {}.", parts.join(", "))
@@ -304,6 +323,7 @@ mod tests {
         NudgeEvent {
             arrow,
             shift,
+            fine: false,
             repeat,
             time_ms,
         }
@@ -321,6 +341,35 @@ mod tests {
         assert_eq!(offset(Arrow::Down, false), Vec2::new(0.0, 1.0));
         assert_eq!(offset(Arrow::Up, true), Vec2::new(0.0, -10.0));
         assert_eq!(offset(Arrow::Right, true), Vec2::new(10.0, 0.0));
+    }
+
+    #[test]
+    fn a_fine_event_moves_a_tenth_of_a_millimetre_and_never_continues_a_coarse_run() {
+        let fine = |repeat, time_ms| NudgeEvent {
+            fine: true,
+            ..event(Arrow::Left, false, repeat, time_ms)
+        };
+        assert_eq!(fine(false, 0.0).offset(), Vec2::new(-0.1, 0.0));
+        let first = NudgeRun::after(None, false, fine(false, 0.0), version());
+        assert!(NudgeRun::continues(
+            Some(&first),
+            fine(true, 100.0),
+            &version()
+        ));
+        let coarse = event(Arrow::Left, false, true, 100.0);
+        assert!(!NudgeRun::continues(Some(&first), coarse, &version()));
+    }
+
+    #[test]
+    fn the_announcement_names_tenths_of_a_millimetre() {
+        let fine = NudgeEvent {
+            fine: true,
+            ..event(Arrow::Right, false, false, 0.0)
+        };
+        let run = NudgeRun::after(None, false, fine, version());
+        assert_eq!(run.announcement(), "Moved 0.1 mm right.");
+        let two = NudgeRun::after(Some(&run), true, fine, version());
+        assert_eq!(two.announcement(), "Moved 0.2 mm right.");
     }
 
     #[test]

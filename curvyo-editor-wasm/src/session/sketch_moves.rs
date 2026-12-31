@@ -118,6 +118,7 @@ impl Session {
             KeyAction::Nudge(arrow) => Some(self.nudge_selection(curvyo_ui_core::NudgeEvent {
                 arrow,
                 shift: input.shift,
+                fine: false,
                 repeat: input.repeat,
                 time_ms: input.time_ms,
             })),

@@ -4,9 +4,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { offsetKeyOutcome } from "../src/lib/offsetText.ts";
 import { type LinkEntry, type LinkHost, createLinkStore } from "../src/lib/connectorLink.ts";
 import { type JobState, type StatusMessage } from "../src/lib/connectorText.ts";
-import { LOOP_KEEP_MS, loopCause, loopOutside, loopStateText, replacementOf } from "../src/lib/frameControls.ts";
+import { LOOP_KEEP_MS, loopCause, loopOutside, loopStateText, pageFrameRunning, replacementOf } from "../src/lib/frameControls.ts";
 
 const status = (state: JobState, extra: Partial<StatusMessage> = {}): StatusMessage => ({
   type: "Status",
@@ -65,4 +66,20 @@ test("a replacement goes out only for a changed frame text", () => {
 
 test("the keep-alive is well inside the connector's 1 s lease", () => {
   assert.ok(LOOP_KEEP_MS * 3 < 1000);
+});
+
+// Slice 4 (criteria 5, 6, adrs P6): the state the frontend pushes into the session.
+test("the session is told the frame runs only for the frame this app sent, while Framing", () => {
+  assert.equal(pageFrameRunning(framing, true), true);
+  assert.equal(pageFrameRunning(framing, false), false, "another app's frame never counts");
+  assert.equal(pageFrameRunning(status({ name: "Idle" }), true), false);
+  assert.equal(pageFrameRunning(status({ name: "Paused" } as JobState), true), false);
+  assert.equal(pageFrameRunning(status({ name: "AwaitingLocalStart" }), true), false);
+  assert.equal(pageFrameRunning(null, true), false);
+});
+
+test("the canvas prevents Alt+Arrow only for the outcome of a nudge, never for 'ignored'", () => {
+  // `onKeyDown` returns before `preventDefault` when the session says "ignored" (no frame runs).
+  assert.equal(offsetKeyOutcome("ignored").ignored, true);
+  for (const outcome of ["nudge", "nudge-new"]) assert.equal(offsetKeyOutcome(outcome).ignored, false);
 });

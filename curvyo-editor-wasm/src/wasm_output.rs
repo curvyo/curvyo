@@ -485,6 +485,12 @@ impl WasmSession {
         self.session.set_frame_head(x_mm, y_mm, relative)
     }
 
+    /// Whether this page's frame runs (`Framing`, sent by this app); while it does, Alt+Arrow and
+    /// Ctrl+Alt+Arrow nudge the selection (`specs/0140` criteria 5 and 6).
+    pub fn set_frame_running(&mut self, running: bool) {
+        self.session.set_frame_running(running);
+    }
+
     /// The frame ended: the ring leaves. Whether one was shown.
     pub fn clear_frame_head(&mut self) -> bool {
         self.session.clear_frame_head()

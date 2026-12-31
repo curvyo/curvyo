@@ -23,6 +23,8 @@ export interface FramePage {
   /** The head ring at the controller's position (work coordinates, or the offset when relative). */
   head: (x: number, y: number) => void;
   clearHead: () => void;
+  /** Tells the session whether this page's frame runs: only then Alt+Arrow nudges (`specs/0140` P6). */
+  setRunning: (running: boolean) => void;
   /** Set origin here (`specs/0118` 29): stores the work position `(x, y)` mm as the page's user
    * origin, one step; whether it changed. */
   setOrigin: (x: number, y: number) => boolean;
@@ -94,6 +96,7 @@ export function useFramePage(
   const clearHead = useCallback(() => {
     if (getSession()?.clear_frame_head()) sync();
   }, [getSession, sync]);
+  const setRunning = useCallback((running: boolean) => getSession()?.set_frame_running(running), [getSession]);
   const setOrigin = useCallback(
     (x: number, y: number) => {
       const changed = getSession()?.set_user_origin(x, y) ?? false;
@@ -146,7 +149,7 @@ export function useFramePage(
     if (getSession()?.clear_job_reference_markers()) sync();
   }, [getSession, sync]);
   return useMemo(
-    () => ({ view, relative, shape, setShape, loop, setLoop, revision, bytes, head, clearHead, setOrigin, pageId, target, pulse, ring, clearRing, entry, clearEntry, place, ringScreen, markers, clearMarkers }),
-    [view, relative, shape, setShape, loop, setLoop, revision, bytes, head, clearHead, setOrigin, pageId, target, pulse, ring, clearRing, entry, clearEntry, place, ringScreen, markers, clearMarkers],
+    () => ({ view, relative, shape, setShape, loop, setLoop, revision, bytes, head, clearHead, setRunning, setOrigin, pageId, target, pulse, ring, clearRing, entry, clearEntry, place, ringScreen, markers, clearMarkers }),
+    [view, relative, shape, setShape, loop, setLoop, revision, bytes, head, clearHead, setRunning, setOrigin, pageId, target, pulse, ring, clearRing, entry, clearEntry, place, ringScreen, markers, clearMarkers],
   );
 }

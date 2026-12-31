@@ -128,6 +128,12 @@ export function loopOutside(status: StatusMessage | null, phase: LoopPhase, page
   return travel || (page !== null && !page.enabled);
 }
 
+/** Whether this app's frame of the page runs now, once or looped: the state the session needs for
+ * Alt+Arrow nudging (`specs/0140` adrs P6). A frame another app sent never counts. */
+export function pageFrameRunning(status: StatusMessage | null, sentFrame: boolean): boolean {
+  return sentFrame && status?.state.name === "Framing";
+}
+
 /** Whether `next` is a frame text other than the one sent last: only then a replacement goes out
  * (adrs P2); no text (the page cannot be framed) sends nothing. */
 export function replacementOf(last: Uint8Array | null, next: Uint8Array | undefined): Uint8Array | null {
