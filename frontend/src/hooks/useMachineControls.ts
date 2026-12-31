@@ -40,6 +40,14 @@ export interface MachineControlsModel {
   confirmFrame: () => void;
   /** This app sent the frame that runs: only this app draws the head ring (W33). */
   sentFrame: boolean;
+  /** The looped frame (`specs/0140` slice 3a, adrs P2): its start resolves with whether the
+   * connector took it, a replacement and a keep-alive with whether the loop lives on here. */
+  frameLoop: {
+    start: (bytes: () => Uint8Array | undefined) => Promise<boolean>;
+    replace: (text: Uint8Array) => Promise<boolean>;
+    keep: () => Promise<boolean>;
+    end: () => void;
+  };
   /** A press in the job list (`specs/0132`); resolves with the answer's kind when the connector
    * answered: "done", "stale", "ownerRequired", "refused" or "failed". */
   listPress: (call: ListCall, onRefused?: (cause: string) => void) => Promise<string>;
@@ -302,6 +310,41 @@ export function useMachineControls(
       await frameAnswered(answer);
     });
 
+  const loopAnswer = (error: unknown): CommandAnswer => ({ kind: "failed", error: thrown(error) });
+  const frameLoop = {
+    start: (bytes: () => Uint8Array | undefined) =>
+      new Promise<boolean>((resolve) => {
+        guard("frame", async () => {
+          show(null);
+          setSentFrame(false);
+          const text = bytes();
+          if (text === undefined) return resolve(false);
+          const answer = await connectorHost
+            .invoke<CommandAnswer>("connector_frame_loop_start", { profileId, address }, text)
+            .catch(loopAnswer);
+          if (answer.kind === "unsupported") {
+            // An older connector after all: Loop greys, nothing was sent (LP3).
+            linkStore.patch(profileId, { frameLoop: false });
+            return resolve(false);
+          }
+          await frameAnswered(answer);
+          resolve(answer.kind === "done");
+        });
+        if (linkStore.get(profileId).busy !== "frame") resolve(false);
+      }),
+    replace: async (text: Uint8Array) => {
+      const answer = await connectorHost.invoke<CommandAnswer>("connector_frame_loop_replace", { profileId }, text).catch(loopAnswer);
+      return answer.kind === "done";
+    },
+    keep: async () => {
+      const answer = await connectorHost.invoke<CommandAnswer>("connector_frame_loop_keep", { profileId }).catch(loopAnswer);
+      return answer.kind === "done";
+    },
+    end: () => {
+      void connectorHost.invoke<CommandAnswer>("connector_frame_loop_end", { profileId }).catch(loopAnswer);
+    },
+  };
+
   const confirmFrame = () =>
     guard("frame", async () => {
       show(null);
@@ -406,6 +449,7 @@ export function useMachineControls(
     frame,
     confirmFrame,
     sentFrame,
+    frameLoop,
     listPress,
     listChanged,
     jog,

@@ -302,6 +302,8 @@ export function createCloudTransport(profileId: string, channel: CloudChannel, d
       ownerLabel: opened.ownerLabel,
       canonical: opened.formats?.canonical ?? null,
       configFormats: opened.formats?.config ?? null,
+      // A loop needs the held LAN connection of the desktop app (`specs/0140` adrs P2).
+      frameLoop: false,
     } as TestAnswer;
   };
 

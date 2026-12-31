@@ -462,6 +462,10 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   connector_local_stop: () => notInTheBrowser("connector_local_stop"),
   connector_send_page_job: () => notInTheBrowser("connector_send_page_job"),
   connector_send_frame: () => notInTheBrowser("connector_send_frame"),
+  connector_frame_loop_start: () => notInTheBrowser("connector_frame_loop_start"),
+  connector_frame_loop_replace: () => notInTheBrowser("connector_frame_loop_replace"),
+  connector_frame_loop_keep: () => notInTheBrowser("connector_frame_loop_keep"),
+  connector_frame_loop_end: () => notInTheBrowser("connector_frame_loop_end"),
   list_machine_profiles: () => listBrowserRecords(MACHINES_PREFIX),
   write_machine_profile: (args) =>
     window.localStorage.setItem(`${MACHINES_PREFIX}${String(args?.id)}`, String(args?.text)),

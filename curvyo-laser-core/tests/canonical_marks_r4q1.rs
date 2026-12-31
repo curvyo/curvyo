@@ -82,22 +82,7 @@ fn s1b_c36_case_5_the_marks_job_goes_canonical_with_the_dialect_bytes_and_the_di
     }));
     let peer = Peer::new("Laptop", Role::Owner);
     let id = Uuid::from_u128(36);
-    m.handle(Event::Message(
-        Message::SubmitJob {
-            job_id: id,
-            name: "marks.ngc".into(),
-            kind: JobKind::Job,
-            dialect: WireDialect::Rs274ngc,
-            mode: None,
-            bytes: canonical.text.len() as u64,
-            sha256: sha256_hex(&canonical.text),
-            step_um: None,
-            tools: Vec::new(),
-            looped: false,
-            replaces: None,
-        },
-        peer.clone(),
-    ));
+    m.handle(Event::Message(submit_of(id, &canonical.text), peer.clone()));
     let out = m.handle(Event::Message(
         Message::JobChunk {
             job_id: id,
@@ -150,4 +135,21 @@ fn s1b_c36_case_5_the_marks_job_goes_canonical_with_the_dialect_bytes_and_the_di
         "the centres of the marks"
     );
     assert!(map.operations.is_empty(), "a laser map has no operations");
+}
+
+/// The `SubmitJob` of the canonical marks text.
+fn submit_of(id: Uuid, text: &str) -> Message {
+    Message::SubmitJob {
+        job_id: id,
+        name: "marks.ngc".into(),
+        kind: JobKind::Job,
+        dialect: WireDialect::Rs274ngc,
+        mode: None,
+        bytes: text.len() as u64,
+        sha256: sha256_hex(text),
+        step_um: None,
+        tools: Vec::new(),
+        looped: false,
+        replaces: None,
+    }
 }

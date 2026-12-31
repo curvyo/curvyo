@@ -133,7 +133,7 @@ impl Holds {
 }
 
 /// Reads what the connector sent meanwhile, without waiting; an `Error` frame is the answer.
-fn drain(connection: &mut Connection) -> Result<(), ClientError> {
+pub(crate) fn drain(connection: &mut Connection) -> Result<(), ClientError> {
     while let Some(frame) = connection.try_recv(Instant::now())? {
         if let curvyo_connector_io::frames::Frame::Core(Message::Error { code, .. }) = frame {
             return Err(ClientError::Protocol(format!("{code:?}")));

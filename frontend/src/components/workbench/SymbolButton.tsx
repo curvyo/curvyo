@@ -24,6 +24,8 @@ interface SymbolButtonProps {
   /** A button that opens a pane: `aria-pressed` while the pane shows what it opens, with
    * `aria-controls` always (the Operations toolbar's Jog, `specs/3q0n` UX 6.1). */
   pane?: { pressed: boolean; controls: string };
+  /** A mode toggle: `aria-pressed` and the pressed look (Loop, `specs/0140` LP1). */
+  pressed?: boolean;
   onFocus?: () => void;
   onKeyDown?: (event: KeyboardEvent) => void;
   onPress: () => void;
@@ -44,6 +46,7 @@ export function SymbolButton({
   buttonRef,
   toggle,
   pane,
+  pressed,
   onFocus,
   onKeyDown,
   onPress,
@@ -72,8 +75,9 @@ export function SymbolButton({
           aria-pressed={pane?.pressed}
           aria-controls={pane ? pane.controls : toggle?.expanded ? toggle.controls : undefined}
           aria-describedby={cause === null ? describedBy : causeId}
+          {...(pressed === undefined ? {} : { "aria-pressed": pressed })}
           tabIndex={tabIndex}
-          className={`${ICON_BUTTON} ${OFF} ${toggle?.expanded || pane?.pressed ? ACTIVE : ""}`}
+          className={`${ICON_BUTTON} ${OFF} ${toggle?.expanded || pane?.pressed || pressed ? ACTIVE : ""}`}
           onFocus={onFocus}
           onKeyDown={onKeyDown}
           onClick={() => {

@@ -15,6 +15,8 @@ import type { SafetyNotice } from "@/lib/safetyNotices";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
 import { useSafetyNotices } from "@/hooks/useSafetyNotices";
 import { type FramePage } from "@/hooks/useFramePage";
+import { useFrameLoop } from "@/hooks/useFrameLoop";
+import { LOOP_OUTSIDE_TEXT, loopStateText } from "@/lib/frameControls";
 import { type MachineControlsModel, useMachineControls } from "@/hooks/useMachineControls";
 import { notStartedLine } from "@/lib/connectorLink";
 import { toolPressCause } from "@/lib/continueTool";
@@ -274,7 +276,11 @@ function ControlsBody({
   }, [status, model.entry.held]);
   // The live regions stay in the tree while paired, so a line that appears with the job block
   // ("Homing" after Idle) is still read, and a polite line that turns into an alert is read once.
-  const shown = controlsLine(model.entry, model.own, stoppedText);
+  // The looped frame (`specs/0140` LP4, LP5): its words on the state line, the outline it keeps.
+  const loop = useFrameLoop(model, frame);
+  const loopText = loopStateText(status, loop.phase);
+  const plain = controlsLine(model.entry, model.own, stoppedText);
+  const shown = plain !== null && loopText !== null && !model.entry.lost ? { ...plain, text: loopText } : plain;
   // A CNC job held at a tool change's `M0` names the line and its comment (`specs/0161` 79).
   // A hold of a job another app sent reads the connector's comment (`specs/0161` 99).
   // A LinuxCNC `M6` wait names the `M6` line, not the last move before it (`specs/bkdk` UX 1.4).
@@ -323,7 +329,8 @@ function ControlsBody({
     ["Jogging", "Focusing", "Pulsing"].includes(status?.state.name ?? "") ||
     (status?.state.name === "Ready" && (model.entry.startStep || (startedJob !== null && startedJob === status.job?.job_id)));
   // A refused page send while a job is held reads under that job's line, said once (P17).
-  const refused = notStarted === null ? (sendFailureBelow(model.entry) ?? ownFailureBelow(model.entry, model.own)) : null;
+  const refused =
+    notStarted === null ? (sendFailureBelow(model.entry) ?? ownFailureBelow(model.entry, model.own) ?? (loop.outside ? LOOP_OUTSIDE_TEXT : null)) : null;
   const polite = line !== null && !line.alerts && notStarted === null && refused === null && !quiet ? line.text : spoken;
   const alert =
     notStarted !== null ? `${line?.text ?? "Ready"}. ${notStarted}` : (refused ?? (line?.alerts ? line.text : ""));
@@ -356,7 +363,7 @@ function ControlsBody({
       <p role="alert" className="sr-only">
         {alert}
       </p>
-      {controls !== "job" && asking === null ? <FrameRow model={model} frame={frame} /> : null}
+      {controls !== "job" && asking === null ? <FrameRow model={model} frame={frame} loop={loop} /> : null}
       {asking !== null && notice !== null ? (
         <SafetyChecklist
           notice={notice}

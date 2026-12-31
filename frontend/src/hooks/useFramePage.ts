@@ -13,6 +13,11 @@ export interface FramePage {
   relative: boolean;
   shape: FrameShape;
   setShape: (shape: FrameShape) => void;
+  /** The Loop toggle of this page (`specs/0140` LP3): session state, never saved, default off. */
+  loop: boolean;
+  setLoop: (on: boolean) => void;
+  /** Counts the session's syncs: a running loop plans its frame again when it moves. */
+  revision: number;
   /** The frame text of the page now, in the shape picked; `undefined` while it cannot be framed. */
   bytes: () => Uint8Array | undefined;
   /** The head ring at the controller's position (work coordinates, or the offset when relative). */
@@ -45,6 +50,8 @@ export interface FramePage {
 
 /** The shape pick of each laser page this run: session state, never saved (W30). */
 const picks = new Map<string, FrameShape>();
+/** The Loop toggle of each laser page this run, as the pick (`specs/0140` LP3). */
+const loops = new Set<string>();
 
 /** The Frame row's page API: the pick is per page and lost on reload, the rest asks the session. */
 export function useFramePage(
@@ -53,9 +60,11 @@ export function useFramePage(
   pageId: string,
   view: PageFrame,
   relative: boolean,
+  revision = 0,
 ): FramePage {
   const [, rerender] = useState(0);
   const shape = picks.get(pageId) ?? "rectangle";
+  const loop = loops.has(pageId);
   const latest = useRef({ shape, relative });
   useEffect(() => {
     latest.current = { shape, relative };
@@ -63,6 +72,14 @@ export function useFramePage(
   const setShape = useCallback(
     (next: FrameShape) => {
       picks.set(pageId, next);
+      rerender((n) => n + 1);
+    },
+    [pageId],
+  );
+  const setLoop = useCallback(
+    (on: boolean) => {
+      if (on) loops.add(pageId);
+      else loops.delete(pageId);
       rerender((n) => n + 1);
     },
     [pageId],
@@ -129,7 +146,7 @@ export function useFramePage(
     if (getSession()?.clear_job_reference_markers()) sync();
   }, [getSession, sync]);
   return useMemo(
-    () => ({ view, relative, shape, setShape, bytes, head, clearHead, setOrigin, pageId, target, pulse, ring, clearRing, entry, clearEntry, place, ringScreen, markers, clearMarkers }),
-    [view, relative, shape, setShape, bytes, head, clearHead, setOrigin, pageId, target, pulse, ring, clearRing, entry, clearEntry, place, ringScreen, markers, clearMarkers],
+    () => ({ view, relative, shape, setShape, loop, setLoop, revision, bytes, head, clearHead, setOrigin, pageId, target, pulse, ring, clearRing, entry, clearEntry, place, ringScreen, markers, clearMarkers }),
+    [view, relative, shape, setShape, loop, setLoop, revision, bytes, head, clearHead, setOrigin, pageId, target, pulse, ring, clearRing, entry, clearEntry, place, ringScreen, markers, clearMarkers],
   );
 }

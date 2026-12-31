@@ -105,6 +105,8 @@ mod fixture_sets_budget;
 mod fixtures_budget;
 #[path = "font_preview_budget.rs"]
 mod font_preview_budget;
+#[path = "frame_loop_0140_cpu_time.rs"]
+mod frame_loop_0140_cpu_time;
 #[path = "frame_phase_cost.rs"]
 mod frame_phase_cost;
 #[path = "fuse_budget.rs"]

@@ -25,6 +25,7 @@ mod connector;
 mod connector_discover;
 mod connector_fire;
 mod connector_frame;
+mod connector_frame_loop;
 mod connector_jog;
 mod connector_link;
 mod connector_local;
@@ -267,6 +268,10 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector_settings::connector_read_settings,
         connector_settings::connector_write_settings,
         connector_frame::connector_send_frame,
+        connector_frame_loop::connector_frame_loop_start,
+        connector_frame_loop::connector_frame_loop_replace,
+        connector_frame_loop::connector_frame_loop_keep,
+        connector_frame_loop::connector_frame_loop_end,
         connector_jog::connector_jog_hold,
         connector_jog::connector_jog_keep,
         connector_jog::connector_jog_release,

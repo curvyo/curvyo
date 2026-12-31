@@ -50,6 +50,8 @@ pub(crate) struct ConnectorState {
     pub(crate) pending: PendingSends,
     /// The held jogs (`specs/0118` J8).
     pub(crate) holds: crate::connector_jog::Holds,
+    /// The looped frames (`specs/0140` slice 3a, adrs P2).
+    pub(crate) frame_loops: crate::connector_frame_loop::FrameLoops,
     /// The key a connector in maintenance mode showed at Test, by profile and address: the first
     /// setup pins to it (`specs/crx6` C2). It never leaves this process.
     captured: Mutex<HashMap<String, SpkiHash>>,
@@ -309,6 +311,7 @@ fn run_test(
                 .formats
                 .as_ref()
                 .map(curvyo_connector_core::Formats::config_versions),
+            frame_loop: connection.greeting.frame.is_some_and(|f| f.looped),
         },
         Err(e) => TestAnswer::Failed { error: e.into() },
     }
