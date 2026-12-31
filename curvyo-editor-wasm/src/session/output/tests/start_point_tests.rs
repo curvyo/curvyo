@@ -143,6 +143,28 @@ fn lp23_no_anchor_and_no_point_keep_todays_register_bytes() {
 }
 
 #[test]
+fn lp23_set_origin_here_and_the_typed_pair_keep_the_anchor() {
+    let (mut s, _) = laser_with_square();
+    assert!(s.set_user_origin(10.0, 20.0));
+    assert!(s.set_start("head_position"));
+    assert!(s.set_anchor("bottom_left"));
+    assert!(s.set_user_origin(120.0, 85.5));
+    assert_eq!(undo_label(&mut s), "Set origin here");
+    assert_eq!(start(&s)["value"], "user_origin");
+    assert_eq!(start(&s)["anchor"]["pressed"], "bottom_left");
+    assert!(s.type_user_origin(130.0, 90.0));
+    assert_eq!(undo_label(&mut s), "User origin");
+    assert_eq!(start(&s)["anchor"]["pressed"], "bottom_left");
+    assert_eq!(start(&s)["user_origin"]["x"], 130.0);
+    assert!(s.undo().changed);
+    assert_eq!(
+        start(&s)["anchor"]["pressed"],
+        "bottom_left",
+        "undo keeps it too"
+    );
+}
+
+#[test]
 fn lp16_the_eye_follows_a_point_through_an_undone_delete() {
     let (mut s, _) = laser_with_square();
     for (name, x) in [("A", 10.0), ("B", 20.0)] {
