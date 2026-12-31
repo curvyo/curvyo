@@ -5,15 +5,12 @@
 
 use curvyo_document_core::BoxAnchor;
 use curvyo_laser_core::job::{
-    OutputSettings, PointLink, PointList as LinkList, PointUm, Start, StartPoint, StartRegister,
-    page_link, profile_link, read_output_settings, resolve_start_point, um_of_mm,
+    OutputSettings, PointLink, PointUm, Start, StartPoint, StartRegister, page_link, profile_link,
+    read_output_settings, resolve_start_point, um_of_mm, work_offset_notice,
 };
 use serde::Serialize;
 
 use super::super::Session;
-
-/// The notice under the point pick for a profile point without a reported work offset (`LP20a`).
-const WORK_OFFSET_UNKNOWN: &str = "Work offset unknown, taken as 0.";
 
 /// One point the pick offers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -61,7 +58,7 @@ impl Session {
     }
 
     /// The work offset last reported for profile record `id`, 0 without one.
-    pub(super) fn work_offset_of(&self, id: &str) -> PointUm {
+    pub(in crate::session) fn work_offset_of(&self, id: &str) -> PointUm {
         self.output
             .work_offsets
             .get(id)
@@ -238,16 +235,14 @@ impl Session {
             .point
             .as_ref()
             .and_then(|link| choices.iter().position(|(l, _)| l == link));
-        let profile_pick = selected
-            .and_then(|i| choices.get(i))
-            .is_some_and(|(l, _)| l.list == LinkList::Profile);
+        let picked = selected.and_then(|i| choices.get(i)).map(|(l, _)| l.list);
         let known = self
             .active_profile_id()
             .is_some_and(|id| self.output.work_offsets.contains_key(&id));
         Some(StartPointView {
             selected,
             missing: selected.is_none(),
-            notice: (profile_pick && !known).then_some(WORK_OFFSET_UNKNOWN),
+            notice: picked.and_then(|list| work_offset_notice(list, known)),
             options: choices
                 .into_iter()
                 .map(|(link, note)| PointOptionView {

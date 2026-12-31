@@ -157,6 +157,19 @@ pub fn work_point_of(x_mm: f64, y_mm: f64, wco: PointUm) -> PointUm {
     PointUm::new(um_of_mm(x_mm) - wco.x, um_of_mm(y_mm) - wco.y)
 }
 
+/// The notice under the point pick for a profile point without a reported work offset (`LP20a`).
+pub const WORK_OFFSET_UNKNOWN_NOTICE: &str = "Work offset unknown, taken as 0.";
+
+/// The notice that goes with a pick from `list` while the controller's work offset is `known`:
+/// only a profile point is converted by it (`adrs.md` P3), so only it can be taken as 0.
+#[must_use]
+pub const fn work_offset_notice(list: PointList, known: bool) -> Option<&'static str> {
+    match (list, known) {
+        (PointList::Profile, false) => Some(WORK_OFFSET_UNKNOWN_NOTICE),
+        _ => None,
+    }
+}
+
 /// The link for profile point `index` of `points`, `None` when there is none.
 #[must_use]
 pub fn profile_link(points: &ReferencePoints, index: usize) -> Option<PointLink> {
