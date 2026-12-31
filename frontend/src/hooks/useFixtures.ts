@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WasmSession } from "@/lib/editorSession";
 import { decodeFitCue, type FitCue } from "@/lib/fixtureRows";
 import { type FieldNotice, noticeMs } from "@/lib/fixtureSets";
-import { decodeFixturesText, type FixturesView } from "@/lib/fixturesView";
+import { decodeFixturesText, decodeUseAsPoint, type FixturesView, type UseAsPoint } from "@/lib/fixturesView";
 import { type FixtureRun, type FixtureSetCommands, useFixtureSetCommands } from "@/hooks/useFixtureSets";
 import { watchSession } from "@/lib/sessionWatch";
 
@@ -26,6 +26,8 @@ export interface FixturesApi extends FixtureSetCommands {
   view: FixturesView | null;
   /** The full ids of the filled slots, computed from the drawing (`specs/0154` UX notes V18). */
   filledSlots: Set<string>;
+  /** The "Use as reference point" button of each pin and grid by fixture id; a fixture without one is not in it (`specs/0140-laser-positioning` criterion 14). */
+  pointOffers: ReadonlyMap<string, UseAsPoint>;
   /** The notice of the last command and the field that gave it, `null` when it had none. */
   notice: FieldNotice | null;
   /** Names the field `id` as the one committing next, so its clamp notice shows under it. */
@@ -64,6 +66,7 @@ export interface FixturesApi extends FixtureSetCommands {
 interface Snapshot {
   view: FixturesView | null;
   filledSlots: Set<string>;
+  pointOffers: ReadonlyMap<string, UseAsPoint>;
 }
 
 function readFilled(session: WasmSession): Set<string> {
@@ -75,9 +78,13 @@ function readFilled(session: WasmSession): Set<string> {
 }
 
 function readSnapshot(session: WasmSession | null): Snapshot {
-  if (!session) return { view: null, filledSlots: new Set() };
+  if (!session) return { view: null, filledSlots: new Set(), pointOffers: new Map() };
   const view = decodeFixturesText(session.fixtures_view_json());
-  return { view, filledSlots: view ? readFilled(session) : new Set() };
+  return {
+    view,
+    filledSlots: view ? readFilled(session) : new Set(),
+    pointOffers: view ? decodeUseAsPoint(session.fixture_point_offers_json()) : new Map(),
+  };
 }
 
 /** The Fixtures block's API for `editor`. */
@@ -171,6 +178,7 @@ export function useFixtures(editor: FixturesEditor): FixturesApi {
   return {
     view: snapshot.view,
     filledSlots: snapshot.filledSlots,
+    pointOffers: snapshot.pointOffers,
     notice,
     claimField,
     ...commands,

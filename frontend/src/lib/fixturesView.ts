@@ -97,6 +97,30 @@ export interface FixtureRow {
   height: FixtureHeight | null;
 }
 
+/** Where a fixture's origin is copied to, and whether that list is full (100 points). */
+export interface UseAsPoint {
+  list: "page" | "profile";
+  full: boolean;
+}
+
+/** The session's "Use as reference point" buttons by fixture id (`specs/0140-laser-positioning` criterion 14); none for a text that is not the map. */
+export function decodeUseAsPoint(text: string): Map<string, UseAsPoint> {
+  const out = new Map<string, UseAsPoint>();
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return out;
+  }
+  if (!isObject(value)) return out;
+  for (const [id, offer] of Object.entries(value)) {
+    if (!isObject(offer)) continue;
+    const { list, full } = offer;
+    if ((list === "page" || list === "profile") && typeof full === "boolean") out.set(id, { list, full });
+  }
+  return out;
+}
+
 /** A fixture's height: the maker's own (`typed`), the kind's (`default`, counted as unknown) or none. */
 export interface FixtureHeight {
   mm: number | null;

@@ -30,6 +30,8 @@ export interface FixtureSetCommands {
   /** The Output switch of a pin's or screw's role job (the Jobs toggles). */
   setRoleOutput: (job: string, on: boolean) => boolean;
   setLocked: (id: string, locked: boolean) => boolean;
+  /** "Use as reference point" on a pin or grid: the sentence for the status line ("" when nothing happened). */
+  useAsReferencePoint: (id: string) => string;
   /** The Lock of a set (criterion 32): every fixture in it keeps its place. */
   setSetLocked: (id: string, locked: boolean) => boolean;
   /** Picks the page of the Apply list (its preview shows), or `null` folds it. */
@@ -60,6 +62,7 @@ export function useFixtureSetCommands(run: FixtureRun): FixtureSetCommands {
   );
   const setRoleOutput = useCallback((job: string, on: boolean) => run(false, (s) => s.set_fixture_job_output(job, on)), [run]);
   const setLocked = useCallback((id: string, locked: boolean) => run(false, (s) => s.set_fixture_locked(id, locked)), [run]);
+  const useAsReferencePoint = useCallback((id: string) => run("", (s) => s.use_fixture_as_reference_point(id, Date.now())), [run]);
   const setSetLocked = useCallback((id: string, locked: boolean) => run(false, (s) => s.set_fixture_set_locked(id, locked)), [run]);
   const setApplyPreview = useCallback(
     (id: string | null) => run(false, (s) => s.set_apply_preview(id)),
@@ -81,6 +84,7 @@ export function useFixtureSetCommands(run: FixtureRun): FixtureSetCommands {
     setGridValue,
     setRoleOutput,
     setLocked,
+    useAsReferencePoint,
     setSetLocked,
     setApplyPreview,
     applyFromPage,

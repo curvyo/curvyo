@@ -136,7 +136,7 @@ impl Session {
         }))
     }
 
-    fn edit_page_points(
+    pub(in crate::session) fn edit_page_points(
         &mut self,
         label: &str,
         edit: impl FnOnce(&PagePoints) -> Result<PagePoints, PagePointError>,

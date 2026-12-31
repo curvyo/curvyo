@@ -33,6 +33,7 @@ mod placed;
 mod placement;
 mod profile_sets;
 mod read_cache;
+mod reference_point;
 mod row_lines;
 mod sets;
 mod shape;
@@ -55,6 +56,8 @@ mod tests_into_slot_place;
 mod tests_pins;
 #[cfg(test)]
 mod tests_profile;
+#[cfg(test)]
+mod tests_reference_point;
 #[cfg(test)]
 mod tests_refusal;
 #[cfg(test)]

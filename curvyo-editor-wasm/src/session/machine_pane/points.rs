@@ -167,7 +167,12 @@ impl Session {
     }
 
     /// Stores the own points in the profile record: a plain library write, no history step.
-    fn store_points(&mut self, id: &str, points: ReferencePoints, now_ms: i64) -> bool {
+    pub(in crate::session) fn store_points(
+        &mut self,
+        id: &str,
+        points: ReferencePoints,
+        now_ms: i64,
+    ) -> bool {
         if let Some(mut record) = self.manufacturing.cnc.find(id).cloned() {
             if record.points == points {
                 return false;

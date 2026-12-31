@@ -62,6 +62,8 @@ pub const RENAME_PAGE_POINT_COMMIT_LABEL: &str = "rename_page_point";
 pub const SET_PAGE_POINT_COMMIT_LABEL: &str = "set_page_point";
 /// See [`ADD_PAGE_POINT_COMMIT_LABEL`].
 pub const DELETE_PAGE_POINT_COMMIT_LABEL: &str = "delete_page_point";
+/// The label of a fixture's origin copied into a page's reference points (`specs/0140` criterion 14).
+pub const USE_FIXTURE_POINT_COMMIT_LABEL: &str = "use_fixture_point";
 /// The label of the export step (criterion 28).
 pub const EXPORT_JOB_COMMIT_LABEL: &str = "export_job";
 /// The label of the send step (`specs/0125` criterion S10).

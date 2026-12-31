@@ -123,7 +123,27 @@ Notes on 3b (Proposal, vetoable at the demo):
 
 ## Slice 5: fixture adoption (C14)
 
-- [ ] 5.1 "Use as reference point" on a fixture row, copy into the page or the profile list. (C14, P3, LP25, LP26)
+- [x] 5.1 "Use as reference point" on a pin and a grid row, copy into the page or the profile list. Core
+      `curvyo-laser-core/src/fixture_point.rs` (page mm to work µm, work plus offset to machine mm) and
+      `Lattice::origin`; session `fixtures/reference_point.rs` (offers, the command); frontend
+      `UseAsPointButton.tsx`. (C14, P3, LP25, LP26)
+- [x] 5.2 Golden job output for Start = a profile point under a known and under an unknown work offset, and
+      the notice's text and rule moved into laser-core so a golden can pin them
+      (`tests/profile_point_0140.rs`). (C12, C17, P3)
+
+Notes on slice 5 (Proposal, vetoable at the demo):
+- The offers are their own call (`fixture_point_offers_json`, a map by fixture id), not a field of the
+  Fixtures view, so the shared view fixtures and a view before and after a reopen on another computer stay
+  the same.
+- Only a **pin** (its first centre, column 1 and row 1) and a **grid** (its Origin through the page grid's
+  corner and the Padding) offer the button; a screw does not (LP25 names pin and grid).
+- A **profile** point is `work + the last reported work offset` in machine mm (0 without one, no notice,
+  LP26); its Z is empty. The profile list is a library write as the Jog tab's own points are, so it has no
+  undo step; only the page list takes the step "Use as reference point".
+- A job fixture adds to the page list; a fixture of a machine set adds to the profile list only while the
+  set is editable here. On a CNC page nothing is offered (0140 is the laser's).
+- The page's frame (origin corner and size) is the one Start uses, so a copy lands where Set origin here
+  would store the same head position.
 
 ## Validation
 
