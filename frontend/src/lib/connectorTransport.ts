@@ -92,6 +92,9 @@ export interface CloudGreeting {
   /** `Welcome.formats` (`specs/bkdk` S1-C38): the canonical versions the connector reads; absent
    * from an older connector and from one whose controller takes no canonical job. */
   formats?: { version: string; canonical: number[]; config?: number[] } | null;
+  /** `Welcome.frame` (`specs/0140`, ADR zc4t): what the connector's frames take; absent from an
+   * older connector. */
+  frame?: { looped: boolean; power_cap_permille: number } | null;
   status: StatusMessage;
   /** `Welcome.log_heads` (criterion 81): `null` from a connector before slice d. */
   logHeads?: { admin?: { n: number; hash: string } | null; jobs?: { n: number; hash: string } | null } | null;
@@ -302,8 +305,9 @@ export function createCloudTransport(profileId: string, channel: CloudChannel, d
       ownerLabel: opened.ownerLabel,
       canonical: opened.formats?.canonical ?? null,
       configFormats: opened.formats?.config ?? null,
-      // A loop needs the held LAN connection of the desktop app (`specs/0140` adrs P2).
-      frameLoop: false,
+      // The connector's word, as on the LAN: a loop's press through the cloud is refused there
+      // with "Use the local network", as Frame's is (`specs/0140` adrs P2).
+      frameLoop: opened.frame ? opened.frame.looped : null,
     } as TestAnswer;
   };
 

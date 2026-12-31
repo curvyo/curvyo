@@ -328,6 +328,8 @@ lines): raw body, fresh paired connection, `SubmitJob { kind: Frame }` and one c
 word (`M3`, `M4`, `M8`, `S` > 0, `Z`, `$`, `G0`, `G10`, `G92`, `G54`) is `NotAFrame`.
 `FrameMoves::fits(box, mpos, wco)` tests the targets in machine coordinates against `jog::TravelBox`.
 Since the check proves laser off, `$32=0` or unknown does not refuse a frame (UX W31); jobs keep G34.
+*Amended by ADR zc4t (2026-12-31):* from `specs/0140` slice 3b a frame may hold one `M4` after its
+first `G1` and `S` up to the connector's cap (zc4t decision 4); at a cap of 0 this list is unchanged.
 
 **F4. Rules, `machine/frame.rs`** ("how the job machine runs a frame job"),
 both machines. `SubmitJob { Frame }`, before the list, in `Idle`, `Ready`, `Done` without a busy word
@@ -342,6 +344,12 @@ ASCII, F3 (else `JobRejected`), the state checked again, `JobAccepted`, `motion_
 detail; `Alarm` drops a Ready job (M3); a closing client does not end it. **Stop**: fake at once, GRBL
 "Stopping" until `Stopped` (G12 holds before the reset: no alarm), then `motion_from` with the job and
 `homed` kept; Stop from anyone discards a waiting frame.
+*Amended by ADR zc4t (2026-12-31):* `Pause` in `Framing` is no longer `WrongState`: it is the frame
+stop, as Stop, for every frame (zc4t decision 3). A looped frame (`SubmitJob.looped`) runs lap after
+lap under a 1 s lease from the connection that started it; the close of that connection or a late
+keep-alive is the frame stop, through the last lap too. From `specs/0140` slice 3b a frame with `S`
+above 0 also runs under the lease, so its closing client ends it; a 0 % frame that runs once is
+unchanged ("a closing client does not end it").
 
 **F5. A member's frame (308 A).** As J7's Home, waiting with `requested_by`, `frame_id`, no job. The
 owner's Confirm frame (W36), Enter and `curvyoctl confirm-start` send `Start { job_id: frame_id }`; a
@@ -353,6 +361,10 @@ the owner's own Frame press confirming (it carries the owner's page).
 `$130`/`$131` and WCO known, a miss of `fits` is `JobFailedWith` "Outside the travel by <n> mm" and no
 byte (else GRBL's limits, as jog); then `prepare` and `Stream` as a job (flow, G12, loss clock). Fake:
 runs the lines in injected time, moving its position.
+*Amended by ADR zc4t (2026-12-31):* the hub also passes `machine.frame_job()` with `FrameLap`; the
+GRBL driver (`grbl/frame_lap.rs`) appends each lap when the last one is written and checks its words
+and travel again, a miss repeats the last good lap (`LapRefused`); only GRBL and the fake controller
+loop, and `Welcome.frame.looped` says so per controller.
 
 **F7. Frontend and tests (no sleeps).** `connectorText.ts`: `Framing`, `jobButtons.frame` (W31
 order), W32 rows; Framing's busy look comes from the status (Stop stays pressable, M11). Ring (W33):

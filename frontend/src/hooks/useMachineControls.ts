@@ -46,7 +46,10 @@ export interface MachineControlsModel {
     start: (bytes: () => Uint8Array | undefined) => Promise<boolean>;
     replace: (text: Uint8Array) => Promise<boolean>;
     keep: () => Promise<boolean>;
+    /** The release: the lap that runs is the last, its keep-alives go on. */
     end: () => void;
+    /** Closes the loop's connection: once the frame ended, or as its stop. */
+    close: () => void;
   };
   /** A press in the job list (`specs/0132`); resolves with the answer's kind when the connector
    * answered: "done", "stale", "ownerRequired", "refused" or "failed". */
@@ -324,7 +327,7 @@ export function useMachineControls(
             .catch(loopAnswer);
           if (answer.kind === "unsupported") {
             // An older connector after all: Loop greys, nothing was sent (LP3).
-            linkStore.patch(profileId, { frameLoop: false });
+            linkStore.patch(profileId, { frameLoop: linkStore.get(profileId).frameLoop === null ? null : false });
             return resolve(false);
           }
           await frameAnswered(answer);
@@ -342,6 +345,9 @@ export function useMachineControls(
     },
     end: () => {
       void connectorHost.invoke<CommandAnswer>("connector_frame_loop_end", { profileId }).catch(loopAnswer);
+    },
+    close: () => {
+      void connectorHost.invoke<CommandAnswer>("connector_frame_loop_close", { profileId }).catch(loopAnswer);
     },
   };
 

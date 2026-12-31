@@ -311,7 +311,7 @@ fn run_test(
                 .formats
                 .as_ref()
                 .map(curvyo_connector_core::Formats::config_versions),
-            frame_loop: connection.greeting.frame.is_some_and(|f| f.looped),
+            frame_loop: connection.greeting.frame.map(|f| f.looped),
         },
         Err(e) => TestAnswer::Failed { error: e.into() },
     }

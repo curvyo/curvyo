@@ -161,7 +161,11 @@ impl Hub {
             mode: Some(mode),
             log_heads: Some(self.log_heads()),
             cloud: None,
-            frame: Some(curvyo_connector_core::FrameTakes::THIS_BUILD),
+            // Only a controller that laps announces the loop; each loop opens a fresh
+            // connection, so its `Welcome` names the controller of that moment.
+            frame: Some(curvyo_connector_core::FrameTakes::of(
+                inner.controller.as_ref().is_some_and(|c| c.loops_frames()),
+            )),
         }
     }
 

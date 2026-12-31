@@ -155,7 +155,7 @@ fn c1_the_loop_messages_match_their_golden_files_and_round_trip() {
         log_heads: None,
         cloud: None,
         formats: None,
-        frame: Some(FrameTakes::THIS_BUILD),
+        frame: Some(FrameTakes::of(true)),
     };
     let goldens = [
         ("submit_job_frame_looped", looped),
@@ -185,9 +185,9 @@ fn c1_an_old_frame_and_an_old_welcome_decode_as_a_frame_once_and_no_loop() {
     ));
     let welcome = decode(&fixture("messages/welcome.json")).unwrap();
     assert!(matches!(welcome, Message::Welcome { frame: None, .. }));
-    // This build loops and takes laser-off frames only (frame power is slice 3b).
+    // A looping controller loops; this build takes laser-off frames only (slice 3b).
     assert_eq!(
-        FrameTakes::THIS_BUILD,
+        FrameTakes::of(true),
         FrameTakes {
             looped: true,
             power_cap_permille: 0
@@ -455,10 +455,49 @@ fn c1_the_loop_ends_after_the_lap_that_runs_once_the_toggle_is_released() {
         m.handle(Event::LapWritten).commands.is_empty(),
         "no next lap, not even the waiting replacement"
     );
-    // The last lap no longer needs keep-alives, and its connection may close.
-    assert!(m.handle(at(5_000)).commands.is_empty());
-    assert!(m.handle(Event::FrameLoopGone).commands.is_empty());
+    // The last lap stays under the lease: its sender keeps it, then it finishes.
+    let out = from(&mut m, &owner(), Message::FrameKeep { job_id: loop_id() });
+    assert!(error(&out).is_none(), "the last lap is kept");
     m.handle(Event::JobFinished { elapsed_ms: 900 });
+    assert_eq!(m.state(), State::Idle);
+}
+
+#[test]
+fn c3_the_last_lap_stops_on_a_late_keep_alive_or_a_closed_connection() {
+    for gone in [false, true] {
+        let mut m = looping(Options::default());
+        m.handle(at(0));
+        let out = from(
+            &mut m,
+            &owner(),
+            Message::FrameLoopEnd { job_id: loop_id() },
+        );
+        assert!(out.commands.is_empty());
+        let out = if gone {
+            m.handle(Event::FrameLoopGone)
+        } else {
+            m.handle(at(5_000))
+        };
+        assert!(
+            out.commands
+                .iter()
+                .any(|c| matches!(c, ControllerCommand::Stop)),
+            "the frame stop, gone: {gone}"
+        );
+    }
+}
+
+#[test]
+fn c3_pause_during_a_frame_that_runs_once_is_the_frame_stop() {
+    let mut m = idle(Machine::new(Options::default()));
+    send(&mut m, &owner(), (loop_id(), FRAME), false, None);
+    assert_eq!(m.state(), State::Framing);
+    let out = from(&mut m, &other(), Message::Pause);
+    assert_eq!(
+        out.commands,
+        [ControllerCommand::Stop],
+        "Pause stops the frame"
+    );
     assert_eq!(m.state(), State::Idle);
 }
 

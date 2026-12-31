@@ -10,6 +10,10 @@ impl Controller for GrblController {
         self.info.clone()
     }
 
+    fn loops_frames(&self) -> bool {
+        true
+    }
+
     fn command(
         &mut self,
         command: &ControllerCommand,

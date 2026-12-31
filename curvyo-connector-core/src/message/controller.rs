@@ -85,11 +85,15 @@ pub struct FrameTakes {
 }
 
 impl FrameTakes {
-    /// What this build takes: a loop, laser off (frame power is `specs/0140` slice 3b).
-    pub const THIS_BUILD: Self = Self {
-        looped: true,
-        power_cap_permille: 0,
-    };
+    /// What this build takes with a controller that does (`loops`) or does not loop a frame:
+    /// laser-off frames only either way (frame power is `specs/0140` slice 3b).
+    #[must_use]
+    pub const fn of(loops: bool) -> Self {
+        Self {
+            looped: loops,
+            power_cap_permille: 0,
+        }
+    }
 }
 
 /// What the connector's text formats take (`Welcome.formats`, `specs/bkdk` S1-C38).

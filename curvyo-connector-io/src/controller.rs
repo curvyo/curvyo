@@ -69,6 +69,11 @@ pub trait Controller: Send {
     fn takes_jobs(&self) -> bool {
         false
     }
+    /// Whether the controller loops a frame (raises `LapWritten`, ADR zc4t decision 5): GRBL
+    /// and the fake controller; `Welcome.frame` announces it.
+    fn loops_frames(&self) -> bool {
+        false
+    }
     /// The words a job message is refused with (`NotForController`) while the controller takes
     /// jobs but cannot run one here (a `LinuxCNC` connector that is not on its host).
     fn job_refusal(&self) -> Option<&'static str> {

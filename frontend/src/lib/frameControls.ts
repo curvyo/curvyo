@@ -97,10 +97,15 @@ export function headPlace(
   return { x: at[0] - from[0], y: at[1] - from[1] };
 }
 
-/** Why Loop is greyed (`specs/0140` LP3): only a connector that answered without announcing the
- * loop (an older one, `Welcome.frame` absent); `null` otherwise, Loop moves nothing by itself. */
+/** Why Loop is greyed (`specs/0140` LP3): a connector that answered without announcing the loop
+ * (an older one, `Welcome.frame` absent), or one whose controller does not loop (only GRBL does,
+ * ADR zc4t decision 5); `null` otherwise, Loop moves nothing by itself. */
 export function loopCause(entry: LinkEntry): string | null {
-  return entry.status !== null && !entry.frameLoop ? "Needs a newer connector" : null;
+  if (entry.status === null || entry.frameLoop === true) return null;
+  if (entry.frameLoop === null) return "Needs a newer connector";
+  // No controller yet: Frame names the cause, Loop waits for the controller's answer.
+  if (entry.status.state.name === "NoController") return null;
+  return `Not for ${entry.controller?.name ?? "this controller"} yet`;
 }
 
 /** Where this app's loop stands (LP4): none, tracing lap after lap, or finishing its last lap. */

@@ -50,19 +50,21 @@ export function useFrameLoop(model: MachineControlsModel, frame: FramePage): Fra
     setPhase("off");
     sent.current = null;
     // Closes the loop's connection here; the connector has already stopped or finished it.
-    latest.current.end();
+    latest.current.close();
   }, [phase, framing, waits, model.entry.lost]);
 
-  // The keep-alive (adrs P2): the webview's own calls, so a frozen page stops the loop.
+  // The keep-alive (adrs P2): the webview's own calls, so a frozen page stops the loop; the
+  // last lap after a release is kept alive too, until the state leaves Framing.
+  const kept = phase !== "off";
   useEffect(() => {
-    if (phase !== "looping") return;
+    if (!kept) return;
     const timer = setInterval(() => {
       void latest.current.keep().then((alive) => {
-        if (!alive) setPhase((now) => (now === "looping" ? "off" : now));
+        if (!alive) setPhase("off");
       });
     }, LOOP_KEEP_MS);
     return () => clearInterval(timer);
-  }, [phase]);
+  }, [kept]);
 
   // A changed page while looping: the new frame replaces the old at the lap end (criterion 4).
   const { bytes, revision, shape } = frame;
@@ -74,10 +76,11 @@ export function useFrameLoop(model: MachineControlsModel, frame: FramePage): Fra
     void latest.current.replace(next);
   }, [phase, framing, bytes, revision, shape]);
 
-  // The footer leaves (another page, the tab closes): the lap is finished, the laser stays off.
+  // The footer leaves (another page, the tab closes): the connection closes, which is the
+  // frame stop with the laser off.
   useEffect(
     () => () => {
-      if (sent.current !== null) latest.current.end();
+      if (sent.current !== null) latest.current.close();
     },
     [],
   );

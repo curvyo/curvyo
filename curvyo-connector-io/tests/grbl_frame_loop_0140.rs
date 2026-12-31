@@ -96,11 +96,33 @@ fn c1_c2_a_looped_frame_runs_lap_after_lap_without_idle_and_every_line_dark() {
     let mark = bench.sim.lines.len();
     let id = bench.frame_with(FRAME, true, None);
     assert_eq!(bench.state(), State::Framing);
-    keep_looping(&mut bench, id, 3_000);
-    assert_eq!(
-        bench.state(),
-        State::Framing,
-        "the loop goes on while kept alive"
+    let pushed = bench.pushed.len();
+    // Every step: the job machine stays Framing (no `JobFinished` between laps), and GRBL,
+    // once it runs, never reports Idle.
+    let mut ran = false;
+    for step in 0..3_000 {
+        bench.step();
+        let at = bench.at;
+        bench.apply(Event::Clock(at));
+        bench.app(Message::FrameKeep { job_id: id });
+        assert_eq!(bench.state(), State::Framing, "step {step}: the loop ended");
+        let word = bench.sim.state_word_for_test();
+        ran |= word == "Run";
+        assert!(
+            !ran || word != "Idle",
+            "step {step}: GRBL idle between laps"
+        );
+    }
+    assert!(ran, "GRBL ran the frame");
+    assert!(
+        bench.pushed[pushed..].iter().all(|p| matches!(
+            &p.status,
+            Message::Status {
+                state: State::Framing,
+                ..
+            }
+        )),
+        "every status of the loop is Framing"
     );
     let lines = &bench.sim.lines[mark..];
     assert!(
