@@ -169,6 +169,8 @@ mod acceptance_0137_tester;
 mod acceptance_0138_tester;
 #[path = "acceptance_0139_tester.rs"]
 mod acceptance_0139_tester;
+#[path = "acceptance_0140_tester.rs"]
+mod acceptance_0140_tester;
 #[path = "acceptance_0146_tester.rs"]
 mod acceptance_0146_tester;
 #[path = "acceptance_0150_tester.rs"]

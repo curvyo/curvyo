@@ -358,6 +358,8 @@ mod acceptance_0135_slice3_tester;
 mod acceptance_0135_tester;
 #[path = "acceptance_0137_r2.rs"]
 mod acceptance_0137_r2;
+#[path = "acceptance_0140_tester.rs"]
+mod acceptance_0140_tester;
 #[path = "acceptance_0141_tester.rs"]
 mod acceptance_0141_tester;
 #[path = "acceptance_0143_tester.rs"]
