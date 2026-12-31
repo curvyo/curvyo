@@ -1,13 +1,15 @@
 import { useRef, type KeyboardEvent } from "react";
 
 import { Tooltip } from "@/components/ui/tooltip";
-import { ANCHOR_KEYS, ANCHOR_NAMES, type AnchorKey } from "@/lib/outputView";
+import { ANCHOR_KEYS, ANCHOR_NAMES, type AnchorKey, anchorFocusTarget } from "@/lib/outputView";
 
 /**
  * The Anchor of Start (`specs/0140-laser-positioning` `ux-notes.md` LP21 to LP24): nine toggle
- * buttons in a 3 x 3 grid, at most one pressed, none by default. Pressing the pressed one releases
- * it. One Tab stop (roving tabindex on the pressed one, else the first); arrows move without
- * wrapping, Home and End go to the first and last. The rule is Rust's; this sends the press.
+ * buttons in a 3 x 3 grid with the look of the design system's Reference control, at most one
+ * pressed, none by default; the label and the pressed name to its right. Pressing the pressed one
+ * releases it. One Tab stop (roving tabindex on the pressed one, else the first); arrows move the
+ * focus without wrapping, Home and End go to the first and last; Space or Enter toggles on key
+ * down, a held key once, and the focus stays. The rule is Rust's; this sends the press.
  */
 export function AnchorGrid({
   pressed,
@@ -20,37 +22,28 @@ export function AnchorGrid({
 }) {
   const grid = useRef<HTMLDivElement>(null);
   const stop = pressed === null ? 0 : ANCHOR_KEYS.indexOf(pressed);
-  const focusAt = (index: number) => grid.current?.querySelectorAll<HTMLElement>("button")[index]?.focus();
   const onKey = (event: KeyboardEvent<HTMLElement>, index: number) => {
-    const col = index % 3;
-    const row = Math.floor(index / 3);
-    let next: number | null = null;
-    if (event.key === "ArrowLeft" && col > 0) next = index - 1;
-    else if (event.key === "ArrowRight" && col < 2) next = index + 1;
-    else if (event.key === "ArrowUp" && row > 0) next = index - 3;
-    else if (event.key === "ArrowDown" && row < 2) next = index + 3;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = ANCHOR_KEYS.length - 1;
-    else if (!event.key.startsWith("Arrow")) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      const key = ANCHOR_KEYS[index];
+      if (!event.repeat) onPress(key === pressed ? "" : key);
+      return;
+    }
+    const next = anchorFocusTarget(index, event.key);
+    if (next === null) return;
     event.preventDefault();
-    if (next !== null) focusAt(next);
+    grid.current?.querySelectorAll<HTMLElement>("button")[next]?.focus();
   };
   return (
     <div className="flex items-center gap-2" data-anchor>
-      <span className="text-xs text-[var(--panel-muted-fg)]">Anchor</span>
-      <span className="flex-1 text-right text-[11px] text-[var(--panel-muted-fg)]" aria-hidden>
-        {pressed === null ? "None" : ANCHOR_NAMES[pressed]}
-      </span>
-      <div
-        ref={grid}
-        role="group"
-        aria-label="Anchor"
-        className="grid grid-cols-3 gap-0.5 rounded-[5px] border border-[var(--field-border)] bg-white p-0.5"
-      >
+      <div ref={grid} role="group" aria-label="Anchor" className="grid shrink-0 grid-cols-3 gap-0.5">
         {ANCHOR_KEYS.map((key, index) => {
           const on = key === pressed;
+          // The dot at the column and row of the point inside the 14 px square (5 px in, 14 px across).
+          const dotX = 5 + (index % 3) * 7;
+          const dotY = 5 + Math.floor(index / 3) * 7;
           return (
-            <Tooltip key={key} side="left" content={ANCHOR_NAMES[key]}>
+            <Tooltip key={key} side="bottom" content={ANCHOR_NAMES[key]}>
               <button
                 type="button"
                 aria-label={ANCHOR_NAMES[key]}
@@ -58,20 +51,32 @@ export function AnchorGrid({
                 tabIndex={index === stop ? 0 : -1}
                 data-anchor-key={key}
                 onKeyDown={(event) => onKey(event, index)}
-                onClick={() => {
+                onClick={(event) => {
+                  // Keys toggle on key down, which cancels their click; a screen reader's click
+                  // still toggles. Only a pointer press hands the focus back to the canvas.
                   onPress(on ? "" : key);
-                  onReturnFocus();
+                  if (event.detail > 0) onReturnFocus();
                 }}
-                className={`flex size-5 items-center justify-center rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] ${on ? "bg-[var(--value-fill)]" : "hover:bg-[var(--editor-accent-hover)]"}`}
+                className={`flex size-6 items-center justify-center rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] ${
+                  on
+                    ? "bg-[var(--toolbar-icon-active-bg)] text-[var(--toolbar-icon-active-fg)]"
+                    : "text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)]"
+                }`}
               >
-                <span
-                  className={`size-1.5 rounded-full ${on ? "bg-[var(--editor-accent)]" : "bg-[var(--panel-muted-fg)]"}`}
-                  aria-hidden
-                />
+                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden>
+                  <rect x="5" y="5" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1" />
+                  <circle cx={dotX} cy={dotY} r="2" fill="currentColor" />
+                </svg>
               </button>
             </Tooltip>
           );
         })}
+      </div>
+      <div className="flex min-w-0 flex-col">
+        <span className="text-xs text-[var(--toolbar-icon)]">Anchor</span>
+        <span className="truncate text-xs text-[var(--panel-muted-fg)]" aria-hidden>
+          {pressed === null ? "None" : ANCHOR_NAMES[pressed]}
+        </span>
       </div>
     </div>
   );

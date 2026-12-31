@@ -19,7 +19,7 @@ import { setOriginCause } from "@/lib/machineControls";
 import { AnchorGrid } from "@/components/panel/AnchorGrid";
 import { StartPointPick } from "@/components/panel/StartPointPick";
 import { EXPORT_NAME, START_DAMAGED, machineLineParts } from "@/lib/outputText";
-import type { Check, StartValue } from "@/lib/outputView";
+import { type Check, type StartValue, startCheckPick } from "@/lib/outputView";
 import { parseMeasure } from "@/lib/printAndCutView";
 import { isTauri } from "@/platform/host";
 import { keepUnits } from "@/lib/keepUnits";
@@ -54,6 +54,7 @@ export function OutputGroup({
   const view = api.view;
   const startButton = useRef<HTMLButtonElement>(null);
   const [startRequest, setStartRequest] = useState(0);
+  const [pointRequest, setPointRequest] = useState(0);
   const send = api.view?.send ?? null;
   // A machine bound to an enrolled connector sends through its transport in either build
   // (`specs/yccg-cloud` ux-notes 22.5): the session learns the bindings, the link its usability.
@@ -93,6 +94,8 @@ export function OutputGroup({
     }
     else if (target.kind === "operations" && target.ids.length > 0) onOpenOperation(target.ids[0], target.focus);
     else if (target.kind === "fixture_pick") onFixturePick();
+    // "Start point is missing. Pick one above." opens the point pick (LP20), any other the Start pick.
+    else if (target.kind === "start_pick" && startCheckPick(start) === "point") setPointRequest((count) => count + 1);
     else if (target.kind === "start_pick") setStartRequest((count) => count + 1);
     else if (target.kind === "move") api.showMove(target.index);
   };
@@ -200,13 +203,14 @@ export function OutputGroup({
         />
       )}
       {start === null || start.point === null ? null : (
-        <StartPointPick view={start.point} api={api} onReturnFocus={onReturnFocus} />
-      )}
-      {start === null || start.anchor === null ? null : (
-        <AnchorGrid pressed={start.anchor.pressed} onPress={(key) => api.setAnchor(key)} onReturnFocus={onReturnFocus} />
+        <StartPointPick view={start.point} api={api} openRequest={pointRequest} onReturnFocus={onReturnFocus} />
       )}
       {start === null || start.userOrigin === null ? null : (
         <UserOriginRow point={start.userOrigin} api={api} onReturnFocus={onReturnFocus} />
+      )}
+      {/* LP21: under the Start block's last row (the point pick or the User origin X and Y). */}
+      {start === null || start.anchor === null ? null : (
+        <AnchorGrid pressed={start.anchor.pressed} onPress={(key) => api.setAnchor(key)} onReturnFocus={onReturnFocus} />
       )}
       {start === null ? null : marksRow}
       {view.pagePoints === null ? null : (

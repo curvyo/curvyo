@@ -18,11 +18,12 @@ use crate::connector_link::{CommandAnswer, LinkError};
 use crate::device_keys::OpenStore;
 use crate::raw_ipc::call_args;
 
-/// The Frame row's alert when the connector refuses a frame's power (`specs/0140` criterion 2):
-/// `FramePower` does not say whether laser mode is off or the power above the cap, so it names
-/// both.
+/// The Frame row's alert when the connector refuses a frame's power (`specs/0140` criterion 2,
+/// ux-notes LP4): `FramePower` does not say which of its three causes it was, so it names all of
+/// them in the controller's words. With Frame power clamped to 5 %, "above the cap" means the
+/// profile's Max power is above the controller's maximum S (`$30`).
 pub(crate) const FRAME_POWER_REFUSED: &str =
-    "Frame power refused: laser mode off, or above the controller's 5 % cap.";
+    "Frame power refused: laser mode ($32) is off, or $30 is unknown or below Max power.";
 
 /// The longest the connector may take to answer a frame (the page shows "Timed out" after it).
 const FRAME_TIMEOUT: Duration = Duration::from_secs(5);
@@ -181,6 +182,20 @@ mod tests {
         assert_eq!(
             run_frame(&address, DEFAULT_PORT, (&record, &|_| {}), FRAME),
             CommandAnswer::Done
+        );
+    }
+
+    #[test]
+    fn a_refused_frame_power_names_its_three_causes_in_the_controllers_words() {
+        // UX review of `specs/0140` (2026-12-31): the hub's `FramePower` is laser mode not read
+        // on, `$30` unknown, or `S` above 5 % of `$30`, which at most 5 % Frame power means the
+        // profile's Max power is above `$30`.
+        assert_eq!(
+            answer_of(SendError::Rejected(RejectReason::FramePower)),
+            CommandAnswer::Refused {
+                text: "Frame power refused: laser mode ($32) is off, or $30 is unknown or below Max power."
+                    .to_owned()
+            }
         );
     }
 }

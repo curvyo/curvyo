@@ -190,11 +190,13 @@ export function OutputPick({
                   {option.glyph ? <span className="flex shrink-0 items-center">{option.glyph}</span> : null}
                   <span className="truncate">{option.name}</span>
                 </span>
-                {checked ? (
-                  <Check {...GLYPH} aria-hidden className="shrink-0" />
-                ) : option.note ? (
-                  <span className="shrink-0 text-[11px]">{option.note}</span>
-                ) : null}
+                {/* The picked option keeps its note beside the check ("Page", `specs/0140` LP19). */}
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {option.note ? (
+                    <span className="shrink-0 text-[11px]">{option.note}</span>
+                  ) : null}
+                  {checked ? <Check {...GLYPH} aria-hidden className="shrink-0" /> : null}
+                </span>
               </button>
             );
           })}

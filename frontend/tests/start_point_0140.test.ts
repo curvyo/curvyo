@@ -86,7 +86,10 @@ test("LP21, LP22: the anchor is a named group of toggle buttons with a roving st
   assert.match(grid, /aria-pressed=\{on\}/);
   assert.match(grid, /tabIndex=\{index === stop \? 0 : -1\}/);
   assert.match(grid, /onPress\(on \? "" : key\)/, "pressing the pressed one releases it");
-  for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]) assert.match(grid, new RegExp(key));
+  // The arrow, Home and End targets are `anchorFocusTarget` (UX review 2026-12-31, `ux_review_0140.test.ts`).
+  assert.match(grid, /anchorFocusTarget\(index, event\.key\)/);
+  const keys = source("lib/outputView.ts");
+  for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]) assert.match(keys, new RegExp(`case "${key}"`));
 });
 
 test("LP20, LP20a: the point pick reads Point missing and shows the work offset notice", () => {

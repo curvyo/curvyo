@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { AddLine, Cell, EyeCell, Trash } from "@/components/machinePane/PointRow";
 import { GLYPHS, LEADS } from "@/components/machinePane/pointGlyphs";
@@ -32,6 +32,12 @@ export function PagePointsBlock({ view, api, head }: { view: PagePointsView; api
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<number | null>(null);
   const [said, setSaid] = useState("");
+  // The add line closes onto Add point, so the keyboard keeps its place (LP12).
+  const addButton = useRef<HTMLSpanElement>(null);
+  const closeAdd = () => {
+    setAdding(false);
+    addButton.current?.querySelector("button")?.focus();
+  };
   const count = view.points.length;
   const at = head.at;
   const storeCause = view.full ? "100 points at most" : head.cause;
@@ -54,13 +60,15 @@ export function PagePointsBlock({ view, api, head }: { view: PagePointsView; api
             {GLYPHS.set}
           </Cell>
         ) : null}
-        <Cell
-          label="Add point"
-          cause={adding ? "Adding a point" : view.full ? "100 points at most" : null}
-          onPress={() => setAdding(true)}
-        >
-          <Plus size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
-        </Cell>
+        <span ref={addButton} className="flex">
+          <Cell
+            label="Add point"
+            cause={adding ? "Adding a point" : view.full ? "100 points at most" : null}
+            onPress={() => setAdding(true)}
+          >
+            <Plus size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+          </Cell>
+        </span>
       </div>
       <p role="status" className="sr-only">
         {arm.status !== "" ? arm.status : said}
@@ -148,12 +156,13 @@ export function PagePointsBlock({ view, api, head }: { view: PagePointsView; api
         <AddLine
           start={addDefaults(count, at === null ? null : [at[0], at[1], 0])}
           z={false}
+          twoLine
           onKeep={(point) => {
             const error = api.addPagePoint(point.name, point.x, point.y);
-            if (error === "") setAdding(false);
+            if (error === "") closeAdd();
             return error === "" ? null : error;
           }}
-          onCancel={() => setAdding(false)}
+          onCancel={closeAdd}
         />
       ) : null}
     </section>
