@@ -1,6 +1,6 @@
 # Connector with several machines on one computer
 
-Status: Ready (2026-12-31; all questions answered)
+Status: Done (PR #806)
 Priority: Should
 Origin: Customer (Frage 551 CONNECTOR-MULTI, answered A on 2026-12-06 after `docs/2026-12-06-production-gap-analysis.md`): one connector serves several machines, one pairing and one port per computer. Nothing is in the field, so no compatibility is kept beyond reading an old `connector.toml`. Ordered to build: "Mach 0177. Alles nacheinander zusammen in einen PR".
 
