@@ -280,10 +280,17 @@ export function sendLinkOf(entry: LinkEntry): string {
   return entry.link === "unknown" ? "not_paired" : entry.link;
 }
 
+/** Whether two controller reports name the same controller (its settings may differ). */
+function sameController(a: ControllerInfo | null, b: ControllerInfo | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.name === b.name && a.firmware === b.firmware && a.dialect === b.dialect && a.mode === b.mode && a.port === b.port;
+}
+
 export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS) {
   const entries = new Map<string, LinkEntry>();
   const consumers = new Map<string, { count: number; address: string }>();
   const sends = new Map<string, Send>();
+  const frameAsks = new Map<string, number>();
   const listeners = new Set<() => void>();
   let unlisten: (() => void) | null = null;
   let listening = false;
@@ -369,15 +376,33 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
     send.settle(text === null);
   };
 
+  /** The frame capabilities come from the `Welcome` of a connection, which the hub builds from the
+   * controller of that moment: after the controller attached, changed or went, a fresh test says
+   * what the connector takes now (`specs/0140` UX review F1). Only the newest answer counts. */
+  const followFrame = async (profileId: string): Promise<void> => {
+    const address = consumers.get(profileId)?.address;
+    if (!address) return;
+    const ask = (frameAsks.get(profileId) ?? 0) + 1;
+    frameAsks.set(profileId, ask);
+    const answer = await host
+      .invoke<TestAnswer>("connector_test", { profileId, address })
+      .catch((): null => null);
+    if (answer?.kind !== "connected" || frameAsks.get(profileId) !== ask) return;
+    patch(profileId, { frameLoop: answer.frameLoop ?? null, framePowerCap: answer.framePowerCap ?? null });
+  };
+
   const onEvent = (payload: Payload) => {
     const { profileId } = payload;
     switch (payload.kind) {
       case "status":
         setStatus(profileId, payload.status);
         break;
-      case "controller":
+      case "controller": {
+        const before = get(profileId).controller;
         patch(profileId, { controller: payload.controller });
+        if (!sameController(before, payload.controller)) void followFrame(profileId);
         break;
+      }
       case "jobList":
         patch(profileId, { jobList: payload.list });
         break;
