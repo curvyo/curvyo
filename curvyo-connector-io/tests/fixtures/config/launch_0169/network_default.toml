@@ -1,8 +1,11 @@
-format = 3
+format = 12
 name = "Diode laser"
 listen = "127.0.0.1:7447"
 
-[controller]
+[[machines]]
+name = "Diode laser"
+
+[machines.controller]
 kind = "grbl-tcp"
 host = "192.168.1.50"
 port = 23

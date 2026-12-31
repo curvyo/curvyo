@@ -5,8 +5,7 @@
 //! operating system's keychain (Secret Service on Linux, the login keychain on macOS, the
 //! Credential Manager on Windows) or the passphrase file. The webview never sees a token.
 
-use curvyo_connector_core::Message;
-use curvyo_connector_io::client::{CONNECT_TIMEOUT, ClientError, Connection, open_paired_on};
+use curvyo_connector_io::client::Connection;
 use curvyo_connector_io::record::PairingRecord;
 use curvyo_connector_io::token::Token;
 use tauri::AppHandle;
@@ -39,29 +38,8 @@ pub(crate) fn keep_renewed(record: &PairingRecord, connection: &mut Connection, 
     }
 }
 
-/// A paired connection to `address` with `record`; a successor token goes to `keep` before the
-/// connection is handed out.
-///
-/// # Errors
-/// [`ClientError`] as [`open_paired_on`].
-pub(crate) fn open_record(
-    address: &str,
-    default_port: u16,
-    record: &PairingRecord,
-    keep: Keep<'_>,
-) -> Result<(Connection, Message), ClientError> {
-    let (mut connection, status) = open_paired_on(
-        address,
-        default_port,
-        record.spki,
-        &record.token,
-        CONNECT_TIMEOUT,
-    )?;
-    keep_renewed(record, &mut connection, keep);
-    Ok((connection, status))
-}
-
-/// The keeper of `profile_id`'s record in the credential store. A failed write is told on
+/// The keeper of `profile_id`'s record in the credential store, with the copies other profiles on
+/// that connector have (`specs/0177` criterion 40). A failed write is told on
 /// stderr; the old token then works on until its own 90 days.
 pub(crate) fn keeper<'a>(
     app: &'a AppHandle,
@@ -71,13 +49,16 @@ pub(crate) fn keeper<'a>(
 ) -> impl Fn(&PairingRecord) + 'a {
     // Picked now: after a Rotate the new key is not yet the one the name was picked by.
     let name = store_name(app, open, profile_id, address);
+    let machines = crate::machine_profiles::machines_dir(app).unwrap_or_default();
     move |record: &PairingRecord| {
-        let stored = open.with_keychain(app, |store| store.set(&name, &record.to_bytes()));
+        let stored = open.with_keychain(app, |store| {
+            crate::connector_shared::keep(store, &machines, &name, record)
+        });
         match stored {
             Ok(Ok(())) => {}
-            Ok(Err(e)) => eprintln!("curvyo connector: the renewed token was not stored: {e}"),
+            Ok(Err(e)) => eprintln!("curvyo connector: the renewed pairing was not stored: {e}"),
             Err(problem) => {
-                eprintln!("curvyo connector: the renewed token was not stored: {problem:?}");
+                eprintln!("curvyo connector: the renewed pairing was not stored: {problem:?}");
             }
         }
     }
@@ -88,13 +69,14 @@ mod tests {
     use std::cell::RefCell;
     use std::time::Instant;
 
-    use curvyo_connector_io::client::connect;
+    use curvyo_connector_io::client::{CONNECT_TIMEOUT, ClientError, connect};
     use curvyo_connector_io::hub::{ControllerChoice, FakeSettings};
     use curvyo_connector_io::pin_verifier::PinMode;
     use curvyo_connector_io::server::{RunningServer, ServerConfig};
 
     use super::*;
     use crate::connector::record_name;
+    use crate::connector_dial::test_links::logged_in;
 
     fn rig() -> (RunningServer, tempfile::TempDir, PairingRecord) {
         let dir = tempfile::tempdir().unwrap();
@@ -104,6 +86,7 @@ mod tests {
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second: 20,
                 alarm_at_line: None,
+                spindle: false,
             }),
             require_local_start: false,
             connector_name: "Test connector".to_owned(),
@@ -154,7 +137,7 @@ mod tests {
         age_tokens(dir.path(), 46);
 
         let first = load().unwrap();
-        let (_open, _) = open_record(&address, 0, &first, &keep).unwrap();
+        let _open = logged_in(&address, 0, &first, &keep).unwrap();
         let stored = load().unwrap();
         assert_ne!(
             stored.token.sha256_hex(),
@@ -166,7 +149,7 @@ mod tests {
 
         // The next connection takes the stored successor and gets no other.
         let renewed_again = RefCell::new(false);
-        let (_next, _) = open_record(&address, 0, &load().unwrap(), &|_| {
+        let _next = logged_in(&address, 0, &load().unwrap(), &|_| {
             *renewed_again.borrow_mut() = true;
         })
         .unwrap();
@@ -175,12 +158,12 @@ mod tests {
             "a fresh token is not renewed again"
         );
         assert!(matches!(
-            open_record(&address, 0, &record, &|_| {}),
+            logged_in(&address, 0, &record, &|_| {}),
             Err(ClientError::NoLongerPaired)
         ));
         // Past the old token's 90 days the stored one still logs in.
         age_tokens(dir.path(), 10);
-        assert!(open_record(&address, 0, &load().unwrap(), &|_| {}).is_ok());
+        assert!(logged_in(&address, 0, &load().unwrap(), &|_| {}).is_ok());
     }
 
     /// A young pairing is left as it is.
@@ -189,7 +172,7 @@ mod tests {
         let (server, _dir, record) = rig();
         let kept = RefCell::new(0);
         let keep = |_: &PairingRecord| *kept.borrow_mut() += 1;
-        open_record(&server.addr().to_string(), 0, &record, &keep).unwrap();
+        logged_in(&server.addr().to_string(), 0, &record, &keep).unwrap();
         assert_eq!(*kept.borrow(), 0);
     }
 }

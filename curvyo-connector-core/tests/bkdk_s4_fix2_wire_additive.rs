@@ -1,4 +1,4 @@
-//! S4-C15 (fix round 2): the formats the slice must leave alone, `connector.toml` at 11 and the machine config at 2, and
+//! S4-C15 (fix round 2): the formats the slice must leave alone, `connector.toml` at 12 and the machine config at 2, and
 //! the three new dialect keys as plain values of the existing list. No message and no field is added by this slice.
 #![allow(clippy::unwrap_used)]
 
@@ -6,8 +6,8 @@ use curvyo_connector_core::CONFIG_FORMAT;
 use curvyo_connector_core::canonical::{Family, dialect_keys};
 
 #[test]
-fn the_connector_config_stays_at_format_11() {
-    assert_eq!(CONFIG_FORMAT, 11);
+fn the_connector_config_stays_at_format_12() {
+    assert_eq!(CONFIG_FORMAT, 12);
 }
 
 #[test]

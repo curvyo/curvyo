@@ -23,18 +23,6 @@ fn the_polls_are_the_fields_the_facts_table_reports_and_no_switch_on() {
     }
 }
 
-#[test]
-fn the_backup_folder_name_is_made_safe() {
-    let dir = backup_dir(std::path::Path::new("/s"), "../Mill 1/x");
-    assert_eq!(dir, std::path::Path::new("/s/backups/.._Mill_1_x"));
-    assert_eq!(
-        backup_dir(std::path::Path::new("/s"), "..")
-            .file_name()
-            .unwrap(),
-        "machine"
-    );
-}
-
 use std::fmt::Write as _;
 
 fn controller() -> LinuxcncController {

@@ -1,5 +1,5 @@
-//! Carries each change of the hub's state to the work outside the hub: the controller's thread,
-//! the setup window's close, the DNS-SD record.
+//! The threads that carry a change to the work outside the locks: one for each machine's
+//! controller link, one for the connector's setup window and its DNS-SD record.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,10 +8,11 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 
 use crate::announce::Announcer;
+use crate::connector::Connector;
 use crate::controller_link::Endpoint;
 use crate::controllers::controller_for;
 use crate::grbl::Timing;
-use crate::hub::{ControllerChoice, Hub, TICK};
+use crate::hub::{ControllerChoice, Hub, TICK, guarded};
 
 /// Why a `gpgl-usb` controller does not start in a build without the `usb` feature (criterion 93).
 #[cfg_attr(feature = "usb", allow(dead_code))]
@@ -34,7 +35,10 @@ fn spawn_streamer(hub: Arc<Hub>, stop: Arc<AtomicBool>) -> JoinHandle<()> {
     std::thread::spawn(move || {
         while !stop.load(Ordering::Relaxed) {
             std::thread::sleep(TICK);
-            hub.tick(Instant::now());
+            let now = Instant::now();
+            if guarded(|| hub.tick(now)).is_none() {
+                hub.thread_failed(now);
+            }
         }
     })
 }
@@ -93,15 +97,13 @@ fn start(hub: &Arc<Hub>, choice: &ControllerChoice) -> Option<Running> {
 
 /// Starts the supervisor with the controller `initial`; on a new configuration it stops and joins
 /// the old controller thread before it starts the new (addendum D14), so a port is never open
-/// twice. It ends with `shutdown`, the controller's thread first. `closes_at` is the window's end
-/// as the terminal prints it.
+/// twice. It ends with `shutdown`, the controller's thread first. Every machine has its own, so
+/// a link that takes seconds to close holds up no other machine.
 #[must_use]
 pub fn spawn(
     hub: Arc<Hub>,
     initial: ControllerChoice,
     timing: Timing,
-    closes_at: String,
-    announcer: Arc<Announcer>,
     shutdown: Arc<AtomicBool>,
 ) -> JoinHandle<()> {
     let (requests, received) = channel();
@@ -116,18 +118,32 @@ pub fn spawn(
                     }
                     // The hub installed the new controller already; only its thread changes.
                     current = start(&hub, &controller_for(&config, timing));
-                    announcer.sync(&hub, Instant::now());
                 }
-                Err(RecvTimeoutError::Timeout) => {
-                    let now = Instant::now();
-                    hub.check_window(now, &closes_at);
-                    announcer.sync(&hub, now);
-                }
+                Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }
         }
         if let Some(old) = current.take() {
             old.end();
+        }
+    })
+}
+
+/// Watches the setup window and keeps the DNS-SD record in step until `shutdown`. `closes_at` is
+/// the window's end as the terminal prints it.
+#[must_use]
+pub fn spawn_watch(
+    connector: Arc<Connector>,
+    closes_at: String,
+    announcer: Arc<Announcer>,
+    shutdown: Arc<AtomicBool>,
+) -> JoinHandle<()> {
+    std::thread::spawn(move || {
+        while !shutdown.load(Ordering::Relaxed) {
+            std::thread::sleep(TICK);
+            let now = Instant::now();
+            connector.check_window(now, &closes_at);
+            announcer.sync(&connector, now);
         }
     })
 }

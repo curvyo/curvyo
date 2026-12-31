@@ -245,7 +245,8 @@ fn a_corrupt_stored_job_is_dropped_with_a_log_line_and_the_rest_stays() {
         .unwrap();
     drop(a);
     rig.server.shutdown();
-    let path = dir.join("jobs").join(format!("{}.gcode", two.job_id));
+    let path = curvyo_connector_io::machine_dir::path_of(&dir, "jobs")
+        .join(format!("{}.gcode", two.job_id));
     std::fs::write(&path, "G0 X99\n").unwrap();
     let server = RunningServer::start(&common::config(dir.clone(), 20, None)).unwrap();
     let (b, _) = open_paired(

@@ -21,7 +21,7 @@ pub fn pair(
 ) -> Result<String, CtlError> {
     check_client_name(name).map_err(|reason| CtlError::Usage {
         text: format!("--name {reason}"),
-        usage: crate::texts::usage_of("pair"),
+        usage: crate::help::usage_of("pair"),
     })?;
     let role = if owner_role {
         Role::Owner

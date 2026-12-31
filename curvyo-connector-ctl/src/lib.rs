@@ -14,12 +14,14 @@ mod error;
 mod fixed;
 mod gcode_read;
 mod goto;
+mod help;
 mod hook;
 mod jobs;
 mod jog;
 mod known;
 mod log_verify;
 mod login;
+mod machine;
 mod passphrase;
 mod people;
 mod points;
@@ -30,6 +32,7 @@ mod settings;
 mod settings_calibrate;
 mod settings_file;
 mod setup;
+mod status_all;
 mod texts;
 mod tools;
 
@@ -49,8 +52,8 @@ pub use settings::{CalibrateOptions, LockTarget, SettingsVerb};
 pub use settings_calibrate::CalibrateArgs;
 pub use tools::ToolsVerb;
 
-use crate::args::parse;
-use crate::texts::{HELP, command_help};
+use crate::args::{parse, take_machine};
+use crate::help::{HELP, command_help};
 
 fn help(command: Option<&str>) -> String {
     match command.and_then(command_help) {
@@ -67,8 +70,13 @@ fn help(command: Option<&str>) -> String {
     }
 }
 
-/// Runs one command; output and its result in the commands' words.
-fn dispatch(command: &Command, ctx: &mut Context) -> Result<(String, Option<CtlError>), CtlError> {
+/// Runs one command; output and its result in the commands' words. Longer than 60 lines: one arm
+/// for each command.
+fn dispatch(
+    command: &Command,
+    machine: Option<&str>,
+    ctx: &mut Context,
+) -> Result<(String, Option<CtlError>), CtlError> {
     let done = |text: String| (text, None);
     Ok(match command {
         Command::Help(c) => done(help(*c)),
@@ -85,11 +93,11 @@ fn dispatch(command: &Command, ctx: &mut Context) -> Result<(String, Option<CtlE
             fingerprint,
         } => done(setup::apply_config(ctx, target, file, *fingerprint)?),
         Command::GetConfig(c) => done(setup::get_config(ctx, c.as_deref())?),
-        Command::Status(c) => done(jobs::status(ctx, c.as_deref())?),
-        Command::ConfirmStart(p) => done(jobs::confirm_start(ctx, p)?),
-        Command::Stop(c) => done(jobs::stop(ctx, c.as_deref())?),
-        Command::Unlock(c) => done(jobs::unlock(ctx, c.as_deref())?),
-        Command::Jobs(c, last) => done(jobs::jobs(ctx, c.as_deref(), *last)?),
+        Command::Status(c) => done(jobs::status(ctx, c.as_deref(), machine)?),
+        Command::ConfirmStart(p) => done(jobs::confirm_start(ctx, machine, p)?),
+        Command::Stop(c) => done(jobs::stop(ctx, c.as_deref(), machine)?),
+        Command::Unlock(c) => done(jobs::unlock(ctx, c.as_deref(), machine)?),
+        Command::Jobs(c, last) => done(jobs::jobs(ctx, c.as_deref(), machine, *last)?),
         Command::Audit(c, last) => done(audit::audit(ctx, c.as_deref(), *last)?),
         Command::Pair {
             connector,
@@ -107,17 +115,29 @@ fn dispatch(command: &Command, ctx: &mut Context) -> Result<(String, Option<CtlE
         Command::Login { address, code } => done(login::login(ctx, address, code)?),
         Command::Logout(c) => done(login::logout(ctx, c.as_deref())?),
         Command::Whoami(c) => done(login::whoami(ctx, c.as_deref())?),
-        Command::Points { connector, verb } => points::points(ctx, connector.as_deref(), verb)?,
-        Command::Goto { connector, typed } => goto::goto(ctx, connector.as_deref(), *typed)?,
-        Command::Hook { connector, verb } => done(hook::hook(ctx, connector.as_deref(), verb)?),
-        Command::Fixed { connector, on } => done(fixed::fixed(ctx, connector.as_deref(), *on)?),
-        Command::Jog { connector, verb } => done(jog::jog(ctx, connector.as_deref(), *verb)?),
+        Command::Points { connector, verb } => {
+            points::points(ctx, connector.as_deref(), machine, verb)?
+        }
+        Command::Goto { connector, typed } => {
+            goto::goto(ctx, connector.as_deref(), machine, *typed)?
+        }
+        Command::Hook { connector, verb } => {
+            done(hook::hook(ctx, connector.as_deref(), machine, verb)?)
+        }
+        Command::Fixed { connector, on } => {
+            done(fixed::fixed(ctx, connector.as_deref(), machine, *on)?)
+        }
+        Command::Jog { connector, verb } => {
+            done(jog::jog(ctx, connector.as_deref(), machine, *verb)?)
+        }
         Command::Settings {
             connector,
             verb,
             yes,
-        } => settings::settings(ctx, connector.as_deref(), verb, *yes)?,
-        Command::Tools { connector, verb } => done(tools::tools(ctx, connector.as_deref(), verb)?),
+        } => settings::settings(ctx, connector.as_deref(), machine, verb, *yes)?,
+        Command::Tools { connector, verb } => {
+            done(tools::tools(ctx, connector.as_deref(), machine, verb)?)
+        }
     })
 }
 
@@ -158,14 +178,15 @@ pub fn run_code(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    let result = parse(args).and_then(|command| match &command {
+    let line = take_machine(args).and_then(|(words, machine)| Ok((parse(&words)?, machine)));
+    let result = line.and_then(|(command, machine)| match &command {
         Command::Enrol {
             connector,
             cloud,
             replace,
         } => cloud::enrol(ctx, connector.as_deref(), cloud, *replace, out)
             .map(|()| (String::new(), None)),
-        _ => dispatch(&command, ctx),
+        _ => dispatch(&command, machine.as_deref(), ctx),
     });
     let code = match result {
         Ok((text, refusal)) => {

@@ -22,7 +22,7 @@ fn settings_become_the_keys_the_app_owns_and_keep_the_rest() {
     assert_eq!(config.name, "Workshop");
     assert_eq!(config.owner.as_deref(), Some("Marc"));
     assert_eq!(config.listen.as_deref(), Some("0.0.0.0:9000"));
-    assert!(config.require_home);
+    assert!(config.machines[0].require_home);
     assert_eq!(config.log_level, LogLevel::Debug);
     assert_eq!(LocalSettings::from_config(&config), s);
     assert_eq!(config.validate(), Ok(()));
@@ -41,9 +41,9 @@ fn network() -> LocalSettings {
 #[test]
 fn c29_a_network_machine_writes_grbl_tcp_in_format_3_and_reads_back() {
     let config = network().apply(None, "Ortur");
-    assert_eq!(config.format, 3);
+    assert_eq!(config.format, 12);
     assert_eq!(
-        config.controller,
+        config.machines[0].controller,
         ControllerConfig::GrblTcp {
             host: "192.168.1.50".into(),
             port: 23,
@@ -60,11 +60,14 @@ fn c30_the_form_can_switch_a_hand_written_network_machine_back() {
     let tcp = network().apply(None, "x");
     let serial = serial().apply(Some(tcp.clone()), "x");
     assert!(matches!(
-        serial.controller,
+        serial.machines[0].controller,
         ControllerConfig::GrblSerial { .. }
     ));
     let fake = LocalSettings::default().apply(Some(tcp), "x");
-    assert!(matches!(fake.controller, ControllerConfig::Fake { .. }));
+    assert!(matches!(
+        fake.machines[0].controller,
+        ControllerConfig::Fake { .. }
+    ));
     // Back to serial from a network machine: the file may say format 3 and stays valid.
     assert_eq!(serial.validate(), Ok(()));
 }
@@ -73,12 +76,12 @@ fn c30_the_form_can_switch_a_hand_written_network_machine_back() {
 fn c38_announcing_writes_a_key_only_when_off_and_raises_the_format() {
     let on = serial().apply(None, "x");
     assert!(on.advertise);
-    assert_eq!(on.format, 2);
+    assert_eq!(on.format, 12);
     let mut off = serial();
     off.advertise = false;
     let config = off.apply(None, "x");
     assert!(!config.advertise);
-    assert_eq!(config.format, 3);
+    assert_eq!(config.format, 12);
     assert_eq!(LocalSettings::from_config(&config), off);
 }
 
@@ -109,19 +112,24 @@ fn c31_a_network_machine_names_the_setting_it_refuses() {
 #[test]
 fn a_fake_controller_keeps_its_pace_and_alarm_line() {
     let mut existing = LocalSettings::default().apply(None, "x");
-    existing.controller = ControllerConfig::Fake {
+    existing.machines[0].controller = ControllerConfig::Fake {
         lines_per_second: 50,
         alarm_at_line: Some(7),
+        spindle: false,
     };
     let config = LocalSettings::default().apply(Some(existing.clone()), "x");
-    assert_eq!(config.controller, existing.controller);
+    assert_eq!(
+        config.machines[0].controller,
+        existing.machines[0].controller
+    );
     // Back from a serial port to fake: the defaults.
     let from_serial = LocalSettings::default().apply(Some(serial().apply(None, "x")), "x");
     assert_eq!(
-        from_serial.controller,
+        from_serial.machines[0].controller,
         ControllerConfig::Fake {
             lines_per_second: 20,
-            alarm_at_line: None
+            alarm_at_line: None,
+            spindle: false,
         }
     );
 }
@@ -225,11 +233,11 @@ fn other_kinds() -> Vec<ControllerConfig> {
 
 fn with_controller(controller: ControllerConfig) -> ConnectorConfig {
     let mut config = LocalSettings::default().apply(None, "Hand written");
-    config.controller = controller;
+    config.machines[0].controller = controller;
     config.owner = Some("Marc".into());
     config.listen = Some("[::1]:9100".into());
-    config.require_home = true;
-    config.with_needed_format()
+    config.machines[0].require_home = true;
+    config
 }
 
 #[test]
@@ -244,12 +252,12 @@ fn crx6_4_mill_writes_spindle_on_both_grbl_controllers_and_laser_writes_none() {
         for config in [settings.apply(None, "x"), settings.apply_machine(None, "x")] {
             assert!(
                 matches!(
-                    config.controller,
+                    config.machines[0].controller,
                     ControllerConfig::GrblSerial { spindle: true, .. }
                         | ControllerConfig::GrblTcp { spindle: true, .. }
                 ),
                 "{:?}",
-                config.controller
+                config.machines[0].controller
             );
             assert!(LocalSettings::from_config(&config).spindle);
             assert_eq!(config.validate(), Ok(()));
@@ -261,7 +269,7 @@ fn crx6_4_mill_writes_spindle_on_both_grbl_controllers_and_laser_writes_none() {
     // Back from Mill to Laser drops the key.
     let laser = serial().apply(Some(mill().apply(None, "x")), "x");
     assert!(matches!(
-        laser.controller,
+        laser.machines[0].controller,
         ControllerConfig::GrblSerial { spindle: false, .. }
     ));
 }
@@ -276,7 +284,7 @@ fn crx6_7_no_carrier_turns_another_controller_family_into_fake() {
                     "apply" => form.apply(Some(existing.clone()), "x"),
                     _ => form.apply_machine(Some(existing.clone()), "x"),
                 };
-                assert_eq!(config.controller, controller, "{carrier}");
+                assert_eq!(config.machines[0].controller, controller, "{carrier}");
                 assert_eq!(config.validate(), Ok(()), "{carrier}");
             }
         }
@@ -300,9 +308,9 @@ fn crx6_3_the_machine_carrier_leaves_where_the_connector_listens_and_what_it_own
     assert_eq!(config.owner, existing.owner);
     assert_eq!(config.listen, existing.listen);
     assert_eq!(config.advertise, existing.advertise);
-    assert!(config.require_home);
+    assert!(config.machines[0].require_home);
     assert!(matches!(
-        config.controller,
+        config.machines[0].controller,
         ControllerConfig::GrblSerial { spindle: true, .. }
     ));
     // The local carrier writes the launch keys.
@@ -323,15 +331,21 @@ fn crx6_3_settings_read_from_a_config_apply_back_to_the_same_config() {
     let mut hand = with_controller(ControllerConfig::Fake {
         lines_per_second: 50,
         alarm_at_line: Some(7),
+        spindle: false,
     });
     hand.advertise = false;
-    configs.push(hand.with_needed_format());
+    configs.push(hand);
     for existing in configs {
         let mut settings = LocalSettings::from_config(&existing);
         settings.name = Some(existing.name.clone());
         assert_eq!(settings.issue(), None);
         let again = settings.apply_machine(Some(existing.clone()), "x");
-        assert_eq!(again, existing, "{}", existing.controller.describe());
+        assert_eq!(
+            again,
+            existing,
+            "{}",
+            existing.machines[0].controller.describe()
+        );
     }
 }
 
@@ -350,4 +364,32 @@ fn crx6_3_a_name_is_checked_with_the_label_rules() {
     // No name: the file's name stays.
     let existing = serial().apply(None, "Workshop");
     assert_eq!(serial().apply(Some(existing), "x").name, "Workshop");
+}
+
+/// The kind the owner chose stays with the fake controller too: written, read back and changed by
+/// the form, with its pace kept (`specs/0177`, UX review 6).
+#[test]
+fn a_fake_controller_keeps_the_kind_the_owner_chose() {
+    let mill = LocalSettings {
+        spindle: true,
+        ..LocalSettings::default()
+    };
+    let mut config = mill.apply(None, "x");
+    assert!(LocalSettings::from_config(&config).spindle);
+    let ControllerConfig::Fake {
+        lines_per_second, ..
+    } = &mut config.machines[0].controller
+    else {
+        panic!("{config:?}");
+    };
+    *lines_per_second = 50;
+    let laser = LocalSettings::default().apply(Some(config), "x");
+    assert_eq!(
+        laser.machines[0].controller,
+        ControllerConfig::Fake {
+            lines_per_second: 50,
+            alarm_at_line: None,
+            spindle: false,
+        }
+    );
 }

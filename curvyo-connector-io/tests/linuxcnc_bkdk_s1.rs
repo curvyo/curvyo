@@ -385,7 +385,11 @@ fn s1_c30_the_run_ends_done_when_idle_follows_a_run_with_no_error() {
         "{:?}",
         rig.hub.state()
     );
-    let log = std::fs::read_to_string(rig.dir.path().join("jobs.log")).unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        rig.dir.path(),
+        "jobs.log",
+    ))
+    .unwrap();
     assert!(log.contains("Completed"), "{log}");
 }
 
@@ -400,7 +404,11 @@ fn s1_c30_an_error_at_the_end_is_an_interrupted_job() {
     rig.rsh.errors.push_back("Z axis limit".into());
     rig.rsh.status = "IDLE";
     rig.run_for(1_000);
-    let log = std::fs::read_to_string(rig.dir.path().join("jobs.log")).unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        rig.dir.path(),
+        "jobs.log",
+    ))
+    .unwrap();
     assert!(!log.contains("Completed"), "{log}");
     assert!(log.to_lowercase().contains("z axis limit"), "{log}");
 }
@@ -637,7 +645,11 @@ fn s1_c30_a_link_lost_mid_run_ends_the_job_interrupted() {
     rig.run_for(600);
     rig.hub.lose("127.0.0.1:5007", "gone".into(), rig.at());
     assert_ne!(rig.hub.state(), State::Running);
-    let log = std::fs::read_to_string(rig.dir.path().join("jobs.log")).unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        rig.dir.path(),
+        "jobs.log",
+    ))
+    .unwrap();
     assert!(!log.contains("Completed"), "{log}");
 }
 

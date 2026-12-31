@@ -150,12 +150,7 @@ impl Rig {
         std::fs::read_to_string(&self.ini).unwrap()
     }
     fn backups(&self) -> Vec<String> {
-        let dir = self
-            .connector
-            .dir
-            .path()
-            .join("backups")
-            .join("workshop-mill");
+        let dir = curvyo_connector_io::machine_dir::path_of(self.connector.dir.path(), "backups");
         std::fs::read_dir(dir)
             .map(|rd| {
                 rd.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -223,13 +218,8 @@ fn s10a_c10_set_with_yes_shows_the_diff_writes_one_value_and_keeps_a_backup() {
     );
     let baks = r.backups();
     assert_eq!(baks.len(), 1, "{baks:?}");
-    let bak = r
-        .connector
-        .dir
-        .path()
-        .join("backups")
-        .join("workshop-mill")
-        .join(&baks[0]);
+    let bak =
+        curvyo_connector_io::machine_dir::path_of(r.connector.dir.path(), "backups").join(&baks[0]);
     assert_eq!(std::fs::read_to_string(bak).unwrap(), SAMPLE);
     // The same again: nothing differs, nothing is written, exit 0, still one backup.
     let before = r.disk();

@@ -7,7 +7,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::{ConnectorConfig, ControllerConfig, Message};
+use curvyo_connector_core::{ConnectorConfig, ConnectorMachine, ControllerConfig, Message};
 use curvyo_connector_io::client::{CONNECT_TIMEOUT, connect};
 use curvyo_connector_io::pin_verifier::PinMode;
 
@@ -90,21 +90,26 @@ fn run(dir: &std::path::Path, args: &[&str]) -> (i32, String, String) {
 
 fn fake() -> ConnectorConfig {
     ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "workshop-laser".into(),
+            require_home: false,
+            fixed: false,
+            controller: ControllerConfig::Fake {
+                lines_per_second: 20,
+                alarm_at_line: None,
+                spindle: false,
+            },
+            addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         format: 1,
         name: "workshop-laser".into(),
         owner: Some("Marc".into()),
         listen: None,
-        require_home: false,
         log_level: curvyo_connector_core::LogLevel::Info,
         advertise: true,
-        controller: ControllerConfig::Fake {
-            lines_per_second: 20,
-            alarm_at_line: None,
-        },
-        addons: Vec::new(),
-        locks: std::collections::BTreeMap::new(),
-        inputs: Vec::new(),
-        fixed: false,
     }
 }
 
@@ -158,7 +163,10 @@ fn a19_a28_a_reset_over_the_network_ends_the_process_with_0_and_empties_the_dire
             deadline,
         )
         .unwrap();
-    assert!(matches!(answer, Message::ConfigApplied { token: Some(_) }));
+    assert!(matches!(
+        answer,
+        Message::ConfigApplied { token: Some(_), .. }
+    ));
     running.line_until(|l| l == "Configured by curvyoctl@test from 127.0.0.1");
     // A run flag is refused while the configuration exists.
     let (code, _, err) = run(dir.path(), &["--fake-controller"]);

@@ -18,6 +18,9 @@ pub struct Link {
     /// The connector's name, for the lock line; `None` when not known.
     #[serde(default)]
     pub connector: Option<String>,
+    /// The machine's name there, when the connector has several (`specs/0177` UX notes 6.4).
+    #[serde(default)]
+    pub machine: Option<String>,
     /// The connector drives a machine Curvyo does not move (`LinuxCNC`, Smoothieware, Duet): only its
     /// Settings tab is built (`specs/bkdk` UX 1.2, 8.2).
     #[serde(default)]

@@ -256,7 +256,6 @@ fn s10c_c08_the_connector_config_names_the_kind_and_the_format_is_9() {
     )
     .unwrap();
     config.validate().unwrap();
-    assert_eq!(config.needed_format(), 9);
     let bad: ConnectorConfig = serde_json::from_str(
         r#"{"format":9,"name":"r","controller":{"kind":"duet-http","host":"d","config_g":"sys/../config.g"}}"#,
     )

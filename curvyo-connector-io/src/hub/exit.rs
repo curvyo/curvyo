@@ -1,14 +1,11 @@
-//! The connector's own stop of a running job or a go to point before it exits or resets.
+//! The stop of a running job or a go to point on this machine before the connector exits or
+//! resets.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use curvyo_connector_core::{ErrorCode, Event, InterruptCause, Message, Peer, Role, State};
+use curvyo_connector_core::{Event, InterruptCause, Message, Peer, Role, State};
 
-use super::{Hub, Inner, Refused};
-use crate::admin_log::AdminEvent;
-
-/// The longest a stop at exit may take: G12's hold and banner limits plus `M5` and `M9`.
-const EXIT_STOP: Duration = Duration::from_secs(6);
+use super::{Hub, Inner};
 
 /// Whether the connector would stop something to exit: a running or paused job (a paused job
 /// whose resume waits counts) or a go to point. One source of truth for [`Hub::stop_for_exit`]
@@ -22,27 +19,6 @@ fn would_stop(inner: &Inner) -> bool {
 }
 
 impl Hub {
-    /// `Shutdown { stop_running }`: refused with `WrongState` while [`Hub::stop_for_exit`] would
-    /// stop something and the owner did not agree to it.
-    ///
-    /// # Errors
-    /// `WrongState`; nothing changes.
-    pub fn check_shutdown(&self, stop_running: bool) -> Result<(), Refused> {
-        if !stop_running && self.exit_would_stop() {
-            return Err(Refused {
-                code: ErrorCode::WrongState,
-                text: "A job is running; shut down with stop_running to stop it first.".to_owned(),
-            });
-        }
-        Ok(())
-    }
-
-    /// Writes the `shutdown` line of `admin.log`, by the owner who asked.
-    pub fn log_shutdown(&self, by: &str) {
-        let inner = self.lock();
-        self.append_admin(&inner, by, &AdminEvent::Shutdown);
-    }
-
     /// A first termination signal (`specs/yccg-cloud` criterion 124 a): with a job running or
     /// paused, the job machine refuses new jobs and starts and skips run next, the status says
     /// so, the terminal gets "Exit requested: ..."; the job's name is returned
@@ -119,18 +95,11 @@ impl Hub {
         Some(name)
     }
 
-    /// After [`Hub::stop_for_exit`] named something: waits until the controller confirmed the
-    /// stop, at most G12's hold and banner limits, so its reset reaches it before the port closes.
-    pub fn await_exit_stop(&self) {
-        let until = Instant::now() + EXIT_STOP;
-        let stopping = |state| {
-            matches!(
-                state,
-                State::Running | State::Paused | State::Focusing | State::Pulsing
-            )
-        };
-        while stopping(self.state()) && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(20));
-        }
+    /// Whether a stop is still on its way to the controller, or something runs on.
+    pub(crate) fn is_stopping(&self) -> bool {
+        matches!(
+            self.state(),
+            State::Running | State::Paused | State::Focusing | State::Pulsing
+        )
     }
 }

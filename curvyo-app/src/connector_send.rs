@@ -13,9 +13,8 @@ use curvyo_connector_core::{
     Dialect, JobKind, JobMap, JobMode, JobShape, JobTool, Message, RejectReason, Resolution,
     SendWatch,
 };
-use curvyo_connector_io::client::DEFAULT_PORT;
+use curvyo_connector_io::client::{ClientError, Connection};
 use curvyo_connector_io::job_send::new_job_id;
-use curvyo_connector_io::record::PairingRecord;
 use curvyo_connector_io::send_tracked::{
     SendEnd, SharedWatch, observe_shared, send_tracked_measured, watched_job,
 };
@@ -24,6 +23,7 @@ use tauri::ipc::Request;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::connector::{ConnectorState, load_record};
+use crate::connector_dial::{Turn, machine_of, with_route};
 use crate::connector_link::{LinkError, reject_name};
 use crate::connector_plan::{refusal_of, submit_map, submit_plan};
 use crate::connector_start::{StartView, start_own_job, starts_after_send};
@@ -186,35 +186,13 @@ pub(crate) fn report_resolution(
     }
 }
 
-/// The send itself, without a window: opens fresh connections to `address`, sends `text` and
-/// follows the job of `held`. With `start`, and when the send's own first status says the machine
-/// is free (`0134` UX P4), `Start` for this job id follows `JobAccepted` on the same connection.
-#[cfg(test)]
-fn run_send(
-    address: &str,
-    default_port: u16,
-    record: &PairingRecord,
-    held: &Pending,
-    job: ((JobShape, Option<u32>), &str, &str),
-    start: bool,
-) -> PageSendAnswer {
-    run_send_planned(
-        address,
-        default_port,
-        (record, &|_| {}),
-        held,
-        job,
-        (start, None, None, &[]),
-    )
-}
-
-/// `run_send` with the tool-change plan of the job: it goes to the connector on the connection
-/// that got `JobAccepted`, before any `Start`. An older connector that does not know it runs a
+/// The send itself, without a window: `dial` opens fresh connections to the machine, on which the
+/// text goes and the job of `held` is followed. With `start`, and when the send's own first status
+/// says the machine is free (`0134` UX P4), `Start` for this job id follows `JobAccepted` on the
+/// same connection. The tool-change plan goes on that connection too, before any `Start`. An older connector that does not know it runs a
 /// manual or plate change as a plain hold; a sensor change is not started.
-fn run_send_planned(
-    address: &str,
-    default_port: u16,
-    (record, keep): (&PairingRecord, crate::connector_token::Keep<'_>),
+fn run_send(
+    dial: &dyn Fn() -> Result<(Connection, Message), ClientError>,
     held: &Pending,
     job: ((JobShape, Option<u32>), &str, &str),
     (start, plan, map, tools): (bool, Option<&ChangePlan>, Option<&JobMap>, &[JobTool]),
@@ -223,7 +201,7 @@ fn run_send_planned(
     let job_id = watched_job(&held.watch);
     let mut first: Option<Message> = None;
     let mut open = || {
-        let opened = crate::connector_token::open_record(address, default_port, record, keep);
+        let opened = dial();
         if let Ok((_, status)) = &opened
             && first.is_none()
         {
@@ -284,6 +262,8 @@ fn run_send_planned(
 struct SendArgs {
     profile_id: String,
     address: String,
+    #[serde(default)]
+    machine_id: Option<String>,
     name: String,
     /// The press asked for a start: the name the maker saw and the page's fresh status said so
     /// (`0134` SS9, SS13).
@@ -340,10 +320,9 @@ pub(crate) fn connector_send_page_job(
             };
         }
     };
-    let record = match load_record(&app, &open, &args.profile_id, &args.address) {
-        Ok(record) => record,
-        Err(error) => return PageSendAnswer::Failed { error },
-    };
+    if let Err(error) = load_record(&app, &open, &args.profile_id, &args.address) {
+        return PageSendAnswer::Failed { error };
+    }
     let Ok(text) = String::from_utf8(bytes) else {
         // A byte outside UTF-8 can only be a damaged job: the connector would refuse it too.
         return PageSendAnswer::Resolved {
@@ -377,20 +356,26 @@ pub(crate) fn connector_send_page_job(
             bytes: text.len() as u64,
         },
     );
-    let keep = crate::connector_token::keeper(&app, &open, &args.profile_id, &args.address);
-    let answer = run_send_planned(
-        &args.address,
-        DEFAULT_PORT,
-        (&record, &keep),
-        &held,
-        ((args.shape(), args.step_um), &args.name, &text),
-        (
-            args.start,
-            args.change_plan.as_ref(),
-            args.job_map.as_ref(),
-            &args.tools,
-        ),
-    );
+    let machine = machine_of(args.machine_id.as_deref());
+    let answer = with_route(
+        &app,
+        &open,
+        (&args.profile_id, &args.address, None),
+        |route, gates| {
+            run_send(
+                &|| route.open(gates, Turn::Wait, machine),
+                &held,
+                ((args.shape(), args.step_um), &args.name, &text),
+                (
+                    args.start,
+                    args.change_plan.as_ref(),
+                    args.job_map.as_ref(),
+                    &args.tools,
+                ),
+            )
+        },
+    )
+    .unwrap_or_else(|error| PageSendAnswer::Failed { error });
     if !matches!(answer, PageSendAnswer::Unresolved { .. }) {
         state
             .pending
@@ -404,9 +389,11 @@ pub(crate) fn connector_send_page_job(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use curvyo_connector_io::client::{CONNECT_TIMEOUT, connect};
+    use crate::connector_dial::test_links::first_machine;
+    use curvyo_connector_io::client::{CONNECT_TIMEOUT, DEFAULT_PORT, connect};
     use curvyo_connector_io::hub::{ControllerChoice, FakeSettings};
     use curvyo_connector_io::pin_verifier::PinMode;
+    use curvyo_connector_io::record::PairingRecord;
     use curvyo_connector_io::server::{RunningServer, ServerConfig};
 
     /// S1b-C20: a page that sends canonical text names its tools; an older page names none.
@@ -438,6 +425,7 @@ mod tests {
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second: 20,
                 alarm_at_line: None,
+                spindle: false,
             }),
             require_local_start: false,
             connector_name: "Test connector".to_owned(),
@@ -471,12 +459,10 @@ mod tests {
         let held = pending();
         let id = watched_job(&held.watch).unwrap().to_string();
         let answer = run_send(
-            &server.addr().to_string(),
-            DEFAULT_PORT,
-            &record,
+            &|| first_machine(&server.addr().to_string(), DEFAULT_PORT, &record),
             &held,
             ((LASER, None), "page", JOB),
-            false,
+            (false, None, None, &[]),
         );
         assert_eq!(
             answer,
@@ -493,20 +479,16 @@ mod tests {
         let (server, _dir, record) = rig();
         let address = server.addr().to_string();
         run_send(
-            &address,
-            DEFAULT_PORT,
-            &record,
+            &|| first_machine(&address, DEFAULT_PORT, &record),
             &pending(),
             ((LASER, None), "one", JOB),
-            false,
+            (false, None, None, &[]),
         );
         let answer = run_send(
-            &address,
-            DEFAULT_PORT,
-            &record,
+            &|| first_machine(&address, DEFAULT_PORT, &record),
             &pending(),
             ((LASER, None), "two", JOB),
-            true,
+            (true, None, None, &[]),
         );
         let PageSendAnswer::Resolved {
             resolution, start, ..
@@ -529,12 +511,10 @@ mod tests {
             mode: None,
         };
         let answer = run_send(
-            &server.addr().to_string(),
-            DEFAULT_PORT,
-            &record,
+            &|| first_machine(&server.addr().to_string(), DEFAULT_PORT, &record),
             &pending(),
             ((hpgl, Some(25)), "cut", "IN;PU0,0;PD100,0;PU;\n"),
-            false,
+            (false, None, None, &[]),
         );
         let PageSendAnswer::Resolved { resolution, .. } = answer else {
             panic!("{answer:?}");
@@ -553,12 +533,10 @@ mod tests {
         let port = server.addr().port();
         drop(server);
         let answer = run_send(
-            "127.0.0.1",
-            port,
-            &record,
+            &|| first_machine("127.0.0.1", port, &record),
             &pending(),
             ((LASER, None), "page", JOB),
-            true,
+            (true, None, None, &[]),
         );
         assert!(
             matches!(

@@ -2,11 +2,11 @@
 //! C23): one `SetToolTable` over a fresh connection, the answer read. The table itself arrives
 //! on the watcher, which asks `GetToolTable` once per connection.
 
-use curvyo_connector_io::client::{Connection, DEFAULT_PORT};
+use curvyo_connector_io::client::Connection;
 use serde_json::Value;
 use tauri::{AppHandle, State};
 
-use crate::connector::load_record;
+use crate::connector_dial::{Turn, open_machine};
 use crate::connector_machine_config::{ConfigAnswer, answer_of};
 use crate::device_keys::OpenStore;
 
@@ -25,21 +25,14 @@ pub(crate) fn connector_tool_table_command(
     open: State<'_, OpenStore>,
     profile_id: String,
     address: String,
+    machine_id: Option<String>,
     table: Value,
     base: Option<String>,
 ) -> ConfigAnswer {
-    let record = match load_record(&app, &open, &profile_id, &address) {
-        Ok(record) => record,
-        Err(error) => return ConfigAnswer::Failed { error },
-    };
-    match crate::connector_token::open_record(
-        &address,
-        DEFAULT_PORT,
-        &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
-    ) {
+    let profile = (&*profile_id, &*address, machine_id.as_deref());
+    match open_machine(&app, &open, profile, Turn::Wait) {
         Ok((mut connection, _status)) => run(&mut connection, table, base),
-        Err(e) => ConfigAnswer::Failed { error: e.into() },
+        Err(error) => ConfigAnswer::Failed { error },
     }
 }
 
@@ -48,7 +41,7 @@ mod tests {
     use std::time::Instant;
 
     use curvyo_connector_core::{ErrorCode, Message};
-    use curvyo_connector_io::client::{CONNECT_TIMEOUT, connect, open_paired_on};
+    use curvyo_connector_io::client::{CONNECT_TIMEOUT, DEFAULT_PORT, connect, open_paired_on};
     use curvyo_connector_io::hub::{ControllerChoice, FakeSettings};
     use curvyo_connector_io::job_send::ConfigWrite;
     use curvyo_connector_io::pin_verifier::PinMode;
@@ -65,6 +58,7 @@ mod tests {
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second: 20,
                 alarm_at_line: None,
+                spindle: false,
             }),
             require_local_start: false,
             connector_name: "Test connector".to_owned(),

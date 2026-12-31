@@ -84,15 +84,14 @@ fn s1_c38_job_accepted_warnings() {
 #[test]
 fn s1_c38_welcome_formats_and_dialect_keys() {
     golden(
-        "welcome_formats",
-        &Message::Welcome {
-            connector_name: "Workshop Pi".into(),
-            controller: Some(ControllerInfo {
+        "machines_formats",
+        &one_machine(
+            Some(ControllerInfo {
                 name: "GRBL".into(),
                 firmware: "grblHAL 1.1f".into(),
                 dialect: Dialect::Gcode,
                 mode: Some(JobMode::Spindle),
-                port: Some("/dev/ttyUSB0".into()),
+                port: None,
                 baud: Some(115_200),
                 settings: None,
                 dialect_keys: Some(
@@ -108,16 +107,12 @@ fn s1_c38_welcome_formats_and_dialect_keys() {
                     .to_vec(),
                 ),
             }),
-            mode: None,
-            formats: Some(Formats {
+            Some(Formats {
                 version: "0.1.0".into(),
                 canonical: vec![1],
                 config: Vec::new(),
             }),
-            log_heads: None,
-            cloud: None,
-            frame: None,
-        },
+        ),
     );
 }
 
@@ -161,12 +156,12 @@ fn s1_c38_an_entry_point_names_its_block() {
 
 #[test]
 fn s1_c38_an_older_clients_messages_still_parse() {
-    // A `JobRejected` without `detail`, a `JobAccepted` without `warnings`, a `Welcome` without
-    // `formats` and a controller without `dialect_keys`, as protocol 1 wrote them.
+    // A `JobRejected` without `detail`, a `JobAccepted` without `warnings` and a `Welcome` with
+    // the name only.
     for old in [
         r#"{"type":"JobRejected","job_id":"67e55044-10b1-426f-9247-bb680e5fe0c8","reason":"HashMismatch"}"#,
         r#"{"type":"JobAccepted","job_id":"67e55044-10b1-426f-9247-bb680e5fe0c8"}"#,
-        r#"{"type":"Welcome","connector_name":"x","controller":{"name":"GRBL","firmware":"1.1h","dialect":"gcode"}}"#,
+        r#"{"type":"Welcome","connector_name":"x"}"#,
     ] {
         let message = decode(old).unwrap();
         // Written again, the new fields stay out: an older reader sees what it knew.
@@ -217,4 +212,32 @@ fn s1b_c09_submit_job_with_a_tool_table() {
             replaces: None,
         },
     );
+}
+
+/// A `Machines` of one machine, where the controller and the formats travel since protocol 2.
+fn one_machine(
+    controller: Option<curvyo_connector_core::ControllerInfo>,
+    formats: Option<curvyo_connector_core::Formats>,
+) -> Message {
+    Message::Machines {
+        machines: vec![curvyo_connector_core::MachineSummary {
+            id: curvyo_connector_core::MachineId::new(curvyo_connector_core::Uuid::from_u128(
+                0x1111_1111_1111_4111_8111_1111_1111_1111,
+            )),
+            name: "Laser".into(),
+            kind: "grbl-serial".into(),
+            spindle: false,
+            fixed: false,
+            controller,
+            formats,
+            frame: None,
+            jobs_head: None,
+            state: curvyo_connector_core::State::Idle,
+            alarm: None,
+            detail: None,
+            job: None,
+            job_name: None,
+            waiting: 0,
+        }],
+    }
 }

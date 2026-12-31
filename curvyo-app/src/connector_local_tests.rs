@@ -21,6 +21,7 @@ use curvyo_connector_io::server::{RunningServer, ServerTiming, ServiceConfig};
 
 use crate::connector_local_run::{self as run, Deps, LocalProcess};
 use crate::connector_own as own;
+use crate::connector_program as program;
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -34,6 +35,16 @@ struct Rig {
     store_ok: bool,
     launches: Arc<AtomicUsize>,
     ended: Arc<Mutex<Vec<std::thread::JoinHandle<()>>>>,
+}
+
+/// A Start of a profile that has no machine yet, with no other draft.
+fn pressed(settings: &LocalSettings) -> run::Wanted<'_> {
+    run::Wanted {
+        settings,
+        profile_name: "Diode laser",
+        machine: None,
+        drafts: &[],
+    }
 }
 
 fn free_port() -> u16 {
@@ -67,6 +78,23 @@ impl Rig {
     }
 
     fn start(&self, settings: &LocalSettings) -> run::Started {
+        self.start_for(settings, None)
+    }
+
+    fn start_for(
+        &self,
+        settings: &LocalSettings,
+        machine: Option<curvyo_connector_core::MachineId>,
+    ) -> run::Started {
+        self.start_with(settings, machine, &[])
+    }
+
+    fn start_with(
+        &self,
+        settings: &LocalSettings,
+        machine: Option<curvyo_connector_core::MachineId>,
+        drafts: &[(curvyo_connector_core::MachineId, LocalSettings)],
+    ) -> run::Started {
         let dir = self.dir.path().to_owned();
         let store = self.store.clone();
         let ok = self.store_ok;
@@ -118,8 +146,11 @@ impl Rig {
             &deps,
             &self.process,
             self.record().as_ref(),
-            settings,
-            "Diode laser",
+            &run::Wanted {
+                machine,
+                drafts,
+                ..pressed(settings)
+            },
         )
     }
 
@@ -206,6 +237,19 @@ fn start_with_a_connector_running_starts_nothing_a_second_time() {
     assert_eq!(rig.launches.load(Ordering::SeqCst), 1);
     rig.stop(false);
     rig.join_ended();
+}
+
+/// `specs/0177` UX review 3: two connections that have not logged in fill the connector's places
+/// for this computer; the status is still "running", never "another program".
+#[test]
+fn a_refused_place_is_no_other_program() {
+    let rig = Rig::new();
+    rig.start(&rig.settings());
+    let held: Vec<_> = (0..2)
+        .map(|_| std::net::TcpStream::connect(("127.0.0.1", rig.port)).unwrap())
+        .collect();
+    assert!(running(&rig.status(), rig.port), "{:?}", rig.status());
+    drop(held);
 }
 
 #[test]
@@ -319,7 +363,7 @@ fn a_directory_set_up_before_keeps_its_owners_and_the_app_cannot_stop_it() {
     );
     let kept = config_file::load(rig.dir.path()).unwrap().unwrap();
     assert_eq!(kept.name, "Shop laser", "the name is kept");
-    assert!(kept.require_home, "the app's keys are written");
+    assert!(kept.machines[0].require_home, "the app's keys are written");
     // Without an owner pairing the app sees a connector it cannot stop.
     assert_eq!(rig.status(), LocalStatus::OwnerNeeded { port: rig.port });
     assert_eq!(
@@ -392,7 +436,7 @@ fn stub(dir: &Path, body: &str) -> PathBuf {
 fn the_program_is_looked_for_in_the_apps_folder_only() {
     use std::os::unix::fs::PermissionsExt as _;
     let empty = tempfile::tempdir().unwrap();
-    let missing = run::find_program(empty.path()).unwrap_err();
+    let missing = program::find_program(empty.path()).unwrap_err();
     assert_eq!(
         missing.text(),
         format!(
@@ -402,10 +446,10 @@ fn the_program_is_looked_for_in_the_apps_folder_only() {
     );
     let here = tempfile::tempdir().unwrap();
     let path = stub(here.path(), "exit 0");
-    assert_eq!(run::find_program(here.path()).unwrap(), path);
+    assert_eq!(program::find_program(here.path()).unwrap(), path);
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
     assert_eq!(
-        run::find_program(here.path()).unwrap_err().text(),
+        program::find_program(here.path()).unwrap_err().text(),
         format!("Not started: no permission to run {}", path.display())
     );
 }
@@ -417,7 +461,7 @@ fn the_program_gets_the_state_directory_only_and_an_emptied_output_log() {
     let state = tempfile::tempdir().unwrap();
     let program = stub(here.path(), "echo \"args:$#:$1:$2\"; echo \"line two\"");
     std::fs::write(state.path().join("output.log"), "from an earlier run\n").unwrap();
-    let mut child = run::spawn(&program, state.path()).unwrap();
+    let mut child = program::spawn(&program, state.path()).unwrap();
     assert!(child.wait().unwrap().success());
     let log = std::fs::read_to_string(state.path().join("output.log")).unwrap();
     assert_eq!(
@@ -433,7 +477,7 @@ fn the_program_runs_in_a_process_group_of_its_own() {
     let here = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let program = stub(here.path(), "cut -d' ' -f5 /proc/$$/stat");
-    let mut child = run::spawn(&program, state.path()).unwrap();
+    let mut child = program::spawn(&program, state.path()).unwrap();
     child.wait().unwrap();
     let theirs: u32 = std::fs::read_to_string(state.path().join("output.log"))
         .unwrap()
@@ -461,7 +505,7 @@ fn a_program_that_ends_by_itself_is_reported_with_its_last_line() {
     let rig = Rig::new();
     let program = stub(here.path(), "echo boom; exit 3");
     let state = rig.dir.path().to_owned();
-    let launch = move |dir: &Path| run::spawn(&program, dir).map(Some);
+    let launch = move |dir: &Path| program::spawn(&program, dir).map(Some);
     let ready = || Ok(());
     let save = |_: &PairingRecord| Ok(());
     let deps = Deps {
@@ -472,7 +516,7 @@ fn a_program_that_ends_by_itself_is_reported_with_its_last_line() {
         save_record: &save,
         launch: &launch,
     };
-    let started = run::start(&deps, &rig.process, None, &rig.settings(), "Diode laser");
+    let started = run::start(&deps, &rig.process, None, &pressed(&rig.settings()));
     assert_eq!(
         started.status.text(),
         format!("Not started: no answer on port {} in 10 s: boom", rig.port)
@@ -494,7 +538,7 @@ fn ended_by_itself(script: &str, looks: usize) -> (Vec<String>, usize) {
     let counted = launches.clone();
     let launch = move |dir: &Path| {
         counted.fetch_add(1, Ordering::SeqCst);
-        run::spawn(&program, dir).map(Some)
+        program::spawn(&program, dir).map(Some)
     };
     let state = rig.dir.path().to_owned();
     let ready = || Ok(());
@@ -507,7 +551,7 @@ fn ended_by_itself(script: &str, looks: usize) -> (Vec<String>, usize) {
         save_record: &keep,
         launch: &launch,
     };
-    run::start(&deps, &rig.process, None, &rig.settings(), "Diode laser");
+    run::start(&deps, &rig.process, None, &pressed(&rig.settings()));
     let texts = (0..looks).map(|_| rig.status().text()).collect();
     (texts, launches.load(Ordering::SeqCst))
 }
@@ -530,7 +574,7 @@ fn crx6_18_a_panic_exit_and_a_kill_each_show_their_reason_and_nothing_restarts()
 #[test]
 fn crx6_18_the_exit_status_becomes_a_code_or_a_signal() {
     use std::os::unix::process::ExitStatusExt as _;
-    let of = |raw| run::exit_of(std::process::ExitStatus::from_raw(raw));
+    let of = |raw| program::exit_of(std::process::ExitStatus::from_raw(raw));
     assert_eq!(of(101 << 8).as_deref(), Some("exit code 101"));
     assert_eq!(of(0).as_deref(), Some("exit code 0"));
     assert_eq!(of(9).as_deref(), Some("signal 9"));
@@ -581,10 +625,10 @@ fn crx6_14_a_start_of_the_same_machine_keeps_the_mark_and_the_frozen_keys() {
     let after = curvyo_connector_io::config_file::load(rig.dir.path())
         .unwrap()
         .unwrap();
-    assert!(after.fixed && after.require_home);
+    assert!(after.machines[0].fixed && after.machines[0].require_home);
     assert_eq!(after.name, before.name);
-    assert_eq!(after.controller, before.controller);
-    assert_eq!(after.format, 10);
+    assert_eq!(after.machines[0].controller, before.machines[0].controller);
+    assert_eq!(after.format, 12);
 }
 
 #[test]
@@ -609,7 +653,7 @@ fn crx6_14_a_start_of_an_unchanged_grbl_serial_fixed_file_is_not_refused() {
     let after = curvyo_connector_io::config_file::load(rig.dir.path())
         .unwrap()
         .unwrap();
-    assert!(after.fixed && after.require_home);
+    assert!(after.machines[0].fixed && after.machines[0].require_home);
     assert_eq!(after.name, "Mill 1");
     assert_eq!(rig.launches.load(Ordering::SeqCst), 1);
 }
@@ -677,7 +721,7 @@ fn tester_crx6_18_start_after_a_crash_launches_once_more_when_pressed() {
     let counted = launches.clone();
     let launch = move |dir: &Path| {
         counted.fetch_add(1, Ordering::SeqCst);
-        run::spawn(&program, dir).map(Some)
+        program::spawn(&program, dir).map(Some)
     };
     let state = rig.dir.path().to_owned();
     let ready = || Ok(());
@@ -691,14 +735,14 @@ fn tester_crx6_18_start_after_a_crash_launches_once_more_when_pressed() {
         launch: &launch,
     };
     let settings = rig.settings();
-    run::start(&deps, &rig.process, None, &settings, "Diode laser");
+    run::start(&deps, &rig.process, None, &pressed(&settings));
     assert_eq!(launches.load(Ordering::SeqCst), 1);
     assert_eq!(
         rig.status().text(),
         "Stopped unexpectedly (exit code 101): boom"
     );
     // Start is offered: pressing it launches the program once more and nothing else does.
-    run::start(&deps, &rig.process, None, &settings, "Diode laser");
+    run::start(&deps, &rig.process, None, &pressed(&settings));
     assert_eq!(launches.load(Ordering::SeqCst), 2);
 }
 
@@ -855,26 +899,231 @@ fn a_members_pairing_and_a_foreign_connectors_stay_per_profile() {
     machines.rig.join_ended();
 }
 
+/// `specs/0177` 3.6: with a second machine the owner's status and Stop still work; they name none.
 #[test]
-fn the_hosts_of_this_computer_are_the_pages() {
-    for address in [
-        "",
-        " ",
-        "localhost",
-        "LocalHost:7447",
-        "127.0.0.1",
-        "::1",
-        "[::1]:9",
-    ] {
-        assert!(own::names_this_computer(address), "{address:?}");
+fn a_connector_with_two_machines_is_seen_and_stopped() {
+    let rig = Rig::new();
+    let started = rig.start(&rig.settings());
+    assert!(running(&started.status, rig.port), "{:?}", started.status);
+    let record = rig.record().unwrap();
+    let address = format!("127.0.0.1:{}", rig.port);
+    let mut owner =
+        crate::connector_dial::test_links::logged_in(&address, 0, &record, &|_| {}).unwrap();
+    let mut machine = config_file::load(rig.dir.path())
+        .unwrap()
+        .unwrap()
+        .machines
+        .remove(0);
+    "Router".clone_into(&mut machine.name);
+    let edits = vec![curvyo_connector_core::ConfigEdit::Add { machine }];
+    let added = owner.request(&Message::EditConfig { edits }, Instant::now() + WAIT);
+    assert!(
+        matches!(added, Ok(Message::ConfigApplied { .. })),
+        "{added:?}"
+    );
+    drop(owner);
+
+    assert!(running(&rig.status(), rig.port), "{:?}", rig.status());
+    assert_eq!(rig.stop(false).status, LocalStatus::NotRunning);
+    rig.join_ended();
+}
+
+/// `specs/0177` criterion 59: a Listen port applied to the running connector waits for its next
+/// start; until then status, Stop, the form and the pairing find it on the port in use.
+#[test]
+fn c59_a_changed_listen_port_counts_from_the_next_start() {
+    use crate::connector_local::LocalView;
+    use crate::connector_local_setup as here;
+    use crate::connector_setup::SetupAnswer;
+    use crate::connector_setup_view::SetupView;
+
+    let rig = Rig::new();
+    let _ = rig.start(&rig.settings());
+    let record = rig.record().unwrap();
+    let open = |address: &str| {
+        crate::connector_dial::test_links::logged_in(address, 0, &record, &|_| {})
+            .map_err(crate::connector_link::LinkError::from)
+    };
+    let dir = rig.dir.path();
+    let form = |answer| match answer {
+        SetupAnswer::Shown {
+            view: SetupView::Form { settings, from, .. },
+        } => (*settings, *from),
+        other => panic!("{other:?}"),
+    };
+    let waits = |view: &LocalView| {
+        let next = view.next_start;
+        [next.listen_port, next.reachable, next.advertise]
+    };
+    let view = || LocalView::of(rig.status(), false, false).with_files(dir);
+    assert_eq!(waits(&view()), [false; 3]);
+    assert_eq!(view().machines.len(), 1);
+
+    let (mut settings, from) = form(here::read(dir, None, &open));
+    let next = free_port();
+    settings.listen_port = u32::from(next);
+    settings.advertise = false;
+    let (after, _) = form(here::apply(dir, "laptop", &from, &settings, &open));
+    assert_eq!(after.listen_port, u32::from(next));
+    assert!(running(&rig.status(), rig.port), "{:?}", rig.status());
+    assert_eq!(waits(&view()), [true, false, true]);
+    assert_eq!(own::address_in_use(dir), format!("127.0.0.1:{}", rig.port));
+
+    assert_eq!(rig.stop(false).status, LocalStatus::NotRunning);
+    rig.join_ended();
+    let started = rig.start(&settings);
+    assert!(running(&started.status, next), "{:?}", started.status);
+    assert_eq!(waits(&view()), [false; 3]);
+    let _ = rig.stop(false);
+    rig.join_ended();
+}
+
+/// `specs/0177` criterion 49: Start writes the profile's own machine; the other keeps its entry.
+#[test]
+fn c49_start_writes_the_connector_and_its_own_machine_only() {
+    let rig = Rig::new();
+    let mut config = rig.settings().apply(None, "Shop");
+    let mut second = config.machines[0].clone();
+    "Router".clone_into(&mut second.name);
+    config.machines.push(second);
+    config_file::store(rig.dir.path(), &config).unwrap();
+    let devices = curvyo_connector_io::ports::Devices::default();
+    let edit = |edits| {
+        let made = |_: &_| edits;
+        curvyo_connector_io::local_setup::edit_config(rig.dir.path(), &devices, "x", made)
+            .unwrap()
+            .config
+    };
+    let from = curvyo_connector_core::ConnectorFields::of(&config);
+    let to = curvyo_connector_core::ConnectorFields {
+        advertise: false,
+        ..from.clone()
+    };
+    let before = edit(vec![curvyo_connector_core::ConfigEdit::Connector {
+        from,
+        to,
+    }]);
+
+    let settings = LocalSettings {
+        require_home: true,
+        advertise: false,
+        ..rig.settings()
+    };
+    let started = rig.start_for(&settings, before.machines[1].id);
+    assert!(
+        matches!(
+            started.status,
+            LocalStatus::OwnerNeeded { .. } | LocalStatus::Running { .. }
+        ),
+        "{:?}",
+        started.status
+    );
+    let after = config_file::load(rig.dir.path()).unwrap().unwrap();
+    assert_eq!(after.machines[0], before.machines[0]);
+    assert!(after.machines[1].require_home);
+}
+
+/// An upgraded install: the file is of an older format and names no id, the profile holds the one
+/// the connector gave the machine. The form shows the file's rows and Start keeps them.
+#[test]
+fn c2_49_a_start_for_a_machine_whose_old_file_has_no_id_keeps_its_controller() {
+    use crate::connector_local::settings_in;
+
+    let id = "0b9a4c1e-8f4d-4e1b-9c55-2f6d7a3b1c01";
+    let write = |kind: &str| {
+        let rig = Rig::new();
+        std::fs::create_dir_all(rig.dir.path().join("machines").join(id)).unwrap();
+        let file = rig.dir.path().join("connector.toml");
+        let text = format!(
+            "format = 10\nname = \"Mill 1\"\nlisten = \"127.0.0.1:{}\"\n\n[controller]\n{kind}",
+            rig.port
+        );
+        std::fs::write(&file, &text).unwrap();
+        (rig, file, text)
+    };
+    let id = id.parse().ok();
+
+    let grbl = "kind = \"grbl-serial\"\nport = \"/dev/ttyUSB0\"\nbaud = 250000\nspindle = true\n";
+    let (rig, ..) = write(grbl);
+    let load = || config_file::load(rig.dir.path()).unwrap().unwrap();
+    let before = load();
+    assert_eq!(before.machines[0].id, None);
+    let shown = settings_in(&before, id);
+    assert_eq!((shown.baud, shown.spindle), (250_000, true));
+    let settings = LocalSettings {
+        require_home: true,
+        ..shown
+    };
+    let _ = rig.start_for(&settings, id);
+    let after = load();
+    assert_eq!(after.machines[0].controller, before.machines[0].controller);
+    assert!(after.machines[0].require_home);
+
+    let (rig, file, text) = write("kind = \"hpgl-serial\"\nport = \"/dev/ttyUSB0\"\n");
+    let started = rig.start_for(&rig.settings(), id);
+    assert!(started.status.text().contains(SET_WITH_CTL));
+    assert_eq!(std::fs::read_to_string(file).unwrap(), text);
+}
+
+/// `specs/0177` criterion 49: one Start writes every complete draft, also one that takes the port
+/// another lets go; an incomplete one stays a draft and every other machine keeps its entry.
+#[test]
+fn c49_one_start_writes_every_complete_draft() {
+    let rig = Rig::new();
+    let on = |port: &str| LocalSettings {
+        port: Some(port.to_owned()),
+        ..rig.settings()
+    };
+    let mut config = rig.settings().apply(None, "Shop");
+    config.machines = [
+        ("Laser", "/dev/a"),
+        ("Router", "/dev/b"),
+        ("Spare", "/dev/c"),
+    ]
+    .map(|(name, port)| on(port).new_machine(name))
+    .to_vec();
+    for (machine, digit) in config.machines.iter_mut().zip(["1", "2", "3"]) {
+        let id = format!("0b9a4c1e-8f4d-4e1b-9c55-2f6d7a3b1c0{digit}");
+        machine.id = id.parse().ok();
     }
-    for address in [
-        "cloud:abc",
-        "192.168.0.2",
-        "nuc:7447",
-        "[fe80::1]:7447",
-        "127.0.0.1:x",
-    ] {
-        assert!(!own::names_this_computer(address), "{address:?}");
-    }
+    config_file::store(rig.dir.path(), &config).unwrap();
+    let ids: Vec<_> = config.machines.iter().map(|m| m.id.unwrap()).collect();
+
+    let half = LocalSettings {
+        network: Some(curvyo_connector_core::NetworkMachine {
+            host: String::new(),
+            port: 23,
+        }),
+        ..rig.settings()
+    };
+    let drafts = [(ids[1], on("/dev/a")), (ids[2], half)];
+    let started = rig.start_with(&on("/dev/b"), Some(ids[0]), &drafts);
+    let answered = matches!(
+        started.status,
+        LocalStatus::OwnerNeeded { .. } | LocalStatus::Running { .. }
+    );
+    assert!(answered, "{:?}", started.status);
+    let after = config_file::load(rig.dir.path()).unwrap().unwrap();
+    let want = [on("/dev/b"), on("/dev/a"), on("/dev/c")].map(|s| s.new_machine("").controller);
+    let got: Vec<_> = after.machines.iter().map(|m| &m.controller).collect();
+    assert_eq!(got, want.iter().collect::<Vec<_>>());
+    assert_eq!(after.machines[2], config.machines[2]);
+}
+
+/// `specs/0177` criterion 31: the first Start makes one machine named after the connector, and
+/// the view names it, which is what binds the profile.
+#[test]
+fn c31_the_first_start_makes_one_machine_and_names_it() {
+    let rig = Rig::new();
+    let started = rig.start(&rig.settings());
+    let view = crate::connector_local::LocalView::of(started.status, false, false)
+        .with_files(rig.dir.path());
+    let config = config_file::load(rig.dir.path()).unwrap().unwrap();
+    let [only] = &config.machines[..] else {
+        panic!("{:?}", config.machines);
+    };
+    assert_eq!(only.name, config.name);
+    assert_eq!(view.machines, [only.id.unwrap()]);
+    let _ = rig.stop(false);
+    rig.join_ended();
 }

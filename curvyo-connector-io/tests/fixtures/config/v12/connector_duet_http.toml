@@ -1,0 +1,13 @@
+format = 12
+name = "router"
+
+[[machines]]
+name = "router"
+
+[machines.controller]
+kind = "duet-http"
+host = "duet3.local"
+port = 80
+config_g = "/opt/dsf/sd/sys/config.g"
+
+[machines.locks."duet:M92.X"]

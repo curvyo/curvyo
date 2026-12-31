@@ -13,7 +13,7 @@ pub const UNAUTHENTICATED_TOTAL: usize = 16;
 /// How long a connection may stay unauthenticated after accept, the TLS handshake included.
 pub const UNAUTHENTICATED_MS: u64 = 10_000;
 /// Authenticated connections at once; the last one is kept for an owner.
-pub const MAX_CONNECTIONS: usize = 8;
+pub const MAX_CONNECTIONS: usize = 32;
 
 /// One accepted connection's place in the table.
 pub type SlotId = u64;
@@ -174,19 +174,20 @@ mod tests {
     }
 
     #[test]
-    fn the_eighth_place_is_kept_for_an_owner_and_nothing_open_is_closed() {
+    fn c46_the_last_of_32_places_is_kept_for_an_owner_and_nothing_open_is_closed() {
         let now = Instant::now();
         let mut slots = Slots::new();
-        for last in 1..=7 {
+        assert_eq!(MAX_CONNECTIONS, 32);
+        for last in 1..32 {
             let id = slots.accept(ip(last), now).unwrap();
             assert_eq!(slots.authenticate(id, false), Admission::Admitted);
         }
-        let member = slots.accept(ip(20), now).unwrap();
+        let member = slots.accept(ip(40), now).unwrap();
         assert_eq!(slots.authenticate(member, false), Admission::Busy);
-        let owner = slots.accept(ip(21), now).unwrap();
+        let owner = slots.accept(ip(41), now).unwrap();
         assert_eq!(slots.authenticate(owner, true), Admission::Admitted);
-        let late_owner = slots.accept(ip(22), now).unwrap();
+        let late_owner = slots.accept(ip(42), now).unwrap();
         assert_eq!(slots.authenticate(late_owner, true), Admission::Busy);
-        assert_eq!(slots.counts(), (2, 8));
+        assert_eq!(slots.counts(), (2, 32));
     }
 }

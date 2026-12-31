@@ -10,8 +10,9 @@ use curvyo_connector_core::{
 use time::OffsetDateTime;
 
 use super::locks::Origin;
-use super::{Hub, HubMode, Inner, Refused};
+use super::{Hub, Refused};
 use crate::admin_log::AdminEvent;
+use crate::connector::common::locked;
 use crate::hooks::HookFolders;
 use crate::token::Token;
 
@@ -27,7 +28,7 @@ impl Hub {
     /// Every accepted call is one `admin.log` line.
     pub fn jog_arm(&self, change: ArmChange, peer: &Peer, origin: Origin, now: Instant) -> Message {
         let mut inner = self.lock();
-        let role = Self::role_of(&inner, peer);
+        let role = self.role_of(peer);
         if let Err(code) = arm_change(change, role, origin.kind, origin.local) {
             return match code {
                 ErrorCode::ArmLocalOnly => error(
@@ -59,7 +60,7 @@ impl Hub {
         if let Some(event) = event {
             self.apply(&mut inner, event, now, &mut Vec::new());
         }
-        self.append_admin(&inner, &peer.name, &log);
+        self.common.append_admin(&peer.name, &log);
         inner.machine.jog_arm()
     }
 
@@ -75,10 +76,7 @@ impl Hub {
     /// The configured input hook, when there is one.
     #[must_use]
     pub fn input_config(&self) -> Option<InputConfig> {
-        match &self.lock().mode {
-            HubMode::Configured(config) => config.inputs.first().cloned(),
-            _ => None,
-        }
+        self.lock().setup.as_ref()?.inputs.first().cloned()
     }
 
     /// Mints a fresh token for the input hook `input` (the old one stops working): the client
@@ -87,9 +85,9 @@ impl Hub {
     #[must_use]
     pub fn mint_input_token(&self, input: &InputConfig) -> Option<String> {
         let token = Token::generate()?;
-        // Under the hub's lock, like every other write of `clients.json` (pairing, setup).
-        let _inner = self.lock();
-        self.clients
+        let _one_at_a_time = self.common.access();
+        self.common
+            .clients
             .mint_hook(
                 &input.id,
                 &input.client_name(),
@@ -97,18 +95,39 @@ impl Hub {
                 OffsetDateTime::now_utc(),
             )
             .ok()?;
+        *locked(&self.hook) = Some(input.client_name());
         Some(token.to_hex().to_string())
+    }
+
+    /// Whether the input hook called `client` got its token for this machine.
+    pub(crate) fn is_jogged_by(&self, client: &str) -> bool {
+        locked(&self.hook).as_deref() == Some(client)
     }
 
     /// Removes the input hook's client: its token stops working at once.
     pub fn revoke_input(&self, input: &InputConfig) {
-        let _ = self.clients.remove(&input.client_name());
+        let _one_at_a_time = self.common.access();
+        let _ = self.common.clients.remove(&input.client_name());
+    }
+
+    /// The machine has the input hook `input` no more: its client goes with it, unless the
+    /// configuration gives the hook to another machine, whose fresh token replaces this one.
+    pub(super) fn forget_input(&self, input: &InputConfig) {
+        *locked(&self.hook) = None;
+        let elsewhere = self.common.config().is_some_and(|config| {
+            let mut all = config.machines.iter().flat_map(|m| &m.inputs);
+            all.any(|other| other.id == input.id)
+        });
+        if !elsewhere {
+            self.revoke_input(input);
+        }
     }
 
     /// The input hooks an `ApplyConfig` names, checked in the hook folders like add-ons.
-    pub(super) fn check_input_hooks(inner: &Inner, inputs: &[InputConfig]) -> Result<(), Refused> {
-        let system = HookFolders::system();
-        let folders = inner.addons.folders.as_ref().unwrap_or(&system);
+    pub(super) fn check_input_hooks(
+        folders: &HookFolders,
+        inputs: &[InputConfig],
+    ) -> Result<(), Refused> {
         for (index, input) in inputs.iter().enumerate() {
             if let Err(unusable) = folders.resolve(&input.hook) {
                 return Err(Refused {
@@ -126,21 +145,16 @@ impl Hub {
 
     /// After an accepted configuration: an added input hook gets one `admin.log` line, a removed
     /// one loses its client (the hook's token stops working at once).
-    pub(super) fn inputs_changed(
-        &self,
-        inner: &Inner,
-        (old, new): (&[InputConfig], &[InputConfig]),
-        by: &str,
-    ) {
+    pub(super) fn inputs_changed(&self, (old, new): (&[InputConfig], &[InputConfig]), by: &str) {
         for input in new.iter().filter(|i| !old.contains(i)) {
             let event = AdminEvent::InputHookAdded {
                 id: input.id.clone(),
                 client: input.client_name(),
             };
-            self.append_admin(inner, by, &event);
+            self.common.append_admin(by, &event);
         }
         for input in old.iter().filter(|i| !new.iter().any(|n| n.id == i.id)) {
-            self.revoke_input(input);
+            self.forget_input(input);
         }
     }
 }

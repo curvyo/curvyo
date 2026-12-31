@@ -25,21 +25,22 @@ fn close_text(outcome: &Outcome) -> String {
 
 #[test]
 fn the_constant_is_zero_and_matching_hello_passes() {
-    assert_eq!(PROTOCOL_VERSION, 1);
+    assert_eq!(PROTOCOL_VERSION, 2);
     let mut handshake = Handshake::new();
-    assert_eq!(handshake.on_message(&hello(1)), Outcome::Hello);
+    assert_eq!(handshake.on_message(&hello(2)), Outcome::Hello);
     assert_eq!(handshake.on_message(&Message::GetStatus), Outcome::Pass);
 }
 
 #[test]
 fn a_different_version_closes_and_nothing_is_accepted_after() {
-    for protocol in [0, 7, u32::MAX] {
+    for (protocol, text) in [
+        (1, "errors/unsupported_protocol.json"),
+        (7, "errors/unsupported_protocol_newer.json"),
+        (u32::MAX, "errors/unsupported_protocol_newer.json"),
+    ] {
         let mut handshake = Handshake::new();
         let outcome = handshake.on_message(&hello(protocol));
-        assert_eq!(
-            close_text(&outcome),
-            fixture("errors/unsupported_protocol.json")
-        );
+        assert_eq!(close_text(&outcome), fixture(text));
         assert_eq!(handshake.on_message(&hello(0)), Outcome::Closed);
         assert_eq!(handshake.on_message(&Message::GetStatus), Outcome::Closed);
     }

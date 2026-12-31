@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use curvyo_connector_core::{ConnectorConfig, ControllerConfig, LogLevel};
+use curvyo_connector_core::{ConnectorConfig, ConnectorMachine, ControllerConfig, LogLevel};
 use curvyo_connector_io::grbl::Timing;
 use curvyo_connector_io::hub::{
     ControllerChoice, DuetSettings, Hub, HubMode, HubSettings, SmoothieLink, SmoothieSettings,
@@ -23,21 +23,26 @@ fn tcp() -> TcpSettings {
 
 fn config(require_home: bool) -> ConnectorConfig {
     ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "mill".into(),
+            require_home,
+            fixed: false,
+            controller: ControllerConfig::Fake {
+                lines_per_second: 20,
+                alarm_at_line: None,
+                spindle: false,
+            },
+            addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         format: 1,
         name: "mill".into(),
         owner: Some("Marc".into()),
         listen: None,
-        require_home,
         log_level: LogLevel::Info,
         advertise: false,
-        controller: ControllerConfig::Fake {
-            lines_per_second: 20,
-            alarm_at_line: None,
-        },
-        addons: Vec::new(),
-        locks: std::collections::BTreeMap::new(),
-        inputs: Vec::new(),
-        fixed: false,
     }
 }
 

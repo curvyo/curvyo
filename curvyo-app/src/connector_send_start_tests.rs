@@ -16,6 +16,7 @@ use curvyo_connector_io::server::{RunningServer, ServerConfig};
 use std::sync::{Arc, Mutex};
 
 use super::{PageSendAnswer, Pending, ResolutionView, run_send};
+use crate::connector_dial::test_links::first_machine;
 use crate::connector_start::{StartView, start_own_job};
 use curvyo_connector_core::SendWatch;
 
@@ -38,6 +39,7 @@ impl Rig {
                 // Slow, so a started job is still running when the test looks.
                 lines_per_second: 1,
                 alarm_at_line: None,
+                spindle: false,
             }),
             require_local_start,
             connector_name: "Test connector".to_owned(),
@@ -79,9 +81,7 @@ impl Rig {
 
     fn send(&self, held: &Pending, start: bool) -> PageSendAnswer {
         run_send(
-            &self.address(),
-            DEFAULT_PORT,
-            &self.record,
+            &|| first_machine(&self.address(), DEFAULT_PORT, &self.record),
             held,
             (
                 (
@@ -91,7 +91,7 @@ impl Rig {
                 "page",
                 JOB,
             ),
-            start,
+            (start, None, None, &[]),
         )
     }
 }

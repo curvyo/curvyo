@@ -6,16 +6,16 @@
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::Message;
-use curvyo_connector_io::client::DEFAULT_PORT;
+use curvyo_connector_io::client::{ClientError, Connection};
 use curvyo_connector_io::record::PairingRecord;
 use curvyo_connector_io::spki::SpkiHash;
 use curvyo_connector_io::token::Token;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::connector::load_record;
+use crate::connector_dial::{Turn, with_route};
 use crate::connector_link::LinkError;
-use crate::connector_token::{Keep, keeper, open_record};
+use crate::connector_token::Keep;
 use crate::device_keys::OpenStore;
 
 /// How long the connector may take to rotate (the spec's bound, ux-notes 22.9).
@@ -40,16 +40,14 @@ pub(crate) enum RotateAnswer {
     Failed { error: LinkError },
 }
 
-/// Rotates the connector at `address` with `record`; the record with the new key and token goes
+/// Rotates the connector of `opened`; the record with the new key and token goes
 /// to `keep` before the answer is handed out, so the stored pairing never lags the connector.
 pub(crate) fn rotate_record(
-    address: &str,
-    default_port: u16,
-    record: &PairingRecord,
+    opened: Result<Connection, ClientError>,
     keep: Keep<'_>,
 ) -> RotateAnswer {
-    let (mut connection, _) = match open_record(address, default_port, record, keep) {
-        Ok(opened) => opened,
+    let mut connection = match opened {
+        Ok(connection) => connection,
         Err(e) => return RotateAnswer::Failed { error: e.into() },
     };
     let answer = match connection.request(&Message::Rotate, Instant::now() + ROTATE_TIMEOUT) {
@@ -74,7 +72,7 @@ pub(crate) fn rotate_record(
             keep(&PairingRecord {
                 spki,
                 token,
-                connector_name: record.connector_name.clone(),
+                connector_name: connection.greeting.name.clone(),
             });
             RotateAnswer::Rotated {
                 fingerprint: spki.fingerprint(),
@@ -99,16 +97,13 @@ pub(crate) fn connector_rotate(
     profile_id: String,
     address: String,
 ) -> RotateAnswer {
-    let record = match load_record(&app, &open, &profile_id, &address) {
-        Ok(record) => record,
-        Err(error) => return RotateAnswer::Failed { error },
-    };
-    rotate_record(
-        &address,
-        DEFAULT_PORT,
-        &record,
-        &keeper(&app, &open, &profile_id, &address),
+    with_route(
+        &app,
+        &open,
+        (&profile_id, &address, None),
+        |route, gates| rotate_record(route.log_in(gates, Turn::Wait), route.keep),
     )
+    .unwrap_or_else(|error| RotateAnswer::Failed { error })
 }
 
 #[cfg(test)]

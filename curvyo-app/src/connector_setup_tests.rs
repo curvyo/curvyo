@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use curvyo_connector_core::{
-    ConnectorConfig, ControllerConfig, LocalSettings, Message, NetworkMachine, ReadOnlyCause, Role,
+    ConnectorConfig, ControllerConfig, LocalSettings, Message, NetworkMachine, OWNER_NEEDED,
+    ReadOnlyCause, Role, with_commas,
 };
 use curvyo_connector_io::client::{
     CONNECT_TIMEOUT, ClientError, Connection, connect, connect_on, open_paired_on,
@@ -17,6 +18,7 @@ use curvyo_connector_io::record::PairingRecord;
 use curvyo_connector_io::server::{RunningServer, ServerTiming, ServiceConfig};
 
 use super::*;
+use crate::connector_setup_view::row;
 
 /// A device name `ListPorts` names on this system: `cu.*` on macOS, `ttyUSB*` on Linux.
 const PORT: &str = if cfg!(target_os = "macos") {
@@ -104,11 +106,20 @@ fn serial(rig: &Rig) -> LocalSettings {
     }
 }
 
+/// An Apply as the page does it: `from` is what the form reads just before.
+fn apply(connection: &mut Connection, settings: &LocalSettings) -> SetupAnswer {
+    let config = config_of(connection).unwrap();
+    let from = SetupRead::of(&config, config.machines[0].id);
+    super::apply(connection, &from, settings)
+}
+
 fn form_of(answer: SetupAnswer) -> (LocalSettings, Vec<String>) {
     match answer {
         SetupAnswer::Shown {
-            view: SetupView::Form { settings, ports },
-        } => (*settings, ports),
+            view: SetupView::Form {
+                settings, devices, ..
+            },
+        } => (*settings, devices.ports),
         other => panic!("{other:?}"),
     }
 }
@@ -135,7 +146,7 @@ fn crx6_6_a_first_setup_makes_the_app_the_owner_and_closes_the_window() {
     assert!(rig.file().exists());
     assert_eq!(rig.admin_lines("configured"), 1);
     let mut owner = rig.owner(&record);
-    let (settings, _) = form_of(read(&mut owner));
+    let (settings, _) = form_of(read(&mut owner, None));
     assert_eq!(settings.name.as_deref(), Some("Pi laser"));
     assert_eq!(settings.port, Some(rig.port_path()));
     // The window is gone: a second first setup is refused, nothing else changes.
@@ -177,7 +188,7 @@ fn crx6_1_2_the_form_reads_the_setup_and_the_ports_of_the_connectors_computer() 
     });
     let before = std::fs::read(rig.file()).unwrap();
     let mut owner = rig.owner(&record);
-    let (settings, ports) = form_of(read(&mut owner));
+    let (settings, ports) = form_of(read(&mut owner, None));
     assert_ports(&rig, &ports);
     assert!(settings.spindle);
     assert_eq!(settings.baud, 250_000);
@@ -195,7 +206,7 @@ fn crx6_3_an_apply_sends_one_config_and_shows_the_connectors_answer() {
     let rig = Rig::new();
     let record = rig.first_setup(&serial(&rig));
     let mut owner = rig.owner(&record);
-    let (mut settings, _) = form_of(read(&mut owner));
+    let (mut settings, _) = form_of(read(&mut owner, None));
     settings.baud = 57_600;
     settings.spindle = true;
     settings.name = Some("Pi mill".into());
@@ -212,7 +223,7 @@ fn crx6_3_an_apply_sends_one_config_and_shows_the_connectors_answer() {
         .unwrap()
         .unwrap();
     assert!(matches!(
-        config.controller,
+        config.machines[0].controller,
         ControllerConfig::GrblSerial {
             baud: 57_600,
             spindle: true,
@@ -230,7 +241,7 @@ fn crx6_3_an_apply_with_no_change_leaves_the_file_byte_for_byte() {
     let text = std::fs::read_to_string(rig.file()).unwrap();
     std::fs::write(rig.file(), format!("# kept\n{text}")).unwrap();
     let before = std::fs::read(rig.file()).unwrap();
-    let (settings, _) = form_of(read(&mut owner));
+    let (settings, _) = form_of(read(&mut owner, None));
     let _ = form_of(apply(&mut owner, &settings));
     assert_eq!(std::fs::read(rig.file()).unwrap(), before);
     assert_eq!(rig.admin_lines("config-changed"), 0);
@@ -242,7 +253,7 @@ fn crx6_3_a_refusal_names_the_field_and_nothing_else_changes() {
     let record = rig.first_setup(&serial(&rig));
     let mut owner = rig.owner(&record);
     let before = std::fs::read(rig.file()).unwrap();
-    let (mut settings, _) = form_of(read(&mut owner));
+    let (mut settings, _) = form_of(read(&mut owner, None));
     settings.port = Some("x".repeat(300));
     let SetupAnswer::Refused { field, text } = apply(&mut owner, &settings) else {
         panic!("refused");
@@ -266,7 +277,7 @@ fn crx6_8_a_held_job_refuses_the_apply_with_the_connectors_words() {
     owner
         .send_job("job.gcode", "G0 X1\n", deadline())
         .unwrap_or_else(|e| panic!("{e:?}"));
-    let (mut settings, _) = form_of(read(&mut owner));
+    let (mut settings, _) = form_of(read(&mut owner, None));
     settings.require_home = true;
     let SetupAnswer::Busy { text } = apply(&mut owner, &settings) else {
         panic!("busy");
@@ -313,7 +324,7 @@ fn crx6_5_a_member_reads_the_welcome_and_no_form() {
     // member reads the name and nothing else, and the owner-only `GetConfig` is never needed.
     let SetupAnswer::Shown {
         view: SetupView::Text { cause, line, rows },
-    } = read(&mut connection)
+    } = read(&mut connection, None)
     else {
         panic!("text");
     };
@@ -323,7 +334,7 @@ fn crx6_5_a_member_reads_the_welcome_and_no_form() {
 }
 
 #[test]
-fn crx6_5_a_member_reads_kind_port_and_baud_as_the_controller_reports_them() {
+fn c52_a_member_reads_kind_and_baud_as_the_list_has_them_and_no_port() {
     let info = |mode, port: Option<&str>, baud| curvyo_connector_core::ControllerInfo {
         dialect_keys: None,
         name: "GRBL".into(),
@@ -349,7 +360,6 @@ fn crx6_5_a_member_reads_kind_port_and_baud_as_the_controller_reports_them() {
         vec![
             row("Name", "Pi mill"),
             row("Machine kind", "Mill"),
-            row("Port", "/dev/ttyUSB0"),
             row("Baud rate", "250,000"),
         ]
     );
@@ -388,12 +398,12 @@ fn crx6_7_another_family_is_read_as_text_and_an_apply_changes_nothing() {
     let mut config: ConnectorConfig = curvyo_connector_io::config_file::load(rig.dir.path())
         .unwrap()
         .unwrap();
-    config.controller = ControllerConfig::HpglSerial {
+    config.machines[0].controller = ControllerConfig::HpglSerial {
         port: "/dev/ttyUSB1".into(),
         baud: 9_600,
         flow_control: curvyo_connector_core::FlowControl::XonXoff,
     };
-    let config = config.with_needed_format();
+    let config = config;
     let applied = owner
         .request(
             &Message::ApplyConfig {
@@ -409,7 +419,7 @@ fn crx6_7_another_family_is_read_as_text_and_an_apply_changes_nothing() {
     );
     let SetupAnswer::Shown {
         view: SetupView::Text { cause, line, rows },
-    } = read(&mut owner)
+    } = read(&mut owner, None)
     else {
         panic!("text");
     };
@@ -507,6 +517,33 @@ fn crx6_6_the_whole_first_setup_stores_the_owner_and_shows_the_connectors_form()
     assert_eq!(rig.admin_lines("configured"), 1);
 }
 
+/// `specs/0177` criterion 51: the first setup makes one machine named after the profile and gives
+/// the id the profile is bound to.
+#[test]
+fn c51_a_first_setup_makes_one_machine_with_the_profiles_name() {
+    let rig = Rig::new();
+    let ready = || Ok(());
+    let save = |_: &PairingRecord| Ok(());
+    let deps = FirstDeps {
+        store_ready: &ready,
+        captured: Some(rig.server.spki()),
+        save: &save,
+    };
+    let answer = first_setup(&deps, &rig.address(), &serial(&rig), "Ortur LM3");
+    let SetupAnswer::Shown {
+        view: SetupView::Form { from, .. },
+    } = answer
+    else {
+        panic!("{answer:?}");
+    };
+    let config = curvyo_connector_io::config_file::load(rig.dir.path())
+        .unwrap()
+        .unwrap();
+    let names: Vec<_> = config.machines.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["Ortur LM3"]);
+    assert_eq!(config.machines[0].id, from.machine.map(|m| m.id));
+}
+
 #[test]
 fn crx6_6_a_key_that_changed_since_test_is_refused_before_anything_is_sent() {
     let rig = Rig::new();
@@ -562,7 +599,11 @@ fn crx6_the_name_read_back_is_the_one_the_record_follows() {
             name: Some("Pi laser".to_owned()),
             ..LocalSettings::default()
         }),
-        ports: Vec::new(),
+        from: Box::new(SetupRead::of(
+            &LocalSettings::default().apply(None, "x"),
+            None,
+        )),
+        devices: DeviceOffer::default(),
     };
     let text = SetupView::Text {
         cause: ReadOnlyCause::OwnerNeeded,
@@ -582,8 +623,8 @@ fn restarted_fixed(rig: Rig) -> Rig {
     let mut config = curvyo_connector_io::config_file::load(dir.path())
         .unwrap()
         .unwrap();
-    config.fixed = true;
-    curvyo_connector_io::config_file::store(dir.path(), &config.with_needed_format()).unwrap();
+    config.machines[0].fixed = true;
+    curvyo_connector_io::config_file::store(dir.path(), &config).unwrap();
     let server = RunningServer::start_service(&ServiceConfig {
         listen: "127.0.0.1:0".parse().unwrap(),
         state_dir: dir.path().to_owned(),
@@ -605,12 +646,14 @@ fn crx6_12_a_fixed_machine_reads_its_identity_as_text_and_applies_the_other_rows
     let rig = restarted_fixed(rig);
     let mut owner = rig.owner(&record);
     let SetupAnswer::Shown {
-        view: SetupView::Fixed {
-            settings,
-            rows,
-            line,
-        },
-    } = read(&mut owner)
+        view:
+            SetupView::Fixed {
+                settings,
+                rows,
+                line,
+                ..
+            },
+    } = read(&mut owner, None)
     else {
         panic!("a fixed machine reads as the fixed view");
     };
@@ -702,4 +745,55 @@ fn d1_nightly_the_setup_form_survives_an_idle_page_longer_than_the_cut() {
     };
     let (settings, _) = form_of(first_setup(&deps, &rig.address(), &serial(&rig), "x"));
     assert_eq!(settings.name.as_deref(), Some("Pi laser"));
+}
+
+/// `specs/0177` MM19: the key of a machine whose name holds spaces reaches the form.
+#[test]
+fn c50_a_refusal_names_the_key_inside_its_machine() {
+    let field = |text: &str| field_of(text);
+    assert_eq!(
+        field("machines[Old router: 2].controller.baud: 0 is not from 1 to 4,000,000").as_deref(),
+        Some("controller.baud")
+    );
+    assert_eq!(
+        field("controller.port: is empty").as_deref(),
+        Some("controller.port")
+    );
+    assert_eq!(field("Router: A job is held"), Some("Router".to_owned()));
+    assert_eq!(field("The machine is moving: wait"), None);
+}
+
+/// `specs/0177` criterion 50: a value somebody else changed since the form was read refuses the
+/// whole Apply; a change elsewhere in the file does not.
+#[test]
+fn c50_an_apply_on_a_form_that_is_no_longer_current_changes_nothing() {
+    let rig = Rig::new();
+    let record = rig.first_setup(&serial(&rig));
+    let mut owner = rig.owner(&record);
+    let config = config_of(&mut owner).unwrap();
+    let whole = SetupRead::of(&config, config.machines[0].id);
+
+    let other = LocalSettings {
+        require_home: true,
+        ..whole.settings()
+    };
+    let _ = form_of(super::apply(&mut owner, &whole, &other));
+    let mine = LocalSettings {
+        baud: 9_600,
+        name: Some("Mine".into()),
+        ..whole.settings()
+    };
+    let before = std::fs::read(rig.file()).unwrap();
+    let answer = super::apply(&mut owner, &whole, &mine);
+    assert_eq!(answer, SetupAnswer::Changed);
+    assert_eq!(std::fs::read(rig.file()).unwrap(), before);
+
+    // Only the connector's part is touched: the machine's change does not matter to it.
+    let named = LocalSettings {
+        name: Some("Mine".into()),
+        ..whole.settings()
+    };
+    let (settings, _) = form_of(super::apply(&mut owner, &whole, &named));
+    assert_eq!(settings.name.as_deref(), Some("Mine"));
+    assert!(settings.require_home);
 }

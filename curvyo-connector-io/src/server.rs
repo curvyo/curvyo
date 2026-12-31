@@ -2,129 +2,46 @@
 //! controller's thread (the fake's streamer or the serial port) and the handle the binary and the
 //! tests drive, in foreground mode or as a service from its state directory.
 
+mod error;
+mod settings;
+
+pub use error::ServerError;
+pub use settings::{ServerConfig, ServerTiming, ServiceConfig};
+
 use std::net::{SocketAddr, TcpListener};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use curvyo_connector_core::{ConnectorConfig, Machine, Message, Options, StartRule, State};
+
 use crate::announce::{Announcer, Record};
 use crate::avahi::Bus;
-use crate::clients::ClientsError;
-use curvyo_connector_core::{ConnectorConfig, State};
-
-use crate::config_file::{self, ConfigFileError};
-use crate::controllers::controller_for;
+use crate::config_file;
+use crate::connector::threads::Hooks;
+use crate::connector::{Connector, ExitReason, Finishing, HubMode};
 use crate::grbl::Timing;
-use crate::hub::{ControllerChoice, ExitReason, Hub, HubMode, HubSettings};
-use crate::identity::{self, IdentityError};
-use crate::maintenance::{MaintenanceWindow, WINDOW};
+use crate::hooks::HookFolders;
+use crate::hooks::inputs::Endpoint;
+use crate::hub::{ControllerChoice, HubSettings};
+use crate::identity;
+use crate::maintenance::MaintenanceWindow;
+use crate::ports::Devices;
 use crate::server_tls::server_config;
 use crate::spki::SpkiHash;
+use crate::start_machines::machines_of;
 use crate::state_dir::{self, Lock, StateDirError};
 use crate::supervisor;
 
 /// Most authenticated connections at once (the slot table's, `crate::slots`).
 pub use crate::slots::MAX_CONNECTIONS;
 
-/// What a server is started with.
-#[derive(Debug, Clone)]
-pub struct ServerConfig {
-    /// Where to listen; port 0 picks a free one.
-    pub listen: SocketAddr,
-    /// The state directory.
-    pub state_dir: PathBuf,
-    /// The controller.
-    pub controller: ControllerChoice,
-    /// `Start` waits for the connector's terminal.
-    pub require_local_start: bool,
-    /// The name `Welcome` carries.
-    pub connector_name: String,
-    /// Issue a pairing code at start even when an app is paired.
-    pub issue_code: bool,
-}
-
-/// What a connector run as a service is started with: everything else is in `connector.toml`.
-#[derive(Debug, Clone)]
-pub struct ServiceConfig {
-    /// Where to listen unless `connector.toml` says; port 0 picks a free one.
-    pub listen: SocketAddr,
-    /// The state directory.
-    pub state_dir: PathBuf,
-    /// The name `Welcome` carries before a configuration names one (the host name).
-    pub host_name: String,
-    /// The limits (the tests shorten them).
-    pub timing: ServerTiming,
-    /// The hook folder and call limit (ADR gy9m R2, R4): `None` reads no hook at all (no
-    /// `[[addons]]` runs), the server sets the default folders or `--hooks-dir`.
-    pub hooks: Option<(crate::hooks::HookFolders, Duration)>,
-}
-
-/// The limits of a service connector and the folder its port list is read from.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ServerTiming {
-    /// How long maintenance mode takes `ApplyConfig` (30 minutes).
-    pub maintenance_window: Duration,
-    /// The folder `ListPorts` reads device names from (`/dev`; a test gives a folder of its own).
-    pub ports_dir: PathBuf,
-    /// The GRBL controller's limits.
-    pub serial: Timing,
-}
-
-impl Default for ServerTiming {
-    fn default() -> Self {
-        Self {
-            maintenance_window: WINDOW,
-            ports_dir: PathBuf::from("/dev"),
-            serial: Timing::default(),
-        }
-    }
-}
-
-/// Why the server did not start.
-#[derive(Debug, thiserror::Error)]
-pub enum ServerError {
-    /// The state directory is held by another connector or cannot be used.
-    #[error(transparent)]
-    StateDir(#[from] StateDirError),
-    /// `connector.toml` is unreadable, damaged or invalid; the start is refused (addendum D8).
-    #[error("{}: {source}", .path.display())]
-    Config {
-        /// The file.
-        path: PathBuf,
-        /// The fault.
-        source: ConfigFileError,
-    },
-    /// The key file.
-    #[error(transparent)]
-    Identity(#[from] IdentityError),
-    /// The list of paired apps.
-    #[error(transparent)]
-    Clients(#[from] ClientsError),
-    /// The TLS setup.
-    #[error("TLS setup failed: {0}")]
-    Tls(#[from] rustls::Error),
-    /// The address could not be bound.
-    #[error("cannot listen on {addr}: {source}")]
-    Bind {
-        /// The address.
-        addr: SocketAddr,
-        /// The cause.
-        source: std::io::Error,
-    },
-    /// No random bytes for the pairing code.
-    #[error("no random bytes are available")]
-    Random,
-    /// The cloud link's files or address (`specs/yccg-cloud` criteria 79, 125).
-    #[error(transparent)]
-    Cloud(#[from] crate::cloud::CloudError),
-}
-
 /// A running connector.
 pub struct RunningServer {
-    hub: Arc<Hub>,
+    connector: Arc<Connector>,
     addr: SocketAddr,
     shutdown: Arc<AtomicBool>,
     threads: Mutex<Vec<JoinHandle<()>>>,
@@ -144,9 +61,29 @@ struct Start<'a> {
     mode: HubMode,
     issue_code: bool,
     timing: Timing,
+    devices: Devices,
     closes_at: String,
-    state_dir: &'a std::path::Path,
+    state_dir: &'a Path,
     bus: Bus,
+    /// The folders of the hook programs and the limit of a call; `None` reads no hooks.
+    hooks: Option<(HookFolders, Duration)>,
+}
+
+/// Where a service listens and its mode: configured by its file, without one waiting for its setup.
+fn service_mode(service: &ServiceConfig, stored: Option<ConnectorConfig>) -> (SocketAddr, HubMode) {
+    match stored {
+        Some(config) => (
+            config.listen_addr().unwrap_or(service.listen),
+            HubMode::Configured(Box::new(config)),
+        ),
+        None => (
+            service.listen,
+            HubMode::Maintenance(MaintenanceWindow {
+                opened: Instant::now(),
+                length: service.timing.maintenance_window,
+            }),
+        ),
+    }
 }
 
 impl RunningServer {
@@ -156,6 +93,7 @@ impl RunningServer {
     /// # Errors
     /// [`ServerError`]; a damaged key file stops the start (Q3).
     pub fn start(config: &ServerConfig) -> Result<Self, ServerError> {
+        let lock = locked_dir(&config.state_dir)?;
         let identity = identity::load_or_create(&config.state_dir)?;
         let settings = HubSettings {
             state_dir: config.state_dir.clone(),
@@ -166,15 +104,18 @@ impl RunningServer {
         };
         Self::start_with(
             &identity,
+            lock,
             Start {
                 listen: config.listen,
                 settings,
                 mode: HubMode::Foreground,
                 issue_code: config.issue_code,
                 timing: Timing::default(),
+                devices: Devices::default(),
                 closes_at: String::new(),
                 state_dir: &config.state_dir,
                 bus: Bus::System,
+                hooks: None,
             },
         )
     }
@@ -194,130 +135,113 @@ impl RunningServer {
     /// As [`Self::start_service`].
     pub fn start_service_on(service: &ServiceConfig, bus: Bus) -> Result<Self, ServerError> {
         let dir = &service.state_dir;
+        // Before the file is read: what the app writes into it until now counts (MM17).
+        let lock = locked_dir(dir)?;
         let stored = config_file::load(dir).map_err(|source| ServerError::Config {
             path: dir.join(config_file::CONFIG_FILE),
             source,
         })?;
         let identity = identity::load_or_create(dir)?;
-        let opened = Instant::now();
-        let (controller, listen, mode) = match stored {
-            Some(config) => (
-                controller_for(&config.controller, service.timing.serial),
-                config.listen_addr().unwrap_or(service.listen),
-                HubMode::Configured(Box::new(config)),
-            ),
-            None => (
-                ControllerChoice::None,
-                service.listen,
-                HubMode::Maintenance(MaintenanceWindow {
-                    opened,
-                    length: service.timing.maintenance_window,
-                }),
-            ),
-        };
-        let settings = HubSettings {
-            state_dir: dir.clone(),
-            controller,
-            require_local_start: false,
-            connector_name: service.host_name.clone(),
-            spki: identity.spki,
-        };
-        let closes_at = utc_clock(service.timing.maintenance_window);
+        let (listen, mode) = service_mode(service, stored);
         let announce = Record::at_start(&mode, &service.host_name);
         let configured = matches!(mode, HubMode::Configured(_));
         if configured {
             crate::cloud::check(dir)?;
         }
-        let ports_dir = service.timing.ports_dir.clone();
         let server = Self::start_with(
             &identity,
+            lock,
             Start {
                 listen,
-                settings,
+                // Before the setup there is no controller; then every machine has its own.
+                settings: HubSettings {
+                    state_dir: dir.clone(),
+                    controller: ControllerChoice::None,
+                    require_local_start: false,
+                    connector_name: service.host_name.clone(),
+                    spki: identity.spki,
+                },
                 mode,
                 issue_code: false,
                 timing: service.timing.serial,
-                closes_at,
+                devices: service.timing.devices(),
+                closes_at: utc_clock(service.timing.maintenance_window),
                 state_dir: dir,
                 bus,
+                hooks: service.hooks.clone(),
             },
         )?;
-        server.hub.set_ports_dir(ports_dir);
-        if let Some((folders, limit)) = &service.hooks {
-            // Before the first connection is served: the audit lines and `end stopped` (R6, R7).
-            server.hub.set_hooks(folders.clone(), *limit);
-            server.hub.start_hooks(*limit);
-            // The input hooks start once the connector listens.
-            let endpoint = crate::hooks::inputs::Endpoint {
-                addr: server.addr,
-                pin: identity.spki,
-            };
-            let thread = crate::hooks::inputs::spawn(
-                Arc::clone(&server.hub),
-                folders.clone(),
-                endpoint,
-                Arc::clone(&server.shutdown),
-            );
-            server
-                .threads
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(thread);
-        }
         // The link runs in configured mode only: maintenance and foreground get no cloud
         // (adrs.md §d.2.5); a service set up in maintenance mode can enrol once configured.
         crate::cloud::start(
-            &server.hub,
+            &server.connector,
             dir,
             crate::cloud::tls_client::native_roots,
             &server.shutdown,
             configured,
         )?;
-        server.announcer.begin(announce);
+        server.announcer.begin(announce, &server.connector);
         Ok(server)
     }
 
-    fn start_with(identity: &identity::Identity, start: Start<'_>) -> Result<Self, ServerError> {
-        let lock = state_dir::lock(start.state_dir)?;
+    /// Starts on the state directory whose `lock` the caller took.
+    fn start_with(
+        identity: &identity::Identity,
+        lock: Lock,
+        start: Start<'_>,
+    ) -> Result<Self, ServerError> {
         let tls = server_config(identity)?;
-        let listener = TcpListener::bind(start.listen).map_err(|source| ServerError::Bind {
-            addr: start.listen,
-            source,
-        })?;
-        let bind_error = |source| ServerError::Bind {
-            addr: start.listen,
-            source,
-        };
-        let addr = listener.local_addr().map_err(bind_error)?;
-        listener.set_nonblocking(true).map_err(bind_error)?;
+        let (listener, addr) = listen(start.listen)?;
         let started = Instant::now();
-        let controller = start.settings.controller.clone();
         let foreground = start.mode == HubMode::Foreground;
-        let (hub, notices) = Hub::new(start.settings, started);
-        hub.set_mode(start.mode);
-        let hub = Arc::new(hub);
-        if foreground && (start.issue_code || !hub.has_clients()?) {
-            hub.issue_code(started).ok_or(ServerError::Random)?;
+        let (connector, controllers, notices) = machines_of(
+            &start.settings,
+            start.mode,
+            start.timing,
+            start.devices,
+            started,
+        )?;
+        if foreground && (start.issue_code || !connector.has_clients()?) {
+            connector.issue_code(started).ok_or(ServerError::Random)?;
         }
         let announcer = Arc::new(Announcer::new(start.bus, addr, start.state_dir));
         let (exit_sender, exits) = channel();
-        hub.set_exit(exit_sender.clone());
+        connector.set_exit(exit_sender.clone());
         let shutdown = Arc::new(AtomicBool::new(false));
-        hub.set_tls(tls);
+        connector.set_tls(tls);
+        // Before the first connection, which may already add a machine.
+        connector.start_threads(start.timing, controllers);
+        let first = connector.hubs();
+        if let Some((folders, limit)) = start.hooks {
+            let endpoint = Endpoint {
+                addr,
+                pin: connector.spki(),
+            };
+            connector.set_hooks(
+                &first,
+                Hooks {
+                    folders,
+                    limit,
+                    endpoint,
+                },
+            );
+        }
         let threads = vec![
-            crate::server_accept::spawn_acceptor(listener, Arc::clone(&hub), Arc::clone(&shutdown)),
-            crate::service_tick::spawn(Arc::clone(&hub), Arc::clone(&shutdown)),
-            supervisor::spawn(
-                Arc::clone(&hub),
-                controller,
-                start.timing,
+            crate::server_accept::spawn_acceptor(
+                listener,
+                Arc::clone(&connector),
+                Arc::clone(&shutdown),
+            ),
+            supervisor::spawn_watch(
+                Arc::clone(&connector),
                 start.closes_at,
                 Arc::clone(&announcer),
                 Arc::clone(&shutdown),
             ),
         ];
+        connector.start_hooks(&first);
         Ok(Self {
-            hub,
+            connector,
             addr,
             shutdown,
             threads: Mutex::new(threads),
@@ -349,24 +273,23 @@ impl RunningServer {
     /// The configuration, in configured mode.
     #[must_use]
     pub fn config(&self) -> Option<ConnectorConfig> {
-        self.hub.config()
+        self.connector.config()
     }
 
     /// The mode.
     #[must_use]
     pub fn mode(&self) -> HubMode {
-        self.hub.mode()
+        self.connector.mode()
     }
 
     /// After a `Reset`: stops every thread and empties the state directory (A19); the lock goes
-    /// last, with this value.
+    /// last.
     ///
     /// # Errors
     /// The first file that could not be deleted.
-    pub fn wipe(self) -> Result<(), StateDirError> {
+    pub fn wipe(&self) -> Result<(), StateDirError> {
         self.close();
-        self.hub.freeze_store();
-        state_dir::empty(&self.state_dir)
+        self.connector.wipe()
     }
 
     /// The address it listens on.
@@ -378,70 +301,81 @@ impl RunningServer {
     /// Hash of its key.
     #[must_use]
     pub fn spki(&self) -> SpkiHash {
-        self.hub.spki()
+        self.connector.spki()
     }
 
     /// The valid pairing code as printed (`XXXX-XXXX`), if there is one.
     #[must_use]
     pub fn current_code(&self) -> Option<String> {
-        self.hub.current_code(Instant::now())
+        self.connector.current_code(Instant::now())
     }
 
     /// Issues a new code, replacing a valid one.
     #[must_use]
     pub fn new_code(&self) -> Option<String> {
-        self.hub.issue_code(Instant::now())
+        self.connector.issue_code(Instant::now())
     }
 
-    /// The press of the start button on this host; the job's name if one started.
+    /// The press of the start button on this host; the job's name if one started. It is for a
+    /// connector in foreground mode, which has one machine: with several it names none.
     #[must_use]
     pub fn local_start(&self) -> Option<String> {
-        self.hub.local_start(Instant::now())
+        match self.connector.hubs().as_slice() {
+            [only] => only.local_start(Instant::now()),
+            _ => None,
+        }
     }
 
-    /// Stops a running or paused job or a go to point before the program exits (G16); the job's
-    /// name, or "Focus point".
+    /// Stops a running or paused job or a go to point on every machine before the program exits
+    /// (G16); the jobs' names, or "Focus point".
     #[must_use]
     pub fn stop_for_exit(&self) -> Option<String> {
-        self.hub.stop_for_exit(Instant::now())
+        self.connector.stop_for_exit(Instant::now(), None)
     }
 
     /// [`RunningServer::stop_for_exit`] for the owner `by` whose `Shutdown` agreed to stop the
     /// job: the job log names a stop, not a signal (`specs/yccg-cloud` criterion 119).
     #[must_use]
     pub fn stop_for_owner_exit(&self, by: &str) -> Option<String> {
-        self.hub.stop_for_owner_exit(Instant::now(), by)
+        self.connector.stop_for_exit(Instant::now(), Some(by))
     }
 
     /// A first termination signal (`specs/yccg-cloud` criterion 124 a): the running or paused
-    /// job's name when it is let finish first; `None` when the connector exits at once.
+    /// jobs that are let finish first; `None` when the connector exits at once.
     #[must_use]
-    pub fn exit_after_job(&self) -> Option<String> {
-        self.hub.exit_after_job()
+    pub fn exit_after_job(&self) -> Option<Finishing> {
+        self.connector.exit_after_job()
     }
 
     /// Whether a job or a go to point would be stopped by an exit now.
     #[must_use]
     pub fn exit_would_stop(&self) -> bool {
-        self.hub.exit_would_stop()
+        self.connector.exit_would_stop()
     }
 
-    /// The current `Status`.
+    /// The current `Status` of the first machine; without one it is that of no controller.
     #[must_use]
-    pub fn status(&self) -> curvyo_connector_core::Message {
-        self.hub.status()
+    pub fn status(&self) -> Message {
+        match self.connector.hubs().first() {
+            Some(first) => first.status(),
+            None => Machine::new(Options {
+                start_rule: StartRule::OwnerConfirms,
+            })
+            .status(),
+        }
     }
 
     /// After [`RunningServer::stop_for_exit`] named something: waits until the controller
     /// confirmed the stop (at most G12's limits), so its reset goes out before the port closes.
     pub fn await_exit_stop(&self) {
-        self.hub.await_exit_stop();
+        self.connector.await_exit_stop();
     }
 
-    /// The job state.
+    /// The job state of the first machine; `NoController` without one.
     #[must_use]
     pub fn state(&self) -> State {
-        self.hub.state()
+        let hubs = self.connector.hubs();
+        hubs.first().map_or(State::NoController, |h| h.state())
     }
 
     /// The lines for the terminal (job outcomes, "Press Enter to start ..."); once.
@@ -467,7 +401,7 @@ impl RunningServer {
     /// and ends the notices, for a program that exits while others still hold the server.
     pub fn close(&self) {
         self.stop();
-        self.hub.close_notices();
+        self.connector.close_notices();
     }
 
     fn stop(&self) {
@@ -476,17 +410,40 @@ impl RunningServer {
         self.shutdown.store(true, Ordering::Relaxed);
         let threads =
             std::mem::take(&mut *self.threads.lock().unwrap_or_else(PoisonError::into_inner));
+        // Once: after a Reset the directory is another connector's to use.
+        let first = !threads.is_empty();
         for thread in threads {
             let _ = thread.join();
         }
-        crate::cloud::join(&self.hub);
+        if first {
+            crate::running_file::remove(&self.state_dir);
+        }
+        self.connector.stop_threads();
+        crate::cloud::join(&self.connector);
     }
+}
+
+/// The state directory `dir`, locked for this connector; what an earlier one left there about its
+/// run goes.
+fn locked_dir(dir: &Path) -> Result<Lock, ServerError> {
+    let lock = state_dir::lock(dir)?;
+    crate::running_file::remove(dir);
+    Ok(lock)
 }
 
 impl Drop for RunningServer {
     fn drop(&mut self) {
         self.stop();
     }
+}
+
+/// The listener on `addr` and the address it got.
+fn listen(addr: SocketAddr) -> Result<(TcpListener, SocketAddr), ServerError> {
+    let bind_error = |source| ServerError::Bind { addr, source };
+    let listener = TcpListener::bind(addr).map_err(bind_error)?;
+    let got = listener.local_addr().map_err(bind_error)?;
+    listener.set_nonblocking(true).map_err(bind_error)?;
+    Ok((listener, got))
 }
 
 /// "14:32 UTC": the wall clock `after` from now, for the maintenance lines (A1, A5).

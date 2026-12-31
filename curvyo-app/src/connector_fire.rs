@@ -6,11 +6,10 @@
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{ErrorCode, FireOutcome, Message};
-use curvyo_connector_io::client::DEFAULT_PORT;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::connector::load_record;
+use crate::connector_dial::{Turn, open_machine};
 use crate::device_keys::OpenStore;
 
 /// The most a step may take: the longest dwell, the connector's grace and the wait for a stop.
@@ -55,27 +54,16 @@ pub(crate) fn connector_fire_test(
     open: State<'_, OpenStore>,
     profile_id: String,
     address: String,
+    machine_id: Option<String>,
     s: u32,
     dwell_ms: u32,
 ) -> FireAnswer {
-    let record = match load_record(&app, &open, &profile_id, &address) {
-        Ok(record) => record,
-        Err(error) => {
-            return FireAnswer::Error {
-                message: format!("{error:?}"),
-            };
-        }
-    };
-    let mut connection = match crate::connector_token::open_record(
-        &address,
-        DEFAULT_PORT,
-        &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
-    ) {
+    let profile = (&*profile_id, &*address, machine_id.as_deref());
+    let mut connection = match open_machine(&app, &open, profile, Turn::Wait) {
         Ok((connection, _)) => connection,
         Err(e) => {
             return FireAnswer::Error {
-                message: e.to_string(),
+                message: format!("{e:?}"),
             };
         }
     };

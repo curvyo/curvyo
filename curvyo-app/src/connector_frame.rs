@@ -5,15 +5,14 @@
 
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::{JobKind, RejectReason};
-use curvyo_connector_io::client::DEFAULT_PORT;
+use curvyo_connector_core::{JobKind, Message, RejectReason};
+use curvyo_connector_io::client::Connection;
 use curvyo_connector_io::job_send::{SendError, new_job_id};
-use curvyo_connector_io::record::PairingRecord;
 use serde::Deserialize;
 use tauri::ipc::Request;
 use tauri::{AppHandle, State};
 
-use crate::connector::load_record;
+use crate::connector_dial::{Turn, open_machine};
 use crate::connector_link::{CommandAnswer, LinkError};
 use crate::device_keys::OpenStore;
 use crate::raw_ipc::call_args;
@@ -34,6 +33,8 @@ const FRAME_TIMEOUT: Duration = Duration::from_secs(5);
 struct FrameArgs {
     profile_id: String,
     address: String,
+    #[serde(default)]
+    machine_id: Option<String>,
 }
 
 /// What a refusal of the frame means to the page: a busy or absent machine is a state that does
@@ -72,36 +73,30 @@ pub(crate) fn connector_send_frame(
             };
         }
     };
-    let record = match load_record(&app, &open, &args.profile_id, &args.address) {
-        Ok(record) => record,
-        Err(error) => return CommandAnswer::Failed { error },
-    };
     let Ok(text) = String::from_utf8(bytes) else {
         return CommandAnswer::Failed {
             error: LinkError::other(&"the frame text is not UTF-8"),
         };
     };
-    let keep = crate::connector_token::keeper(&app, &open, &args.profile_id, &args.address);
-    run_frame(&args.address, DEFAULT_PORT, (&record, &keep), &text)
+    let profile = (
+        &*args.profile_id,
+        &*args.address,
+        args.machine_id.as_deref(),
+    );
+    run_frame(open_machine(&app, &open, profile, Turn::Wait), &text)
 }
 
-/// The frame itself, without a window: a fresh connection to `address`, the text sent as a
-/// frame and the connector's answer.
-fn run_frame(
-    address: &str,
-    port: u16,
-    (record, keep): (&PairingRecord, crate::connector_token::Keep<'_>),
-    text: &str,
-) -> CommandAnswer {
+/// The frame itself, without a window, on the connection just opened: the text sent as a frame
+/// and the connector's answer.
+fn run_frame(opened: Result<(Connection, Message), LinkError>, text: &str) -> CommandAnswer {
     let Ok(job_id) = new_job_id() else {
         return CommandAnswer::Failed {
             error: LinkError::other(&"no random bytes are available"),
         };
     };
-    let (mut connection, _) = match crate::connector_token::open_record(address, port, record, keep)
-    {
+    let (mut connection, _) = match opened {
         Ok(opened) => opened,
-        Err(e) => return CommandAnswer::Failed { error: e.into() },
+        Err(error) => return CommandAnswer::Failed { error },
     };
     match connection.send_kind(
         job_id,
@@ -118,9 +113,11 @@ fn run_frame(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use curvyo_connector_io::client::{CONNECT_TIMEOUT, connect};
+    use crate::connector_dial::test_links::first_machine;
+    use curvyo_connector_io::client::{CONNECT_TIMEOUT, DEFAULT_PORT, connect};
     use curvyo_connector_io::hub::{ControllerChoice, FakeSettings};
     use curvyo_connector_io::pin_verifier::PinMode;
+    use curvyo_connector_io::record::PairingRecord;
     use curvyo_connector_io::server::{RunningServer, ServerConfig};
 
     const FRAME: &str = "G21\nG90\nM5\nM9\nG1 X5.000 Y0.000 F3000 S0\nG1 X0.000 Y0.000 F3000 S0\n";
@@ -133,6 +130,7 @@ mod tests {
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second: 2,
                 alarm_at_line: None,
+                spindle: false,
             }),
             require_local_start: false,
             connector_name: "Test connector".to_owned(),
@@ -154,11 +152,15 @@ mod tests {
         (server, dir, record)
     }
 
+    fn opened(address: &str, record: &PairingRecord) -> Result<(Connection, Message), LinkError> {
+        first_machine(address, DEFAULT_PORT, record).map_err(LinkError::from)
+    }
+
     #[test]
     fn a_frame_text_is_accepted_and_a_second_while_it_runs_is_busy() {
         let (server, _dir, record) = rig();
         let address = server.addr().to_string();
-        let run = |text: &str| run_frame(&address, DEFAULT_PORT, (&record, &|_| {}), text);
+        let run = |text: &str| run_frame(opened(&address, &record), text);
         assert_eq!(run(FRAME), CommandAnswer::Done);
         assert_eq!(run(FRAME), CommandAnswer::WrongState, "Connector busy");
     }
@@ -168,7 +170,7 @@ mod tests {
         let (server, _dir, record) = rig();
         let address = server.addr().to_string();
         let bad = "G21\nG90\nM5\nM3 S1000\nG1 X5 Y0 F3000 S0\n";
-        let answer = run_frame(&address, DEFAULT_PORT, (&record, &|_| {}), bad);
+        let answer = run_frame(opened(&address, &record), bad);
         assert!(
             matches!(
                 answer,
@@ -180,7 +182,7 @@ mod tests {
         );
         // The refusal left the connector free: a good frame is taken.
         assert_eq!(
-            run_frame(&address, DEFAULT_PORT, (&record, &|_| {}), FRAME),
+            run_frame(opened(&address, &record), FRAME),
             CommandAnswer::Done
         );
     }

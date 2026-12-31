@@ -41,7 +41,7 @@ fn rig() -> (Connector, tempfile::TempDir, Computer) {
 }
 
 /// S6-C1, S6-C10: `hook add` enables the installed hook by name, the connector holds its client
-/// and the configuration lists it (format 7); a second hook, an unknown hook and a bad number
+/// and the configuration lists it (under its machine); a second hook, an unknown hook and a bad number
 /// are refused; `hook remove` takes it away again.
 #[test]
 fn s6_c10_hook_add_and_remove() {
@@ -51,9 +51,9 @@ fn s6_c10_hook_add_and_remove() {
         "Enabled jog-input as hook-jog-input; it moves nothing until: curvyoctl jog arm\n"
     );
     let config = marc.ok(&["get-config"]);
-    assert!(config.contains("format = 7"), "{config}");
+    assert!(config.contains("format = 12"), "{config}");
     assert!(
-        config.contains("[[inputs]]") && config.contains("id = \"jog-input\""),
+        config.contains("[[machines.inputs]]") && config.contains("id = \"jog-input\""),
         "{config}"
     );
     // The hook program connects on its own after it is started: wait for it, with a deadline.

@@ -42,6 +42,7 @@ fn fake() -> ControllerChoice {
     ControllerChoice::Fake(FakeSettings {
         lines_per_second: 1,
         alarm_at_line: None,
+        spindle: false,
     })
 }
 

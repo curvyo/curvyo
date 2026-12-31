@@ -1,0 +1,12 @@
+format = 12
+name = "ortur"
+listen = "0.0.0.0:7447"
+advertise = false
+
+[[machines]]
+name = "ortur"
+
+[machines.controller]
+kind = "grbl-tcp"
+host = "192.168.1.50"
+port = 8080

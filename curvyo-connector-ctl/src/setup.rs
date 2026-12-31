@@ -155,15 +155,22 @@ pub fn read_config(file: &Path) -> Result<ConnectorConfig, CtlError> {
     let shown = file.display();
     let text = std::fs::read_to_string(file)
         .map_err(|e| CtlError::refused(format!("cannot read {shown}: {e}")))?;
-    // The format a connector of this version needs to read the file (`specs/0173` NT4).
-    config_file::parse(&text)
-        .map(ConnectorConfig::with_needed_format)
-        .map_err(|e| match e {
-            ConfigFileError::Syntax { line, message } => {
-                CtlError::refused(format!("{shown}, line {line}: {message}"))
-            }
-            other => CtlError::refused(format!("{shown}: {other}")),
-        })
+    config_file::parse(&text).map_err(|e| match e {
+        ConfigFileError::Syntax { line, message } => {
+            CtlError::refused(format!("{shown}, line {line}: {message}"))
+        }
+        other => CtlError::refused(format!("{shown}: {other}")),
+    })
+}
+
+/// The controllers of a file in words, one per machine.
+fn controller_of_file(config: &ConnectorConfig) -> String {
+    let words: Vec<String> = config
+        .machines
+        .iter()
+        .map(|m| m.controller.describe())
+        .collect();
+    words.join("; ")
 }
 
 /// `apply-config`.
@@ -223,7 +230,9 @@ fn first_config(
         client_name: ctx.client_name(),
     };
     match request(&mut connection, &message, &who)? {
-        Message::ConfigApplied { token: Some(token) } => {
+        Message::ConfigApplied {
+            token: Some(token), ..
+        } => {
             let token =
                 curvyo_connector_io::token::Token::from_hex(token.expose()).ok_or_else(|| {
                     CtlError::refused(format!("{who} sent a token that is not valid"))
@@ -250,7 +259,7 @@ fn first_config(
                 "Configured. You are the owner.\n{}",
                 labelled(&[
                     ("Connector", config.name.clone()),
-                    ("Controller", config.controller.describe()),
+                    ("Controller", controller_of_file(config)),
                     (key_label, presented.fingerprint()),
                 ])
             ))
@@ -291,12 +300,16 @@ fn change_config(
                 ctx.known().put(entry)?;
             }
             let mut text = "Configuration changed.\n".to_owned();
-            if before.map(|b| b.controller) != Some(config.controller.clone()) {
-                text.push_str(&labelled(&[("Controller", config.controller.describe())]));
+            if before.as_ref().map(controller_of_file) != Some(controller_of_file(config)) {
+                text.push_str(&labelled(&[("Controller", controller_of_file(config))]));
             }
             Ok(text)
         }
         Message::Error { code, message } => Err(match code {
+            // On a connector with several machines its sentence names the machine and the cause.
+            ErrorCode::WrongState if owner.has_several() => {
+                CtlError::refused(format!("{who}: {message}"))
+            }
             ErrorCode::WrongState => {
                 CtlError::refused(format!("{who} is running a job; configuration not changed"))
             }

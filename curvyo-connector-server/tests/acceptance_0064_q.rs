@@ -413,6 +413,17 @@ fn q5_q9_only_the_hash_of_the_token_is_on_disk() {
     for entry in std::fs::read_dir(dir.path()).unwrap() {
         let entry = entry.unwrap();
         files += 1;
+        // The machine folders hold no client data; their files are read by their own tests.
+        if entry.path().is_dir() {
+            for held in std::fs::read_dir(entry.path()).unwrap().map(Result::unwrap) {
+                let held = std::fs::read_dir(held.path()).unwrap();
+                for file in held.map(Result::unwrap).filter(|f| f.path().is_file()) {
+                    let bytes = std::fs::read(file.path()).unwrap();
+                    assert!(!String::from_utf8_lossy(&bytes).contains(&token));
+                }
+            }
+            continue;
+        }
         // Windows refuses to read the lock file the running connector holds; it is empty.
         if cfg!(windows) && entry.file_name() == "lock" {
             continue;
@@ -622,9 +633,12 @@ fn q13_refusals_name_the_reason_hold_nothing_and_are_logged() {
     let (state, job, _) = get_status(&mut c);
     assert_eq!(state, State::Ready);
     assert_eq!(job.unwrap().0, held, "the held job is untouched");
-    let log = std::fs::read_to_string(dir.path().join("jobs.log"))
-        .map(|t| curvyo_connector_core::log_chain::entries(&t))
-        .unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        dir.path(),
+        "jobs.log",
+    ))
+    .map(|t| curvyo_connector_core::log_chain::entries(&t))
+    .unwrap();
     for needle in [
         "umlaut.gcode\tRejected: NotAscii",
         "big.txt\tRejected: TooLarge",
@@ -847,7 +861,7 @@ fn q17_without_the_flag_start_runs_at_once() {
 // ---------------------------------------------------------------- Q18
 
 fn log_lines(dir: &std::path::Path) -> Vec<Vec<String>> {
-    std::fs::read_to_string(dir.join("jobs.log"))
+    std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(dir, "jobs.log"))
         .map(|t| curvyo_connector_core::log_chain::entries(&t))
         .unwrap()
         .lines()
@@ -899,16 +913,16 @@ fn q18_every_outcome_appends_one_time_name_result_line() {
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
     names.sort();
-    // `specs/0128` adds `admin.log` (A18) and `lock` (A21), `specs/0132` the folder `jobs`.
+    // `specs/0128` adds `admin.log` (A18) and `lock` (A21), `specs/0177` the machine folders, which
+    // hold the job log and the jobs.
     assert_eq!(
         names,
         [
             "admin.log",
             "clients.json",
             "identity.pem",
-            "jobs",
-            "jobs.log",
-            "lock"
+            "lock",
+            "machines"
         ],
         "unexpected extra files: {names:?}"
     );

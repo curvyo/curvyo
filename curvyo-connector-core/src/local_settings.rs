@@ -3,11 +3,11 @@
 use serde::{Deserialize, Serialize};
 
 use crate::config::{
-    ConnectorConfig, ControllerConfig, DEFAULT_BAUD, DEFAULT_HOMING_TIMEOUT_S,
-    DEFAULT_LINES_PER_SECOND, HOMING_TIMEOUT_S, LogLevel, MAX_BAUD, MAX_LABEL, check_host,
-    check_text,
+    CONFIG_FORMAT, ConnectorConfig, ConnectorFields, ConnectorMachine, ControllerConfig,
+    DEFAULT_BAUD, DEFAULT_HOMING_TIMEOUT_S, DEFAULT_LINES_PER_SECOND, HOMING_TIMEOUT_S, LogLevel,
+    MAX_BAUD, MAX_LABEL, MachineFields, check_host, check_text,
 };
-use crate::launch::{DEFAULT_LISTEN_PORT, LAUNCH_FORMAT, file_name_for};
+use crate::launch::{DEFAULT_LISTEN_PORT, file_name_for};
 use crate::setup_form::edits_controller;
 
 /// A setting the form refuses, in the order the form shows them.
@@ -84,7 +84,7 @@ pub struct LocalSettings {
     #[serde(default)]
     pub name: Option<String>,
     /// The machine drives a spindle (a Mill), not a laser: `spindle = true`, written for
-    /// `grbl-serial` and `grbl-tcp` only (`specs/crx6` criterion 4).
+    /// `grbl-serial`, `grbl-tcp` and the fake controller (`specs/crx6` criterion 4).
     #[serde(default)]
     pub spindle: bool,
     /// The serial port path; `None` with no `network` is the fake controller.
@@ -177,48 +177,93 @@ impl LocalSettings {
         fresh_name: &str,
     ) -> ConnectorConfig {
         let mut config = existing.unwrap_or_else(|| ConnectorConfig {
-            format: LAUNCH_FORMAT,
+            format: CONFIG_FORMAT,
             name: file_name_for(fresh_name),
             owner: None,
             listen: None,
-            require_home: false,
             log_level: LogLevel::Info,
             advertise: true,
-            controller: ControllerConfig::Fake {
-                lines_per_second: DEFAULT_LINES_PER_SECOND,
-                alarm_at_line: None,
-            },
-            addons: Vec::new(),
-            locks: std::collections::BTreeMap::new(),
-            inputs: Vec::new(),
-            fixed: false,
+            machines: Vec::new(),
         });
         if let Some(name) = &self.name {
             config.name.clone_from(name);
         }
-        config.require_home = self.require_home;
         config.log_level = self.log_level;
-        config.controller = match (&self.network, &self.port, config.controller) {
-            (_, _, kept) if !edits_controller(&kept) => kept,
-            (Some(machine), _, _) => ControllerConfig::GrblTcp {
+        if let Some(machine) = config.machines.first_mut() {
+            machine.require_home = self.require_home;
+            machine.controller = self.controller_for(&machine.controller);
+        } else {
+            let first = self.new_machine(&file_name_for(fresh_name));
+            config.machines.push(first);
+        }
+        config
+    }
+
+    /// A new machine called `name` with the rows of these settings that belong to one.
+    #[must_use]
+    pub fn new_machine(&self, name: &str) -> ConnectorMachine {
+        ConnectorMachine {
+            id: None,
+            name: name.to_owned(),
+            require_home: self.require_home,
+            fixed: false,
+            controller: self.controller_for(&ControllerConfig::Fake {
+                lines_per_second: DEFAULT_LINES_PER_SECOND,
+                alarm_at_line: None,
+                spindle: false,
+            }),
+            addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }
+    }
+
+    /// The connector's rows of these settings; those of the machine are the defaults, which no
+    /// rule refuses. For a profile that has no machine there.
+    #[must_use]
+    pub fn connector_part(&self) -> Self {
+        Self {
+            name: self.name.clone(),
+            advertise: self.advertise,
+            listen_port: self.listen_port,
+            reachable: self.reachable,
+            log_level: self.log_level,
+            ..Self::default()
+        }
+    }
+
+    /// The controller these settings make of `kept`: a kind the form does not edit stays.
+    fn controller_for(&self, kept: &ControllerConfig) -> ControllerConfig {
+        match (&self.network, &self.port) {
+            _ if !edits_controller(kept) => kept.clone(),
+            (Some(machine), _) => ControllerConfig::GrblTcp {
                 host: machine.host.clone(),
                 port: machine.port,
                 spindle: self.spindle,
                 homing_timeout_s: self.homing_timeout_s,
             },
-            (None, Some(port), _) => ControllerConfig::GrblSerial {
+            (None, Some(port)) => ControllerConfig::GrblSerial {
                 port: port.clone(),
                 baud: self.baud,
                 spindle: self.spindle,
                 homing_timeout_s: self.homing_timeout_s,
             },
-            (None, None, kept @ ControllerConfig::Fake { .. }) => kept,
-            (None, None, _) => ControllerConfig::Fake {
-                lines_per_second: DEFAULT_LINES_PER_SECOND,
-                alarm_at_line: None,
-            },
-        };
-        config.with_needed_format()
+            (None, None) => {
+                let (lines_per_second, alarm_at_line) = match kept {
+                    ControllerConfig::Fake {
+                        lines_per_second,
+                        alarm_at_line,
+                        ..
+                    } => (*lines_per_second, *alarm_at_line),
+                    _ => (DEFAULT_LINES_PER_SECOND, None),
+                };
+                ControllerConfig::Fake {
+                    lines_per_second,
+                    alarm_at_line,
+                    spindle: self.spindle,
+                }
+            }
+        }
     }
 
     /// [`Self::apply_machine`] and the launch keys of this computer's file: `listen` and
@@ -226,50 +271,98 @@ impl LocalSettings {
     #[must_use]
     pub fn apply(&self, existing: Option<ConnectorConfig>, fresh_name: &str) -> ConnectorConfig {
         let mut config = self.apply_machine(existing, fresh_name);
+        config.listen = Some(self.listen());
+        config.advertise = self.advertise;
+        config
+    }
+
+    /// The `listen` key of the rows Listen port and Reachable.
+    fn listen(&self) -> String {
         let host = if self.reachable {
             "0.0.0.0"
         } else {
             "127.0.0.1"
         };
-        config.listen = Some(format!("{host}:{}", self.listen_port));
-        config.advertise = self.advertise;
-        config.with_needed_format()
+        format!("{host}:{}", self.listen_port)
+    }
+
+    /// The connector's keys `from` with the rows that differ from the `shown` ones.
+    pub(crate) fn connector_fields(&self, shown: &Self, from: &ConnectorFields) -> ConnectorFields {
+        let moved = (self.listen_port, self.reachable) != (shown.listen_port, shown.reachable);
+        ConnectorFields {
+            name: self.name.clone().unwrap_or_else(|| from.name.clone()),
+            log_level: self.log_level,
+            listen: if moved {
+                Some(self.listen())
+            } else {
+                from.listen.clone()
+            },
+            advertise: self.advertise,
+        }
+    }
+
+    /// The machine's keys `from` with the rows that differ from the `shown` ones.
+    pub(crate) fn machine_fields(&self, shown: &Self, from: &MachineFields) -> MachineFields {
+        let wanted = self.controller_for(&from.controller);
+        MachineFields {
+            controller: if wanted == shown.controller_for(&from.controller) {
+                from.controller.clone()
+            } else {
+                wanted
+            },
+            require_home: self.require_home,
+        }
     }
 
     /// The settings a configuration holds. A file without `listen` listens on every interface
     /// (the connector's default), so it reads as reachable on the default port.
     #[must_use]
     pub fn from_config(config: &ConnectorConfig) -> Self {
-        let (reachable, listen_port) = match config.listen_addr() {
+        Self::of_machine(config, config.machines.first())
+    }
+
+    /// [`Self::from_config`] with the rows of `machine` of it; without one they are the defaults.
+    #[must_use]
+    pub fn of_machine(config: &ConnectorConfig, machine: Option<&ConnectorMachine>) -> Self {
+        let fields = machine.map(MachineFields::of);
+        Self::of_fields(&ConnectorFields::of(config), fields.as_ref())
+    }
+
+    /// The rows for a connector's keys and those of one of its machines; the name is the caller's
+    /// to show.
+    pub(crate) fn of_fields(connector: &ConnectorFields, machine: Option<&MachineFields>) -> Self {
+        let listen = connector.listen.as_deref();
+        let listen = listen.and_then(|l| l.parse::<core::net::SocketAddr>().ok());
+        let (reachable, listen_port) = match listen {
             Some(addr) => (!addr.ip().is_loopback(), u32::from(addr.port())),
             None => (true, u32::from(DEFAULT_LISTEN_PORT)),
         };
         let mut settings = Self {
             reachable,
             listen_port,
-            require_home: config.require_home,
-            log_level: config.log_level,
-            advertise: config.advertise,
+            require_home: machine.is_some_and(|m| m.require_home),
+            log_level: connector.log_level,
+            advertise: connector.advertise,
             ..Self::default()
         };
-        match &config.controller {
-            ControllerConfig::GrblSerial {
+        match machine.map(|m| &m.controller) {
+            Some(ControllerConfig::GrblSerial {
                 port,
                 baud,
                 spindle,
                 homing_timeout_s,
-            } => {
+            }) => {
                 settings.port = Some(port.clone());
                 settings.baud = *baud;
                 settings.spindle = *spindle;
                 settings.homing_timeout_s = *homing_timeout_s;
             }
-            ControllerConfig::GrblTcp {
+            Some(ControllerConfig::GrblTcp {
                 host,
                 port,
                 spindle,
                 homing_timeout_s,
-            } => {
+            }) => {
                 settings.spindle = *spindle;
                 settings.network = Some(NetworkMachine {
                     host: host.clone(),
@@ -277,6 +370,7 @@ impl LocalSettings {
                 });
                 settings.homing_timeout_s = *homing_timeout_s;
             }
+            Some(ControllerConfig::Fake { spindle, .. }) => settings.spindle = *spindle,
             _ => {}
         }
         settings

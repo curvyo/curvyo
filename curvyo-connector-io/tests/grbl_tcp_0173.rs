@@ -110,7 +110,11 @@ impl Rig {
     }
 
     fn file(&self, name: &str) -> String {
-        std::fs::read_to_string(self.dir.path().join("state").join(name)).unwrap_or_default()
+        std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+            &self.dir.path().join("state"),
+            name,
+        ))
+        .unwrap_or_default()
     }
 }
 
@@ -188,7 +192,8 @@ fn c1_c2_c10_idle_status_the_same_bytes_as_over_a_pty_and_no_address_in_the_logs
         (info.name.as_str(), info.firmware.as_str()),
         ("GRBL", "1.1h")
     );
-    assert_eq!(info.port, Some(format!("localhost:{}", machine.port)));
+    // Nobody is told where it is plugged in (`specs/0177` criterion 22).
+    assert_eq!(info.port, None);
     assert_eq!(info.baud, None);
     drop(c2);
     run_job(&mut c);
@@ -309,8 +314,8 @@ fn c3_a_silent_link_is_a_lost_controller_by_the_watchdog() {
 fn tcp_config(port: u16, require_home: bool) -> ConnectorConfig {
     let mut config = fake_config(20);
     config.format = 3;
-    config.require_home = require_home;
-    config.controller = ControllerConfig::GrblTcp {
+    config.machines[0].require_home = require_home;
+    config.machines[0].controller = ControllerConfig::GrblTcp {
         host: "127.0.0.1".to_owned(),
         port: u32::from(port),
         spindle: false,
@@ -325,7 +330,10 @@ fn c8_c9_require_home_and_the_job_queue_work_as_for_serial_and_the_file_round_tr
     let service = service();
     let mut owner = service.insecure();
     let answer = service.apply(&mut owner, tcp_config(machine.port, true));
-    let Message::ConfigApplied { token: Some(token) } = answer else {
+    let Message::ConfigApplied {
+        token: Some(token), ..
+    } = answer
+    else {
         panic!("{answer:?}");
     };
     let token = curvyo_connector_io::token::Token::from_hex(token.expose()).unwrap();
@@ -374,9 +382,9 @@ fn c8_c9_require_home_and_the_job_queue_work_as_for_serial_and_the_file_round_tr
                 result: JobResult::Completed,
             }
     });
-    // The file on disk has format 3 although the first write said what it said (NT4), and reads back.
+    // The file on disk has the current format although the first write said what it said (NT4), and reads back.
     let text = service.file("connector.toml");
-    assert!(text.starts_with("format = 3\n"), "{text}");
+    assert!(text.starts_with("format = 12\n"), "{text}");
     assert!(text.contains("kind = \"grbl-tcp\""), "{text}");
     let parsed = config_file::parse(&text).unwrap();
     assert_eq!(config_file::to_text(&parsed), text);
@@ -404,7 +412,7 @@ fn c7_c9_the_toml_golden_and_the_refusals_name_the_key() {
     assert!(!config.advertise);
     assert_eq!(
         config_file::to_text(&config),
-        fixture("connector_grbl_tcp.toml")
+        fixture("v12/connector_grbl_tcp.toml")
     );
     let head = "format = 3\nname = \"a\"\n[controller]\nkind = \"grbl-tcp\"\n";
     for (extra, key) in [

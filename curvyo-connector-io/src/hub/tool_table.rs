@@ -93,7 +93,7 @@ impl Hub {
             Ok(done) => done,
             Err(r) => return invalid(r.0),
         };
-        if let Err(e) = record_store::write(&self.settings.state_dir, TOOL_TABLE, &text) {
+        if let Err(e) = record_store::write(&self.machine.path, TOOL_TABLE, &text) {
             let _ = inner
                 .notices
                 .send_at(LogLevel::Error, format!("Cannot store the tool table: {e}"));
@@ -107,8 +107,7 @@ impl Hub {
             .held
             .as_ref()
             .and_then(|h| tool_table::read(&h.value).ok());
-        self.append_admin(
-            &inner,
+        self.common.append_admin(
             &peer.name,
             &AdminEvent::ToolTableSet {
                 base: held.base.clone(),
@@ -126,12 +125,11 @@ impl Hub {
 
     /// What a start found: a dropped `tool-table.json` is named in `admin.log`.
     pub(super) fn log_tool_table_restore(&self, dropped: Option<&str>) {
-        let Ok(inner) = self.inner.lock() else { return };
         if let Some(detail) = dropped {
             let event = AdminEvent::ToolTableDropped {
                 detail: detail.to_owned(),
             };
-            self.append_admin(&inner, "", &event);
+            self.common.append_admin("", &event);
         }
     }
 }

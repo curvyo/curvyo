@@ -277,6 +277,7 @@ fn p95_an_hpgl_job_to_a_grbl_connector_is_refused_before_any_byte() {
         curvyo_connector_io::hub::FakeSettings {
             lines_per_second: 20,
             alarm_at_line: None,
+            spindle: false,
         },
     ));
     let list_before = hub.job_list();

@@ -145,7 +145,10 @@ fn hc3_hc7_a_silent_homing_over_a_real_pty_ends_at_the_cap_and_reconnects() {
         assert!(Instant::now() < deadline, "the safety bytes never arrived");
         std::thread::yield_now();
     }
-    let log = std::fs::read_to_string(state.join("jobs.log")).unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        &state, "jobs.log",
+    ))
+    .unwrap();
     assert!(
         log.lines().any(|l| l.contains(
             "\thome_first.gcode\tFailed: controller lost, homing took longer than 1 s\t"

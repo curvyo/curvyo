@@ -17,6 +17,8 @@ mod cutcutgo_goldens;
 mod dxf_goldens;
 #[path = "gpgl_goldens.rs"]
 mod gpgl_goldens;
+#[path = "machine_id_0177.rs"]
+mod machine_id_0177;
 #[path = "material_records.rs"]
 mod material_records;
 #[path = "plotter_machine_pages.rs"]

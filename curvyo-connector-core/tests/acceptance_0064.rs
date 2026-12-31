@@ -97,13 +97,10 @@ fn all_messages() -> Vec<Message> {
         Message::Resume { skip_addons: false },
         Message::Stop,
         Message::Welcome {
-            formats: None,
             connector_name: "shop".into(),
-            controller: None,
             mode: None,
             log_heads: None,
             cloud: None,
-            frame: None,
         },
         Message::Paired {
             token: "tok".into(),
@@ -593,7 +590,7 @@ fn p5_size_is_checked_before_parsing() {
 // P6: the protocol constant is 1 since `specs/0159` criterion 94 (ADR 0035 section 6).
 #[test]
 fn p6_protocol_constant_is_zero() {
-    assert_eq!(PROTOCOL_VERSION, 1);
+    assert_eq!(PROTOCOL_VERSION, 2);
 }
 
 // P6: a matching Hello passes.
@@ -608,7 +605,7 @@ fn p6_matching_hello_passes() {
 // nothing is accepted.
 #[test]
 fn p6_mismatch_higher_or_lower_closes_and_accepts_nothing_after() {
-    for protocol in [0u32, 2, 9999, u32::MAX] {
+    for protocol in [0u32, 1, 9999, u32::MAX] {
         let mut h = Handshake::new();
         match h.on_message(&hello(protocol)) {
             Outcome::Close(Message::Error { code, .. }) => {

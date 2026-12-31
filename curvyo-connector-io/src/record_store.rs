@@ -8,7 +8,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::config_file::sync_dir;
-use crate::identity::{make_dir, write_private};
+use crate::identity::write_private;
 
 /// One stored record: its file in the state directory (a Reset keeps it, Frage 2xpa B) and where an
 /// unreadable file is kept.
@@ -85,12 +85,11 @@ pub fn load<T, E: std::fmt::Display>(
     }
 }
 
-/// Writes the file (a temporary file, sync, rename, sync of the directory).
+/// Writes the file into the machine's folder, which its setup made (a temporary file, sync, rename, sync of the directory).
 ///
 /// # Errors
 /// The I/O error; nothing was stored.
 pub fn write(state_dir: &Path, record: Record, text: &str) -> std::io::Result<()> {
-    make_dir(state_dir)?;
     write_private(&state_dir.join(record.file), text.as_bytes())?;
     sync_dir(state_dir)
 }

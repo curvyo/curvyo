@@ -145,6 +145,8 @@ mod wasm_connector_cloud_text;
 #[cfg(target_arch = "wasm32")]
 mod wasm_connector_log;
 #[cfg(target_arch = "wasm32")]
+mod wasm_connector_machines;
+#[cfg(target_arch = "wasm32")]
 mod wasm_connector_text;
 #[cfg(target_arch = "wasm32")]
 mod wasm_cut;

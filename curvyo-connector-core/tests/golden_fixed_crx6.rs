@@ -12,13 +12,11 @@ fn the_mark_is_written_only_when_set_and_raises_the_format_to_ten() {
     let golden = fixture("config/connector_fixed.json");
     let fixed: ConnectorConfig = serde_json::from_str(&golden).unwrap();
     fixed.validate().unwrap();
-    assert!(fixed.fixed);
-    assert_eq!(fixed.needed_format(), 10);
+    assert!(fixed.machines[0].fixed);
     assert_eq!(serde_json::to_string(&fixed).unwrap(), golden);
 
     let mut open = fixed;
-    open.fixed = false;
+    open.machines[0].fixed = false;
     open.format = 1;
-    assert_eq!(open.needed_format(), 1);
     assert!(!serde_json::to_string(&open).unwrap().contains("fixed"));
 }

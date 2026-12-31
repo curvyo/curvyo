@@ -2,7 +2,7 @@
 //! read from the state directory on the connector's host.
 
 use std::fmt::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use curvyo_connector_core::log_chain::{self, BreakKind, Report};
 
@@ -11,8 +11,44 @@ use crate::error::CtlError;
 /// The state directory of the systemd service (`StateDirectory=curvyo-connector`).
 pub const SERVICE_STATE_DIR: &str = "/var/lib/curvyo-connector";
 
-/// The two logs, in the order they are reported.
-const LOGS: [&str; 2] = ["admin.log", "jobs.log"];
+/// The logs of a state directory with the name each is told by, in the order they are reported:
+/// `admin.log` at the root, then the `jobs.log` of every machine's folder (`machines/<id>/`),
+/// written yet or not.
+fn logs(dir: &Path) -> Result<Vec<(String, PathBuf)>, CtlError> {
+    let folder = dir.join("machines");
+    let unreadable = |e: std::io::Error| CtlError::refused(format!("{}: {e}", folder.display()));
+    let mut jobs = Vec::new();
+    match std::fs::read_dir(&folder) {
+        Ok(entries) => {
+            for entry in entries {
+                let path = entry.map_err(unreadable)?.path();
+                if path.is_dir() {
+                    jobs.push(path.join("jobs.log"));
+                }
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(unreadable(e)),
+    }
+    jobs.sort();
+    // A connector not started since the move still has it at the root.
+    if jobs.is_empty() || dir.join("jobs.log").exists() {
+        jobs.push(dir.join("jobs.log"));
+    }
+    let several = jobs.len() > 1;
+    let named = jobs.into_iter().map(|path| {
+        let name = match path.strip_prefix(dir) {
+            Ok(rel) if several => rel.display().to_string(),
+            _ => "jobs.log".to_owned(),
+        };
+        (name, path)
+    });
+    Ok(
+        std::iter::once(("admin.log".to_owned(), dir.join("admin.log")))
+            .chain(named)
+            .collect(),
+    )
+}
 
 /// One log's line: "admin.log: 12 lines, chain intact (lines 1 to 3 before chaining)".
 #[must_use]
@@ -52,8 +88,7 @@ pub fn report_line(file: &str, report: &Report) -> String {
 pub fn verify(dir: &Path) -> Result<String, CtlError> {
     let mut text = String::new();
     let mut broken = false;
-    for file in LOGS {
-        let path = dir.join(file);
+    for (file, path) in logs(dir)? {
         let content = match std::fs::read(&path) {
             Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -64,7 +99,7 @@ pub fn verify(dir: &Path) -> Result<String, CtlError> {
         };
         let report = log_chain::verify(&content);
         broken |= !report.intact();
-        let _ = writeln!(text, "{}", report_line(file, &report));
+        let _ = writeln!(text, "{}", report_line(&file, &report));
     }
     if broken {
         Err(CtlError::refused(text.trim_end().to_owned()))
@@ -116,6 +151,23 @@ mod tests {
         assert!(
             refused.contains("chain broken at line 3: changed"),
             "{refused}"
+        );
+    }
+    /// Criterion 45: every machine's folder has its line, a log written yet or not.
+    #[test]
+    fn c45_every_machines_job_log_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        for id in ["a", "b"] {
+            std::fs::create_dir_all(dir.path().join("machines").join(id)).unwrap();
+        }
+        let text = verify(dir.path()).unwrap();
+        assert!(
+            text.contains("machines/a/jobs.log: not written yet"),
+            "{text}"
+        );
+        assert!(
+            text.contains("machines/b/jobs.log: not written yet"),
+            "{text}"
         );
     }
 }

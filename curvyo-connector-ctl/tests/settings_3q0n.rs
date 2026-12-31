@@ -59,6 +59,16 @@ fn s1_c15_get_prints_the_table_in_the_dollar_dollar_shape() {
     );
 }
 
+/// `specs/0128` UX 4.5: `status` tells an owner where the controller is plugged in, although the
+/// list of machines does not (`specs/0177` criterion 22).
+#[test]
+fn status_names_the_controllers_address_for_an_owner() {
+    let (machine, _connector, mut marc) = rig();
+    let status = marc.ok(&["status"]);
+    let place = format!("on 127.0.0.1:{}\n", machine.port);
+    assert!(status.contains(&place), "{status}");
+}
+
 /// S1-C16: `set` sends the panel's `WriteSettings`: a result per key, the refusal's words, exit 1
 /// on a refusal; every writable key of the catalogue can be written.
 #[test]

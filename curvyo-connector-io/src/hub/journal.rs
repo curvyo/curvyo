@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use curvyo_connector_core::{
-    Confirmation, Confirms, InterruptCause, ListLog, LogLevel, Message, People, RejectReason, State,
+    Confirmation, Confirms, InterruptCause, ListLog, Message, People, RejectReason, State,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -13,9 +13,6 @@ use super::{Hub, Inner};
 use crate::admin_log::AdminEvent;
 use crate::hub_log::{logged_outcome, rejection_line, terminal_alarm};
 use crate::job_log::{LogPeople, LogResult};
-
-/// The shortest time between two terminal lines about a failed log write (J11).
-const LOG_FAILURE_EVERY: Duration = Duration::from_secs(60);
 
 /// The shortest time between two writes of the running job's line.
 const LINE_PERIOD: Duration = Duration::from_secs(1);
@@ -28,16 +25,12 @@ impl Hub {
             return LogPeople::default();
         };
         let started_by = p.started_by.clone().unwrap_or_default();
-        let members = self
-            .cloud_members
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let acting = if started_by.is_empty() {
             &p.sent_by
         } else {
             &started_by
         };
-        let cloud_member = members.get(acting).map(|m| m.chars().take(8).collect());
+        let cloud_member = self.common.cloud_member(acting);
         LogPeople {
             sent_by: p.sent_by.clone(),
             started_by,
@@ -46,28 +39,8 @@ impl Hub {
         }
     }
 
-    /// The peer `name` came through the cloud as the member `member` (64 hex).
-    pub(crate) fn cloud_peer(&self, name: &str, member: &str) {
-        self.cloud_members
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(name.to_owned(), member.to_owned());
-    }
-
-    /// One `admin.log` line by `by` from outside the hub's turn (the cloud link).
-    pub(crate) fn admin_event(&self, by: &str, event: &AdminEvent) {
-        let inner = self.lock();
-        self.append_admin(&inner, by, event);
-    }
-
     /// Appends one `jobs.log` line; a failure is a terminal line.
-    pub(super) fn append_job_line(
-        &self,
-        inner: &Inner,
-        name: &str,
-        result: &LogResult,
-        people: &LogPeople,
-    ) {
+    pub(super) fn append_job_line(&self, name: &str, result: &LogResult, people: &LogPeople) {
         let at = OffsetDateTime::now_utc();
         // Any line ends the run of one client's jogs (`specs/0118` criterion 12).
         *self
@@ -75,37 +48,16 @@ impl Hub {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         if let Err(e) = self.job_log.append(at, name, result, people) {
-            self.log_write_failed(inner, &format!("Cannot write the job log: {e}"));
+            self.common
+                .log_write_failed(&self.notices, &format!("Cannot write the job log: {e}"));
         }
-    }
-
-    /// Appends one `admin.log` line by `by` (empty: the host); a failure is a terminal line.
-    pub(super) fn append_admin(&self, inner: &Inner, by: &str, event: &AdminEvent) {
-        if let Err(e) = self.admin_log.append(OffsetDateTime::now_utc(), by, event) {
-            self.log_write_failed(inner, &format!("Cannot write the admin log: {e}"));
-        }
-    }
-
-    /// A failed log write (J11): one terminal line a minute at most; nothing waits and nothing
-    /// reaches the job.
-    fn log_write_failed(&self, inner: &Inner, line: &str) {
-        let now = std::time::Instant::now();
-        let mut told = self
-            .log_failure_told
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if told.is_some_and(|at| now.saturating_duration_since(at) < LOG_FAILURE_EVERY) {
-            return;
-        }
-        *told = Some(now);
-        let _ = inner.notices.send_at(LogLevel::Error, line.to_owned());
     }
 
     /// A frame went to the controller: one `jobs.log` line `Frame: <client>` and one terminal
     /// line, never a result line (`specs/0118` 2b, adrs F6).
     pub(super) fn log_frame(&self, inner: &Inner, client: &str) {
         let result = LogResult::Frame(client.to_owned());
-        self.append_job_line(inner, "", &result, &LogPeople::default());
+        self.append_job_line("", &result, &LogPeople::default());
         let _ = inner.notices.send(format!("Frame sent by {client}"));
     }
 
@@ -120,7 +72,7 @@ impl Hub {
             .map(|(_, name)| name.clone())
             .unwrap_or_default();
         let result = LogResult::Rejected(format!("{reason:?}"));
-        self.append_job_line(inner, &name, &result, &LogPeople::default());
+        self.append_job_line(&name, &result, &LogPeople::default());
         let line =
             rejection_line(reason).unwrap_or_else(|| format!("Job {name}: {}", result.text()));
         let _ = inner.notices.send(line);
@@ -140,7 +92,7 @@ impl Hub {
                     job_id: job_id.to_string(),
                     sent_by: sent_by.clone(),
                 };
-                self.append_admin(inner, by, &event);
+                self.common.append_admin(by, &event);
             }
             ListLog::RunNext {
                 job_id,
@@ -153,7 +105,7 @@ impl Hub {
                     job_id: job_id.to_string(),
                     on: *on,
                 };
-                self.append_admin(inner, by, &event);
+                self.common.append_admin(by, &event);
             }
             ListLog::Continued {
                 job_id,
@@ -174,7 +126,7 @@ impl Hub {
                     line: *line,
                     by: by.clone(),
                 };
-                self.append_job_line(inner, name, &result, &people);
+                self.append_job_line(name, &result, &people);
                 let event = AdminEvent::ContinueJob {
                     job_name: name.clone(),
                     job_id: job_id.to_string(),
@@ -182,7 +134,7 @@ impl Hub {
                     kind: *kind,
                     confirmed: *confirmed,
                 };
-                self.append_admin(inner, by, &event);
+                self.common.append_admin(by, &event);
             }
             ListLog::JobReference {
                 job_id,
@@ -199,7 +151,7 @@ impl Hub {
                     machine: *machine,
                     work: *work,
                 };
-                self.append_admin(inner, by, &event);
+                self.common.append_admin(by, &event);
             }
             ListLog::RestartReturned { name, line, .. } => {
                 inner.restart_returned = true;
@@ -234,7 +186,7 @@ impl Hub {
             let event = AdminEvent::JobStopped {
                 job_name: name.to_owned(),
             };
-            self.append_admin(inner, by, &event);
+            self.common.append_admin(by, &event);
         }
         result
     }
@@ -243,14 +195,13 @@ impl Hub {
     /// running without a stop is written interrupted at its last recorded line, and nothing
     /// starts (criterion 119, ADR m3wr J16).
     pub(super) fn log_restore(&self, loaded: &crate::job_store::Loaded) {
-        let Ok(inner) = self.inner.lock() else { return };
         if let Some((name, line)) = &loaded.restored.unclean {
             let result = LogResult::Interrupted {
                 line: *line,
                 cause: InterruptCause::Unclean,
             };
-            self.append_job_line(&inner, name, &result, &LogPeople::default());
-            let _ = inner.notices.send(format!(
+            self.append_job_line(name, &result, &LogPeople::default());
+            let _ = self.notices.send(format!(
                 "{name} was interrupted near line {}; it does not start by itself",
                 curvyo_connector_core::count(*line)
             ));
@@ -259,20 +210,20 @@ impl Hub {
             let event = AdminEvent::JobListDropped {
                 detail: detail.clone(),
             };
-            self.append_admin(&inner, "", &event);
+            self.common.append_admin("", &event);
         }
         for dropped in &loaded.restored.dropped {
             let event = AdminEvent::JobDropped {
                 job_name: dropped.name.clone(),
                 detail: dropped.detail.clone(),
             };
-            self.append_admin(&inner, "", &event);
+            self.common.append_admin("", &event);
         }
     }
 
     /// A tool-change row an owner confirmed, or its release: `change-confirm <change> <tool>
     /// <row> <client>` from the guide, by the client (`specs/3q0n` S7-C20).
-    pub(super) fn log_change_confirm(&self, inner: &Inner, line: &str) {
+    pub(super) fn log_change_confirm(&self, line: &str) {
         let rest = line.strip_prefix("change-confirm ").unwrap_or(line);
         let mut words = rest.splitn(4, ' ');
         let detail: Vec<&str> = words.by_ref().take(3).collect();
@@ -280,7 +231,7 @@ impl Hub {
         let event = AdminEvent::ChangeConfirm {
             detail: detail.join(" "),
         };
-        self.append_admin(inner, by, &event);
+        self.common.append_admin(by, &event);
     }
 
     /// A start, resume or home that waited ran: `admin.log` and the terminal (A14,
@@ -298,7 +249,7 @@ impl Hub {
         let Some(owner) = &confirmation.confirmed_by else {
             // Enter on the terminal: the host confirmed.
             let event = Self::confirmed_event(confirmation, &name);
-            self.append_admin(inner, "", &event);
+            self.common.append_admin("", &event);
             return;
         };
         let verb = match confirmation.what {
@@ -320,7 +271,7 @@ impl Hub {
         };
         // The admin line first, so whoever reacts to the terminal line finds it in the file.
         let event = Self::confirmed_event(confirmation, &name);
-        self.append_admin(inner, owner, &event);
+        self.common.append_admin(owner, &event);
         let _ = inner.notices.send(line);
     }
 
@@ -359,7 +310,7 @@ impl Hub {
         if let Some((result, shown)) = logged_outcome(before, after, &status) {
             let result = self.end_of(inner, result, &status, &name);
             let text = shown.unwrap_or_else(|| result.text());
-            self.append_job_line(inner, &name, &result, &people);
+            self.append_job_line(&name, &result, &people);
             let _ = inner.notices.send(format!("Job {name}: {text}"));
         } else if let Some(line) = terminal_alarm(before, after, &status) {
             let _ = inner.notices.send(line);
@@ -370,7 +321,7 @@ impl Hub {
             && people.started_by.is_empty();
         if withdrawn {
             // A start that waited and was withdrawn or discarded (A14, UX notes V16).
-            self.append_job_line(inner, &name, &LogResult::Discarded, &people);
+            self.append_job_line(&name, &LogResult::Discarded, &people);
             let _ = inner.notices.send(format!("Job {name}: Discarded"));
         }
         if after != State::AwaitingLocalStart {

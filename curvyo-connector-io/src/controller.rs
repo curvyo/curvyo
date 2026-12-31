@@ -70,7 +70,7 @@ pub trait Controller: Send {
         false
     }
     /// Whether the controller loops a frame (raises `LapWritten`, ADR zc4t decision 5): GRBL
-    /// and the fake controller; `Welcome.frame` announces it.
+    /// and the fake controller; its entry of `Machines` announces it.
     fn loops_frames(&self) -> bool {
         false
     }

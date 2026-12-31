@@ -4,9 +4,9 @@
 
 use curvyo_connector_core::{Message, Peer};
 
-use super::{Session, Socket, send};
+use super::{MachinePart, Socket, send};
 
-impl Session {
+impl MachinePart {
     /// `GetMachineConfig` and `SetMachineConfig` of a logged-in client (the access table has
     /// judged the role).
     pub(super) fn on_machine_config(

@@ -113,7 +113,9 @@ fn c22_an_owner_stores_the_table_and_the_file_the_base_and_the_log_agree() {
     assert!(text.starts_with("{\n  \"format\": 1,\n"), "{text}");
     assert_eq!(base, sha256(&text));
     // The config file is not touched by a table.
-    assert!(!s.dir.path().join("machine-config.json").exists());
+    assert!(
+        !curvyo_connector_io::machine_dir::path_of(s.dir.path(), "machine-config.json").exists()
+    );
     // C36: one line, with the client, the number and the field.
     let admin = s.file("admin.log");
     let lines: Vec<&str> = admin
@@ -164,7 +166,7 @@ fn c22_a_member_reads_and_follows_and_never_writes() {
     assert_eq!(get(&mut member), (None, None));
     let refused = set(&mut member, &table(), None);
     assert_eq!(code_of(&refused), Some(ErrorCode::OwnerRequired));
-    assert!(!s.dir.path().join(FILE).exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(s.dir.path(), FILE).exists());
     assert_eq!(get(&mut member), (None, None));
     let (_, base) = stored(&set(&mut owner, &table(), None));
     assert_eq!(
@@ -237,14 +239,18 @@ fn c35_a_table_that_breaks_a_rule_is_refused_with_its_path_and_nothing_is_stored
     };
     assert_eq!(code, ErrorCode::InvalidConfig);
     assert!(message.starts_with("tools[0].length_mm"), "{message}");
-    assert!(!s.dir.path().join(FILE).exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(s.dir.path(), FILE).exists());
     assert!(!s.file("admin.log").contains("tool-table-set"));
 }
 
 #[test]
 fn c28_a_file_that_is_no_table_is_kept_aside_and_the_connector_starts_with_none() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join(FILE), "{not json").unwrap();
+    std::fs::write(
+        curvyo_connector_io::machine_dir::path_of(dir.path(), FILE),
+        "{not json",
+    )
+    .unwrap();
     let s = service_in(dir, Duration::from_mins(30));
     let (mut owner, _) = s.setup(20);
     assert_eq!(get(&mut owner), (None, None));
@@ -257,7 +263,11 @@ fn c28_a_file_that_is_no_table_is_kept_aside_and_the_connector_starts_with_none(
 fn c28_a_stored_file_of_a_newer_format_is_answered_as_it_is_and_never_rewritten() {
     let dir = tempfile::tempdir().unwrap();
     let future = "{\"format\":3,\"tools\":[{\"number\":1,\"pocket_kind\":\"x\"}]}";
-    std::fs::write(dir.path().join(FILE), future).unwrap();
+    std::fs::write(
+        curvyo_connector_io::machine_dir::path_of(dir.path(), FILE),
+        future,
+    )
+    .unwrap();
     let s = service_in(dir, Duration::from_mins(30));
     let (mut owner, _) = s.setup(20);
     let (value, base) = get(&mut owner);
@@ -300,10 +310,13 @@ fn c28_a_reset_keeps_the_table_and_a_client_reads_the_same_after_it() {
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(names, vec![FILE.to_owned()]);
+    assert_eq!(names, vec!["machines".to_owned()]);
     let again = service_in(dir, Duration::from_mins(30));
     let mut c = again.insecure();
-    let Message::ConfigApplied { token: Some(token) } = again.apply(&mut c, fake_config(20)) else {
+    let Message::ConfigApplied {
+        token: Some(token), ..
+    } = again.apply(&mut c, fake_config(20))
+    else {
         panic!();
     };
     let token = curvyo_connector_io::token::Token::from_hex(token.expose()).unwrap();

@@ -28,17 +28,17 @@ impl Session {
             );
         }
         let now = Instant::now();
-        let password = match self.hub.begin_pair(now) {
+        let password = match self.connector.begin_pair(now) {
             Ok(password) => password,
             Err(Refusal::Expired) => {
                 return self.pair_refused(socket, RefusalReason::CodeExpired, 0);
             }
             Err(Refusal::NoCode) => return self.pair_refused(socket, RefusalReason::NoCode, 0),
         };
-        let (exchange, reply) = spake::start_connector(&password, &self.hub.spki());
+        let (exchange, reply) = spake::start_connector(&password, &self.connector.spki());
         let key = hex::decode(message).and_then(|m| exchange.finish(&m).ok());
         let Some(key) = key else {
-            let left = self.hub.pair_failed();
+            let left = self.connector.pair_failed();
             return self.pair_refused(socket, RefusalReason::WrongCode, left);
         };
         self.pairing = Some(Pairing {
@@ -62,15 +62,15 @@ impl Session {
         };
         let verified = hex::decode(message).is_some_and(|tag| pairing.key.verify_app_tag(&tag));
         if !verified {
-            let left = self.hub.pair_failed();
+            let left = self.connector.pair_failed();
             return self.pair_refused(socket, RefusalReason::WrongCode, left);
         }
         let Some(token) = Token::generate() else {
-            self.hub.pair_failed();
+            self.connector.pair_failed();
             return self.pair_refused(socket, RefusalReason::NoCode, 0);
         };
         let Ok((name, role)) = self
-            .hub
+            .connector
             .pair_succeeded(&pairing.client_name, &token.sha256_hex())
         else {
             return self.pair_refused(socket, RefusalReason::NoCode, 0);
@@ -80,7 +80,7 @@ impl Session {
             client_name: None,
             message: hex::encode(&pairing.key.connector_tag()),
         });
-        self.limiter.answered(Instant::now());
+        self.answered(Instant::now());
         send_frame(socket, &confirmation)
             && send(
                 socket,
@@ -89,7 +89,7 @@ impl Session {
                 },
             )
             && self.become_authenticated(socket, name, role, false)
-            && self.send_list_and_status(socket)
+            && self.send_machines(socket, Instant::now())
     }
 
     /// A refused pairing attempt: logged with the address and the reason (never the code),
@@ -105,7 +105,7 @@ impl Session {
             RefusalReason::CodeExpired => "expired",
             RefusalReason::NoCode => "no-code",
         };
-        self.hub.log_pair_failed(self.peer_ip, word);
+        self.connector.log_pair_failed(self.peer_ip, word);
         Self::refuse(socket, reason, attempts_left)
     }
 
@@ -123,7 +123,7 @@ impl Session {
         match frame {
             IoFrame::PairSpake { .. }
                 if admit(
-                    self.hub.access_mode(Instant::now()),
+                    self.connector.access_mode(Instant::now()),
                     self.peer.as_ref().map(|p| p.role),
                     &Message::Pair {
                         code: String::new(),
@@ -139,7 +139,7 @@ impl Session {
                 round: 1,
                 client_name: Some(name),
                 message,
-            } if self.updates.is_none() => self.pair_round_one(socket, &name, &message),
+            } if !self.follows() => self.pair_round_one(socket, &name, &message),
             IoFrame::PairSpake {
                 round: 2, message, ..
             } => self.pair_round_two(socket, &message),

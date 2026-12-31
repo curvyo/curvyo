@@ -169,13 +169,15 @@ fn s10a_the_config_kind_needs_format_eight_and_a_quoted_ini_lock_key_too() {
         "",
     );
     let c: ConnectorConfig = serde_json::from_str(&text).unwrap();
-    assert_eq!(c.needed_format(), 8);
     assert!(c.validate().is_ok());
     assert!(matches!(
-        &c.controller,
+        &c.machines[0].controller,
         ControllerConfig::LinuxcncRsh { host, .. } if host == "127.0.0.1"
     ));
-    assert_eq!(c.controller.describe(), "LinuxCNC on 127.0.0.1:5007");
+    assert_eq!(
+        c.machines[0].controller.describe(),
+        "LinuxCNC on 127.0.0.1:5007"
+    );
     for bad in ["relative/mill.ini", "/a/../b.ini", "/a/b/", "/a\u{0}b"] {
         let text = config(
             &format!(
@@ -187,12 +189,6 @@ fn s10a_the_config_kind_needs_format_eight_and_a_quoted_ini_lock_key_too() {
         let c: ConnectorConfig = serde_json::from_str(&text).unwrap();
         assert!(c.validate().is_err(), "{bad}");
     }
-    let locked = config(
-        r#"{"kind":"fake"}"#,
-        r#","locks":{"ini:AXIS_X.MAX_VELOCITY":{}}"#,
-    );
-    let c: ConnectorConfig = serde_json::from_str(&locked).unwrap();
-    assert_eq!(c.needed_format(), 8);
 }
 
 #[test]

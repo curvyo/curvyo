@@ -71,9 +71,9 @@ fn s1b_c02_machine_config_goldens_none_and_stored() {
 
 #[test]
 fn s1b_c05_config_changed_is_the_30th_code_and_has_its_own_golden() {
-    assert_eq!(ErrorCode::ALL.len(), 30);
+    assert_eq!(ErrorCode::ALL.len(), 33);
     assert_eq!(
-        serde_json::to_string(&ErrorCode::ALL[29..]).unwrap(),
+        serde_json::to_string(&ErrorCode::ALL[29..30]).unwrap(),
         fixture("errors/codes_bkdk.json")
     );
     golden(

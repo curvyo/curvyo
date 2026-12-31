@@ -12,6 +12,8 @@ pub struct FakeSettings {
     pub lines_per_second: u32,
     /// The line at which it raises an alarm.
     pub alarm_at_line: Option<u32>,
+    /// It stands for a mill, not a laser, and takes spindle jobs.
+    pub spindle: bool,
 }
 
 /// The serial port of a GRBL controller.

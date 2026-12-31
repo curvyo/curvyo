@@ -1,6 +1,6 @@
 //! Acceptance tests of `specs/3q0n-machine-setup-and-jog` slice 2 (Locks) written by the tester
 //! from the criteria alone (S2-C1 to S2-C10, S2-C12): the connector against the virtual GRBL,
-//! whose every received byte is kept. A remote peer is injected at the hub (`Origin`), as the
+//! whose every received byte is kept. A remote peer is injected at the connector (`Origin`), as the
 //! criteria allow. Waiting is by message or condition, never by a timed sleep.
 #![cfg(target_os = "linux")]
 #![allow(clippy::unwrap_used)]
@@ -22,7 +22,8 @@ use curvyo_connector_core::{
 };
 use curvyo_connector_io::client::{CONNECT_TIMEOUT, Connection, open_paired_as};
 use curvyo_connector_io::config_file;
-use curvyo_connector_io::hub::{ControllerChoice, Hub, HubMode, HubSettings, Origin};
+use curvyo_connector_io::connector::Connector;
+use curvyo_connector_io::hub::{ControllerChoice, HubMode, HubSettings, Origin};
 use curvyo_connector_io::token::Token;
 
 fn key(n: u16) -> SettingKey {
@@ -205,7 +206,7 @@ impl Drop for VirtualTcp {
 fn config(port: u16) -> ConnectorConfig {
     let mut config = svc_mod::fake_config(20);
     config.format = 3;
-    config.controller = ControllerConfig::GrblTcp {
+    config.machines[0].controller = ControllerConfig::GrblTcp {
         host: "127.0.0.1".into(),
         port: u32::from(port),
         spindle: false,
@@ -256,7 +257,8 @@ fn rig() -> Rig {
     let tcp = VirtualTcp::start();
     let svc = service::service();
     let mut first = svc.insecure();
-    let Message::ConfigApplied { token: Some(t) } = svc.apply(&mut first, config(tcp.port)) else {
+    let Message::ConfigApplied { token: Some(t), .. } = svc.apply(&mut first, config(tcp.port))
+    else {
         panic!("not applied")
     };
     let owner_token = Token::from_hex(t.expose()).unwrap();
@@ -431,12 +433,16 @@ fn s2_c5_lock_all_locks_every_row_as_per_value_entries() {
         "{res:?}"
     );
     assert!(r.tcp.writes().is_empty(), "lock check");
-    // Stored as one `[locks."$n"]` per value, no group record.
-    until(|| r.svc.file("connector.toml").contains("[locks."));
+    // Stored as one `[machines.locks."$n"]` per value, no group record.
+    until(|| r.svc.file("connector.toml").contains("[machines.locks."));
     let toml = r.svc.file("connector.toml");
-    assert_eq!(toml.matches("[locks.").count(), table.len(), "{toml}");
+    assert_eq!(
+        toml.matches("[machines.locks.").count(),
+        table.len(),
+        "{toml}"
+    );
     assert!(!toml.contains("all"), "{toml}");
-    assert!(toml.starts_with("format = 5"), "{toml}");
+    assert!(toml.starts_with("format = 12\n"), "{toml}");
 }
 
 /// S2-C6/S2-C8/S2-C3 over the wire: the app cannot lock or lift, from any address; the lock stays.
@@ -546,7 +552,7 @@ fn s2_c10_locks_survive_a_restart() {
     let file = dir.path().join("connector.toml");
     let text = std::fs::read_to_string(&file).unwrap();
     let text = format!(
-        "{text}\n[locks.\"$120\"]\n\n[locks.\"$121\"]\nby = \"Marc\"\nat = \"2026-12-13T14:05:00Z\"\n"
+        "{text}\n[machines.locks.\"$120\"]\n\n[machines.locks.\"$121\"]\nby = \"Marc\"\nat = \"2026-12-13T14:05:00Z\"\n"
     );
     std::fs::write(&file, text).unwrap();
     let svc = service::service_in(dir, Duration::ZERO);
@@ -575,7 +581,7 @@ fn s2_c9_an_older_config_still_loads() {
     let tcp = VirtualTcp::start();
     let svc = service::service();
     let mut c = svc.insecure();
-    let Message::ConfigApplied { token: Some(t) } = svc.apply(&mut c, config(tcp.port)) else {
+    let Message::ConfigApplied { token: Some(t), .. } = svc.apply(&mut c, config(tcp.port)) else {
         panic!()
     };
     let token = Token::from_hex(t.expose()).unwrap();
@@ -584,8 +590,22 @@ fn s2_c9_an_older_config_still_loads() {
     server.shutdown();
     let file = dir.path().join("connector.toml");
     let text = std::fs::read_to_string(&file).unwrap();
-    assert!(text.starts_with("format = 3"), "{text}");
-    std::fs::write(&file, text.replacen("format = 3", "format = 4", 1)).unwrap();
+    assert!(text.starts_with("format = 12\n"), "{text}");
+    // The same connector as a format 4 file wrote it: the machine's keys at the top.
+    let header = text.find("[[machines]]").unwrap();
+    let after = header + text[header..].find("\n[").unwrap();
+    let rest: String = text[header..after]
+        .split_inclusive('\n')
+        .filter(|l| {
+            !["[[machines]]", "id = ", "name = "]
+                .iter()
+                .any(|k| l.starts_with(k))
+        })
+        .collect();
+    let old = format!("{}{rest}{}", &text[..header], &text[after..])
+        .replacen("format = 12", "format = 4", 1)
+        .replace("[machines.", "[");
+    std::fs::write(&file, old).unwrap();
     let svc = service::service_in(dir, Duration::ZERO);
     assert!(matches!(svc.server.mode(), HubMode::Configured(_)));
     let mut ctl = kind_of(&svc, ClientKind::Ctl, &token);
@@ -605,7 +625,11 @@ fn s2_apply_config_from_the_app_cannot_change_the_locks() {
     let Message::Config { config: held, .. } = ask(&mut r.app, &Message::GetConfig) else {
         panic!("no config")
     };
-    assert_eq!(held.locks.len(), 2, "GetConfig carries the locks");
+    assert_eq!(
+        held.machines[0].locks.len(),
+        2,
+        "GetConfig carries the locks"
+    );
     let apply = |c: &mut Connection, config: ConnectorConfig| {
         ask(
             c,
@@ -617,16 +641,17 @@ fn s2_apply_config_from_the_app_cannot_change_the_locks() {
     };
     // Emptied, removed, one removed, one added: all refused for the app.
     let mut empty = held.clone();
-    empty.locks.clear();
+    empty.machines[0].locks.clear();
     assert_eq!(
         code(&apply(&mut r.app, empty)),
         ErrorCode::LockedAtConnector
     );
     let mut one = held.clone();
-    one.locks.remove(&key(110));
+    one.machines[0].locks.remove(&key(110));
     assert_eq!(code(&apply(&mut r.app, one)), ErrorCode::LockedAtConnector);
     let mut more = held.clone();
-    more.locks
+    more.machines[0]
+        .locks
         .insert(key(112), curvyo_connector_core::LockEntry::default());
     assert_eq!(code(&apply(&mut r.app, more)), ErrorCode::LockedAtConnector);
     assert_eq!(
@@ -650,7 +675,7 @@ fn s2_apply_config_from_the_app_cannot_change_the_locks() {
     assert!(r.tcp.writes().is_empty(), "lock check");
     // Local curvyoctl may empty them.
     let mut empty = held;
-    empty.locks.clear();
+    empty.machines[0].locks.clear();
     assert!(matches!(
         apply(&mut r.ctl, empty),
         Message::ConfigApplied { .. }
@@ -708,7 +733,7 @@ fn s2_a_lock_set_during_a_write_is_consistent_with_its_answer() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The hub with an injected origin: a remote peer cannot be a real second address in this sandbox.
+// The connector with an injected origin: a remote peer cannot be a real second address in this sandbox.
 
 const CTL_REMOTE: Origin = Origin {
     kind: ClientKind::Ctl,
@@ -731,9 +756,9 @@ fn owner() -> Peer {
     Peer::new("Marc", Role::Owner)
 }
 
-fn hub_dir(dir: &std::path::Path) -> Hub {
+fn hub_dir(dir: &std::path::Path) -> Connector {
     let identity = curvyo_connector_io::identity::load_or_create(dir).unwrap();
-    let (hub, _notices) = Hub::new(
+    let (connector, _notices) = Connector::new(
         HubSettings {
             state_dir: dir.to_owned(),
             controller: ControllerChoice::None,
@@ -744,21 +769,29 @@ fn hub_dir(dir: &std::path::Path) -> Hub {
         Instant::now(),
     );
     config_file::store(dir, &svc_mod::fake_config(20)).unwrap();
-    hub.set_mode(HubMode::Configured(Box::new(svc_mod::fake_config(20))));
-    hub
+    connector.set_mode(HubMode::Configured(Box::new(svc_mod::fake_config(20))));
+    connector
 }
 
 /// S2-C6, S2-C8, (b): the matrix of origins for lock and unlock, one table.
 #[test]
 fn s2_c6_c8_lock_rule_by_origin_at_the_hub() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_dir(dir.path());
+    let connector = hub_dir(dir.path());
     for origin in [APP_HERE, APP_REMOTE] {
-        let m = hub.lock_settings(vec![key(110)], false, &owner(), origin);
+        let m = connector
+            .first()
+            .lock_settings(vec![key(110)], false, &owner(), origin);
         assert_eq!(code(&m), ErrorCode::LockedAtConnector, "{origin:?}");
     }
-    assert!(locks(&hub.settings_locks()).is_empty(), "lock check");
-    let set = hub.lock_settings(vec![key(110), key(111)], false, &owner(), CTL_REMOTE);
+    assert!(
+        locks(&connector.first().settings_locks()).is_empty(),
+        "lock check"
+    );
+    let set =
+        connector
+            .first()
+            .lock_settings(vec![key(110), key(111)], false, &owner(), CTL_REMOTE);
     assert_eq!(locks(&set), ["$110", "$111"]);
     for (origin, expected) in [
         (APP_HERE, ErrorCode::LockedAtConnector),
@@ -767,7 +800,9 @@ fn s2_c6_c8_lock_rule_by_origin_at_the_hub() {
     ] {
         for all in [false, true] {
             let keys = if all { Vec::new() } else { vec![key(110)] };
-            let m = hub.unlock_settings(keys, all, &owner(), origin);
+            let m = connector
+                .first()
+                .unlock_settings(keys, all, &owner(), origin);
             assert_eq!(code(&m), expected, "{origin:?} all={all}");
             if expected == ErrorCode::UnlockLocalOnly {
                 let Message::Error { message, .. } = m else {
@@ -780,15 +815,21 @@ fn s2_c6_c8_lock_rule_by_origin_at_the_hub() {
             }
         }
     }
-    assert_eq!(locks(&hub.settings_locks()), ["$110", "$111"]);
+    assert_eq!(locks(&connector.first().settings_locks()), ["$110", "$111"]);
     let member = Peer::new("Phone", Role::Member);
     for origin in [CTL_HERE, CTL_REMOTE, APP_HERE] {
         assert_eq!(
-            code(&hub.unlock_settings(Vec::new(), true, &member, origin)),
+            code(
+                &connector
+                    .first()
+                    .unlock_settings(Vec::new(), true, &member, origin)
+            ),
             ErrorCode::OwnerRequired
         );
     }
-    let lifted = hub.unlock_settings(vec![key(110)], false, &owner(), CTL_HERE);
+    let lifted = connector
+        .first()
+        .unlock_settings(vec![key(110)], false, &owner(), CTL_HERE);
     assert_eq!(locks(&lifted), ["$111"]);
 }
 
@@ -797,22 +838,25 @@ fn s2_c6_c8_lock_rule_by_origin_at_the_hub() {
 #[test]
 fn s2_apply_config_cannot_lift_locks_from_a_remote_peer() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_dir(dir.path());
-    hub.lock_settings(vec![key(110), key(111)], false, &owner(), CTL_REMOTE);
+    let connector = hub_dir(dir.path());
+    connector
+        .first()
+        .lock_settings(vec![key(110), key(111)], false, &owner(), CTL_REMOTE);
     let peer: std::net::IpAddr = "192.168.1.30".parse().unwrap();
     let now = Instant::now();
     let held = svc_mod::fake_config(20);
     let apply = |config: ConnectorConfig, origin: Origin| {
-        hub.apply_config(config, "Marc", Some(&owner()), peer, origin, now)
+        connector.apply_config(config, "Marc", Some(&owner()), peer, origin, now)
     };
     // The configuration as held has both locks; build the variants from it.
     let mut with = held.clone();
     for n in [110, 111] {
-        with.locks
+        with.machines[0]
+            .locks
             .insert(key(n), curvyo_connector_core::LockEntry::default());
     }
     let mut one = with.clone();
-    one.locks.remove(&key(111));
+    one.machines[0].locks.remove(&key(111));
     for (origin, expected) in [
         (CTL_REMOTE, ErrorCode::UnlockLocalOnly),
         (APP_HERE, ErrorCode::LockedAtConnector),
@@ -823,10 +867,13 @@ fn s2_apply_config_cannot_lift_locks_from_a_remote_peer() {
             assert_eq!(err.code, expected, "{origin:?}");
         }
     }
-    assert_eq!(locks(&hub.settings_locks()), ["$110", "$111"]);
+    assert_eq!(locks(&connector.first().settings_locks()), ["$110", "$111"]);
     // A local curvyoctl emptying them is a lift and is taken.
     apply(held, CTL_HERE).unwrap();
-    assert!(locks(&hub.settings_locks()).is_empty(), "lock check");
+    assert!(
+        locks(&connector.first().settings_locks()).is_empty(),
+        "lock check"
+    );
 }
 
 /// (d) the app's own config writer (`LocalSettings::apply`, the local setup) keeps `[locks]` of the
@@ -835,7 +882,7 @@ fn s2_apply_config_cannot_lift_locks_from_a_remote_peer() {
 fn s2_the_apps_config_writer_never_drops_locks() {
     let mut existing = svc_mod::fake_config(20);
     for n in [110, 111] {
-        existing.locks.insert(
+        existing.machines[0].locks.insert(
             key(n),
             curvyo_connector_core::LockEntry {
                 by: Some("Marc".into()),
@@ -848,11 +895,11 @@ fn s2_the_apps_config_writer_never_drops_locks() {
         require_home: true,
         ..curvyo_connector_core::LocalSettings::default()
     };
-    let written = settings
-        .apply(Some(existing.clone()), "workshop")
-        .with_needed_format();
-    assert_eq!(written.locks, existing.locks);
-    assert_eq!(written.format, 5);
+    let written = settings.apply(Some(existing.clone()), "workshop");
+    assert_eq!(written.machines[0].locks, existing.machines[0].locks);
     let text = config_file::to_text(&written);
-    assert_eq!(config_file::parse(&text).unwrap().locks, existing.locks);
+    assert_eq!(
+        config_file::parse(&text).unwrap().machines[0].locks,
+        existing.machines[0].locks
+    );
 }

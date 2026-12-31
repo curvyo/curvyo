@@ -440,6 +440,7 @@ fn ac15_no_connection_data_and_no_library_entry_in_the_saved_file() {
         "connector_address",
         "controller_port",
         "baud_rate",
+        "machine_id",
         "connection",
         "machines/",
     ] {
@@ -450,6 +451,7 @@ fn ac15_no_connection_data_and_no_library_entry_in_the_saved_file() {
         b"connector_address".as_slice(),
         b"controller_port",
         b"baud_rate",
+        b"machine_id",
     ] {
         assert!(
             !loro_bytes.windows(word.len()).any(|w| w == word),

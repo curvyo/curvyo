@@ -2,6 +2,7 @@
 
 use curvyo_connector_core::LogName;
 
+use crate::connect;
 use crate::context::Context;
 use crate::error::CtlError;
 use crate::jobs::log_lines;
@@ -37,7 +38,8 @@ pub fn event_words(event: &str, subject: &str, detail: &str) -> String {
 /// # Errors
 /// The failure in words.
 pub fn audit(ctx: &mut Context, name: Option<&str>, last: u32) -> Result<String, CtlError> {
-    let lines = log_lines(ctx, name, LogName::Admin, last)?;
+    let mut owner = connect::owner(ctx, name)?;
+    let lines = log_lines(&mut owner, LogName::Admin, last)?;
     if lines.is_empty() {
         return Ok("No entries\n".to_owned());
     }

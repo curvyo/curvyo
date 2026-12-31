@@ -108,7 +108,7 @@ impl Hub {
                     new: new.as_str().to_owned(),
                     reason: inner.write_reason,
                 };
-                self.append_admin(inner, &by, &event);
+                self.common.append_admin(&by, &event);
                 return;
             }
             Event::FileSettingLogged {
@@ -125,7 +125,7 @@ impl Hub {
                     new: new.to_string(),
                     backup,
                 };
-                self.append_admin(inner, &by, &event);
+                self.common.append_admin(&by, &event);
                 return;
             }
             Event::SettingsWritten { results, table } => {

@@ -4,8 +4,7 @@
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
-use curvyo_connector_core::{JobResult, State};
-use curvyo_connector_io::hub::ExitReason;
+use curvyo_connector_io::connector::{ExitReason, Finishing};
 use curvyo_connector_io::server::RunningServer;
 
 /// How often the main thread looks whether the job ended while it waits for a second signal.
@@ -25,24 +24,12 @@ pub enum After {
     },
 }
 
-/// The end word of the job that just ended.
-fn end_word(server: &RunningServer) -> &'static str {
-    match server.state() {
-        State::Done {
-            result: JobResult::Completed,
-        } => "completed",
-        State::Done {
-            result: JobResult::Stopped,
-        } => "stopped",
-        State::Done {
-            result: JobResult::Failed,
-        } => "failed",
-        _ => "ended",
-    }
-}
-
-/// After the first signal with `job` running: waits for its end or the next exit request.
-pub fn wait_for_job(server: &RunningServer, exits: &Receiver<ExitReason>, job: &str) -> After {
+/// After the first signal with `jobs` running: waits for the end of all or the next exit request.
+pub fn wait_for_jobs(
+    server: &RunningServer,
+    exits: &Receiver<ExitReason>,
+    jobs: &Finishing,
+) -> After {
     loop {
         match exits.recv_timeout(LOOK) {
             Ok(ExitReason::Signal) => return After::Stop(None),
@@ -50,7 +37,7 @@ pub fn wait_for_job(server: &RunningServer, exits: &Receiver<ExitReason>, job: &
             Ok(ExitReason::Reset { by }) => return After::Reset { by },
             Err(RecvTimeoutError::Timeout) if server.exit_would_stop() => {}
             Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
-                println!("{job} {}; exiting", end_word(server));
+                println!("{}; exiting", jobs.ends());
                 return After::Exit;
             }
         }

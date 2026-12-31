@@ -22,30 +22,38 @@ mod cloud_signin;
 mod cloud_signin_listener;
 mod cmyk_profile;
 mod connector;
+mod connector_dial;
 mod connector_discover;
 mod connector_fire;
 mod connector_frame;
 mod connector_frame_loop;
 mod connector_jog;
 mod connector_link;
+mod connector_list_edit;
 mod connector_local;
 mod connector_local_run;
+mod connector_local_setup;
 mod connector_machine_config;
 mod connector_output;
 mod connector_own;
+mod connector_pairing;
 mod connector_plan;
 mod connector_point;
 mod connector_points;
 mod connector_probe;
+mod connector_program;
 mod connector_restart;
 mod connector_rotate;
 mod connector_send;
 mod connector_service;
 mod connector_settings;
 mod connector_setup;
+mod connector_setup_view;
+mod connector_shared;
 mod connector_start;
 mod connector_token;
 mod connector_tool_table;
+mod connector_watch;
 mod device_keys;
 mod devices;
 mod dropped_fonts;
@@ -259,10 +267,10 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         font_library::set_font_library_aside,
         font_library::read_font_checks,
         font_library::write_font_checks,
-        connector::connector_pairing,
-        connector::connector_test,
-        connector::connector_pair,
-        connector::connector_forget,
+        connector_pairing::connector_pairing,
+        connector_pairing::connector_test,
+        connector_pairing::connector_pair,
+        connector_pairing::connector_forget,
         connector::connector_send_job,
         connector::connector_command,
         connector_settings::connector_read_settings,
@@ -289,8 +297,12 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector_setup::connector_setup_read,
         connector_setup::connector_setup_apply,
         connector_setup::connector_setup_first,
-        connector::connector_watch,
-        connector::connector_unwatch,
+        connector_list_edit::connector_list_edit,
+        connector_list_edit::connector_local_list_edit,
+        connector_list_edit::connector_devices,
+        connector_list_edit::connector_local_devices,
+        connector_watch::connector_watch,
+        connector_watch::connector_unwatch,
         cloud_discover::cloud_discover_start,
         cloud_discover::cloud_discover_read,
         cloud_discover::cloud_discover_stop,
@@ -307,10 +319,11 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector_discover::connector_discover_start,
         connector_discover::connector_discover_read,
         connector_discover::connector_discover_stop,
-        connector_local::connector_local_ports,
         connector_local::connector_local_settings,
         connector_local::connector_local_other_kind,
         connector_local::connector_local_status,
+        connector_local_setup::connector_local_setup_read,
+        connector_local_setup::connector_local_setup_apply,
         connector_local::connector_local_start,
         connector_local::connector_local_stop,
         connector_send::connector_send_page_job,

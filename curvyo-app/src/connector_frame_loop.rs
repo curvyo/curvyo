@@ -12,13 +12,14 @@ use std::time::{Duration, Instant};
 
 use curvyo_connector_core::Uuid;
 use curvyo_connector_core::{JobKind, Message, RejectReason};
-use curvyo_connector_io::client::{Connection, DEFAULT_PORT};
+use curvyo_connector_io::client::Connection;
 use curvyo_connector_io::job_send::{SendError, new_job_id};
 use serde::Deserialize;
 use tauri::ipc::Request;
 use tauri::{AppHandle, State};
 
-use crate::connector::{ConnectorState, load_record};
+use crate::connector::ConnectorState;
+use crate::connector_dial::{Turn, open_machine};
 use crate::connector_frame::answer_of;
 use crate::connector_link::{CommandAnswer, LinkError};
 use crate::device_keys::OpenStore;
@@ -54,7 +55,7 @@ impl FrameLoops {
     /// Starts the frame `text` on `connection`, which was just opened, as a loop when `looped`
     /// and otherwise as a powered frame that runs once under the lease (`specs/0140` 3b, review
     /// of 3a must-fix 3); the connection stays open only when the connector took the frame. A
-    /// connector whose `Welcome` announces no loop (for `looped`) or no power cap above 0 is
+    /// connector whose machine announces no loop (for `looped`) or no power cap above 0 is
     /// `Unsupported`, and nothing is sent.
     fn start(
         &self,
@@ -208,6 +209,8 @@ struct LoopArgs {
     profile_id: String,
     #[serde(default)]
     address: String,
+    #[serde(default)]
+    machine_id: Option<String>,
     /// Loop on; `false` for a powered frame that runs once on the held connection.
     #[serde(default = "looped_by_default")]
     looped: bool,
@@ -240,18 +243,18 @@ pub(crate) fn connector_frame_loop_start(
         Ok(parsed) => parsed,
         Err(answer) => return answer,
     };
-    let record = match load_record(&app, &open, &args.profile_id, &args.address) {
-        Ok(record) => record,
-        Err(error) => return CommandAnswer::Failed { error },
-    };
-    let keep = crate::connector_token::keeper(&app, &open, &args.profile_id, &args.address);
-    match crate::connector_token::open_record(&args.address, DEFAULT_PORT, &record, &keep) {
+    let profile = (
+        &*args.profile_id,
+        &*args.address,
+        args.machine_id.as_deref(),
+    );
+    match open_machine(&app, &open, profile, Turn::Wait) {
         Ok((connection, _)) => {
             connector
                 .frame_loops
                 .start(&args.profile_id, connection, (&text, args.looped))
         }
-        Err(e) => CommandAnswer::Failed { error: e.into() },
+        Err(error) => CommandAnswer::Failed { error },
     }
 }
 
@@ -323,6 +326,7 @@ mod tests {
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second: 20,
                 alarm_at_line: None,
+                spindle: false,
             }),
             require_local_start: false,
             connector_name: "Test connector".to_owned(),

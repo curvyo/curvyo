@@ -97,7 +97,7 @@ fn bench() -> (RunningServer, Board, Connection, tempfile::TempDir) {
     let address = server.addr().to_string();
     let mut setup = connect(&address, PinMode::Capture, CONNECT_TIMEOUT).unwrap();
     let mut config = fake_config(0);
-    config.controller = ControllerConfig::SmoothieSerial {
+    config.machines[0].controller = ControllerConfig::SmoothieSerial {
         port: link.to_str().unwrap().to_owned(),
         baud: 115_200,
         config_file: "/sd/config".into(),
@@ -111,7 +111,10 @@ fn bench() -> (RunningServer, Board, Connection, tempfile::TempDir) {
             deadline(),
         )
         .unwrap();
-    let Message::ConfigApplied { token: Some(token) } = answer else {
+    let Message::ConfigApplied {
+        token: Some(token), ..
+    } = answer
+    else {
         panic!("{answer:?}");
     };
     let token = Token::from_hex(token.expose()).unwrap();

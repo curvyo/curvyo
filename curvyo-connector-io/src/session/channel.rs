@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 use curvyo_connector_core::{ClientKind, ErrorCode, Message, Peer, Role};
 
 use super::{MAX_NAME, Session, Socket, error, send};
-use crate::hub::{Hub, Origin};
+use crate::connector::Connector;
+use crate::hub::Origin;
 
 pub(crate) use super::socket::ChannelPipe;
 
@@ -52,20 +53,20 @@ impl CloudPeer {
 pub(crate) fn serve_channel(
     pipe: ChannelPipe,
     cloud: CloudPeer,
-    hub: Arc<Hub>,
+    connector: Arc<Connector>,
     shutdown: &AtomicBool,
 ) {
     let origin = Origin {
         kind: ClientKind::App,
         local: false,
     };
-    let mut session = Session::new(hub, IpAddr::V4(Ipv4Addr::UNSPECIFIED), origin, None);
+    let mut session = Session::new(connector, IpAddr::V4(Ipv4Addr::UNSPECIFIED), origin, None);
     session.cloud = Some(cloud);
-    let mut socket = Socket::Channel(pipe);
+    let mut socket = Socket::channel(pipe);
     session.run(&mut socket, Instant::now() + CHANNEL_HELLO, shutdown);
     if let Some(peer) = &session.peer {
         session
-            .hub
+            .connector
             .debug_notice(format!("Channel of {} closed", peer.name));
     }
     session.end();
@@ -91,14 +92,18 @@ impl Session {
             .filter_map(|h| crate::hex::decode(h).and_then(|b| <[u8; 32]>::try_from(b).ok()))
             .collect();
         let name = cloud.name(client_name);
-        self.hub.cloud_peer(&name, &cloud.member);
-        self.hub.debug_notice(format!("Channel of {name} opened"));
+        self.connector.cloud_peer(&name, &cloud.member);
+        self.connector
+            .debug_notice(format!("Channel of {name} opened"));
         self.become_cloud(socket, name, cloud.role)
     }
 
     /// `Pair` and `Auth` have no meaning on a channel: the channel is the authentication.
     pub(super) fn refuse_on_channel(&self, socket: &mut Socket, message: &Message) -> Option<bool> {
-        let lan_only = matches!(message, Message::Pair { .. } | Message::Auth { .. });
+        let lan_only = matches!(
+            message,
+            Message::Pair { .. } | Message::Auth { .. } | Message::EditConfig { .. }
+        );
         (self.cloud.is_some() && lan_only).then(|| {
             send(
                 socket,
@@ -118,7 +123,7 @@ impl Session {
             peer.member = Some(cloud.member.clone());
             *cloud.named.lock().unwrap_or_else(PoisonError::into_inner) = Some(peer.clone());
         }
-        self.send_list_and_status(socket)
+        self.send_machines(socket, std::time::Instant::now())
     }
 }
 

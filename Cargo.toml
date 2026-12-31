@@ -129,6 +129,8 @@ pedantic = { level = "warn", priority = -1 }
 unwrap_used = "deny"
 expect_used = "warn"
 
+# No profile sets `panic = "abort"`: the connector catches a panic of its controller code, stops
+# that machine and tries it again (`specs/0177` MM8).
 # Debug builds and test binaries dominated the disk (70 to 90 GB of
 # target/debug per worktree). Line tables keep backtraces and panics readable;
 # dependencies carry no debug info at all. Remove these lines to step through

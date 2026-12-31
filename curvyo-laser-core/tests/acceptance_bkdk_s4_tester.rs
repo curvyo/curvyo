@@ -98,7 +98,7 @@ fn s4_c8_an_older_record_format_never_reads_a_new_value_as_grbl() {
 fn s4_c8_a_newer_record_than_this_build_is_newer_not_read() {
     let file = format!("{ID}.json");
     assert_eq!(
-        read_record(&file, &record(19, "marlin")).err(),
+        read_record(&file, &record(20, "marlin")).err(),
         Some(RecordError::Newer)
     );
 }

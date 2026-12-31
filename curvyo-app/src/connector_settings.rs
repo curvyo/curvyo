@@ -8,11 +8,11 @@ use curvyo_connector_core::{
     SettingsSource, SettingsTable, WriteReason,
     ini::{FileHash, SettingsFile},
 };
-use curvyo_connector_io::client::{ClientError, Connection, DEFAULT_PORT};
+use curvyo_connector_io::client::{ClientError, Connection};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::connector::load_record;
+use crate::connector_dial::{Turn, open_machine};
 use crate::connector_link::LinkError;
 use crate::device_keys::OpenStore;
 
@@ -170,32 +170,25 @@ fn write_failed(error: ClientError) -> WriteAnswer {
 
 /// Writes the rows to the controller behind `address` for the profile `profile_id`.
 #[tauri::command(async)]
-#[allow(clippy::needless_pass_by_value)]
+#[allow(clippy::needless_pass_by_value, clippy::too_many_arguments)]
 pub(crate) fn connector_write_settings(
     app: AppHandle,
     open: State<'_, OpenStore>,
     profile_id: String,
     address: String,
+    machine_id: Option<String>,
     rows: Vec<SettingWrite>,
     reason: Option<WriteReason>,
     file_base: Option<FileHash>,
 ) -> WriteAnswer {
-    let record = match load_record(&app, &open, &profile_id, &address) {
-        Ok(record) => record,
+    let profile = (&*profile_id, &*address, machine_id.as_deref());
+    let mut connection = match open_machine(&app, &open, profile, Turn::Wait) {
+        Ok((connection, _)) => connection,
         Err(error) => {
             return WriteAnswer::Failed {
                 message: format!("{error:?}"),
             };
         }
-    };
-    let mut connection = match crate::connector_token::open_record(
-        &address,
-        DEFAULT_PORT,
-        &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
-    ) {
-        Ok((connection, _)) => connection,
-        Err(e) => return write_failed(e),
     };
     if let Err(e) = connection.send(&Message::WriteSettings {
         rows,
@@ -242,23 +235,14 @@ pub(crate) fn connector_read_settings(
     open: State<'_, OpenStore>,
     profile_id: String,
     address: String,
+    machine_id: Option<String>,
 ) -> ReadAnswer {
-    let record = match load_record(&app, &open, &profile_id, &address) {
-        Ok(record) => record,
-        Err(error) => {
-            return ReadAnswer::Failed {
-                message: format!("{error:?}"),
-            };
-        }
-    };
-    match crate::connector_token::open_record(
-        &address,
-        DEFAULT_PORT,
-        &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
-    ) {
+    let profile = (&*profile_id, &*address, machine_id.as_deref());
+    match open_machine(&app, &open, profile, Turn::Wait) {
         Ok((mut connection, _)) => ask(&mut connection),
-        Err(e) => failed(e),
+        Err(error) => ReadAnswer::Failed {
+            message: format!("{error:?}"),
+        },
     }
 }
 

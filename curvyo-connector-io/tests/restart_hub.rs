@@ -34,6 +34,7 @@ fn hub(dir: &tempfile::TempDir, started: Instant, local: bool) -> Hub {
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second: 20,
                 alarm_at_line: None,
+                spindle: false,
             }),
             require_local_start: local,
             connector_name: "Test".into(),
@@ -108,7 +109,8 @@ fn progress(hub: &Hub) -> Option<(u32, Option<u32>, bool)> {
 }
 
 fn read(dir: &tempfile::TempDir, name: &str) -> String {
-    std::fs::read_to_string(dir.path().join(name)).unwrap_or_default()
+    std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(dir.path(), name))
+        .unwrap_or_default()
 }
 
 #[test]
@@ -244,7 +246,7 @@ fn under_require_local_start_the_restart_waits_for_enter() {
 /// The state directory of a connector that was stopped while `text` ran at `line`, with the
 /// stored machine position and `offset` (`None`: a list of slice 1, with no `stop`).
 fn stored(dir: &tempfile::TempDir, text: &str, line: u32, offset: Option<[f64; 3]>) {
-    let jobs = dir.path().join("jobs");
+    let jobs = curvyo_connector_io::machine_dir::path_of(dir.path(), "jobs");
     std::fs::create_dir_all(&jobs).unwrap();
     std::fs::write(jobs.join(format!("{}.gcode", id())), text).unwrap();
     let stop = offset.map_or(String::new(), |[x, y, z]| {

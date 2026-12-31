@@ -257,8 +257,7 @@ fn s10b_c07_the_connector_config_names_the_kinds_and_the_format_is_9() {
     )
     .unwrap();
     config.validate().unwrap();
-    assert_eq!(config.needed_format(), 9);
-    assert_eq!(config.controller.kind(), "smoothie-tcp");
+    assert_eq!(config.machines[0].controller.kind(), "smoothie-tcp");
     // The path that goes into a `cat` line takes no blank, line break or `..`.
     for bad in [
         "/sd/con fig",

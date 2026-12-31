@@ -218,8 +218,11 @@ fn q17_q18_the_enter_key_starts_a_waiting_job_and_the_log_gets_a_line() {
     }
     // The status goes out before the log line is written, so the file can lag behind it.
     let log = loop {
-        match std::fs::read_to_string(dir.path().join("jobs.log"))
-            .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        match std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+            dir.path(),
+            "jobs.log",
+        ))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
         {
             Ok(log) if log.ends_with('\n') => break log,
             _ if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
@@ -280,9 +283,12 @@ fn q19_the_alarm_flag_raises_an_alarm_at_the_line() {
             break;
         }
     }
-    let log = std::fs::read_to_string(dir.path().join("jobs.log"))
-        .map(|t| curvyo_connector_core::log_chain::entries(&t))
-        .unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        dir.path(),
+        "jobs.log",
+    ))
+    .map(|t| curvyo_connector_core::log_chain::entries(&t))
+    .unwrap();
     assert!(
         log.lines()
             .last()

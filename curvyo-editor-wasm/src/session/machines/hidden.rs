@@ -2,7 +2,9 @@
 //! criteria 1 to 5, ADR 0101): a built-in the maker deletes joins a set that only grows, and
 //! Add machine copies any predefined machine, hidden or not, as an own machine.
 
-use curvyo_laser_core::{GENERIC_LASER_ID, LibraryWrite, MachineProfile, new_record_id};
+use curvyo_laser_core::{
+    Connection, GENERIC_LASER_ID, LibraryWrite, MachineProfile, new_record_id,
+};
 use curvyo_library_core::{HiddenError, read_hidden, write_hidden};
 use serde_json::{Value, json};
 
@@ -43,6 +45,25 @@ impl Predefined {
             ),
             Self::Cnc(p) => cnc_line2(p),
         }
+    }
+
+    /// The Blank machine of `family` under `name`.
+    pub(super) fn blank(family: Family, name: String) -> Option<Self> {
+        let id = blank_id(family);
+        let mut list = predefined_of(family).into_iter();
+        let (_, blank) = list.find(|(of, _)| *of == id)?;
+        Some(blank.own(String::new(), name, 0))
+    }
+
+    /// The machine with the link to its connector; an embroidery machine has none.
+    pub(super) fn connected(mut self, connection: Connection) -> Self {
+        match &mut self {
+            Self::Laser(p) => p.connection = connection,
+            Self::Plotter(p) => p.values.connection = connection,
+            Self::Cnc(p) => p.values.connection = connection,
+            Self::Embroidery(_) => {}
+        }
+        self
     }
 
     /// The same machine as an own record: `id`, `name` and `modified` replaced.

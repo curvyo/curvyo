@@ -7,7 +7,7 @@ use curvyo_connector_core::{ErrorCode, Message};
 use crate::connect::{self, refusal};
 use crate::context::Context;
 use crate::error::CtlError;
-use crate::texts::usage_of;
+use crate::help::usage_of;
 
 /// What `jog` does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,8 +52,13 @@ fn clock(seconds: u32) -> String {
 ///
 /// # Errors
 /// The refusal in words: not an owner, not on the connector's own computer, no answer.
-pub fn jog(ctx: &mut Context, connector: Option<&str>, verb: JogVerb) -> Result<String, CtlError> {
-    let mut owner = connect::owner(ctx, connector)?;
+pub fn jog(
+    ctx: &mut Context,
+    connector: Option<&str>,
+    machine: Option<&str>,
+    verb: JogVerb,
+) -> Result<String, CtlError> {
+    let mut owner = connect::machine_owner(ctx, connector, machine)?;
     let who = owner.entry.name.clone();
     let message = match verb {
         JogVerb::Arm => Message::ArmJog,

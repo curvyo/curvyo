@@ -23,6 +23,7 @@ fn hub(dir: &tempfile::TempDir, started: Instant) -> Hub {
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second: 20,
                 alarm_at_line: None,
+                spindle: false,
             }),
             require_local_start: false,
             connector_name: "Test".into(),
@@ -54,9 +55,12 @@ fn point(x: f64, y: f64, length: Option<u16>) -> Message {
 }
 
 fn log(dir: &tempfile::TempDir) -> String {
-    std::fs::read_to_string(dir.path().join("jobs.log"))
-        .map(|t| curvyo_connector_core::log_chain::entries(&t))
-        .unwrap_or_default()
+    std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        dir.path(),
+        "jobs.log",
+    ))
+    .map(|t| curvyo_connector_core::log_chain::entries(&t))
+    .unwrap_or_default()
 }
 
 #[test]

@@ -146,13 +146,16 @@ fn s10b_c02_set_without_yes_prints_key_old_new_and_sends_no_key() {
             .iter()
             .any(|l| l.starts_with("config-set"))
     );
-    assert!(!connector.dir.path().join("backups").exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(connector.dir.path(), "backups").exists());
     let done = marc.ok(&["settings", "set", "smoothie:acceleration=2500", "--yes"]);
     assert!(done.contains("smoothie:acceleration: written"), "{done}");
     assert!(board.lock().unwrap().0.contains("acceleration 2500"));
-    let backups: Vec<_> = std::fs::read_dir(connector.dir.path().join("backups/laser"))
-        .unwrap()
-        .collect();
+    let backups: Vec<_> = std::fs::read_dir(curvyo_connector_io::machine_dir::path_of(
+        connector.dir.path(),
+        "backups",
+    ))
+    .unwrap()
+    .collect();
     assert_eq!(backups.len(), 1);
     let log = std::fs::read_to_string(connector.dir.path().join("admin.log")).unwrap();
     assert!(
@@ -205,5 +208,5 @@ fn s10b_c02_an_unchanged_row_outside_the_range_is_never_checked() {
         "{:?}",
         board.1
     );
-    assert!(!connector.dir.path().join("backups").exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(connector.dir.path(), "backups").exists());
 }

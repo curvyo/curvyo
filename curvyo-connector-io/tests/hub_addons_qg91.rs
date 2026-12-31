@@ -12,13 +12,16 @@ mod common;
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::grbl_sim::{GrblSim, SimConfig};
 use curvyo_connector_core::addon::AddonConfig;
 use curvyo_connector_core::{
-    ConnectorConfig, ControllerConfig, ErrorCode, JobKind, Message, Peer, Role, State,
+    ConnectorConfig, ConnectorMachine, ControllerConfig, ErrorCode, JobKind, Message, Peer, Role,
+    State,
 };
+use curvyo_connector_io::connector::Connector;
 use curvyo_connector_io::grbl::Timing;
 use curvyo_connector_io::hooks::HookFolders;
 use curvyo_connector_io::hub::{
@@ -36,7 +39,8 @@ const JOB: &str = "G21\nG90\nM4 S0\nG4 P0\n(curvyo addon air 40)\nG1 X10 F600 S5
                    (curvyo addon air 80)\nG1 X20\nM5\n";
 
 struct Rig {
-    hub: Hub,
+    connector: Connector,
+    hub: Arc<Hub>,
     sim: GrblSim,
     started: Instant,
     at: Duration,
@@ -77,7 +81,7 @@ fn rig(hook: &str) -> Rig {
         cutter: None,
     };
     let started = Instant::now();
-    let (hub, _notices) = Hub::new(
+    let (connector, _notices) = Connector::new(
         HubSettings {
             state_dir: dir.path().to_owned(),
             controller: ControllerChoice::Serial(serial.clone()),
@@ -88,35 +92,41 @@ fn rig(hook: &str) -> Rig {
         started,
     );
     let config = ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "Workshop".into(),
+            require_home: false,
+            fixed: false,
+            controller: ControllerConfig::GrblSerial {
+                port: PORT.into(),
+                baud: 115_200,
+                spindle: false,
+                homing_timeout_s: 120,
+            },
+            addons: vec![AddonConfig {
+                id: "air".into(),
+                kind: "air-pump".into(),
+                flow: true,
+                hook: hook.into(),
+                args: vec![0, 0, 40_000],
+            }],
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         format: 4,
         name: "Workshop".into(),
         owner: None,
         listen: None,
-        require_home: false,
         log_level: curvyo_connector_core::LogLevel::Info,
         advertise: true,
-        controller: ControllerConfig::GrblSerial {
-            port: PORT.into(),
-            baud: 115_200,
-            spindle: false,
-            homing_timeout_s: 120,
-        },
-        addons: vec![AddonConfig {
-            id: "air".into(),
-            kind: "air-pump".into(),
-            flow: true,
-            hook: hook.into(),
-            args: vec![0, 0, 40_000],
-        }],
-        locks: std::collections::BTreeMap::new(),
-        inputs: Vec::new(),
-        fixed: false,
     };
-    hub.set_mode(HubMode::Configured(Box::new(config)));
+    let hub = connector.first();
+    connector.set_mode(HubMode::Configured(Box::new(config)));
     hub.set_hooks(HookFolders::only(hooks.path(), dir.path()).unwrap(), LIMIT);
     hub.start_hooks(LIMIT);
     hub.attach_serial(&serial, started);
     let mut rig = Rig {
+        connector,
         hub,
         sim: GrblSim::new(SimConfig {
             steps_per_motion: 5,
@@ -361,18 +371,18 @@ fn c45_c57_the_toml_spelling_and_apply_config_checks_the_hook() {
     )
     .unwrap();
     let parsed = config_file::parse(&text).unwrap();
-    assert_eq!(parsed.addons[0].hook, "pwm-sysfs");
+    assert_eq!(parsed.machines[0].addons[0].hook, "pwm-sysfs");
     assert_eq!(
         config_file::parse(&config_file::to_text(&parsed)).unwrap(),
         parsed
     );
 
     let r = rig("record");
-    let mut config = r.hub.config().unwrap();
-    config.addons[0].hook = "pwm-sysfs".into();
+    let mut config = r.connector.config().unwrap();
+    config.machines[0].addons[0].hook = "pwm-sysfs".into();
     let peer = "127.0.0.1".parse().unwrap();
     let refused = r
-        .hub
+        .connector
         .apply_config(
             config.clone(),
             "Laptop",
@@ -388,10 +398,10 @@ fn c45_c57_the_toml_spelling_and_apply_config_checks_the_hook() {
         "{}",
         refused.text
     );
-    config.addons[0].hook = "fail".into();
+    config.machines[0].addons[0].hook = "fail".into();
     let hook_lines = |r: &Rig| r.admin().matches("\thook\t").count();
     let before = hook_lines(&r);
-    r.hub
+    r.connector
         .apply_config(
             config.clone(),
             "Laptop",
@@ -401,7 +411,10 @@ fn c45_c57_the_toml_spelling_and_apply_config_checks_the_hook() {
             r.now(),
         )
         .unwrap();
-    assert_eq!(r.hub.config().unwrap().addons[0].hook, "fail");
+    assert_eq!(
+        r.connector.config().unwrap().machines[0].addons[0].hook,
+        "fail"
+    );
     // R7: the changed add-on's hook is audited by whom with its SHA-256; an unchanged one is not.
     assert_eq!(hook_lines(&r), before + 1, "{}", r.admin());
     let admin = r.admin();
@@ -410,7 +423,7 @@ fn c45_c57_the_toml_spelling_and_apply_config_checks_the_hook() {
         line.contains("Laptop") && line.contains("fail ") && line.contains("sha256="),
         "{line}"
     );
-    r.hub
+    r.connector
         .apply_config(
             config,
             "Laptop",

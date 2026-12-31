@@ -238,29 +238,24 @@ fn fake_config() -> ConnectorConfig {
 /// format and its bytes (migration); a hand-written `{}` is a valid entry; the golden decodes and
 /// encodes back byte for byte.
 #[test]
-fn s2_c09_locks_in_the_configuration_raise_the_format_to_five() {
+fn s2_c09_locks_in_the_configuration_round_trip() {
     let plain = fake_config();
-    assert_eq!(plain.needed_format(), 1);
     assert!(!serde_json::to_string(&plain).unwrap().contains("locks"));
 
     let golden = fixture("config/connector_locks.json");
     let locked: ConnectorConfig = serde_json::from_str(&golden).unwrap();
     locked.validate().unwrap();
-    assert_eq!(locked.format, 5);
-    assert_eq!(locked.needed_format(), 5);
+    assert_eq!(locked.format, 12);
     assert_eq!(serde_json::to_string(&locked).unwrap(), golden);
-    assert_eq!(locked.locks[&key(111)], LockEntry::default());
-    assert_eq!(locked.locks[&key(110)].by.as_deref(), Some("Marc"));
+    assert_eq!(locked.machines[0].locks[&key(111)], LockEntry::default());
+    assert_eq!(
+        locked.machines[0].locks[&key(110)].by.as_deref(),
+        Some("Marc")
+    );
 
-    let mut added = fake_config();
-    added.locks.insert(key(32), LockEntry::default());
-    assert_eq!(added.needed_format(), 5);
-    assert_eq!(added.with_needed_format().format, 5);
-
-    // A format 4 file with a lock is the one an older version cannot read; this version names
-    // nothing newer than 5.
+    // A format newer than the one written is refused.
     let mut newer = locked.clone();
-    newer.format = 12;
+    newer.format = 13;
     assert!(
         newer
             .validate()
@@ -280,7 +275,7 @@ fn s2_c09_a_bad_lock_is_refused_with_its_field() {
 
     let mut config = fake_config();
     config.format = 5;
-    config.locks.insert(
+    config.machines[0].locks.insert(
         key(110),
         LockEntry {
             by: Some(String::new()),
@@ -289,9 +284,9 @@ fn s2_c09_a_bad_lock_is_refused_with_its_field() {
     );
     assert_eq!(config.validate().unwrap_err().field, "locks.$110.by");
 
-    config.locks = (0..1001).map(|n| (key(n), LockEntry::default())).collect();
+    config.machines[0].locks = (0..1001).map(|n| (key(n), LockEntry::default())).collect();
     assert_eq!(config.validate().unwrap_err().field, "locks");
-    config.locks = (0..1000)
+    config.machines[0].locks = (0..1000)
         .map(|n| (key(n), LockEntry::default()))
         .collect::<BTreeMap<_, _>>();
     config.validate().unwrap();
@@ -307,7 +302,7 @@ fn golden_with(extra: &str) -> String {
 #[test]
 fn s2_c09_the_apps_config_writer_keeps_the_locks() {
     let mut existing = fake_config();
-    existing.locks.insert(
+    existing.machines[0].locks.insert(
         key(110),
         LockEntry {
             by: Some("Marc".into()),
@@ -316,6 +311,5 @@ fn s2_c09_the_apps_config_writer_keeps_the_locks() {
     );
     let settings = curvyo_connector_core::LocalSettings::from_config(&existing);
     let written = settings.apply(Some(existing.clone()), "workshop");
-    assert_eq!(written.locks, existing.locks);
-    assert_eq!(written.format, 5);
+    assert_eq!(written.machines[0].locks, existing.machines[0].locks);
 }

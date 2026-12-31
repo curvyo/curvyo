@@ -522,13 +522,13 @@ fn s1_c38_every_existing_golden_still_parses_for_an_older_client() {
 
 #[test]
 fn s1_c38_an_older_welcome_has_no_formats_field_and_the_new_welcome_does() {
-    let old = decode(&fixture("messages/welcome_grbl.json")).expect("old golden decodes");
+    let old = decode(&fixture("messages/machines_grbl.json")).expect("old golden decodes");
     let old_frame = encode(&old).expect("encodes");
     assert!(
         !old_frame.contains("\"formats\""),
         "an old Welcome gains no field: {old_frame}"
     );
-    let new = decode(&fixture("messages/welcome_formats.json")).expect("new golden decodes");
+    let new = decode(&fixture("messages/machines_formats.json")).expect("new golden decodes");
     let new_frame = encode(&new).expect("encodes");
     assert!(new_frame.contains("\"formats\""), "{new_frame}");
     assert!(new_frame.contains("\"canonical\""), "{new_frame}");

@@ -2,9 +2,9 @@
 
 use crate::message::{ErrorCode, Message};
 
-/// The protocol version this crate speaks (ADR 0035 §6, unstable; 1 since `specs/0159` slice 9:
-/// jobs and controllers carry their dialect and mode).
-pub const PROTOCOL_VERSION: u32 = 1;
+/// The protocol version this crate speaks (ADR 0035 §6, unstable; 2 since `specs/0177`: requests
+/// and events name the machine, ADR r7rs).
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// What the transport does with a message after the handshake looked at it.
 #[derive(Debug, Clone, PartialEq)]
@@ -58,10 +58,17 @@ impl Handshake {
                     self.phase = Phase::Open;
                     Outcome::Hello
                 }
-                Message::Hello { .. } => self.close(
-                    ErrorCode::UnsupportedProtocol,
-                    &format!("This connector speaks protocol {PROTOCOL_VERSION}."),
-                ),
+                Message::Hello { protocol, .. } => {
+                    let update = if *protocol < PROTOCOL_VERSION {
+                        "Update Curvyo."
+                    } else {
+                        "Update the connector."
+                    };
+                    self.close(
+                        ErrorCode::UnsupportedProtocol,
+                        &format!("This connector speaks protocol {PROTOCOL_VERSION}. {update}"),
+                    )
+                }
                 _ => self.close(ErrorCode::HelloRequired, "The first message must be Hello."),
             },
         }

@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use curvyo_connector_core::addon::{AddonConfig, HookCause, HookEvent, environment};
+use curvyo_connector_core::{MachineId, Uuid};
 use curvyo_connector_io::hooks::pwm_sysfs::{BAD_INPUT, run};
 use curvyo_connector_io::hooks::{
     FileFacts, FileKind, HookFolders, HooksDirError, MAX_OUTPUT, Unusable, call, command, verdict,
@@ -43,6 +44,10 @@ pub fn hooks_dir(names: &[&str]) -> tempfile::TempDir {
 
 fn chmod(path: &Path, mode: u32) {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+fn machine() -> MachineId {
+    MachineId::new(Uuid::from_u128(7))
 }
 
 fn addon(args: Vec<u64>) -> AddonConfig {
@@ -199,13 +204,13 @@ fn c46_path_names_and_a_writable_subfolder_are_refused() {
     assert_eq!(folders.resolve("linked"), Err(Unusable::Writable));
 }
 
-/// Criterion 48: no arguments, the cleared environment holds exactly the six variables (the
+/// Criterion 48: no arguments, the cleared environment holds exactly the seven variables (the
 /// `record` fixture writes what it got), working directory `/`.
 #[test]
 fn c48_a_hook_gets_exactly_its_environment_and_no_arguments() {
     let hooks = hooks_dir(&["record"]);
     let path = hooks.path().join("record");
-    let env = environment(HookEvent::Set(40), &addon(vec![0, 0, 40_000]));
+    let env = environment(HookEvent::Set(40), &addon(vec![0, 0, 40_000]), machine());
     assert_eq!(command(&path, &env).get_args().count(), 0);
     assert_eq!(command(&path, &env).get_current_dir(), Some(Path::new("/")));
     let outcome = call(&path, &env, Duration::from_secs(5));
@@ -214,7 +219,7 @@ fn c48_a_hook_gets_exactly_its_environment_and_no_arguments() {
     assert_eq!(
         recorded,
         "CURVYO_ADDON=air\nCURVYO_ARGS=0 0 40000\nCURVYO_EVENT=set\nCURVYO_HOOK_PROTOCOL=1\n\
-         CURVYO_VALUE=40\nPATH=/usr/bin:/bin\n--\n"
+         CURVYO_MACHINE=00000000-0000-0000-0000-000000000007\nCURVYO_VALUE=40\nPATH=/usr/bin:/bin\n--\n"
     );
 }
 
@@ -223,7 +228,7 @@ fn c48_a_hook_gets_exactly_its_environment_and_no_arguments() {
 #[test]
 fn c51_exit_codes_the_limit_and_a_chatty_hook() {
     let hooks = hooks_dir(&["fail", "slow", "noisy"]);
-    let env = environment(HookEvent::Start, &addon(Vec::new()));
+    let env = environment(HookEvent::Start, &addon(Vec::new()), machine());
     let failed = call(&hooks.path().join("fail"), &env, Duration::from_secs(5));
     assert_eq!(failed.result, Err(HookCause::Exit(Some(3))));
     assert_eq!(failed.output, "pump not found\n");
@@ -250,7 +255,7 @@ fn c51_a_hook_killed_at_the_limit_leaves_no_process_behind() {
     )
     .unwrap();
     chmod(&script, 0o755);
-    let env = environment(HookEvent::Start, &addon(Vec::new()));
+    let env = environment(HookEvent::Start, &addon(Vec::new()), machine());
     let started = std::time::Instant::now();
     let outcome = call(&script, &env, Duration::from_millis(500));
     assert_eq!(outcome.result, Err(HookCause::TimedOut));

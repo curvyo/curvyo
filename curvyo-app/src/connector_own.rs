@@ -1,18 +1,20 @@
 //! Picks the stored pairing a machine profile uses: the connector on this computer has one
 //! pairing for the whole app (`specs/crx6`), every other connector one per profile.
 
-use std::path::PathBuf;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
 
-use curvyo_connector_core::{Role, local_address};
-use curvyo_connector_io::client::DEFAULT_PORT;
+use curvyo_connector_core::{ConnectorConfig, Role, local_address, port_here};
 use curvyo_connector_io::clients::{ClientRecord, Clients};
 use curvyo_connector_io::config_file;
 use curvyo_connector_io::record::PairingRecord;
+use curvyo_connector_io::running_file::Running;
 use curvyo_connector_io::state_dir;
 use curvyo_storage_io::CredentialStore;
 use tauri::{AppHandle, Manager};
 
 use crate::connector::record_name;
+use crate::connector_shared::stored;
 use crate::device_keys::OpenStore;
 
 /// The name of the app's record for the connector on this computer. No profile's name: those
@@ -39,61 +41,30 @@ impl Folders {
     }
 }
 
-/// What an address says of where its connector is.
-#[derive(Debug, PartialEq, Eq)]
-enum Address {
-    /// None typed: this computer.
-    Empty,
-    /// This computer, at a port.
-    Here(u16),
-    /// Another computer, or no address at all.
-    Elsewhere,
+/// The port the connector on `dir` uses: the one it runs on, else the one `config` names for its
+/// start (`specs/0177` MM17).
+pub(crate) fn port_in_use(dir: &Path, config: Option<&ConnectorConfig>) -> u16 {
+    Running::read(dir)
+        .map_or_else(|| local_address(config), |r| r.listen)
+        .port()
 }
 
-/// Reads an address; the hosts of this computer are those of the page's `isThisComputer`.
-fn parse(address: &str) -> Address {
-    let text = address.trim();
-    if text.is_empty() {
-        return Address::Empty;
-    }
-    let (host, port) = if let Some(v6) = text.strip_prefix('[') {
-        match v6.split_once(']') {
-            Some((host, rest)) => (host, rest.strip_prefix(':')),
-            None => return Address::Elsewhere,
-        }
-    } else if text == "::1" {
-        (text, None)
-    } else {
-        match text.split_once(':') {
-            Some((host, port)) => (host, Some(port)),
-            None => (text, None),
-        }
-    };
-    let here = ["localhost", "127.0.0.1", "::1"]
-        .iter()
-        .any(|name| host.eq_ignore_ascii_case(name));
-    match port.map_or(Ok(DEFAULT_PORT), str::parse) {
-        Ok(port) if here => Address::Here(port),
-        _ => Address::Elsewhere,
-    }
+/// Where this app reaches the connector on `dir`: this computer at [`port_in_use`].
+pub(crate) fn address_in_use(dir: &Path) -> String {
+    let config = config_file::load(dir).ok().flatten();
+    SocketAddr::from(([127, 0, 0, 1], port_in_use(dir, config.as_ref()))).to_string()
 }
 
-/// Whether `address` means the connector in `folders`: empty, or this computer at its listen
-/// port.
+/// Whether `address` means the connector in `folders`: empty, or this computer at the port it
+/// uses.
 fn is_ours(folders: &Folders, address: &str) -> bool {
-    match parse(address) {
-        Address::Empty => true,
-        Address::Here(port) => {
-            let config = config_file::load(&folders.state).ok().flatten();
-            local_address(config.as_ref()).port() == port
-        }
-        Address::Elsewhere => false,
+    if address.trim().is_empty() {
+        return true;
     }
-}
-
-fn stored(store: &CredentialStore, name: &str) -> Option<PairingRecord> {
-    let bytes = store.get(name).ok()??;
-    PairingRecord::from_bytes(&bytes).ok()
+    port_here(address).is_some_and(|port| {
+        let config = config_file::load(&folders.state).ok().flatten();
+        port_in_use(&folders.state, config.as_ref()) == port
+    })
 }
 
 fn owns(clients: &[ClientRecord], record: &PairingRecord) -> bool {
@@ -156,10 +127,4 @@ pub(crate) fn store_name(
                 .ok()
         })
         .unwrap_or_else(|| record_name(profile_id))
-}
-
-/// Whether `address` is one of this computer's, for the tests of the parser.
-#[cfg(test)]
-pub(crate) fn names_this_computer(address: &str) -> bool {
-    parse(address) != Address::Elsewhere
 }

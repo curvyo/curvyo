@@ -48,11 +48,12 @@ pub(super) fn glyph_words(info: &LockInfo) -> String {
 }
 
 /// The state line under the bar: "12 locked at the connector workshop-pi by Marc on 13 Dec ·
-/// curvyoctl settings unlock", "Everything locked at ..." when every answered row is locked.
+/// curvyoctl settings unlock", "Everything locked at ..." when every answered row is locked. The
+/// command names the machine when the connector has several.
 pub(super) fn state_line(
     locks: &BTreeMap<SettingKey, LockInfo>,
     everything: bool,
-    connector: Option<&str>,
+    (connector, machine): (Option<&str>, Option<&str>),
 ) -> Option<String> {
     let first = locks.values().next()?;
     let head = if everything {
@@ -74,7 +75,8 @@ pub(super) fn state_line(
             let _ = write!(line, " on {d}");
         }
     }
-    line.push_str(" \u{b7} curvyoctl settings unlock");
+    let which = curvyo_connector_core::machine_option(machine);
+    let _ = write!(line, " \u{b7} curvyoctl settings unlock{which}");
     Some(line)
 }
 

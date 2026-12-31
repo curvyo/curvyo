@@ -12,7 +12,7 @@ use curvyo_connector_core::addon::{
     AddonConfig, AddonEntry, AddonFailure, EndResult, FailureAction, HookCause, HookEvent,
     MarkerRead, environment, on_failure, read_marker, values_before,
 };
-use curvyo_connector_core::{ConnectorConfig, Message, State, decode, encode};
+use curvyo_connector_core::{ConnectorConfig, MachineId, Message, State, Uuid, decode, encode};
 
 fn air() -> AddonConfig {
     AddonConfig {
@@ -40,16 +40,10 @@ fn c45_the_addon_entries_and_the_format() {
     }
     let golden = fixture("config/connector_addons.json");
     let config: ConnectorConfig = serde_json::from_str(&golden).unwrap();
-    assert_eq!(config.addons, [air()]);
+    assert_eq!(config.machines[0].addons, [air()]);
     assert_eq!(serde_json::to_string(&config).unwrap(), golden);
-    assert_eq!(config.needed_format(), 4);
     let mut plain = config.clone();
-    plain.addons.clear();
-    assert_eq!(
-        plain.needed_format(),
-        1,
-        "a file without add-ons keeps its format"
-    );
+    plain.machines[0].addons.clear();
     assert!(!serde_json::to_string(&plain).unwrap().contains("addons"));
 }
 
@@ -60,20 +54,20 @@ fn c47_no_configuration_names_a_path() {
     for bad in ["/bin/sh", "../x", "x/y", "./x", "a b", "x;y", ""] {
         let mut config: ConnectorConfig =
             serde_json::from_str(&fixture("config/connector_addons.json")).unwrap();
-        config.addons[0].hook = bad.to_owned();
+        config.machines[0].addons[0].hook = bad.to_owned();
         assert!(config.validate().is_err(), "hook {bad:?}");
-        config.addons[0].hook = "pwm-sysfs".to_owned();
-        config.addons[0].id = bad.to_owned();
+        config.machines[0].addons[0].hook = "pwm-sysfs".to_owned();
+        config.machines[0].addons[0].id = bad.to_owned();
         assert!(config.validate().is_err(), "id {bad:?}");
     }
 }
 
-/// Criterion 48: the environment is exactly the six variables, the value an integer or a result
+/// Criterion 48: the environment is exactly the seven variables, the value an integer or a result
 /// word, nothing from a job.
 #[test]
 fn c48_the_environment_of_each_event() {
     let names = |event| {
-        environment(event, &air())
+        environment(event, &air(), MachineId::new(Uuid::from_u128(7)))
             .into_iter()
             .map(|(k, v)| format!("{k}={v}"))
             .collect::<Vec<_>>()
@@ -85,6 +79,7 @@ fn c48_the_environment_of_each_event() {
             "CURVYO_HOOK_PROTOCOL=1",
             "CURVYO_EVENT=set",
             "CURVYO_ADDON=air",
+            "CURVYO_MACHINE=00000000-0000-0000-0000-000000000007",
             "CURVYO_VALUE=40",
             "CURVYO_ARGS=0 0 40000"
         ]

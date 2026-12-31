@@ -278,13 +278,7 @@ fn first_missing(wanted: &[[f64; 3]], ran: &[[f64; 3]]) -> Option<usize> {
 fn s3j_c10_the_controller_says_what_it_is_and_the_head_messages_stay_not_for_duet() {
     for keep in BOTH {
         let rig = rig(keep);
-        let Message::Welcome {
-            controller: Some(info),
-            ..
-        } = rig.hub.welcome()
-        else {
-            panic!("no welcome")
-        };
+        let info = rig.hub.summary().controller.clone().unwrap();
         assert_eq!(info.name, "Duet");
         assert_eq!(info.dialect_keys, Some(dialect_keys(Family::Duet)));
         for m in [

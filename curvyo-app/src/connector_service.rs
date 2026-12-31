@@ -2,11 +2,11 @@
 //! one press, one fresh connection, the answer read. The tasks themselves arrive on the watcher.
 
 use curvyo_connector_core::{IntervalCall, Message, ServiceUnit, Uuid};
-use curvyo_connector_io::client::{ClientError, Connection, DEFAULT_PORT};
+use curvyo_connector_io::client::{ClientError, Connection};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
-use crate::connector::load_record;
+use crate::connector_dial::{Turn, open_machine};
 use crate::connector_link::LinkError;
 use crate::device_keys::OpenStore;
 
@@ -138,20 +138,13 @@ pub(crate) fn connector_service_command(
     open: State<'_, OpenStore>,
     profile_id: String,
     address: String,
+    machine_id: Option<String>,
     call: ServiceCall,
 ) -> ServiceAnswer {
-    let record = match load_record(&app, &open, &profile_id, &address) {
-        Ok(record) => record,
-        Err(error) => return ServiceAnswer::Failed { error },
-    };
-    match crate::connector_token::open_record(
-        &address,
-        DEFAULT_PORT,
-        &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
-    ) {
+    let profile = (&*profile_id, &*address, machine_id.as_deref());
+    match open_machine(&app, &open, profile, Turn::Wait) {
         Ok((mut connection, _status)) => run(&mut connection, &call),
-        Err(e) => ServiceAnswer::Failed { error: e.into() },
+        Err(error) => ServiceAnswer::Failed { error },
     }
 }
 
@@ -159,7 +152,7 @@ pub(crate) fn connector_service_command(
 mod tests {
     use std::time::Instant;
 
-    use curvyo_connector_io::client::{CONNECT_TIMEOUT, connect, open_paired_on};
+    use curvyo_connector_io::client::{CONNECT_TIMEOUT, DEFAULT_PORT, connect, open_paired_on};
     use curvyo_connector_io::hub::{ControllerChoice, FakeSettings};
     use curvyo_connector_io::pin_verifier::PinMode;
     use curvyo_connector_io::server::{RunningServer, ServerConfig};
@@ -174,6 +167,7 @@ mod tests {
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second: 20,
                 alarm_at_line: None,
+                spindle: false,
             }),
             require_local_start: false,
             connector_name: "Test connector".to_owned(),

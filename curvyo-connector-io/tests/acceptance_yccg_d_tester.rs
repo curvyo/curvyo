@@ -51,7 +51,10 @@ impl Plain {
                 deadline(),
             )
             .unwrap();
-        let Message::ConfigApplied { token: Some(token) } = answer else {
+        let Message::ConfigApplied {
+            token: Some(token), ..
+        } = answer
+        else {
             panic!("{answer:?}");
         };
         let token = curvyo_connector_io::token::Token::from_hex(token.expose()).unwrap();
@@ -162,7 +165,8 @@ fn tester_67b_five_wrong_tries_lock_the_cloud_code() {
     assert_eq!(
         ended,
         Message::EnrolFailed {
-            reason: EnrolFailure::WrongCode
+            reason: EnrolFailure::WrongCode,
+            busy: Vec::new()
         }
     );
 }

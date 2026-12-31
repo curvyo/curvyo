@@ -128,14 +128,7 @@ fn s4c_c06_point_lock_keys_parse_need_format_six_and_never_pass_as_a_write() {
     let text =
         r#"{"format":6,"name":"a","controller":{"kind":"fake"},"locks":{"G54":{},"$110":{}}}"#;
     let config = serde_json::from_str::<ConnectorConfig>(text).unwrap();
-    assert_eq!(config.needed_format(), 6);
-    let old = r#"{"format":5,"name":"a","controller":{"kind":"fake"},"locks":{"$110":{}}}"#;
-    assert_eq!(
-        serde_json::from_str::<ConnectorConfig>(old)
-            .unwrap()
-            .needed_format(),
-        5
-    );
+    assert_eq!(config.validate(), Ok(()));
     let row = curvyo_connector_core::SettingWrite {
         key: "G54".parse().unwrap(),
         value: curvyo_connector_core::WriteValue::new("1").unwrap(),

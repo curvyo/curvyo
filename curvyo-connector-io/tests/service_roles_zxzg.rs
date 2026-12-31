@@ -108,7 +108,7 @@ fn ac2_a_task_that_breaks_the_rules_is_refused_and_not_written() {
     );
     let tasks = ask(&mut owner, &Message::GetServiceTasks { units: false });
     assert_eq!(tasks_of(&tasks).len(), 0);
-    assert!(!s.dir.path().join("service.json").exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(s.dir.path(), "service.json").exists());
 }
 
 #[test]
@@ -189,13 +189,15 @@ fn ac16_a_reset_takes_the_tasks_and_counters_with_it() {
     let (s, mut owner) = configured();
     ask(&mut owner, &add("Clean lens", 100));
     assert!(
-        s.dir.path().join("service.json").exists() || {
+        curvyo_connector_io::machine_dir::path_of(s.dir.path(), "service.json").exists() || {
             // The writer thread is ordered, not instant: wait for the file.
             let end = std::time::Instant::now() + common::WAIT;
-            while !s.dir.path().join("service.json").exists() && std::time::Instant::now() < end {
+            while !curvyo_connector_io::machine_dir::path_of(s.dir.path(), "service.json").exists()
+                && std::time::Instant::now() < end
+            {
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
-            s.dir.path().join("service.json").exists()
+            curvyo_connector_io::machine_dir::path_of(s.dir.path(), "service.json").exists()
         }
     );
     let answer = owner

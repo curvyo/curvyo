@@ -14,7 +14,8 @@ mod common;
 use common::grbl_sim::{GrblSim, SimConfig};
 use curvyo_connector_core::addon::AddonConfig;
 use curvyo_connector_core::{
-    ConnectorConfig, ControllerConfig, Dialect, ErrorCode, JobKind, Message, Peer, Role, State,
+    ConnectorConfig, ConnectorMachine, ControllerConfig, Dialect, ErrorCode, JobKind, Message,
+    Peer, Role, State,
 };
 use curvyo_connector_io::grbl::Timing;
 use curvyo_connector_io::hooks::HookFolders;
@@ -56,7 +57,11 @@ fn laser() -> SimConfig {
 
 fn rig(hook: &str, sim: SimConfig, machine_config: &str) -> Rig {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("machine-config.json"), machine_config).unwrap();
+    std::fs::write(
+        curvyo_connector_io::machine_dir::path_of(dir.path(), "machine-config.json"),
+        machine_config,
+    )
+    .unwrap();
     let hooks = tempfile::tempdir().unwrap();
     for name in ["record", "fail"] {
         let to = hooks.path().join(name);
@@ -85,38 +90,42 @@ fn rig(hook: &str, sim: SimConfig, machine_config: &str) -> Rig {
         started,
     );
     let config = ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "Workshop".into(),
+            require_home: false,
+            fixed: false,
+            controller: ControllerConfig::GrblSerial {
+                port: PORT.into(),
+                baud: 115_200,
+                spindle: false,
+                homing_timeout_s: 120,
+            },
+            addons: vec![
+                AddonConfig {
+                    id: "air".into(),
+                    kind: "air-pump".into(),
+                    flow: true,
+                    hook: hook.into(),
+                    args: vec![0, 0, 40_000],
+                },
+                AddonConfig {
+                    id: "relay".into(),
+                    kind: "switch".into(),
+                    flow: false,
+                    hook: hook.into(),
+                    args: Vec::new(),
+                },
+            ],
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         format: 4,
         name: "Workshop".into(),
         owner: None,
         listen: None,
-        require_home: false,
         log_level: curvyo_connector_core::LogLevel::Info,
         advertise: true,
-        controller: ControllerConfig::GrblSerial {
-            port: PORT.into(),
-            baud: 115_200,
-            spindle: false,
-            homing_timeout_s: 120,
-        },
-        addons: vec![
-            AddonConfig {
-                id: "air".into(),
-                kind: "air-pump".into(),
-                flow: true,
-                hook: hook.into(),
-                args: vec![0, 0, 40_000],
-            },
-            AddonConfig {
-                id: "relay".into(),
-                kind: "switch".into(),
-                flow: false,
-                hook: hook.into(),
-                args: Vec::new(),
-            },
-        ],
-        locks: std::collections::BTreeMap::new(),
-        inputs: Vec::new(),
-        fixed: false,
     };
     hub.set_mode(HubMode::Configured(Box::new(config)));
     hub.set_hooks(HookFolders::only(hooks.path(), dir.path()).unwrap(), LIMIT);

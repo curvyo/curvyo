@@ -2,6 +2,7 @@
 //! R3; criterion 48): every value an enum or an integer the connector formatted itself.
 
 use super::config::AddonConfig;
+use crate::machine_id::MachineId;
 
 /// The hook contract's version, `CURVYO_HOOK_PROTOCOL`.
 pub const HOOK_PROTOCOL: u32 = 1;
@@ -54,15 +55,20 @@ impl HookEvent {
     }
 }
 
-/// The whole environment of a call of `addon`'s hook for `event`, in a fixed order; nothing else
+/// The whole environment of a call of the hook of `addon` on `machine` for `event`, in a fixed order; nothing else
 /// is passed (the connector clears the rest).
 #[must_use]
-pub fn environment(event: HookEvent, addon: &AddonConfig) -> Vec<(&'static str, String)> {
+pub fn environment(
+    event: HookEvent,
+    addon: &AddonConfig,
+    machine: MachineId,
+) -> Vec<(&'static str, String)> {
     let mut env = vec![
         ("PATH", HOOK_PATH.to_owned()),
         ("CURVYO_HOOK_PROTOCOL", HOOK_PROTOCOL.to_string()),
         ("CURVYO_EVENT", event.name().to_owned()),
         ("CURVYO_ADDON", addon.id.clone()),
+        ("CURVYO_MACHINE", machine.to_string()),
     ];
     match event {
         HookEvent::Start => {}

@@ -7,7 +7,7 @@ use curvyo_connector_core::{ErrorCode, InputConfig, MAX_INPUTS, Message};
 use crate::connect::{self, refusal, request};
 use crate::context::Context;
 use crate::error::CtlError;
-use crate::texts::usage_of;
+use crate::help::usage_of;
 
 /// What `hook` does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,52 +63,59 @@ impl HookVerb {
 pub fn hook(
     ctx: &mut Context,
     connector: Option<&str>,
+    machine: Option<&str>,
     verb: &HookVerb,
 ) -> Result<String, CtlError> {
-    let mut owner = connect::owner(ctx, connector)?;
+    let mut owner = connect::machine_owner(ctx, connector, machine)?;
     let who = owner.entry.name.clone();
+    let id = owner.connection.machine();
     let Message::Config { mut config } =
         connect::call(&mut owner.connection, &Message::GetConfig, &who)?
     else {
         return Err(CtlError::refused(format!("{who} gave no configuration")));
     };
+    let Some(machine) = config.machines.iter_mut().find(|m| m.id == id) else {
+        return Err(CtlError::refused(format!("{who} has no such machine")));
+    };
     let text = match verb {
         HookVerb::Add(input) => {
-            if config.inputs.iter().any(|i| i.id == input.id) {
+            if machine.inputs.iter().any(|i| i.id == input.id) {
                 return Err(CtlError::refused(format!("{who} has {} already", input.id)));
             }
-            if config.inputs.len() >= MAX_INPUTS {
+            if machine.inputs.len() >= MAX_INPUTS {
                 return Err(CtlError::refused(format!(
                     "{who} has an input hook already: remove it first (curvyoctl hook remove <id>)"
                 )));
             }
-            config.inputs.push(input.clone());
+            machine.inputs.push(input.clone());
             format!(
                 "Enabled {} as hook-{}; it moves nothing until: curvyoctl jog arm\n",
                 input.hook, input.id
             )
         }
         HookVerb::Remove(id) => {
-            let before = config.inputs.len();
-            config.inputs.retain(|i| &i.id != id);
-            if config.inputs.len() == before {
+            let before = machine.inputs.len();
+            machine.inputs.retain(|i| &i.id != id);
+            if machine.inputs.len() == before {
                 return Err(CtlError::refused(format!("{who} has no input hook {id}")));
             }
             format!("Removed hook-{id}\n")
         }
     };
     let message = Message::ApplyConfig {
-        config: config.with_needed_format(),
+        config,
         client_name: ctx.client_name(),
     };
     match request(&mut owner.connection, &message, &who)? {
         Message::ConfigApplied { .. } => Ok(text),
         Message::Error {
             code: ErrorCode::WrongState,
-            ..
-        } => Err(CtlError::refused(format!(
-            "{who} is running a job; configuration not changed"
-        ))),
+            message,
+        } => Err(CtlError::refused(if owner.has_several() {
+            format!("{who}: {message}")
+        } else {
+            format!("{who} is running a job; configuration not changed")
+        })),
         Message::Error {
             code: ErrorCode::InvalidConfig,
             message,

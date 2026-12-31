@@ -4,9 +4,9 @@
 
 use curvyo_connector_core::Message;
 
-use super::{Session, Socket, send};
+use super::{MachinePart, Socket, send};
 
-impl Session {
+impl MachinePart {
     /// `GetAddons`: the add-ons as they are, then every change.
     pub(super) fn on_get_addons(&mut self, socket: &mut Socket) -> bool {
         let (answer, updates) = self.hub.subscribe_addons();

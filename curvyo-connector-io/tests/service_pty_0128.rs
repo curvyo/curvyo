@@ -61,7 +61,7 @@ fn a3_the_port_of_the_later_configuration_reads_zero_bytes_until_it_is_applied()
     // Every refusal was answered, so it was handled: the port has seen nothing.
     assert_eq!(read.load(Ordering::SeqCst), 0);
     let mut config = fake_config(20);
-    config.controller = ControllerConfig::GrblSerial {
+    config.machines[0].controller = ControllerConfig::GrblSerial {
         port: slave_path,
         baud: 115_200,
         spindle: false,
@@ -69,7 +69,7 @@ fn a3_the_port_of_the_later_configuration_reads_zero_bytes_until_it_is_applied()
     };
     let answer = s.apply(&mut c, config);
     assert!(
-        matches!(answer, Message::ConfigApplied { token: Some(_) }),
+        matches!(answer, Message::ConfigApplied { token: Some(_), .. }),
         "{answer:?}"
     );
     let until = Instant::now() + common::WAIT;

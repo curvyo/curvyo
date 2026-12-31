@@ -14,7 +14,7 @@ use curvyo_connector_io::frames::Frame;
 use crate::connect::{self, Owner, refusal};
 use crate::context::Context;
 use crate::error::CtlError;
-use crate::texts::usage_of;
+use crate::help::usage_of;
 
 /// How often a keep-alive goes out while a path runs (the dead man waits 300 ms).
 const KEEP: Duration = Duration::from_millis(100);
@@ -426,9 +426,10 @@ fn go(
 pub fn points(
     ctx: &mut Context,
     connector: Option<&str>,
+    machine: Option<&str>,
     verb: &PointsVerb,
 ) -> Result<(String, Option<CtlError>), CtlError> {
-    let mut owner = connect::owner(ctx, connector)?;
+    let mut owner = connect::machine_owner(ctx, connector, machine)?;
     match verb {
         PointsVerb::List => Ok((list_text(&read(&mut owner)?), None)),
         PointsVerb::Set { key, how } => write(&mut owner, *key, *how),

@@ -1,5 +1,5 @@
 //! Independent tester cases for `specs/crx6-connector-three-ways` slice 2 at the connector:
-//! criteria 11 to 13, 15 and 16 (hub and wire).
+//! criteria 11 to 13, 15 and 16 (connector and wire).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -16,8 +16,9 @@ use curvyo_connector_core::{
     ClientKind, ConnectorConfig, ErrorCode, FIXED_REASON, Message, Peer, Role,
 };
 use curvyo_connector_io::config_file;
+use curvyo_connector_io::connector::{Applied, Connector};
 use curvyo_connector_io::hub::{
-    ControllerChoice, FakeSettings, Hub, HubMode, HubSettings, Origin, Refused,
+    ControllerChoice, FakeSettings, HubMode, HubSettings, Origin, Refused,
 };
 use curvyo_connector_io::maintenance::MaintenanceWindow;
 
@@ -37,14 +38,15 @@ fn parse(text: &str) -> ConnectorConfig {
     config_file::parse(text).unwrap()
 }
 
-fn new_hub(dir: &std::path::Path) -> Hub {
+fn new_hub(dir: &std::path::Path) -> Connector {
     let identity = curvyo_connector_io::identity::load_or_create(dir).unwrap();
-    let (hub, _notices) = Hub::new(
+    let (connector, _notices) = Connector::new(
         HubSettings {
             state_dir: dir.to_owned(),
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second: 20,
                 alarm_at_line: None,
+                spindle: false,
             }),
             require_local_start: false,
             connector_name: "workshop-pi".into(),
@@ -52,14 +54,14 @@ fn new_hub(dir: &std::path::Path) -> Hub {
         },
         Instant::now(),
     );
-    hub
+    connector
 }
 
-fn configured(dir: &std::path::Path, config: &ConnectorConfig) -> Hub {
-    let hub = new_hub(dir);
+fn configured(dir: &std::path::Path, config: &ConnectorConfig) -> Connector {
+    let connector = new_hub(dir);
     config_file::store(dir, config).unwrap();
-    hub.set_mode(HubMode::Configured(Box::new(config.clone())));
-    hub
+    connector.set_mode(HubMode::Configured(Box::new(config.clone())));
+    connector
 }
 
 fn origin(kind: ClientKind, local: bool) -> Origin {
@@ -67,13 +69,13 @@ fn origin(kind: ClientKind, local: bool) -> Origin {
 }
 
 fn apply(
-    hub: &Hub,
+    connector: &Connector,
     config: ConnectorConfig,
     role: Option<Role>,
     origin: Origin,
-) -> Result<Option<String>, Refused> {
+) -> Result<Applied, Refused> {
     let peer = role.map(|r| Peer::new("Marc", r));
-    hub.apply_config(
+    connector.apply_config(
         config,
         "curvyoctl@test",
         peer.as_ref(),
@@ -109,16 +111,24 @@ fn acceptance_crx6_slice2_tester_c11_every_frozen_field_refuses_the_whole_messag
     for (field, from, to) in cases {
         let dir = tempfile::tempdir().unwrap();
         let held = parse(MILL);
-        let hub = configured(dir.path(), &held);
+        let connector = configured(dir.path(), &held);
+        // With the id the connector gave the machine of a file without one.
+        let held = connector.config().unwrap();
         let file = std::fs::read(dir.path().join(config_file::CONFIG_FILE)).unwrap();
         let log = lines(dir.path());
         let mut text = MILL.replace(from, to);
         assert_ne!(text, MILL, "{field}");
         text = text.replace("homing_timeout_s = 300", "homing_timeout_s = 500");
         let mut new = parse(&text);
-        new.require_home = !held.require_home;
+        new.machines[0].require_home = !held.machines[0].require_home;
         new.log_level = curvyo_connector_core::LogLevel::Debug;
-        let err = apply(&hub, new, Some(Role::Owner), origin(ClientKind::App, false)).unwrap_err();
+        let err = apply(
+            &connector,
+            new,
+            Some(Role::Owner),
+            origin(ClientKind::App, false),
+        )
+        .unwrap_err();
         assert_eq!(err.code, ErrorCode::InvalidConfig, "{field}");
         assert!(err.text.contains(field), "{field}: {}", err.text);
         assert!(err.text.contains(FIXED_REASON), "{field}: {}", err.text);
@@ -127,46 +137,51 @@ fn acceptance_crx6_slice2_tester_c11_every_frozen_field_refuses_the_whole_messag
             file,
             "{field} file"
         );
-        assert_eq!(hub.config().unwrap(), held, "{field} nothing half applied");
+        assert_eq!(
+            connector.config().unwrap(),
+            held,
+            "{field} nothing half applied"
+        );
         assert_eq!(lines(dir.path()), log, "{field} no log line");
     }
 }
 
 /// Criterion 15 and 12: the editable rows still apply on a fixed connector, hold after a restart
-/// (the file read back and a new hub), and keep the mark; an identical Apply writes nothing.
+/// (the file read back and a new connector), and keep the mark; an identical Apply writes nothing.
 #[test]
 fn acceptance_crx6_slice2_tester_c15_editable_rows_apply_and_survive_restart() {
     let dir = tempfile::tempdir().unwrap();
     let held = parse(MILL);
-    let hub = configured(dir.path(), &held);
+    let connector = configured(dir.path(), &held);
     let mut new = held.clone();
-    new.require_home = true;
+    new.machines[0].require_home = true;
     new.log_level = curvyo_connector_core::LogLevel::Debug;
-    new.controller =
-        parse(&MILL.replace("homing_timeout_s = 300", "homing_timeout_s = 450")).controller;
+    new.machines[0].controller =
+        parse(&MILL.replace("homing_timeout_s = 300", "homing_timeout_s = 450")).machines[0]
+            .controller
+            .clone();
     let log = lines(dir.path());
     let out = apply(
-        &hub,
+        &connector,
         new.clone(),
         Some(Role::Owner),
         origin(ClientKind::App, false),
     )
     .unwrap();
-    assert_eq!(out, None);
+    assert_eq!(out, Applied::default());
     assert_eq!(lines(dir.path()), log + 1);
     let stored = config_file::load(dir.path()).unwrap().unwrap();
-    assert!(stored.fixed && stored.require_home);
+    assert!(stored.machines[0].fixed && stored.machines[0].require_home);
     assert_eq!(stored.log_level, curvyo_connector_core::LogLevel::Debug);
-    assert_eq!(stored.controller, new.controller);
-    assert_eq!(stored.needed_format(), 10);
+    assert_eq!(stored.machines[0].controller, new.machines[0].controller);
     assert!(
         std::fs::read_to_string(dir.path().join("connector.toml"))
             .unwrap()
             .contains("fixed = true")
     );
-    // "Restart": a new hub over the same directory reads the same file.
-    let hub2 = configured(dir.path(), &stored);
-    assert_eq!(hub2.config().unwrap(), stored);
+    // "Restart": a new connector over the same directory reads the same file.
+    let connector2 = configured(dir.path(), &stored);
+    assert_eq!(connector2.config().unwrap(), stored);
 
     // Identical Apply: file bytes and log unchanged.
     let file = dir.path().join(config_file::CONFIG_FILE);
@@ -178,7 +193,7 @@ fn acceptance_crx6_slice2_tester_c15_editable_rows_apply_and_survive_restart() {
     let bytes = std::fs::read(&file).unwrap();
     let log = lines(dir.path());
     apply(
-        &hub2,
+        &connector2,
         stored,
         Some(Role::Owner),
         origin(ClientKind::App, false),
@@ -193,7 +208,7 @@ fn acceptance_crx6_slice2_tester_c15_editable_rows_apply_and_survive_restart() {
 fn acceptance_crx6_slice2_tester_c13_origin_and_role_matrix() {
     let open = {
         let mut c = parse(MILL);
-        c.fixed = false;
+        c.machines[0].fixed = false;
         c.format = 1;
         c
     };
@@ -272,10 +287,10 @@ fn acceptance_crx6_slice2_tester_c13_origin_and_role_matrix() {
     ];
     for (i, (held, new, role, origin, want)) in table.into_iter().enumerate() {
         let dir = tempfile::tempdir().unwrap();
-        let hub = configured(dir.path(), held);
+        let connector = configured(dir.path(), held);
         let file = std::fs::read(dir.path().join(config_file::CONFIG_FILE)).unwrap();
         let log = lines(dir.path());
-        let got = apply(&hub, new.clone(), Some(role), origin);
+        let got = apply(&connector, new.clone(), Some(role), origin);
         match want {
             Some(code) => {
                 assert_eq!(got.unwrap_err().code, code, "row {i}");
@@ -288,10 +303,14 @@ fn acceptance_crx6_slice2_tester_c13_origin_and_role_matrix() {
             }
             None => {
                 got.unwrap();
-                assert_eq!(hub.config().unwrap().fixed, new.fixed, "row {i}");
                 assert_eq!(
-                    config_file::load(dir.path()).unwrap().unwrap().fixed,
-                    new.fixed
+                    connector.config().unwrap().machines[0].fixed,
+                    new.machines[0].fixed,
+                    "row {i}"
+                );
+                assert_eq!(
+                    config_file::load(dir.path()).unwrap().unwrap().machines[0].fixed,
+                    new.machines[0].fixed
                 );
                 assert_eq!(lines(dir.path()), log + 1, "row {i} one admin.log line");
                 let last = std::fs::read_to_string(dir.path().join("admin.log"))
@@ -325,12 +344,12 @@ fn acceptance_crx6_slice2_tester_c13_maintenance_first_configuration() {
         (origin(ClientKind::Ctl, true), None),
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let hub = new_hub(dir.path());
-        hub.set_mode(HubMode::Maintenance(MaintenanceWindow {
+        let connector = new_hub(dir.path());
+        connector.set_mode(HubMode::Maintenance(MaintenanceWindow {
             opened: Instant::now(),
             length: Duration::from_mins(30),
         }));
-        let got = apply(&hub, parse(MILL), None, origin);
+        let got = apply(&connector, parse(MILL), None, origin);
         match want {
             Some(code) => {
                 assert_eq!(got.unwrap_err().code, code, "{origin:?}");
@@ -340,8 +359,8 @@ fn acceptance_crx6_slice2_tester_c13_maintenance_first_configuration() {
                 );
             }
             None => {
-                assert!(got.unwrap().is_some(), "token for the first owner");
-                assert!(config_file::load(dir.path()).unwrap().unwrap().fixed);
+                assert!(got.unwrap().token.is_some(), "token for the first owner");
+                assert!(config_file::load(dir.path()).unwrap().unwrap().machines[0].fixed);
             }
         }
     }
@@ -357,35 +376,38 @@ fn acceptance_crx6_slice2_tester_wire_app_owner_and_the_mark() {
     let Message::Config { config } = owner.request(&Message::GetConfig, deadline()).unwrap() else {
         panic!("GetConfig");
     };
-    assert!(!config.fixed);
+    assert!(!config.machines[0].fixed);
     // An app on the connector's own computer cannot set the mark.
     let mut marked = config.clone();
-    marked.fixed = true;
-    let got = s.apply(&mut owner, marked.with_needed_format());
+    marked.machines[0].fixed = true;
+    let got = s.apply(&mut owner, marked);
     assert_eq!(code_of(&got), Some(ErrorCode::LockedAtConnector), "{got:?}");
     assert!(!s.file("connector.toml").contains("fixed"));
     // Nothing changes without the mark: a plain edit applies.
     let mut plain = config.clone();
-    plain.require_home = !config.require_home;
+    plain.machines[0].require_home = !config.machines[0].require_home;
     assert_eq!(
         s.apply(&mut owner, plain),
-        Message::ConfigApplied { token: None }
+        Message::ConfigApplied {
+            token: None,
+            added: Vec::new(),
+        }
     );
 
-    // Mark the file by hand and read it back through a fresh hub-equivalent: the service re-reads
-    // only at start, so mark through the hub path of the matrix above; here only the unmarked
+    // Mark the file by hand and read it back through a fresh connector-equivalent: the service re-reads
+    // only at start, so mark through the connector path of the matrix above; here only the unmarked
     // wire is tested.
     let mut member_mark = config;
-    member_mark.fixed = true;
+    member_mark.machines[0].fixed = true;
     let (_t, mut member) = s.pair(&mut owner, "phone", Role::Member);
-    let got = s.apply(&mut member, member_mark.with_needed_format());
+    let got = s.apply(&mut member, member_mark);
     assert_eq!(code_of(&got), Some(ErrorCode::OwnerRequired), "{got:?}");
 }
 
 /// Criterion 16: a file with a newer format, or any key a newer connector wrote, is refused.
 #[test]
 fn acceptance_crx6_slice2_tester_c16_newer_format_refused_and_old_files_unchanged() {
-    let err = config_file::parse(&MILL.replace("format = 10", "format = 12")).unwrap_err();
+    let err = config_file::parse(&MILL.replace("format = 10", "format = 13")).unwrap_err();
     assert!(err.to_string().contains("newer version"), "{err}");
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/config");
     let mut nines = 0;
@@ -400,12 +422,11 @@ fn acceptance_crx6_slice2_tester_c16_newer_format_refused_and_old_files_unchange
         }
         nines += 1;
         let config = parse(&text);
-        assert!(!config.fixed);
-        assert_eq!(config.needed_format(), 9, "{path:?}");
+        assert!(!config.machines[0].fixed);
         let out = tempfile::tempdir().unwrap();
         config_file::store(out.path(), &config).unwrap();
         let written = std::fs::read_to_string(out.path().join(config_file::CONFIG_FILE)).unwrap();
-        assert!(written.contains("format = 9\n"), "{path:?}");
+        assert!(written.contains("format = 12\n"), "{path:?}");
         assert!(!written.contains("fixed"), "{path:?}");
         // Idempotent through the same writer.
         assert_eq!(parse(&written), config);

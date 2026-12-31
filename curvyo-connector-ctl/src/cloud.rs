@@ -129,7 +129,12 @@ struct Seen {
 }
 
 /// The text and exit of an `EnrolFailed`.
-fn failure(reason: EnrolFailure, seen: &Seen, cloud: Option<&Message>) -> CtlError {
+fn failure(
+    reason: EnrolFailure,
+    busy: &[String],
+    seen: &Seen,
+    cloud: Option<&Message>,
+) -> CtlError {
     let Seen { who, host, device } = seen;
     match reason {
         EnrolFailure::Expired => CtlError::refused("The code expired. Nothing was enrolled."),
@@ -143,7 +148,13 @@ fn failure(reason: EnrolFailure, seen: &Seen, cloud: Option<&Message>) -> CtlErr
         EnrolFailure::Unreachable | EnrolFailure::Cancelled => CtlError::refused(format!(
             "Lost the connection to {host}. Nothing was enrolled."
         )),
-        EnrolFailure::JobRunning => CtlError::refused(format!("{who} refused: a job is running")),
+        EnrolFailure::JobRunning if busy.is_empty() => {
+            CtlError::refused(format!("{who} refused: a job is running"))
+        }
+        EnrolFailure::JobRunning => CtlError::refused(format!(
+            "{who} refused: a job is running on {}",
+            busy.join(", ")
+        )),
         EnrolFailure::NotEncrypted => CtlError::usage(NOT_ENCRYPTED_TEXT),
         EnrolFailure::CloudTooOld => CtlError::refused(format!(
             "{host} must be updated for machines. Nothing was enrolled."
@@ -239,11 +250,11 @@ pub fn enrol(
                 };
                 return Ok(());
             }
-            Message::EnrolFailed { reason } => {
+            Message::EnrolFailed { reason, busy } => {
                 let cloud = (reason == EnrolFailure::AlreadyEnrolled)
                     .then(|| ask(&mut owner.connection))
                     .flatten();
-                return Err(failure(reason, &seen, cloud.as_ref()));
+                return Err(failure(reason, &busy, &seen, cloud.as_ref()));
             }
             Message::Error { code, .. } => {
                 return Err(refusal(code, &seen.who, &owner.connection.greeting.version));
@@ -325,7 +336,7 @@ mod tests {
             host: "cloud.example.org".into(),
             device: Some("Marc's laptop".into()),
         };
-        let text = |r| failure(r, &seen, None).to_string();
+        let text = |r| failure(r, &[], &seen, None).to_string();
         assert_eq!(
             text(EnrolFailure::Expired),
             "The code expired. Nothing was enrolled."
@@ -346,6 +357,11 @@ mod tests {
             text(EnrolFailure::JobRunning),
             "Laser PC refused: a job is running"
         );
+        let busy = ["Laser".to_owned(), "Router".to_owned()];
+        assert_eq!(
+            failure(EnrolFailure::JobRunning, &busy, &seen, None).to_string(),
+            "Laser PC refused: a job is running on Laser, Router"
+        );
         let cloud = Message::Cloud {
             url: Some("wss://cloud.example.org".into()),
             room_short: None,
@@ -353,7 +369,7 @@ mod tests {
             state: CloudState::Linked,
             since: None,
         };
-        let already = failure(EnrolFailure::AlreadyEnrolled, &seen, Some(&cloud));
+        let already = failure(EnrolFailure::AlreadyEnrolled, &[], &seen, Some(&cloud));
         assert_eq!(already.exit_code(), 2);
         assert_eq!(
             already.to_string(),
@@ -361,7 +377,7 @@ mod tests {
              move it; that binding ends."
         );
         assert_eq!(
-            failure(EnrolFailure::NotEncrypted, &seen, None).exit_code(),
+            failure(EnrolFailure::NotEncrypted, &[], &seen, None).exit_code(),
             2
         );
     }

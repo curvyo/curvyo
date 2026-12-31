@@ -5,21 +5,22 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use curvyo_connector_core::addon::{
-    AddonConfig, AddonEntry, AddonFailure, EndResult, FailureAction, HookEvent, PinValue,
-    environment, on_failure, values_before,
+    AddonConfig, AddonEntry, AddonFailure, FailureAction, HookEvent, PinValue, on_failure,
+    values_before,
 };
 use curvyo_connector_core::{ErrorCode, Message, Peer, Role, State};
 
 use super::{Hub, Inner, Refused};
 use crate::admin_log::AdminEvent;
 use crate::grbl::stream::AddonWait;
-use crate::hooks::{HookFolders, Reply, Request, Runner, Unusable, call, sha256_hex};
+use crate::hooks::{HookFolders, Reply, Request, Runner, Unusable};
 
 mod held;
 pub(super) mod outputs;
+mod setup;
 
 /// The host's own name in the logs.
 const CONNECTOR: &str = "connector";
@@ -136,156 +137,6 @@ impl AddonState {
 }
 
 impl Hub {
-    /// Sets hooks up (`--hooks-dir` or the default folders) with calls killed after `limit`, and
-    /// reads the configured add-ons.
-    pub fn set_hooks(&self, folders: HookFolders, limit: Duration) {
-        let mut inner = self.lock();
-        inner.addons.folders = Some(folders);
-        inner.addons.runner = Some(Runner::new(limit));
-        Self::read_addons(&mut inner);
-    }
-
-    /// At the connector's start, before connections: one `admin.log` line per configured hook
-    /// (name, path, SHA-256, or why it cannot run), then `end stopped` to every usable add-on, a
-    /// pump left on by a crash is turned off (criteria 54, 55). Blocks up to `limit` per add-on.
-    pub fn start_hooks(&self, limit: Duration) {
-        let calls: Vec<Request> = {
-            let mut inner = self.lock();
-            for entry in &inner.addons.entries {
-                self.log_hook(&inner, CONNECTOR, entry);
-            }
-            let ids: Vec<String> = inner.addons.running_ids();
-            let ends = ids
-                .iter()
-                .filter_map(|id| inner.addons.request(id, HookEvent::End(EndResult::Stopped)));
-            let mut calls: Vec<Request> = ends.collect();
-            calls.extend(Self::safe_calls(&mut inner));
-            calls
-        };
-        for request in calls {
-            let env = environment(request.event, &request.addon);
-            let outcome = call(&request.path, &env, limit);
-            if let Err(cause) = outcome.result {
-                let mut inner = self.lock();
-                let detail = format!("{} {}", request.event.name(), cause.text());
-                let id = request.addon.id.clone();
-                if request.event == HookEvent::Start {
-                    // a failed start leaves the add-on unstarted: a hand switch starts it again
-                    inner.addons.outputs.parked.retain(|s| *s != id);
-                }
-                self.append_admin(&inner, CONNECTOR, &AdminEvent::HookFailed { id, detail });
-            }
-        }
-    }
-
-    /// One `admin.log` line for `entry`'s hook: name, path and SHA-256, or why it cannot run.
-    fn log_hook(&self, inner: &Inner, by: &str, entry: &Entry) {
-        let hook = &entry.config.hook;
-        let detail = match &entry.path {
-            Ok(path) => match sha256_hex(path) {
-                Ok(sha256) => format!("{hook} {} sha256={sha256}", path.display()),
-                Err(e) => format!("{hook} {} sha256 unreadable: {e}", path.display()),
-            },
-            Err(unusable) => format!("{hook} {}", unusable.cause()),
-        };
-        let id = entry.config.id.clone();
-        self.append_admin(inner, by, &AdminEvent::Hook { id, detail });
-    }
-
-    /// After an accepted configuration: reads the add-ons again and writes the `admin.log` hook
-    /// line of every add-on added or changed by it (R7).
-    pub(super) fn read_addons_logged(&self, inner: &mut Inner, by: &str) {
-        let before: Vec<AddonConfig> = inner
-            .addons
-            .entries
-            .iter()
-            .map(|e| e.config.clone())
-            .collect();
-        Self::read_addons(inner);
-        for entry in &inner.addons.entries {
-            if !before.contains(&entry.config) {
-                self.log_hook(inner, by, entry);
-            }
-        }
-    }
-
-    /// Reads the configured add-ons again and checks their hooks (at start, after an accepted
-    /// configuration, before each job's `start`).
-    pub(super) fn read_addons(inner: &mut Inner) {
-        let configs = match &inner.mode {
-            super::HubMode::Configured(config) => config.addons.clone(),
-            _ => Vec::new(),
-        };
-        Self::tell_machine_addons(inner);
-        let state = &mut inner.addons;
-        let Some(folders) = &state.folders else {
-            state.entries.clear();
-            // no hook runs: every add-on is as good as missing for a job's hook outputs
-            let missing = configs
-                .iter()
-                .map(|c| (c.id.clone(), "missing".to_owned()))
-                .collect();
-            inner.machine.set_unavailable(missing);
-            return;
-        };
-        let entries: Vec<Entry> = configs
-            .into_iter()
-            .map(|config| {
-                let failure = state
-                    .entries
-                    .iter()
-                    .find(|e| e.config == config)
-                    .and_then(|e| e.failure.clone());
-                Entry {
-                    path: folders.resolve(&config.hook),
-                    config,
-                    failure,
-                }
-            })
-            .collect();
-        let changed = entries.len() != state.entries.len()
-            || entries
-                .iter()
-                .zip(&state.entries)
-                .any(|(a, b)| a.config != b.config || a.path != b.path);
-        state.entries = entries;
-        // what a job's hook outputs are checked against: the hook's path, not a failed call
-        let unavailable = state
-            .entries
-            .iter()
-            .filter_map(|e| {
-                Some((
-                    e.config.id.clone(),
-                    e.path.as_ref().err()?.cause().to_owned(),
-                ))
-            })
-            .collect();
-        inner.machine.set_unavailable(unavailable);
-        if changed {
-            state.push();
-        }
-    }
-
-    /// The hooks an `ApplyConfig` names, checked in the hook folders: an unknown or unsafe hook
-    /// is refused naming its field (ADR gy9m R1).
-    pub(super) fn check_hooks(inner: &Inner, addons: &[AddonConfig]) -> Result<(), Refused> {
-        let system = HookFolders::system();
-        let folders = inner.addons.folders.as_ref().unwrap_or(&system);
-        for (index, addon) in addons.iter().enumerate() {
-            if let Err(unusable) = folders.resolve(&addon.hook) {
-                return Err(Refused {
-                    code: ErrorCode::InvalidConfig,
-                    text: format!(
-                        "addons[{index}].hook: {} is not installed or not safe ({})",
-                        addon.hook,
-                        unusable.cause()
-                    ),
-                });
-            }
-        }
-        Ok(())
-    }
-
     /// `Addons` and the receiver of every change after (`GetAddons`).
     pub fn subscribe_addons(&self) -> (Message, Receiver<Message>) {
         let mut inner = self.lock();
@@ -314,7 +165,8 @@ impl Hub {
             inner.addons.resume_by = None;
             inner.addons.queue.clear();
             for id in inner.addons.running_ids_all() {
-                self.append_admin(inner, &peer.name, &AdminEvent::AddonSkipped { id });
+                self.common
+                    .append_admin(&peer.name, &AdminEvent::AddonSkipped { id });
             }
             Self::tell_ids(inner);
             if inner.addons.serving.take().is_some()
@@ -490,8 +342,7 @@ impl Hub {
             entry.failure = Some(cause.clone());
         }
         let detail = format!("{} {cause}", event.name());
-        self.append_admin(
-            inner,
+        self.common.append_admin(
             CONNECTOR,
             &AdminEvent::HookFailed {
                 id: id.clone(),

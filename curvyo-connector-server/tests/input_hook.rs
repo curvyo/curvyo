@@ -18,7 +18,8 @@ use std::time::{Duration, Instant};
 
 use curvyo_connector_core::virtual_grbl::{GrblSettings, VirtualGrbl};
 use curvyo_connector_core::{
-    ClientKind, ConnectorConfig, ControllerConfig, InputConfig, LogLevel, Message, State,
+    ClientKind, ConnectorConfig, ConnectorMachine, ControllerConfig, InputConfig, LogLevel,
+    Message, State,
 };
 use curvyo_connector_io::client::{CONNECT_TIMEOUT, Connection, connect, open_paired_as};
 use curvyo_connector_io::hooks::{HOOK_TIMEOUT, HookFolders};
@@ -225,6 +226,7 @@ fn rig() -> Rig {
 
 /// The connector with its input hook; with a FIFO the hook reads it, without one it scans the
 /// device files like on the machine (the nightly test).
+#[allow(clippy::too_many_lines)] // one scenario, grown by the machine list
 pub fn rig_with(use_fifo: bool) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let state = dir.path().join("state");
@@ -258,29 +260,32 @@ pub fn rig_with(use_fifo: bool) -> Rig {
     };
     let server = RunningServer::start_service(&config).unwrap();
     let wanted = ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "workshop-pi".into(),
+            require_home: false,
+            fixed: false,
+            controller: ControllerConfig::GrblTcp {
+                host: "127.0.0.1".into(),
+                port: u32::from(machine.port),
+                spindle: false,
+                homing_timeout_s: 120,
+            },
+            addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
+            inputs: vec![InputConfig {
+                id: "dial".into(),
+                hook: "jog-input".into(),
+                args: vec![2],
+            }],
+        }],
         format: 1,
         name: "workshop-pi".into(),
         owner: None,
         listen: None,
-        require_home: false,
         log_level: LogLevel::Info,
         advertise: false,
-        controller: ControllerConfig::GrblTcp {
-            host: "127.0.0.1".into(),
-            port: u32::from(machine.port),
-            spindle: false,
-            homing_timeout_s: 120,
-        },
-        addons: Vec::new(),
-        locks: std::collections::BTreeMap::new(),
-        inputs: vec![InputConfig {
-            id: "dial".into(),
-            hook: "jog-input".into(),
-            args: vec![2],
-        }],
-        fixed: false,
-    }
-    .with_needed_format();
+    };
     let mut first = connect(
         &server.addr().to_string(),
         PinMode::Capture,
@@ -296,7 +301,10 @@ pub fn rig_with(use_fifo: bool) -> Rig {
             Instant::now() + WAIT,
         )
         .unwrap();
-    let Message::ConfigApplied { token: Some(token) } = applied else {
+    let Message::ConfigApplied {
+        token: Some(token), ..
+    } = applied
+    else {
         panic!("{applied:?}");
     };
     let rig = Rig {

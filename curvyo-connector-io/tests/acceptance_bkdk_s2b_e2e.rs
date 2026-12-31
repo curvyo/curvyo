@@ -14,7 +14,8 @@ use std::time::{Duration, Instant};
 use curvyo_connector_core::addon::{AddonConfig, PinValue};
 use curvyo_connector_core::virtual_grbl::{GrblSettings, VirtualGrbl};
 use curvyo_connector_core::{
-    ConnectorConfig, ControllerConfig, Dialect, JobKind, JobMode, Message, Peer, Role, State, Uuid,
+    ConnectorConfig, ConnectorMachine, ControllerConfig, Dialect, JobKind, JobMode, Message, Peer,
+    Role, State, Uuid,
 };
 use curvyo_connector_io::grbl::Timing;
 use curvyo_connector_io::hooks::HookFolders;
@@ -79,7 +80,11 @@ fn owner() -> Peer {
 
 fn rig(machine_config: &str, hal: bool, laser: bool, hook: &str) -> Rig {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("machine-config.json"), machine_config).unwrap();
+    std::fs::write(
+        curvyo_connector_io::machine_dir::path_of(dir.path(), "machine-config.json"),
+        machine_config,
+    )
+    .unwrap();
     let hooks = tempfile::tempdir().unwrap();
     for name in ["record", "flaky", "fail"] {
         let to = hooks.path().join(name);
@@ -108,29 +113,33 @@ fn rig(machine_config: &str, hal: bool, laser: bool, hook: &str) -> Rig {
         started,
     );
     hub.set_mode(HubMode::Configured(Box::new(ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "Workshop".into(),
+            require_home: false,
+            fixed: false,
+            controller: ControllerConfig::GrblSerial {
+                port: PORT.into(),
+                baud: 115_200,
+                spindle: !laser,
+                homing_timeout_s: 120,
+            },
+            addons: vec![AddonConfig {
+                id: "relay".into(),
+                kind: "switch".into(),
+                flow: false,
+                hook: hook.into(),
+                args: Vec::new(),
+            }],
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         format: 4,
         name: "Workshop".into(),
         owner: None,
         listen: None,
-        require_home: false,
         log_level: curvyo_connector_core::LogLevel::Info,
         advertise: true,
-        controller: ControllerConfig::GrblSerial {
-            port: PORT.into(),
-            baud: 115_200,
-            spindle: !laser,
-            homing_timeout_s: 120,
-        },
-        addons: vec![AddonConfig {
-            id: "relay".into(),
-            kind: "switch".into(),
-            flow: false,
-            hook: hook.into(),
-            args: Vec::new(),
-        }],
-        locks: std::collections::BTreeMap::new(),
-        inputs: Vec::new(),
-        fixed: false,
     })));
     hub.set_hooks(HookFolders::only(hooks.path(), dir.path()).unwrap(), LIMIT);
     hub.start_hooks(LIMIT);

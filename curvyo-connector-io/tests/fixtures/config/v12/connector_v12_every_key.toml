@@ -1,0 +1,35 @@
+format = 12
+name = "workshop"
+owner = "Marc"
+listen = "0.0.0.0:7447"
+log_level = "debug"
+advertise = false
+
+[[machines]]
+id = "11111111-1111-4111-8111-111111111111"
+name = "Laser"
+require_home = true
+fixed = true
+
+[machines.controller]
+kind = "grbl-serial"
+port = "/dev/ttyUSB0"
+baud = 115200
+spindle = true
+homing_timeout_s = 600
+
+[[machines.addons]]
+id = "air"
+kind = "air-pump"
+flow = true
+hook = "pwm-sysfs"
+args = [0, 0, 40000]
+
+[machines.locks."$110"]
+by = "Marc"
+at = "2026-12-13T14:05:00Z"
+
+[[machines.inputs]]
+id = "dial"
+hook = "jog-input"
+args = [2]

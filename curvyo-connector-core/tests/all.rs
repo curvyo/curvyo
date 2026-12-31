@@ -17,6 +17,8 @@ mod acceptance_0118_2d_tester;
 mod acceptance_0118_2e_tester;
 #[path = "acceptance_0132_tester.rs"]
 mod acceptance_0132_tester;
+#[path = "acceptance_0177_tester.rs"]
+mod acceptance_0177_tester;
 #[path = "acceptance_3q0n_s10a_tester.rs"]
 mod acceptance_3q0n_s10a_tester;
 #[path = "acceptance_3q0n_s10bc_tester.rs"]
@@ -91,12 +93,16 @@ mod change_safety_3q0n_s7;
 mod changer_member_resume_3q0n_s9;
 #[path = "chunk_assembly.rs"]
 mod chunk_assembly;
+#[path = "config_0177.rs"]
+mod config_0177;
 #[path = "confirming_machine.rs"]
 mod confirming_machine;
 #[path = "continue_job_x0k2.rs"]
 mod continue_job_x0k2;
 #[path = "duet_3q0n_s10c.rs"]
 mod duet_3q0n_s10c;
+#[path = "edit_0177.rs"]
+mod edit_0177;
 #[path = "end_reasons_yccg_d1.rs"]
 mod end_reasons_yccg_d1;
 #[path = "exit_after_job_yccg_d1.rs"]
@@ -179,6 +185,8 @@ mod machine_db_cac8;
 mod mill_pair_x0k2_slice8;
 #[path = "no_home_x0k2_slice4.rs"]
 mod no_home_x0k2_slice4;
+#[path = "one_decoder_0177.rs"]
+mod one_decoder_0177;
 #[path = "outputs_connector_bkdk.rs"]
 mod outputs_connector_bkdk;
 #[path = "owner_rule_0128.rs"]
@@ -265,6 +273,10 @@ mod acceptance_bkdk_s4_tester;
 mod bkdk_s4_fix2_continue_laser;
 #[path = "bkdk_s4_fix2_wire_additive.rs"]
 mod bkdk_s4_fix2_wire_additive;
+#[path = "envelope_0177.rs"]
+mod envelope_0177;
+#[path = "scope_0177.rs"]
+mod scope_0177;
 
 #[path = "acceptance_0140_tester.rs"]
 mod acceptance_0140_tester;

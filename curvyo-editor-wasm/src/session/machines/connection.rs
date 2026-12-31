@@ -20,61 +20,92 @@ impl Session {
         let address = clamp_address(address);
         let port = clamp_port(port);
         let baud = clamp_baud(baud)?;
-        let connection = Connection {
-            connector_address: address.value,
-            controller_port: port.value,
-            baud_rate: baud.value,
-        };
-        if self.manufacturing.plotter.find(id).is_some() {
-            self.set_plotter_connection(id, connection, now_ms);
-        } else if self.manufacturing.cnc.find(id).is_some() {
-            self.set_cnc_connection(id, connection, now_ms);
-        } else {
-            let machine = &mut self.manufacturing.machine;
-            if let Some(write) = machine.profiles.set_connection(id, connection, now_ms) {
-                machine.push_library_write(write);
-            }
-        }
+        let old = self.connection_of(id).unwrap_or_default();
+        self.write_connection(
+            id,
+            old.retyped(address.value, port.value, baud.value),
+            now_ms,
+        );
         address.notice.or(port.notice).or(baud.notice)
     }
 
-    /// The connection of the maker's plotter `id` (`specs/0159` criterion 92): the cutter record
-    /// is written again, no history step and no page follows it.
-    fn set_plotter_connection(&mut self, id: &str, connection: Connection, now_ms: i64) {
-        let plotter = &mut self.manufacturing.plotter;
-        let Some(mut record) = plotter.find(id).cloned() else {
-            return;
-        };
-        if record.values.connection == connection {
-            return;
+    /// The connection of the maker's machine `id` of any family with one; `None` for a built-in,
+    /// an embroidery machine and an unknown id.
+    pub(in crate::session) fn connection_of(&self, id: &str) -> Option<Connection> {
+        let m = &self.manufacturing;
+        if let Some(p) = m.plotter.find(id) {
+            Some(p.values.connection.clone())
+        } else if let Some(p) = m.cnc.find(id) {
+            Some(p.values.connection.clone())
+        } else {
+            let profiles = &m.machine.profiles;
+            profiles
+                .find(id)
+                .filter(|_| profiles.is_user(id))
+                .map(|p| p.connection.clone())
         }
-        record.values.connection = connection;
-        record.modified = now_ms;
-        let text = curvyo_cutter_core::write_record(&record);
-        plotter.put(record);
-        self.manufacturing.machine.queue(LibraryWrite::Write {
-            id: id.to_owned(),
-            text,
-        });
     }
 
-    /// The connection of the maker's CNC machine `id` (`specs/0161` criterion 100): the record is
-    /// written again, no history step and no page follows it.
-    fn set_cnc_connection(&mut self, id: &str, connection: Connection, now_ms: i64) {
-        let cnc = &mut self.manufacturing.cnc;
-        let Some(mut record) = cnc.find(id).cloned() else {
-            return;
-        };
-        if record.values.connection == connection {
-            return;
+    /// The maker's machines of every family with a connection: id and connector address.
+    pub(super) fn connected_profiles(&self) -> Vec<(String, String)> {
+        let m = &self.manufacturing;
+        let row = |id: &str, c: &Connection| (id.to_owned(), c.connector_address.clone());
+        let laser = m.machine.profiles.listed().into_iter();
+        laser
+            .filter(|p| !p.is_builtin())
+            .map(|p| row(&p.id, &p.connection))
+            .chain(
+                m.plotter
+                    .profiles
+                    .iter()
+                    .map(|p| row(&p.id, &p.values.connection)),
+            )
+            .chain(
+                m.cnc
+                    .profiles
+                    .iter()
+                    .map(|p| row(&p.id, &p.values.connection)),
+            )
+            .collect()
+    }
+
+    /// Writes the connection of the maker's machine `id`: the record again, no history step and
+    /// no page follows it (`specs/0159` criterion 92, `specs/0161` criterion 100). Whether it
+    /// changed.
+    pub(in crate::session) fn write_connection(
+        &mut self,
+        id: &str,
+        connection: Connection,
+        now_ms: i64,
+    ) -> bool {
+        if self.connection_of(id).is_none_or(|old| old == connection) {
+            return false;
         }
-        record.values.connection = connection;
-        record.modified = now_ms;
-        let text = crate::session::cnc::write_record(&record);
-        cnc.put(record);
-        self.manufacturing.machine.queue(LibraryWrite::Write {
+        let m = &mut self.manufacturing;
+        let text = if let Some(mut record) = m.plotter.find(id).cloned() {
+            record.values.connection = connection;
+            record.modified = now_ms;
+            let text = curvyo_cutter_core::write_record(&record);
+            m.plotter.put(record);
+            text
+        } else if let Some(mut record) = m.cnc.find(id).cloned() {
+            record.values.connection = connection;
+            record.modified = now_ms;
+            let text = crate::session::cnc::write_record(&record);
+            m.cnc.put(record);
+            text
+        } else {
+            let write = m.machine.profiles.set_connection(id, connection, now_ms);
+            let changed = write.is_some();
+            if let Some(write) = write {
+                m.machine.push_library_write(write);
+            }
+            return changed;
+        };
+        m.machine.queue(LibraryWrite::Write {
             id: id.to_owned(),
             text,
         });
+        true
     }
 }

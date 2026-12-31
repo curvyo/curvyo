@@ -4,12 +4,19 @@ use std::time::Instant;
 
 use curvyo_connector_core::{ArmChange, Peer};
 
-use super::{Session, Socket, send};
+use super::{MachinePart, Socket, send};
+use crate::hub::Origin;
 
-impl Session {
+impl MachinePart {
     /// An arm call of the logged-in `peer`; the origin is what its `Hello` and its address say.
-    pub(super) fn on_arm(&mut self, socket: &mut Socket, change: ArmChange, peer: &Peer) -> bool {
-        let answer = self.hub.jog_arm(change, peer, self.origin, Instant::now());
+    pub(super) fn on_arm(
+        &self,
+        socket: &mut Socket,
+        change: ArmChange,
+        peer: &Peer,
+        origin: Origin,
+    ) -> bool {
+        let answer = self.hub.jog_arm(change, peer, origin, Instant::now());
         send(socket, answer)
     }
 }

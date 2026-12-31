@@ -39,14 +39,8 @@ impl Hub {
     /// Tells the job machine the configured add-ons, which a laser job's air marker is checked
     /// against when the job is taken.
     pub(super) fn tell_machine_addons(inner: &mut Inner) {
-        let addons = match &inner.mode {
-            super::HubMode::Configured(config) => config
-                .addons
-                .iter()
-                .map(|a| (a.id.clone(), a.flow))
-                .collect(),
-            _ => Vec::new(),
-        };
+        let configured = inner.setup.as_ref().map_or(&[][..], |m| &m.addons);
+        let addons = configured.iter().map(|a| (a.id.clone(), a.flow)).collect();
         inner.machine.set_addons(addons);
     }
 }
@@ -124,7 +118,7 @@ impl Hub {
             Ok(done) => done,
             Err(refusal) => return refusal,
         };
-        if let Err(e) = record_store::write(&self.settings.state_dir, MACHINE_CONFIG, &text) {
+        if let Err(e) = record_store::write(&self.machine.path, MACHINE_CONFIG, &text) {
             let _ = inner.notices.send_at(
                 LogLevel::Error,
                 format!("Cannot store the machine config: {e}"),
@@ -134,8 +128,7 @@ impl Hub {
                 "The machine config was not stored.",
             )];
         }
-        self.append_admin(
-            &inner,
+        self.common.append_admin(
             &peer.name,
             &AdminEvent::MachineConfigSet {
                 base: held.base.clone(),
@@ -184,12 +177,11 @@ impl Hub {
 
     /// What a start found: a dropped `machine-config.json` is named in `admin.log`.
     pub(super) fn log_machine_config_restore(&self, dropped: Option<&str>) {
-        let Ok(inner) = self.inner.lock() else { return };
         if let Some(detail) = dropped {
             let event = AdminEvent::MachineConfigDropped {
                 detail: detail.to_owned(),
             };
-            self.append_admin(&inner, "", &event);
+            self.common.append_admin("", &event);
         }
     }
 }
@@ -198,7 +190,9 @@ impl Hub {
 mod tests {
     use std::time::Instant;
 
-    use super::super::{ControllerChoice, HubSettings, StartRule};
+    use curvyo_connector_core::StartRule;
+
+    use super::super::{ControllerChoice, HubSettings};
     use super::*;
 
     /// S1b-C6: a rebuilt machine (`ApplyConfig`, a controller change) still knows the stored file

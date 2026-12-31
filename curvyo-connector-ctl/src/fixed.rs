@@ -11,28 +11,42 @@ use crate::error::CtlError;
 ///
 /// # Errors
 /// The refusal in words: not an owner, not on the connector's host, a job in hand.
-pub fn fixed(ctx: &mut Context, connector: Option<&str>, on: bool) -> Result<String, CtlError> {
-    let mut owner = connect::owner(ctx, connector)?;
+pub fn fixed(
+    ctx: &mut Context,
+    connector: Option<&str>,
+    machine: Option<&str>,
+    on: bool,
+) -> Result<String, CtlError> {
+    let mut owner = connect::machine_owner(ctx, connector, machine)?;
     let who = owner.entry.name.clone();
+    let id = owner.connection.machine();
+    let subject = if owner.has_several() {
+        format!("{} on {who}", owner.machine_name())
+    } else {
+        who.clone()
+    };
     let Message::Config { mut config } =
         connect::call(&mut owner.connection, &Message::GetConfig, &who)?
     else {
         return Err(CtlError::refused(format!("{who} gave no configuration")));
     };
-    if config.fixed == on {
+    let Some(machine) = config.machines.iter_mut().find(|m| m.id == id) else {
+        return Err(CtlError::refused(format!("{who} has no such machine")));
+    };
+    if machine.fixed == on {
         let state = if on { "fixed" } else { "not fixed" };
-        return Ok(format!("{who} is {state} already.\n"));
+        return Ok(format!("{subject} is {state} already.\n"));
     }
-    config.fixed = on;
+    machine.fixed = on;
     let message = Message::ApplyConfig {
-        config: config.with_needed_format(),
+        config,
         client_name: ctx.client_name(),
     };
     match connect::request(&mut owner.connection, &message, &who)? {
         Message::ConfigApplied { .. } => Ok(if on {
-            format!("{who} is fixed to this machine.\n")
+            format!("{subject} is fixed to this machine.\n")
         } else {
-            format!("{who} is no longer fixed.\n")
+            format!("{subject} is no longer fixed.\n")
         }),
         Message::Error {
             code:

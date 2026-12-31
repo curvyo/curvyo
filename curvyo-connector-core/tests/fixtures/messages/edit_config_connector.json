@@ -1,0 +1,1 @@
+{"type":"EditConfig","edits":[{"edit":"connector","from":{"name":"workshop","log_level":"info","advertise":true},"to":{"name":"Laser PC","log_level":"info","advertise":true}}]}

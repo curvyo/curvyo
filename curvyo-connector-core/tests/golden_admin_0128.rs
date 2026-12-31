@@ -6,49 +6,58 @@ mod common;
 
 use common::{fixture, job_id};
 use curvyo_connector_core::{
-    ClientEntry, ConnectorConfig, ConnectorMode, ControllerConfig, ErrorCode, LogLevel, LogName,
-    Message, Progress, Role, Secret, State, decode, encode, refusal,
+    ClientEntry, ConnectorConfig, ConnectorMachine, ConnectorMode, ControllerConfig, ErrorCode,
+    LogLevel, LogName, Message, Progress, Role, Secret, State, decode, encode, refusal,
 };
 
 fn grbl() -> ConnectorConfig {
     ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "workshop-laser".into(),
+            require_home: false,
+            fixed: false,
+            controller: ControllerConfig::GrblSerial {
+                port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0".into(),
+                baud: 115_200,
+                spindle: false,
+                homing_timeout_s: 120,
+            },
+            addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         format: 1,
         name: "workshop-laser".into(),
         owner: Some("Marc's workshop".into()),
         listen: Some("0.0.0.0:7447".into()),
-        require_home: false,
         log_level: LogLevel::Info,
         advertise: true,
-        controller: ControllerConfig::GrblSerial {
-            port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0".into(),
-            baud: 115_200,
-            spindle: false,
-            homing_timeout_s: 120,
-        },
-        addons: Vec::new(),
-        locks: std::collections::BTreeMap::new(),
-        inputs: Vec::new(),
-        fixed: false,
     }
 }
 
 fn fake() -> ConnectorConfig {
     ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "workshop-laser".into(),
+            require_home: false,
+            fixed: false,
+            controller: ControllerConfig::Fake {
+                lines_per_second: 20,
+                alarm_at_line: Some(3),
+                spindle: false,
+            },
+            addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         format: 1,
         name: "workshop-laser".into(),
         owner: None,
         listen: None,
-        require_home: false,
         log_level: LogLevel::Info,
         advertise: true,
-        controller: ControllerConfig::Fake {
-            lines_per_second: 20,
-            alarm_at_line: Some(3),
-        },
-        addons: Vec::new(),
-        locks: std::collections::BTreeMap::new(),
-        inputs: Vec::new(),
-        fixed: false,
     }
 }
 
@@ -95,39 +104,30 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "welcome_maintenance",
             Message::Welcome {
-                formats: None,
                 connector_name: "workshop-pi".into(),
-                controller: None,
                 mode: Some(ConnectorMode::Maintenance { closes_in_s: 1680 }),
                 log_heads: None,
                 cloud: None,
-                frame: None,
             },
         ),
         (
             "welcome_configured",
             Message::Welcome {
-                formats: None,
                 connector_name: "workshop-laser".into(),
-                controller: None,
                 mode: Some(ConnectorMode::Configured {
                     owner: Some("Marc's workshop".into()),
                 }),
                 log_heads: None,
                 cloud: None,
-                frame: None,
             },
         ),
         (
             "welcome_foreground",
             Message::Welcome {
-                formats: None,
                 connector_name: "workshop-pi".into(),
-                controller: None,
                 mode: Some(ConnectorMode::Foreground),
                 log_heads: None,
                 cloud: None,
-                frame: None,
             },
         ),
         (
@@ -149,12 +149,16 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "config_applied",
             Message::ConfigApplied {
+                added: Vec::new(),
                 token: Some(Secret::new("ab".repeat(32))),
             },
         ),
         (
             "config_applied_no_token",
-            Message::ConfigApplied { token: None },
+            Message::ConfigApplied {
+                token: None,
+                added: Vec::new(),
+            },
         ),
         ("config", Message::Config { config: grbl() }),
         (
@@ -190,6 +194,7 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "log_lines",
             Message::LogLines {
+                log: curvyo_connector_core::LogName::Admin,
                 lines: vec!["2026-11-18T14:20:01Z\tunlocked\tLaptop\t\t".into()],
             },
         ),

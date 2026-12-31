@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::config_file::{CONFIG_FILE, sync_dir};
 use crate::identity::{self, IDENTITY_FILE, make_dir};
+use crate::machine_dir::{MACHINES_DIR, keep_records_only, mark_kept};
 use crate::record_store::KEPT;
 use crate::spki::SpkiHash;
 
@@ -66,10 +67,10 @@ pub fn lock(dir: &Path) -> Result<Lock, StateDirError> {
     }
 }
 
-/// Deletes everything in `dir` but the directory itself and the machine config
+/// Deletes everything in `dir` but the directory itself and the records of each machine: the machine config
 /// (`machine-config.json` survives a Reset, `specs/bkdk` S1b-C28, Frage 2xpa B, so the heights and
-/// safety values outlive a re-pairing): `connector.toml` first (a half-done wipe is maintenance
-/// mode), then the rest, `lock` last.
+/// safety values outlive a re-pairing): the records are marked, then `connector.toml` goes (from
+/// there on a half-done wipe is maintenance mode), then the rest with `removed/`, `lock` last.
 ///
 /// # Errors
 /// The first file that could not be deleted.
@@ -82,6 +83,7 @@ pub fn empty(dir: &Path) -> Result<(), StateDirError> {
             source,
         }),
     };
+    mark_kept(dir).map_err(io(dir))?;
     remove(&dir.join(CONFIG_FILE))?;
     let _ = sync_dir(dir);
     let entries = match std::fs::read_dir(dir) {
@@ -91,7 +93,10 @@ pub fn empty(dir: &Path) -> Result<(), StateDirError> {
     };
     for entry in entries.filter_map(Result::ok) {
         let path = entry.path();
-        if entry.file_name() == LOCK_FILE || KEPT.iter().any(|r| entry.file_name() == r.file) {
+        if entry.file_name() == LOCK_FILE
+            || entry.file_name() == MACHINES_DIR
+            || KEPT.iter().any(|r| entry.file_name() == r.file)
+        {
             continue;
         }
         if path.is_dir() {
@@ -100,6 +105,7 @@ pub fn empty(dir: &Path) -> Result<(), StateDirError> {
             remove(&path)?;
         }
     }
+    keep_records_only(dir).map_err(io(dir))?;
     remove(&dir.join(LOCK_FILE))?;
     let _ = sync_dir(dir);
     Ok(())

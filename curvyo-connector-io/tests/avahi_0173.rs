@@ -84,7 +84,7 @@ mod on_linux {
         assert_eq!(
             adds,
             [&format!(
-                "AddService workshop-laser|_curvyo-conn._tcp|{port}|txtvers=1,proto=1,name=workshop-laser"
+                "AddService workshop-laser|_curvyo-conn._tcp|{port}|txtvers=1,proto=2,name=workshop-laser"
             )]
         );
         assert_eq!(calls.iter().filter(|c| *c == "Commit").count(), 1);
@@ -201,7 +201,7 @@ mod on_linux {
         assert_eq!(
             last,
             &format!(
-                "AddService workshop-laser #2|_curvyo-conn._tcp|{port}|txtvers=1,proto=1,name=workshop-laser"
+                "AddService workshop-laser #2|_curvyo-conn._tcp|{port}|txtvers=1,proto=2,name=workshop-laser"
             )
         );
         assert!(calls.contains(&"Reset".to_owned()));
@@ -251,7 +251,7 @@ mod on_linux {
         assert_eq!(
             adds_of(&calls),
             [&format!(
-                "AddService workshop-pi|_curvyo-conn._tcp|{port}|txtvers=1,proto=1,name=workshop-pi,setup=open"
+                "AddService workshop-pi|_curvyo-conn._tcp|{port}|txtvers=1,proto=2,name=workshop-pi,setup=open"
             )]
         );
         assert!(lines_of(dir.path()).is_empty());
@@ -350,7 +350,7 @@ mod on_linux {
         assert_eq!(
             adds_of(&calls)[1],
             &format!(
-                "AddService workshop-laser|_curvyo-conn._tcp|{port}|txtvers=1,proto=1,name=workshop-laser"
+                "AddService workshop-laser|_curvyo-conn._tcp|{port}|txtvers=1,proto=2,name=workshop-laser"
             ),
             "criterion 21: no `setup` key once configured"
         );
@@ -423,7 +423,7 @@ mod on_linux {
         );
         let text = s.file("connector.toml");
         assert!(text.contains("advertise = false"), "{text}");
-        assert!(text.starts_with("format = 3\n"), "{text}");
+        assert!(text.starts_with("format = 12\n"), "{text}");
         let _ = deadline();
     }
 }

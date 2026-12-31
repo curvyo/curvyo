@@ -3,8 +3,10 @@
 //! the pages, a laser machine's connection and size offer, the Machine group's pick, reset and
 //! save, and a family row's field.
 
+use curvyo_connector_core::MachineKind;
 use wasm_bindgen::prelude::*;
 
+use crate::session::machines::add_mine::Listed;
 use crate::wasm_api::WasmSession;
 use crate::wasm_operations::node;
 
@@ -15,6 +17,11 @@ fn sixteen(random: &[u8]) -> [u8; 16] {
         *slot = *byte;
     }
     bytes
+}
+
+/// A JSON array of machine ids; a text that is none names no machine.
+fn machine_ids(json: &str) -> Vec<String> {
+    serde_json::from_str(json).unwrap_or_default()
 }
 
 #[allow(clippy::cast_possible_truncation)] // a Unix time in milliseconds
@@ -87,7 +94,7 @@ impl WasmSession {
         self.session.machine_config_keep(id, millis(now_ms))
     }
 
-    /// The config versions machine `id`'s connector reads (`Welcome.formats.config` as a JSON
+    /// The config versions machine `id`'s connector reads (`formats.config` of the machine in `Machines` as a JSON
     /// array; empty for format 1 only).
     pub fn machine_config_formats(&mut self, id: &str, answer: &str) {
         self.session.machine_config_formats(id, answer);
@@ -294,8 +301,69 @@ impl WasmSession {
             .unwrap_or_default()
     }
 
+    /// The connector of the profile `id` listed `machines` (a JSON array of ids): its only one is
+    /// written into every profile on it when none holds one yet (`specs/0177` criterion 41).
+    /// Whether a record was written.
+    pub fn take_only_machine(&mut self, id: &str, machines: &str, now_ms: f64) -> bool {
+        self.session
+            .take_only_machine(id, &machine_ids(machines), millis(now_ms))
+    }
+
+    /// The maker's pick of the machine `machine` on the connector of the profile `id`; empty for
+    /// none (`specs/0177` MM13). Whether the record changed.
+    pub fn set_connector_machine(&mut self, id: &str, machine: &str, now_ms: f64) -> bool {
+        self.session
+            .set_connector_machine(id, machine, millis(now_ms))
+    }
+
+    /// "Add to my machines" for the machine `id` that a connector at `address` (empty for one
+    /// reached by its room) lists as `name`, `kind` and `spindle`: one step (`specs/0177` MM18).
+    /// The new profile's id, empty when refused.
+    #[allow(clippy::too_many_arguments)] // the entry of the list, then what every Add takes
+    pub fn add_connector_machine(
+        &mut self,
+        id: &str,
+        name: &str,
+        kind: &str,
+        spindle: bool,
+        address: &str,
+        random: &[u8],
+        now_ms: f64,
+    ) -> String {
+        let listed = Listed {
+            id,
+            name,
+            kind: MachineKind::of(kind, spindle),
+        };
+        self.session
+            .add_connector_machine(&listed, address, sixteen(random), millis(now_ms))
+            .unwrap_or_default()
+    }
+
+    /// The connector on this computer started on `port` with `machines` (a JSON array of ids): the
+    /// profiles on it follow (`specs/0177` criterion 59). `old_port` is the one before when this
+    /// app changed it, 0 when it is not known. Whether a record was written.
+    pub fn follow_local_port(
+        &mut self,
+        port: u16,
+        old_port: u16,
+        machines: &str,
+        now_ms: f64,
+    ) -> bool {
+        let old = (old_port != 0).then_some(old_port);
+        self.session
+            .follow_local_port(port, old, &machine_ids(machines), millis(now_ms))
+    }
+
+    /// The profile `id` was paired again with a connector that lists `machines` (a JSON array of
+    /// ids); `new_key` when the connector shows another key than before (`specs/0177` MM13).
+    pub fn paired_again(&mut self, id: &str, new_key: bool, machines: &str, now_ms: f64) {
+        self.session
+            .paired_again(id, new_key, &machine_ids(machines), millis(now_ms));
+    }
+
     /// The block "Differs from machine" of the active page (`id` empty) or of machine `id`, from
-    /// the controller's settings as the connector reported them (`Welcome.controller.settings`
+    /// the controller's settings as the connector reported them (`controller.settings` in `Machines`
     /// as JSON): `{"reported":true,"rows":[{key,name,text,spoken}]}`, or `null` when there is
     /// nothing to show (`specs/cac8`).
     pub fn machine_differences_json(&self, id: &str, settings_json: &str) -> String {

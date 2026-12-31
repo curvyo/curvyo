@@ -214,6 +214,7 @@ fn hub(dir: &tempfile::TempDir, started: Instant) -> Hub {
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second: 20,
                 alarm_at_line: None,
+                spindle: false,
             }),
             require_local_start: false,
             connector_name: "Test".into(),

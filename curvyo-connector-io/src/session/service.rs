@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use curvyo_connector_core::{Message, Peer, legacy_form};
 
-use super::{Session, Socket, send};
+use super::{MachinePart, Socket, send};
 
 /// Whether a service call asks for the units form.
 fn asks_units(message: &Message) -> bool {
@@ -21,7 +21,7 @@ fn asks_units(message: &Message) -> bool {
     }
 }
 
-impl Session {
+impl MachinePart {
     /// `GetServiceTasks` and the four task calls of a logged-in client.
     pub(super) fn on_service(
         &mut self,

@@ -282,7 +282,7 @@ pub(super) fn build(model: &SettingsModel, link: &Link) -> PaneView {
                 locks::state_line(
                     &model.locks,
                     model.everything_locked(),
-                    link.connector.as_deref(),
+                    (link.connector.as_deref(), link.machine.as_deref()),
                 )
             })
             .flatten(),

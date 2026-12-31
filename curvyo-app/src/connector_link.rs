@@ -1,7 +1,9 @@
 //! What the connector commands answer: plain data for the webview, and the mapping from the
 //! client's errors. No Tauri here, so the tables are tested without a window.
 
-use curvyo_connector_core::{ConnectorMode, ControllerInfo, Message, RejectReason, Role};
+use curvyo_connector_core::{
+    ConnectorMode, ControllerInfo, MachineId, MachineSummary, Message, RejectReason, Role,
+};
 use curvyo_connector_io::client::ClientError;
 use curvyo_connector_io::frames::RefusalReason;
 use curvyo_connector_io::job_send::SendError;
@@ -36,6 +38,10 @@ pub(crate) enum LinkError {
     InMaintenance,
     /// The connector refused a call only an owner may make: this app is a member (A26).
     MemberOnly,
+    /// The profile holds no machine of the connector: nothing was sent (`specs/0177` criterion 41).
+    NoMachinePicked,
+    /// The connector no longer has the profile's machine (`specs/0177` criterion 21).
+    MachineRemoved,
     /// Anything else, as the one fixed text [`OTHER_TEXT`]; the detail goes to the log only.
     Other { message: String },
 }
@@ -66,6 +72,10 @@ impl From<ClientError> for LinkError {
             ClientError::NoLongerPaired => Self::NoLongerPaired,
             ClientError::ProtocolMismatch { connector } => Self::ProtocolMismatch { connector },
             ClientError::InMaintenance => Self::InMaintenance,
+            ClientError::NoMachinePicked => Self::NoMachinePicked,
+            ClientError::MachineRemoved => Self::MachineRemoved,
+            // It went between the list and the message.
+            ClientError::Protocol(code) if code == "UnknownMachine" => Self::MachineRemoved,
             other => Self::other(&other),
         }
     }
@@ -87,23 +97,29 @@ pub(crate) enum TestAnswer {
         protocol: u32,
         version: String,
         connector_name: String,
-        status: Box<Message>,
+        /// The connector's machines (`specs/0177` criterion 19).
+        machines: Vec<MachineSummary>,
+        /// The profile's machine as it stands; absent while `machine_error` says why.
+        status: Option<Box<Message>>,
+        /// `noMachinePicked` or `machineRemoved`: the connector answers, the profile has no
+        /// machine there.
+        machine_error: Option<LinkError>,
         /// This app's role, from `Authenticated` (`specs/0128` A26); absent from an older connector.
         role: Option<Role>,
         /// This app's name in the connector's client list.
         client_name: Option<String>,
         /// The connector's owner label ("Belongs to"), from `Welcome`.
         owner_label: Option<String>,
-        /// The canonical versions the connector reads (`Welcome.formats.canonical`); absent from
+        /// The canonical versions the connector reads (`formats.canonical` of the machine in `Machines`); absent from
         /// an older connector and from one whose controller takes no canonical job.
         canonical: Option<Vec<u32>>,
-        /// The machine config versions the connector reads (`Welcome.formats.config`); absent
+        /// The machine config versions the connector reads (`formats.config` of the machine in `Machines`); absent
         /// from a connector before bkdk slice 2, which reads format 1 only.
         config_formats: Option<Vec<u32>>,
-        /// Whether the connector loops a frame with its controller (`Welcome.frame.looped`,
-        /// ADR zc4t); `None` from an older connector, which sends no `Welcome.frame`.
+        /// Whether the connector loops a frame with its controller (`frame.looped` of the machine,
+        /// ADR zc4t); `None` from an older connector, which sends no `frame`.
         frame_loop: Option<bool>,
-        /// The connector's frame power cap in per mille of `$30` (`Welcome.frame`, `specs/0140`
+        /// The connector's frame power cap in per mille of `$30` (`frame` of the machine, `specs/0140`
         /// criterion 2): above 0 only where frame power may go out; `None` from an older one.
         frame_power_cap: Option<u16>,
     },
@@ -156,6 +172,10 @@ pub(crate) enum PairAnswer {
     Paired {
         connector_name: String,
         fingerprint: String,
+        /// The ids of the connector's machines, for the profile's pick (`specs/0177` MM13).
+        machines: Vec<MachineId>,
+        /// The connector shows another key than the pairing before: it was reset.
+        new_key: bool,
     },
     /// A wrong code (or another key in between).
     WrongCode { attempts_left: u8 },
@@ -419,6 +439,13 @@ mod tests {
                 ClientError::ProtocolMismatch { connector: 3 },
                 "protocolMismatch",
             ),
+            (ClientError::NoMachinePicked, "noMachinePicked"),
+            (ClientError::MachineRemoved, "machineRemoved"),
+            (
+                ClientError::Protocol("UnknownMachine".to_owned()),
+                "machineRemoved",
+            ),
+            (ClientError::Closed("x".to_owned()), "other"),
             (ClientError::Tls("x".to_owned()), "other"),
             (ClientError::Io("x".to_owned()), "other"),
         ];

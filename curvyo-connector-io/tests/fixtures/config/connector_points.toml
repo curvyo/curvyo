@@ -1,0 +1,12 @@
+format = 6
+name = "workshop-laser"
+
+[controller]
+kind = "fake"
+lines_per_second = 20
+
+[locks."$110"]
+
+[locks.G54]
+by = "Marc"
+at = "2026-12-16T09:30:00Z"

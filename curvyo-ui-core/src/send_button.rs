@@ -17,19 +17,25 @@ pub enum SendLink {
     NoLongerPaired,
     /// The pinned key does not match (`0064` Q8).
     KeyChanged,
+    /// Paired, and no machine of the connector is picked (`specs/0177` criterion 41).
+    NoMachine,
+    /// Paired, and the connector no longer has the picked machine (`specs/0177` criterion 21).
+    MachineRemoved,
     /// Paired; reachability is never guessed (S3).
     Paired,
 }
 
 impl SendLink {
     /// The link a spelling names (`browser`, `not_paired`, `no_longer_paired`, `key_changed`,
-    /// `paired`); anything else reads as not paired.
+    /// `no_machine`, `machine_removed`, `paired`); anything else reads as not paired.
     #[must_use]
     pub fn parse(spelling: &str) -> Self {
         match spelling {
             "browser" => Self::Browser,
             "no_longer_paired" => Self::NoLongerPaired,
             "key_changed" => Self::KeyChanged,
+            "no_machine" => Self::NoMachine,
+            "machine_removed" => Self::MachineRemoved,
             "paired" => Self::Paired,
             _ => Self::NotPaired,
         }
@@ -90,6 +96,10 @@ pub enum SendCause {
     NoLongerPaired,
     /// The pinned key changed.
     KeyChanged,
+    /// No machine of the connector is picked.
+    NoMachine,
+    /// The picked machine is gone.
+    MachineRemoved,
     /// A send is running.
     Sending,
     /// The job list is full (`specs/0132`).
@@ -137,6 +147,8 @@ pub fn send_button(
             SendLink::NotPaired => Some(SendCause::NotPaired),
             SendLink::NoLongerPaired => Some(SendCause::NoLongerPaired),
             SendLink::KeyChanged => Some(SendCause::KeyChanged),
+            SendLink::NoMachine => Some(SendCause::NoMachine),
+            SendLink::MachineRemoved => Some(SendCause::MachineRemoved),
             SendLink::Browser | SendLink::Paired if sending => Some(SendCause::Sending),
             SendLink::Browser | SendLink::Paired => {
                 (machine == SendMachine::Full).then_some(SendCause::ListFull)

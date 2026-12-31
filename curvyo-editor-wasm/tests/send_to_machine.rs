@@ -48,7 +48,11 @@ impl Rig {
     }
 
     fn log(&self) -> String {
-        std::fs::read_to_string(self.dir.path().join("jobs.log")).unwrap_or_default()
+        std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+            self.dir.path(),
+            "jobs.log",
+        ))
+        .unwrap_or_default()
     }
 
     fn open(&self) -> (Connection, Message) {
@@ -70,6 +74,7 @@ fn rig() -> Rig {
         controller: ControllerChoice::Fake(FakeSettings {
             lines_per_second: 200,
             alarm_at_line: None,
+            spindle: false,
         }),
         require_local_start: false,
         connector_name: "Workshop".to_owned(),

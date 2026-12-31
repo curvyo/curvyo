@@ -57,7 +57,7 @@ pub fn job_texts(
 /// What Send job... does with the picked file's `text` (`specs/bkdk` S1b-C30, S1b-C31), as JSON:
 /// `{"kind":"plain"}` for a file that is not canonical, `{"kind":"canonical"}` for one the
 /// connector reads, and `{"kind":"refused","text":...}` with the app's own words for one it does
-/// not. `canonical` is the connector's `Welcome.formats.canonical` as a JSON array of versions,
+/// not. `canonical` is the connector's `formats.canonical` of the machine in `Machines` as a JSON array of versions,
 /// `""` when the connector named none.
 #[must_use]
 pub fn file_check(text: &str, canonical: &str) -> String {

@@ -13,7 +13,10 @@ use nusb::io::{EndpointRead, EndpointWrite};
 use nusb::transfer::{Bulk, Direction, In, Out};
 use nusb::{DeviceInfo, MaybeFuture as _};
 
-use crate::hub::{Hub, UsbSettings};
+use curvyo_connector_core::DeviceKey;
+
+use crate::claims::Claim;
+use crate::hub::{Hub, UsbSettings, guarded};
 
 /// How long a read waits for bytes: how often the thread turns.
 const READ_TIMEOUT: Duration = Duration::from_millis(10);
@@ -58,12 +61,13 @@ pub fn wanted(settings: &UsbSettings, ids: (u16, u16)) -> bool {
 
 struct Open {
     name: String,
+    _claim: Claim,
     reader: EndpointRead<Bulk>,
     writer: EndpointWrite<Bulk>,
 }
 
 /// Finds, opens and claims the cutter; `Ok(None)` when none is attached.
-fn open(settings: &UsbSettings) -> Result<Option<Open>, String> {
+fn open(hub: &Hub, settings: &UsbSettings) -> Result<Option<Open>, String> {
     let found: Option<DeviceInfo> = nusb::list_devices()
         .wait()
         .map_err(|e| e.to_string())?
@@ -72,6 +76,9 @@ fn open(settings: &UsbSettings) -> Result<Option<Open>, String> {
         return Ok(None);
     };
     let name = format!("{:04x}:{:04x}", info.vendor_id(), info.product_id());
+    let taken = hub
+        .claim(DeviceKey::Usb(Some(name.clone())))
+        .map_err(|by| format!("Used by {by}"))?;
     let claim = |e: nusb::Error| {
         let note = if cfg!(windows) { WINUSB_NOTE } else { "" };
         format!("Cannot claim the cutter {name}: {e}. {note}")
@@ -110,6 +117,7 @@ fn open(settings: &UsbSettings) -> Result<Option<Open>, String> {
         .with_read_timeout(READ_TIMEOUT);
     Ok(Some(Open {
         name,
+        _claim: taken,
         reader,
         writer,
     }))
@@ -129,9 +137,13 @@ impl Link {
             std::thread::sleep(READ_TIMEOUT.min(self.next_try - now));
             return;
         }
+        if !self.hub.may_open(now) {
+            std::thread::sleep(READ_TIMEOUT);
+            return;
+        }
         self.next_try = now + self.settings.timing.retry;
         let link = self.settings.link_name();
-        match open(&self.settings) {
+        match open(&self.hub, &self.settings) {
             Ok(Some(open)) => {
                 self.last_problem = None;
                 self.hub.attach_usb(&self.settings, &open.name);
@@ -201,7 +213,13 @@ pub fn spawn(settings: UsbSettings, hub: Arc<Hub>, shutdown: Arc<AtomicBool>) ->
         };
         let mut buf = [0_u8; 256];
         while !shutdown.load(Ordering::Relaxed) {
-            link.turn(&mut buf);
+            if guarded(|| link.turn(&mut buf)).is_none() {
+                let now = Instant::now();
+                // A cutter takes no stop that needs no answer: the port closes.
+                link.hub.thread_failed(now);
+                link.open = None;
+                link.next_try = now + link.settings.timing.retry;
+            }
         }
     })
 }

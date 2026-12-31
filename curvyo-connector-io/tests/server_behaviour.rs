@@ -185,8 +185,19 @@ fn q9_the_state_directory_holds_a_hash_of_the_token_and_never_the_token() {
     assert!(clients.contains("Laptop"));
     assert!(clients.contains(&record.token.sha256_hex()));
     assert!(!clients.contains(record.token.to_hex().as_str()));
-    for entry in std::fs::read_dir(rig.dir.path()).unwrap() {
-        let entry = entry.unwrap();
+    let mut folders = vec![rig.dir.path().to_owned()];
+    let mut files = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let entry = entry.unwrap();
+            if entry.path().is_dir() {
+                folders.push(entry.path());
+            } else {
+                files.push(entry);
+            }
+        }
+    }
+    for entry in files {
         // Windows refuses to read the lock file the running connector holds; it is empty.
         if cfg!(windows) && entry.file_name() == "lock" {
             continue;

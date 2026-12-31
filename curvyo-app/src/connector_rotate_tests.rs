@@ -5,14 +5,15 @@
 use std::cell::RefCell;
 use std::time::Instant;
 
-use curvyo_connector_core::{ConnectorConfig, ControllerConfig, LogLevel, Message, Role};
-use curvyo_connector_io::client::{CONNECT_TIMEOUT, ClientError, connect, open_paired};
+use curvyo_connector_core::{
+    ConnectorConfig, ConnectorMachine, ControllerConfig, LogLevel, Message, Role,
+};
+use curvyo_connector_io::client::{CONNECT_TIMEOUT, connect, open_paired};
 use curvyo_connector_io::pin_verifier::PinMode;
-use curvyo_connector_io::record::PairingRecord;
 use curvyo_connector_io::server::{RunningServer, ServerTiming, ServiceConfig};
-use curvyo_connector_io::token::Token;
 
 use super::*;
+use crate::connector_dial::test_links::logged_in;
 
 fn deadline() -> Instant {
     Instant::now() + CONNECT_TIMEOUT
@@ -39,28 +40,36 @@ fn configured() -> (RunningServer, tempfile::TempDir, PairingRecord) {
         .request(
             &Message::ApplyConfig {
                 config: ConnectorConfig {
+                    machines: vec![ConnectorMachine {
+                        id: None,
+                        name: "Laser PC".into(),
+                        require_home: false,
+                        fixed: false,
+                        controller: ControllerConfig::Fake {
+                            lines_per_second: 20,
+                            alarm_at_line: None,
+                            spindle: false,
+                        },
+                        addons: Vec::new(),
+                        locks: std::collections::BTreeMap::new(),
+                        inputs: Vec::new(),
+                    }],
                     format: 1,
                     name: "Laser PC".into(),
                     owner: Some("Marc".into()),
                     listen: None,
-                    require_home: false,
                     log_level: LogLevel::Info,
                     advertise: false,
-                    controller: ControllerConfig::Fake {
-                        lines_per_second: 20,
-                        alarm_at_line: None,
-                    },
-                    addons: Vec::new(),
-                    locks: std::collections::BTreeMap::new(),
-                    inputs: Vec::new(),
-                    fixed: false,
                 },
                 client_name: "Laptop".into(),
             },
             deadline(),
         )
         .unwrap();
-    let Message::ConfigApplied { token: Some(token) } = answer else {
+    let Message::ConfigApplied {
+        token: Some(token), ..
+    } = answer
+    else {
         panic!("{answer:?}");
     };
     let record = PairingRecord {
@@ -102,7 +111,10 @@ fn d3_80_rotate_on_the_lan_keeps_the_new_pairing_and_names_who_must_pair_again()
     let keep = |r: &PairingRecord| {
         *kept.borrow_mut() = Some(PairingRecord::from_bytes(&r.to_bytes()).unwrap());
     };
-    let answer = rotate_record(&server.addr().to_string(), 0, &record, &keep);
+    let answer = rotate_record(
+        logged_in(&server.addr().to_string(), 0, &record, &keep),
+        &keep,
+    );
     let new_spki = server.spki();
     assert_ne!(new_spki, record.spki, "a new key");
     assert_eq!(
@@ -132,7 +144,10 @@ fn d3_80_a_member_is_refused_in_the_connectors_words_and_nothing_is_kept() {
     let member = pair(&server, &record, "Workshop PC", Role::Member);
     let kept = RefCell::new(0);
     let keep = |_: &PairingRecord| *kept.borrow_mut() += 1;
-    let answer = rotate_record(&server.addr().to_string(), 0, &member, &keep);
+    let answer = rotate_record(
+        logged_in(&server.addr().to_string(), 0, &member, &keep),
+        &keep,
+    );
     assert_eq!(
         answer,
         RotateAnswer::Refused {

@@ -61,16 +61,19 @@ fn s10c_c08_set_without_yes_prints_the_diff_and_with_yes_writes_after_a_backup()
         "{shown}"
     );
     assert_eq!(std::fs::read_to_string(&config).unwrap(), CONFIG_G);
-    assert!(!connector.dir.path().join("backups").exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(connector.dir.path(), "backups").exists());
     let done = marc.ok(&["settings", "set", "duet:M92.X=90", "--yes"]);
     assert!(done.contains("duet:M92.X: written"), "{done}");
     assert_eq!(
         std::fs::read_to_string(&config).unwrap(),
         CONFIG_G.replace("X80.00", "X90")
     );
-    let backups: Vec<_> = std::fs::read_dir(connector.dir.path().join("backups/router"))
-        .unwrap()
-        .collect();
+    let backups: Vec<_> = std::fs::read_dir(curvyo_connector_io::machine_dir::path_of(
+        connector.dir.path(),
+        "backups",
+    ))
+    .unwrap()
+    .collect();
     assert_eq!(backups.len(), 1);
     // The checksum line is held: refused in words, nothing written.
     let ran = marc.run(&["settings", "set", "duet:M203.X=100", "--yes"]);
@@ -97,5 +100,5 @@ fn s10c_c08_an_unchanged_row_outside_the_range_is_never_checked() {
     marc.ok(&["settings", "import", "-f", path, "--yes"]);
     marc.ok(&["settings", "set", "duet:M92.X=0", "--yes"]);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), OUT_OF_RANGE);
-    assert!(!connector.dir.path().join("backups").exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(connector.dir.path(), "backups").exists());
 }

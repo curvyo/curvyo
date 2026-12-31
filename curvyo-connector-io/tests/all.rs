@@ -33,6 +33,8 @@ mod acceptance_0140_tester;
 mod acceptance_0142_tester;
 #[path = "acceptance_0173_tester.rs"]
 mod acceptance_0173_tester;
+#[path = "acceptance_0177_tester.rs"]
+mod acceptance_0177_tester;
 #[path = "acceptance_3q0n_s10a_tester.rs"]
 mod acceptance_3q0n_s10a_tester;
 #[path = "acceptance_3q0n_s10bc_tester.rs"]
@@ -85,6 +87,8 @@ mod acceptance_x0k2_slice2_tester;
 mod acceptance_x0k2_slice4_tester;
 #[path = "acceptance_yccg_d_tester.rs"]
 mod acceptance_yccg_d_tester;
+#[path = "announce_0177.rs"]
+mod announce_0177;
 #[path = "avahi_0173.rs"]
 mod avahi_0173;
 #[path = "avahi_browse_0173.rs"]
@@ -257,6 +261,8 @@ mod points_hub_3q0n_s4c;
 mod probe_3q0n_s16;
 #[path = "probe_modal_3q0n_s16.rs"]
 mod probe_modal_3q0n_s16;
+#[path = "protocol_two_0177.rs"]
+mod protocol_two_0177;
 #[path = "require_home_notice_bkdk_s3j.rs"]
 mod require_home_notice_bkdk_s3j;
 #[path = "restart_hub.rs"]
@@ -339,3 +345,21 @@ mod acceptance_bkdk_s2b_tester;
 mod acceptance_bkdk_s4_c12_tester;
 #[path = "acceptance_cac8_s4_tester.rs"]
 mod acceptance_cac8_s4_tester;
+#[path = "client_machine_0177.rs"]
+mod client_machine_0177;
+#[path = "cloud_machines_0177.rs"]
+mod cloud_machines_0177;
+#[path = "local_edit_0177.rs"]
+mod local_edit_0177;
+#[path = "machine_set_0177.rs"]
+mod machine_set_0177;
+#[path = "machines_0177.rs"]
+mod machines_0177;
+#[path = "ports_0177.rs"]
+mod ports_0177;
+#[path = "review_0177.rs"]
+mod review_0177;
+#[path = "running_file_0177.rs"]
+mod running_file_0177;
+#[path = "state_dir_0177.rs"]
+mod state_dir_0177;

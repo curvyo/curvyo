@@ -55,7 +55,7 @@ fn admin_log(rig: &Rig) -> String {
     std::fs::read_to_string(rig.connector.dir.path().join("admin.log")).unwrap_or_default()
 }
 
-/// S6-C10, S6-C1: `hook add` enables the installed hook by name (format 7), a second is refused,
+/// S6-C10, S6-C1: `hook add` enables the installed hook by name (under its machine), a second is refused,
 /// one that is not installed is refused, `hook remove` takes it away.
 #[test]
 fn s6_c10_hook_add_and_remove() {
@@ -63,8 +63,8 @@ fn s6_c10_hook_add_and_remove() {
     let out = rig.marc.ok(&["hook", "add", "jog-input", "--arg", "2"]);
     assert!(out.contains("jog-input"), "{out}");
     let config = rig.marc.ok(&["get-config"]);
-    assert!(config.contains("format = 7"), "{config}");
-    assert!(config.contains("[[inputs]]"), "{config}");
+    assert!(config.contains("format = 12"), "{config}");
+    assert!(config.contains("[[machines.inputs]]"), "{config}");
     assert!(config.contains("hook = \"jog-input\""), "{config}");
     assert!(
         config.contains("args = [2]") || config.contains("args = [\n"),
@@ -93,12 +93,12 @@ fn s6_c10_hook_add_and_remove() {
         let ran = rig.marc.run(&line);
         assert_ne!(ran.code, 0, "{line:?}: {ran:?}");
     }
-    assert!(rig.marc.ok(&["get-config"]).contains("[[inputs]]"));
+    assert!(rig.marc.ok(&["get-config"]).contains("[[machines.inputs]]"));
     // Remove the unknown, then the real one.
     assert_ne!(rig.marc.run(&["hook", "remove", "nothere"]).code, 0);
     let out = rig.marc.ok(&["hook", "remove", "jog-input"]);
     assert!(out.contains("jog-input"), "{out}");
-    assert!(!rig.marc.ok(&["get-config"]).contains("[[inputs]]"));
+    assert!(!rig.marc.ok(&["get-config"]).contains("[[machines.inputs]]"));
     // After a remove a new one can be added again.
     rig.marc.ok(&["hook", "add", "jog-input", "--id", "dial"]);
     assert!(rig.marc.ok(&["get-config"]).contains("id = \"dial\""));

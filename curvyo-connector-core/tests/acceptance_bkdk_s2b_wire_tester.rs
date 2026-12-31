@@ -46,6 +46,6 @@ fn s2b_c13_set_output_keeps_its_shape() {
 
 #[test]
 fn s2b_c16_the_formats_stay() {
-    assert_eq!(curvyo_connector_core::CONFIG_FORMAT, 11);
+    assert_eq!(curvyo_connector_core::CONFIG_FORMAT, 12);
     assert_eq!(machine_formats_core::gcode::FORMAT_NEWEST, 2);
 }

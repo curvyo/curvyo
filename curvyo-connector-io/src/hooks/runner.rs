@@ -6,6 +6,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::Duration;
 
+use curvyo_connector_core::MachineId;
 use curvyo_connector_core::addon::{AddonConfig, HookEvent, environment};
 
 use super::spawn::{Outcome, call};
@@ -37,14 +38,14 @@ pub struct Runner {
 }
 
 impl Runner {
-    /// A runner thread whose calls are killed after `limit` ([`super::HOOK_TIMEOUT`] in the
+    /// A runner thread of `machine` whose calls are killed after `limit` ([`super::HOOK_TIMEOUT`] in the
     /// server).
     #[must_use]
-    pub fn new(limit: Duration) -> Self {
+    pub fn new(limit: Duration, machine: MachineId) -> Self {
         let (queue, calls) = channel::<(Request, Sender<Reply>)>();
         thread::spawn(move || {
             for (request, reply) in calls {
-                let env = environment(request.event, &request.addon);
+                let env = environment(request.event, &request.addon, machine);
                 let outcome = call(&request.path, &env, limit);
                 let _ = reply.send(Reply { request, outcome });
             }

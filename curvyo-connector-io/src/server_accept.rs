@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::hub::Hub;
+use crate::connector::Connector;
 use crate::session;
 use crate::slots::{SlotId, Slots};
 
@@ -46,10 +46,10 @@ impl Drop for Place {
 
 /// The listener's thread: one thread per accepted connection the slot table takes, until
 /// `shutdown`. A connection over a limit is closed at once, before TLS and before any byte. The
-/// TLS configuration is the hub's current one, so a rotation counts from the next accept.
+/// TLS configuration is the connector's current one, so a rotation counts from the next accept.
 pub(crate) fn spawn_acceptor(
     listener: TcpListener,
-    hub: Arc<Hub>,
+    connector: Arc<Connector>,
     shutdown: Arc<AtomicBool>,
 ) -> JoinHandle<()> {
     let slots = Arc::new(Mutex::new(Slots::new()));
@@ -69,10 +69,17 @@ pub(crate) fn spawn_acceptor(
                     if stream.set_nonblocking(false).is_err() {
                         continue;
                     }
-                    let Some(tls) = hub.tls() else { continue };
-                    let (hub, shutdown) = (Arc::clone(&hub), Arc::clone(&shutdown));
+                    let Some(tls) = connector.tls() else { continue };
+                    let (connector, shutdown) = (Arc::clone(&connector), Arc::clone(&shutdown));
                     std::thread::spawn(move || {
-                        session::serve_in(stream, peer.ip(), &tls, hub, &shutdown, Some(place));
+                        session::serve_in(
+                            stream,
+                            peer.ip(),
+                            &tls,
+                            connector,
+                            &shutdown,
+                            Some(place),
+                        );
                     });
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(20)),

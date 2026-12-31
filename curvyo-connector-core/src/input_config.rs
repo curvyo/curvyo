@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::addon::{MAX_HOOK_ARG, MAX_HOOK_ARGS, is_addon_id, is_hook_name};
 use crate::config::ConfigError;
+use crate::machine_id::MachineId;
 
 /// The most input hooks one machine has.
 pub const MAX_INPUTS: usize = 1;
@@ -38,6 +39,7 @@ pub fn input_environment(
     input: &InputConfig,
     connector: &str,
     pin: &str,
+    machine: MachineId,
 ) -> Vec<(&'static str, String)> {
     let args: Vec<String> = input.args.iter().map(u64::to_string).collect();
     vec![
@@ -51,6 +53,7 @@ pub fn input_environment(
         ("CURVYO_ARGS", args.join(" ")),
         ("CURVYO_CONNECTOR", connector.to_owned()),
         ("CURVYO_CONNECTOR_PIN", pin.to_owned()),
+        ("CURVYO_MACHINE", machine.to_string()),
     ]
 }
 
@@ -111,6 +114,7 @@ mod tests {
             &input("dial", "jog-input", vec![2, 7]),
             "127.0.0.1:7421",
             "ab",
+            MachineId::new(uuid::Uuid::from_u128(7)),
         );
         let names: Vec<&str> = env.iter().map(|(k, _)| *k).collect();
         assert_eq!(
@@ -122,7 +126,8 @@ mod tests {
                 "CURVYO_INPUT",
                 "CURVYO_ARGS",
                 "CURVYO_CONNECTOR",
-                "CURVYO_CONNECTOR_PIN"
+                "CURVYO_CONNECTOR_PIN",
+                "CURVYO_MACHINE"
             ]
         );
         assert_eq!(env[2].1, "input");
