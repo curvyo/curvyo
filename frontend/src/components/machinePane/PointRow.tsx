@@ -6,7 +6,7 @@ import { type ReactNode, useState } from "react";
 
 import { Tooltip } from "@/components/ui/tooltip";
 import { ARM_TRASH, ARM_ZONE } from "@/hooks/useDeleteArm";
-import { iconButtonClass, renameFieldClass } from "@/components/ui/looks";
+import { FIELD_LABEL, iconButtonClass, renameFieldClass } from "@/components/ui/looks";
 import { GLYPHS, LEADS } from "@/components/machinePane/pointGlyphs";
 import { addCause, parseMm } from "@/lib/machinePointsView";
 
@@ -186,10 +186,13 @@ export function AxisLine(props: { name: string; z: boolean; onSend: (pick: AxisP
   );
 }
 
-/** The add line of an own point (UX 7.7): name, X, Y and Z prefilled with the head's place. */
+/** The add line of an own point (UX 7.7): name, X, Y and Z prefilled with the head's place. With
+ * `twoLine` (a pane under 440px, `specs/0140-laser-positioning` LP12) the name fills line 1 and
+ * the fields, named inside their left edge, and the two cells sit on line 2 under it. */
 export function AddLine(props: {
   start: { name: string; x: string; y: string; z: string };
   z: boolean;
+  twoLine?: boolean;
   onKeep: (point: { name: string; x: number; y: number; z?: number }) => string | null;
   onCancel: () => void;
 }) {
@@ -205,15 +208,53 @@ export function AddLine(props: {
     const error = props.onKeep({ name: name.trim(), x: parseMm(x) ?? 0, y: parseMm(y) ?? 0, ...(zn === null ? {} : { z: zn }) });
     setRefusal(error);
   };
-  const field = (label: string, value: string, set: (v: string) => void) => (
+  const two = props.twoLine === true;
+  const field = (label: string, value: string, set: (v: string) => void) => {
+    const input = (
+      <input
+        type="text"
+        inputMode="decimal"
+        aria-label={label}
+        value={value}
+        onChange={(event) => set(event.target.value)}
+        className={renameFieldClass(value.trim() !== "" && parseMm(value) === null, `h-6 w-[88px] text-right text-xs ${two ? "pl-5" : ""}`)}
+      />
+    );
+    if (!two) return input;
+    return (
+      <span className="relative shrink-0">
+        <span aria-hidden className={FIELD_LABEL}>
+          {label}
+        </span>
+        {input}
+      </span>
+    );
+  };
+  const nameField = (
     <input
       type="text"
-      inputMode="decimal"
-      aria-label={label}
-      value={value}
-      onChange={(event) => set(event.target.value)}
-      className={renameFieldClass(value.trim() !== "" && parseMm(value) === null, "h-6 w-[88px] text-right text-xs")}
+      autoFocus
+      maxLength={64}
+      aria-label="Name"
+      value={name}
+      onFocus={(event) => event.currentTarget.select()}
+      onChange={(event) => setName(event.target.value)}
+      className={renameFieldClass(false, two ? "h-6 flex-1 text-sm" : "h-6 w-[140px] text-sm")}
     />
+  );
+  const lead = <span className="flex size-5 shrink-0 items-center justify-center text-[var(--toolbar-icon)]">{LEADS.own}</span>;
+  const rest = (
+    <>
+      {field("X", x, setX)}
+      {field("Y", y, setY)}
+      {props.z ? field("Z", z, setZ) : null}
+      <Cell label="Add point" cause={cause} onPress={keep}>
+        <Check size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+      </Cell>
+      <Cell label="Cancel" cause={null} onPress={props.onCancel}>
+        <X size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+      </Cell>
+    </>
   );
   return (
     <div
@@ -228,28 +269,23 @@ export function AddLine(props: {
           keep();
         }
       }}
-      className="flex flex-wrap items-center gap-1 py-1"
+      className={two ? "flex flex-col gap-1 py-1" : "flex flex-wrap items-center gap-1 py-1"}
     >
-      <span className="flex size-5 items-center justify-center text-[var(--toolbar-icon)]">{LEADS.own}</span>
-      <input
-        type="text"
-        autoFocus
-        maxLength={64}
-        aria-label="Name"
-        value={name}
-        onFocus={(event) => event.currentTarget.select()}
-        onChange={(event) => setName(event.target.value)}
-        className={renameFieldClass(false, "h-6 w-[140px] text-sm")}
-      />
-      {field("X", x, setX)}
-      {field("Y", y, setY)}
-      {props.z ? field("Z", z, setZ) : null}
-      <Cell label="Add point" cause={cause} onPress={keep}>
-        <Check size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
-      </Cell>
-      <Cell label="Cancel" cause={null} onPress={props.onCancel}>
-        <X size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
-      </Cell>
+      {two ? (
+        <>
+          <span className="flex items-center gap-1">
+            {lead}
+            {nameField}
+          </span>
+          <span className="flex items-center gap-1 pl-6">{rest}</span>
+        </>
+      ) : (
+        <>
+          {lead}
+          {nameField}
+          {rest}
+        </>
+      )}
       {refusal === null ? null : <span className="w-full text-xs text-[var(--destructive)]">{refusal}</span>}
     </div>
   );

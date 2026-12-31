@@ -1,5 +1,5 @@
 import { MapPin } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
 import { OutputPick } from "@/components/panel/OutputPick";
 import type { OutputApi } from "@/hooks/useOutput";
@@ -16,14 +16,16 @@ export const POINT_MISSING = "Point missing";
 export function StartPointPick({
   view,
   api,
+  openRequest,
   onReturnFocus,
 }: {
   view: StartPointView;
   api: OutputApi;
+  /** Counts up to open the pick from outside: the check "Start point is missing" (LP20). */
+  openRequest: number;
   onReturnFocus: () => void;
 }) {
   const button = useRef<HTMLButtonElement>(null);
-  const [request] = useState(0);
   const options = view.options.map((option, index) => ({
     id: String(index),
     name: option.name,
@@ -40,7 +42,7 @@ export function StartPointPick({
         valueText={picked === null || picked === undefined ? POINT_MISSING : picked.name}
         options={options}
         buttonRef={button}
-        openRequest={request}
+        openRequest={openRequest}
         onPick={(id) => api.setStartPoint(Number(id))}
         onReturnFocus={onReturnFocus}
         dataName="data-start-point-pick"

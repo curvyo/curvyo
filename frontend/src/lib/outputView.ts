@@ -44,6 +44,30 @@ export const ANCHOR_NAMES: Record<AnchorKey, string> = {
   bottom_right: "Bottom right",
 };
 
+/** The Anchor cell the focus moves to for `key` from cell `index` (LP23): the arrows by the 3 x 3
+ * layout without wrapping (`index` itself at an edge), Home the first and End the last; `null` for
+ * a key that is not the grid's. */
+export function anchorFocusTarget(index: number, key: string): number | null {
+  const col = index % 3;
+  const row = Math.floor(index / 3);
+  switch (key) {
+    case "ArrowLeft":
+      return col > 0 ? index - 1 : index;
+    case "ArrowRight":
+      return col < 2 ? index + 1 : index;
+    case "ArrowUp":
+      return row > 0 ? index - 3 : index;
+    case "ArrowDown":
+      return row < 2 ? index + 3 : index;
+    case "Home":
+      return 0;
+    case "End":
+      return ANCHOR_KEYS.length - 1;
+    default:
+      return null;
+  }
+}
+
 /** One point of the Start point pick; `note` is "Profile" or "Page". */
 export interface StartPointOption {
   name: string;
@@ -85,6 +109,12 @@ export interface StartView {
   point: StartPointView | null;
   /** The Anchor row for Stored point, User origin and Head position; else `null`. */
   anchor: AnchorView | null;
+}
+
+/** Which pick a check that names the Start pick opens (LP20): the point pick while Stored point's
+ * point is missing ("Start point is missing. Pick one above."), else the Start pick. */
+export function startCheckPick(start: Pick<StartView, "point"> | null): "point" | "start" {
+  return start?.point?.missing === true ? "point" : "start";
 }
 
 /** One material of the fixture jobs' pick. */

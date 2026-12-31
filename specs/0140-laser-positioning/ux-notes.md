@@ -31,7 +31,9 @@ state, default off, not saved, not synced, not a History step, no notice, lost o
 Greyed only when the connector does not announce the frame loop (an older connector without
 `Welcome.frame`, adrs P2): `aria-disabled`, 40 %, `aria-pressed="false"`, Tab stop kept,
 two-line tooltip "Loop" / **"Needs a newer connector"** (the `cac8` word), sr-only description;
-Frame keeps its one-shot frame. No other cause greys it (it moves nothing). Absent wherever the Frame row is absent: the browser build has no
+Frame keeps its one-shot frame. A connector whose controller does not loop (`Welcome.frame.looped`
+false: only GRBL laps, ADR zc4t decision 5) greys it the same way with **"Not for <controller>
+yet"** (built Proposal, kept by the UX review). No other cause greys it (it moves nothing). Absent wherever the Frame row is absent: the browser build has no
 Machine controls toolbar and no Frame row ("Needs the desktop app", criterion 7), so nothing
 extra is built for it. Present in member and owner apps (W35).
 
@@ -47,7 +49,7 @@ extra is built for it. Present in member and owner apps (W35).
 | Loop released while looping | not pressed at once | busy until the lap ends | **"Framing · last lap"** until the state leaves Framing | once, polite |
 | Stop, Pause, alarm | keeps its state | as built | as built (W38: no line after Stop) | as built |
 | Connection lost | keeps its state | greyed "Connection lost" | "Connection lost" as built | as built |
-| The connector refuses the frame power (`FramePower`, adrs P1) | keeps its state | enabled | the built failure line: **"Frame power refused: laser mode off, or above the controller's 5 % cap."** (`FramePower` does not say which); the GRBL driver's own refusal names its cause: "Frame power refused: above the controller's 5 % cap.", "Frame power refused: laser mode ($32=1) is off." or "Frame power refused: maximum S ($30) unknown." | once, alert |
+| The connector refuses the frame power (`FramePower`, adrs P1) | keeps its state | enabled | the built failure line: **"Frame power refused: laser mode ($32) is off, or $30 is unknown or below Max power."** (`FramePower` does not say which of its three causes; with Frame power at most 5 %, "above the cap" means the profile's Max power is above `$30`; UX review 2026-12-31); the GRBL driver's own refusal names its cause: "Frame power refused: above the controller's 5 % cap.", "Frame power refused: laser mode ($32=1) is off." or "Frame power refused: maximum S ($30) unknown." | once, alert |
 
 Pressing Loop while a one-shot frame runs changes nothing for that run; it applies to the next
 press. After a reconnect nothing restarts: a loop starts only from a Frame press (`0118`
@@ -83,19 +85,23 @@ built-in shows it as a plain line. Commit, clamp and notice rules of W60 word fo
 
 | Field | Control | Unit | Range, step | Accessible name | Default | History label |
 |---|---|---|---|---|---|---|
-| Frame power | number field | "%" | 0 to 5 (the cap of Frage pj7n A), one decimal | "Frame power (percent of max power)" | 0 | "Edit frame power" |
+| Frame power | number field | "%" | 0 to 5 (the cap of Frage pj7n A), one decimal | "Frame power, %" (as every Machines tab field, "<label>, <unit>"; UX review 2026-12-31) | 0 | "Edit frame power" |
 
 Clamp notices (Action notice under the field, status, 3 s): "Frame power limited to 5 %." /
 "Frame power limited to 0 %." / "Frame power rounded to 1.3 %.". With Frage pj7n B the cap and
 the notice read 10 %; with C there is no cap notice above 100 %. No hint text under the field.
 
 **LP9 Greyed by Laser mode.** While the copy's Laser mode is off: greyed in place exactly as W62
-(`aria-disabled`, 40 %, Tab stop and value kept, tooltip line 2 and sr-only description
-**"Laser mode is off"**). The frame then runs at 0 %, whatever the kept value.
+and its pulse siblings (the field becomes the plain 20px line "Frame power · 1 %", a Tab stop
+`role="group"` named "Frame power, 1 %", `aria-disabled`, 40 %, value kept, tooltip line 2 and
+sr-only description **"Laser mode is off"**). The frame then runs at 0 %, whatever the kept value.
 
 **LP10 What the maker sees above 0 %.** No warning line. The power is named where the frame is:
 the Frame button's tooltip reads **"Frame · laser 1.0 %"** (one line; with a cause it is the
-built two-line tooltip, the name "Frame" only) and its `aria-description` "Laser 1.0 %"; each
+built two-line tooltip, the name "Frame" only) and its `aria-description` "Laser 1.0 %"; a
+connector that takes no powered frame greys Frame (first cause after the built ones) with
+**"Frame power needs a newer connector"** (no `Welcome.frame`) or **"No frame power for
+<controller> yet"** (a cap of 0); each
 Framing state line ends with " · laser 1.0 %" (LP4). At 0 % everything reads as today.
 
 ## 3. Page points and the profile points (criteria 9, 10, 13, 15, 16; Frage wfxe A)
@@ -125,7 +131,9 @@ Reference marks right after the Start block), before the checks:
   scope).
 - **Add line**: the built `AddLine` (name "Point 4" selected, X and Y 88px prefilled with the
   head's position (work coordinates, as Set origin here stores it) when this app has one, else empty; tick "Add point", cross "Cancel"),
-  wrapped to two lines in 254px. No Z field on a page point (laser).
+  in its two-line form: the name fills line 1 after the lead, line 2 (indented 24px) holds X and Y,
+  each named inside its left edge ("X", "Y", the Node position fields' look), then the tick and the
+  cross. Keep or Cancel returns the focus to Add point. No Z field on a page point (laser).
 - Empty list without a user origin: the heading row only.
 
 **LP13 Store position (criterion 10).** One press adds the head's position from the last status
@@ -184,13 +192,14 @@ its place, so the values above it never move. A pick is one undo step "Start: St
 **LP19 Point pick.** While Stored point is picked, 4px under the Start pick: an `OutputPick`
 labelled **"Point"**, `MapPin`, value the point's name. Options: the profile points, then the page
 points, each with the built trailing note (`PickOption.note`, 11px) **"Profile"** or **"Page"**;
-no captions. Picking Stored point picks the first option. A pick is one undo step "Start point:
-Corner jig". The point pick is a Tab stop after the Start pick, with the built keys of
+no captions; the picked option keeps its note beside the check. Picking Stored point picks the
+first option. A pick is one undo step "Start point" (the label table is static, so the step names
+no point; UX review 2026-12-31). The point pick is a Tab stop after the Start pick, with the built keys of
 `OutputPick` (arrows move, Enter or Space picks, Escape closes).
 
 **LP20 Missing point.** A chosen point that was deleted leaves the Start pick on Stored point
-with its value reading **"Point missing"** (criterion 11, as `START_DAMAGED` reads "Damaged"),
-the point pick reading "Point missing" too, and blocks the output with the check **"Start point
+(it reads "Stored point") and the point pick's value reading **"Point missing"** (criterion 11,
+as `START_DAMAGED` reads "Damaged"), and blocks the output with the check **"Start point
 is missing. Pick one above."** (the `led` form: "Start point" is the button and opens the point
 pick; 39 characters). Never guessed. When the page gets another machine profile, the pick
 returns to Machine origin in the same undo step as the profile pick (W45, Frage 345 C), for
@@ -225,7 +234,8 @@ it the value 12px muted: the pressed cell's name or **"None"**.
   key.
 - Keyboard: one Tab stop (roving tabindex on the pressed cell, on "Top left" when none is
   pressed); arrows move the focus by the layout without wrapping, Home first, End last; Space or
-  Enter toggles on key down, key repeat ignored. Screen reader: "Anchor, group; Bottom left,
+  Enter toggles on key down, key repeat ignored, and the focus stays on the cell (only a pointer
+  press hands the focus back to the canvas). Each cell's tooltip is its name, below it. Screen reader: "Anchor, group; Bottom left,
   toggle button, pressed".
 - Saved with the page (criterion 15); kept when the Start value changes and used again when an
   anchored value is picked.
@@ -278,16 +288,16 @@ sr-only status says "Pin 1 added to the page points" (or "... profile points") o
 
 "Loop" · "Framing · loop" · "Framing · last lap" · " · laser 1.0 %" · "Outside the work area.
 Framing the last outline that fits." · "Frame · laser 1.0 %" · "Laser 1.0 %" · "Frame power" ·
-"Frame power (percent of max power)" · "Edit frame power" · "Frame power limited to 5 %." ·
+"Frame power, %" · "Frame power needs a newer connector" · "No frame power for GRBL 1.1h yet" · "Not for GRBL 1.1h yet" · "Edit frame power" · "Frame power limited to 5 %." ·
 "Frame power limited to 0 %." · "Frame power rounded to 1.3 %." · "Laser mode is off" · "Needs a
-newer connector" · "Frame power refused: laser mode off, or above the controller's 5 % cap." ·
+newer connector" · "Frame power refused: laser mode ($32) is off, or $30 is unknown or below Max power." ·
 "Frame power refused: above the controller's 5 % cap." · "Frame power refused: laser mode ($32=1)
 is off." · "Frame power refused: maximum S ($30) unknown." · "Work offset unknown,
 taken as 0." · "3 · work coordinates" · "Profile
 points · machine coordinates" · "Page points" · "Store position" · "Add point" · "100 points at
 most" · "Point 4" · "Point 4 stored" · "Show Corner jig" · "Set Corner jig here" · "Delete Corner
 jig" · "Press again to delete Corner jig" · "Needs a name" · "User origin" · "Set origin here" ·
-"Stored point" · "Start: Stored point" · "Point" · "Profile" · "Page" · "Start point: Corner jig"
+"Stored point" · "Start: Stored point" · "Point" · "Profile" · "Page" · "Start point"
 · "Point missing" · "Start point is missing. Pick one above." · "Anchor" · "None" · the nine cell
 names of LP21 · "Anchor: Bottom left" · "Anchor: none" · "3 items lie outside the 400 × 300 mm
 bed by 12 mm." · "Nudge" · "Use as reference point" · "Use Pin 1 as reference point" · "Pin 1
