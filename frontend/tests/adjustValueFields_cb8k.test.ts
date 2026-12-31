@@ -3,6 +3,7 @@
 // wheel notch steps one step, Shift+wheel the large step. Criterion 30: a changed value waits
 // 1000 ms for its picture (fake clock), a step switch recomputes at once, and the ticks find the
 // look the next frame's draw queues.
+import { initWasmIn } from "./support/wasm.ts"; // the log curves live in Rust (src/lib/sliderCurve.ts)
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -42,6 +43,7 @@ before(async () => {
     appType: "custom",
     logLevel: "silent",
   })) as unknown as Server;
+  await initWasmIn(server as never);
 });
 
 after(async () => {

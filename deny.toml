@@ -205,6 +205,20 @@ ignore = [
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# A C zlib in the build would make flate2 prefer it over zlib-rs and change every compressed entry
+# (ADR vtqk decision 15 (c)).
+deny = [
+    { crate = "libz-sys" },
+    { crate = "libz-ng-sys" },
+    # The two crates whose native results are not the same bytes on every system (ADR vtqk
+    # decision 13: moxcms 0.9.3 uses fused multiply-add on aarch64, rten picks its SIMD width at run
+    # time). Their results are stored only from the wasm build, so only the crates that run there
+    # may take them up. `image` is the image-side moxcms 0.8.1 (never called, clippy.toml bans
+    # its entry points); `curvyo-editor-wasm` has moxcms as a dev-dependency of its CMYK tests;
+    # `vectrace` is the OCR of the trace library (ADR 0048).
+    { crate = "moxcms", wrappers = ["curvyo-ui-core", "curvyo-editor-wasm", "image"] },
+    { crate = "rten", wrappers = ["curvyo-imageai-core", "vectrace"] },
+]
 
 [sources]
 unknown-registry = "deny"
@@ -214,4 +228,8 @@ unknown-git = "deny"
 allow-git = [
     "https://github.com/curvyo/vectrace",
     "https://github.com/curvyo/machine-formats",
+    # kurbo 0.13.1 and polycool 0.4.0 on `libm`, patched over crates.io by tag (ADR vtqk amendment 3).
+    "https://github.com/curvyo/kurbo",
+    # Loro 1.21.4 with its tables written in key order, and the lz4_flex copy it uses by path (ADR vtqk decision 16).
+    "https://github.com/curvyo/loro",
 ]

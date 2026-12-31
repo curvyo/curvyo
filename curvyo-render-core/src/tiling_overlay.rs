@@ -30,8 +30,8 @@ const CASING_PX: f64 = 1.0;
 /// The point at `angle` (counterclockwise on screen) on the circle.
 fn on_circle(centre: Point, radius: f64, angle: f64) -> Point {
     Point::new(
-        radius.mul_add(angle.cos(), centre.x),
-        radius.mul_add(-angle.sin(), centre.y),
+        radius.mul_add(libm::cos(angle), centre.x),
+        radius.mul_add(-libm::sin(angle), centre.y),
     )
 }
 

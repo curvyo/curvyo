@@ -47,8 +47,8 @@ fn word(parsed: &[(char, &str)], letter: char) -> Option<f64> {
 /// The extremes of the arc from `from` to `to` about `centre`, counter-clockwise when `ccw`: the
 /// points at 0, 90, 180 and 270 degrees that the sweep passes.
 fn arc_extremes(reach: &mut Reach, from: [f64; 2], to: [f64; 2], centre: [f64; 2], ccw: bool) {
-    let radius = (from[0] - centre[0]).hypot(from[1] - centre[1]);
-    let angle = |p: [f64; 2]| (p[1] - centre[1]).atan2(p[0] - centre[0]);
+    let radius = libm::hypot(from[0] - centre[0], from[1] - centre[1]);
+    let angle = |p: [f64; 2]| libm::atan2(p[1] - centre[1], p[0] - centre[0]);
     let (a0, a1) = (angle(from), angle(to));
     let tau = std::f64::consts::TAU;
     // The sweep from a0 to a1 in the direction of travel, a full circle when they coincide.
@@ -61,7 +61,10 @@ fn arc_extremes(reach: &mut Reach, from: [f64; 2], to: [f64; 2], centre: [f64; 2
         let a = f64::from(k) * std::f64::consts::FRAC_PI_2;
         let along = if ccw { a - a0 } else { a0 - a }.rem_euclid(tau);
         if along <= sweep {
-            reach.add([centre[0] + radius * a.cos(), centre[1] + radius * a.sin()]);
+            reach.add([
+                centre[0] + radius * libm::cos(a),
+                centre[1] + radius * libm::sin(a),
+            ]);
         }
     }
 }

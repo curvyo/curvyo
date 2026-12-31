@@ -1,5 +1,6 @@
 //! Tests of [`super::ShapePlacement`], with the examples of `specs/0052-click-to-create-shapes/`
 //! criteria 12 to 26 as given.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{InnerRatio, Point, PointCount, Shape};
 
@@ -166,7 +167,7 @@ fn criterion_16_typed_rectangles() {
     );
     let placed = turned.result(None, settings(), MM).expect("valid");
     assert!(close4(rect_of(placed), (90.0, 60.0, 40.0, 20.0)));
-    assert!((placed.rotation.as_radians() - 90_f64.to_radians()).abs() < TOL);
+    assert!((placed.rotation.as_radians() - 90_f64 * (core::f64::consts::PI / 180.0)).abs() < TOL);
 
     let (start, at_freeze) =
         following(PlacementKind::Rect, A, POINTER, Modifiers::new(true, false));
@@ -229,7 +230,7 @@ fn criterion_18_typed_circles() {
         &[(Size, "10"), (AngleField, "90")],
         (40.0, 60.0, 10.0),
     );
-    assert!((turned.rotation.as_radians() - 90_f64.to_radians()).abs() < TOL);
+    assert!((turned.rotation.as_radians() - 90_f64 * (core::f64::consts::PI / 180.0)).abs() < TOL);
 }
 
 /// Criterion 18: an untouched r keeps the live rx and ry.

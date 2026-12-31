@@ -22,7 +22,9 @@ pub(super) fn parse_angle(text: &str) -> Result<Angle, &'static str> {
     } else {
         wrapped
     };
-    Ok(Angle::from_radians(degrees.to_radians()))
+    Ok(Angle::from_radians(
+        degrees * (core::f64::consts::PI / 180.0),
+    ))
 }
 
 /// A typed Radius in millimetres, above 0 and at most 10,000.

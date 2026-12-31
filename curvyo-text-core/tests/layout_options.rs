@@ -7,7 +7,7 @@ mod common;
 
 use common::{SANS, SERIF, face, store_with};
 use curvyo_text_core::{Align, LayoutOptions, Mm, TextLayout, layout};
-use kurbo::{Affine, Point, Rect, Shape};
+use kurbo::{Point, Rect, Shape};
 
 const TOLERANCE_MM: f64 = 0.01;
 
@@ -176,7 +176,7 @@ fn ac11_character_rotation_about_the_cluster_centre() {
     let size = 20.0;
     let plain = layout(face, "I", Mm(size), &LayoutOptions::default()).unwrap();
     let turned_options = LayoutOptions {
-        rotation_rad: 90.0_f64.to_radians(),
+        rotation_rad: 90.0_f64 * (std::f64::consts::PI / 180.0),
         ..LayoutOptions::default()
     };
     let turned = layout(face, "I", Mm(size), &turned_options).unwrap();
@@ -192,10 +192,11 @@ fn ac11_character_rotation_about_the_cluster_centre() {
     // Clockwise on screen (y down): the pivot is (centre_x, -size/2), a point above the pivot
     // goes to its right.
     let pivot = Point::new(glyph.centre_x.0, -size / 2.0);
-    let expected = Affine::rotate_about(90.0_f64.to_radians(), pivot).transform_rect_bbox(before);
+    let expected =
+        rotate_about(90.0_f64 * (std::f64::consts::PI / 180.0), pivot).transform_rect_bbox(before);
     assert_rect_near(after, expected);
     let top = Point::new(pivot.x, pivot.y - 5.0);
-    let moved = Affine::rotate_about(90.0_f64.to_radians(), pivot) * top;
+    let moved = rotate_about(90.0_f64 * (std::f64::consts::PI / 180.0), pivot) * top;
     assert!(moved.x > pivot.x + 4.9);
 }
 
@@ -271,4 +272,12 @@ fn ac05_ac12_budget_with_every_value_set() {
     if !cfg!(debug_assertions) {
         assert!(elapsed.as_millis() <= 50);
     }
+}
+
+/// A turn about `pivot` from `libm` (kurbo's own rotation uses the platform's sine and cosine).
+fn rotate_about(angle: f64, pivot: kurbo::Point) -> kurbo::Affine {
+    let (s, c) = libm::sincos(angle);
+    kurbo::Affine::translate(pivot.to_vec2())
+        * kurbo::Affine::new([c, s, -s, c, 0.0, 0.0])
+        * kurbo::Affine::translate(-pivot.to_vec2())
 }

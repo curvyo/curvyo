@@ -4,6 +4,7 @@
 //! text, the caret and the focus. The typed value goes through the same
 //! [`apply_param`] a drag and the bar use, so the three cannot disagree, and
 //! every close path of the refinements entry writes nothing here too.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Angle, Document, Length, NodeId, ObjectSnapshot, PrimitiveSnapshot, Shape,
@@ -46,7 +47,7 @@ const fn radius_field_name(corner: Corner, unlinked: bool) -> &'static str {
 
 /// An angle in degrees as an [`Angle`].
 fn degrees(value: f64) -> Angle {
-    Angle::from_radians(value.to_radians())
+    Angle::from_radians(value * (core::f64::consts::PI / 180.0))
 }
 
 /// The start and end angles a whole ellipse's or an arc's handles show, degrees in
@@ -55,7 +56,7 @@ fn degrees(value: f64) -> Angle {
 #[must_use]
 pub fn shown_arc_angles(shape: &Shape) -> Option<(f64, f64)> {
     let arc = arc_capable(shape)?;
-    let shown = |angle: Angle| wrapped_angle(angle).as_radians().to_degrees();
+    let shown = |angle: Angle| wrapped_angle(angle).as_radians() * (180.0 / core::f64::consts::PI);
     Some(arc.map_or_else(
         || (shown(ARC_SEAM), shown(ARC_SEAM)),
         |arc| (shown(arc.start()), shown(arc.end())),

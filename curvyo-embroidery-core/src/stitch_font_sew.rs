@@ -90,7 +90,7 @@ pub fn stitch_paths(path: &BezPath) -> Vec<StitchPath> {
         }
     }
     let mut lines: Vec<Vec<Point>> = Vec::new();
-    kurbo::flatten(path.iter(), FLATTEN_MM, |el| match el {
+    curvyo_geometry_core::flatten_path(path.iter(), FLATTEN_MM, |el| match el {
         PathEl::MoveTo(q) => lines.push(vec![q]),
         PathEl::LineTo(q) => {
             if let Some(line) = lines.last_mut() {

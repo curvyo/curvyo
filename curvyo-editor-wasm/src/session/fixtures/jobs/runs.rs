@@ -28,11 +28,11 @@ const CIRCLE_ARCS: u32 = 16;
 /// The circle of radius `r` about `centre` (local frame) as cubic arcs, mapped by `map`.
 pub(in crate::session) fn circle_outline(centre: Point, r: f64, map: Affine) -> PartOutline {
     let step = std::f64::consts::TAU / f64::from(CIRCLE_ARCS);
-    let k = 4.0 / 3.0 * (step / 4.0).tan() * r;
+    let k = 4.0 / 3.0 * libm::tan(step / 4.0) * r;
     let anchors = (0..CIRCLE_ARCS)
         .map(|i| {
             let a = step * f64::from(i);
-            let (sin, cos) = a.sin_cos();
+            let (sin, cos) = libm::sincos(a);
             let tangent = Vec2::new(-sin * k, cos * k);
             (
                 map.apply_point(Point::new(centre.x + r * cos, centre.y + r * sin)),

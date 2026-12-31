@@ -90,7 +90,7 @@ pub fn write(bytes: &[u8], text: &str, d: &Distort, seed: u64) -> Vec<Vec<[f64; 
         } else {
             0.0
         };
-        let rise_tan = rise.to_radians().tan();
+        let rise_tan = libm::tan(rise * (core::f64::consts::PI / 180.0));
         #[allow(clippy::cast_precision_loss)]
         let base_y = 20.0 + li as f64 * d.line_gap * h;
         let x0 = line.start.0;
@@ -106,7 +106,8 @@ pub fn write(bytes: &[u8], text: &str, d: &Distort, seed: u64) -> Vec<Vec<[f64; 
             }
             let dy = rng.sym(d.jitter) * h;
             let scale = 1.0 + rng.sym(d.size);
-            let slant = (slant_line + rng.sym(d.slant_letter)).to_radians().tan();
+            let slant =
+                libm::tan((slant_line + rng.sym(d.slant_letter)) * (core::f64::consts::PI / 180.0));
             for run in runs {
                 let jx = rng.sym(0.02) * h;
                 let jy = rng.sym(0.02) * h;
@@ -121,14 +122,14 @@ pub fn write(bytes: &[u8], text: &str, d: &Distort, seed: u64) -> Vec<Vec<[f64; 
                     .iter()
                     .map(|&(x, y)| {
                         t += 10.0;
-                        travelled += (x - prev.0).hypot(y - prev.1);
+                        travelled += libm::hypot(x - prev.0, y - prev.1);
                         prev = (x, y);
                         let (sx, sy) = (x * scale, y * scale);
                         let mut gx = new_x + sx - slant * sy + jx;
                         let mut gy = base_y + dy + sy + jy;
                         if d.wobble > 0.0 {
-                            gx += d.wobble * h * (k * travelled + p1).sin();
-                            gy += d.wobble * h * (k * 1.3 * travelled + p2).sin();
+                            gx += d.wobble * h * libm::sin(k * travelled + p1);
+                            gy += d.wobble * h * libm::sin(k * 1.3 * travelled + p2);
                         }
                         gy += (gx - x0) * rise_tan;
                         [
@@ -183,7 +184,7 @@ fn resample(run: &[(f64, f64)], step: f64) -> Vec<(f64, f64)> {
     let mut carried = 0.0;
     for w in run.windows(2) {
         let (a, b) = (w[0], w[1]);
-        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        let len = libm::hypot(b.0 - a.0, b.1 - a.1);
         let mut at = step - carried;
         while at < len {
             let k = at / len;

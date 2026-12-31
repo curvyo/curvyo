@@ -56,7 +56,7 @@ fn p103_a_send_of_1000_cut_items_is_handed_out_within_150_ms() {
             let anchors: Vec<NewAnchor> = (0..20_u64)
                 .map(|k| {
                     let a = k as f64 * std::f64::consts::TAU / 20.0;
-                    let p = Point::new(c.x + 2.0 * a.cos(), c.y + 2.0 * a.sin());
+                    let p = Point::new(c.x + 2.0 * libm::cos(a), c.y + 2.0 * libm::sin(a));
                     NewAnchor::corner(AnchorId::new(1, i * 20 + k + 10), p)
                 })
                 .collect();

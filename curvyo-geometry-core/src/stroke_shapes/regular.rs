@@ -1,5 +1,6 @@
 //! Regular polygons and five-point stars fitted to the corners of a drawn ring (ADR 0095
 //! amendment H1, criteria 5, 7, 8).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, Length, Point};
 
@@ -41,7 +42,10 @@ fn vertices(centre: Point, radii: &[f64], angle0: f64, count: usize) -> Vec<Poin
             #[allow(clippy::cast_precision_loss)]
             let theta = angle0 + step * k as f64;
             let r = radii[k % radii.len()];
-            Point::new(centre.x + r * theta.cos(), centre.y + r * theta.sin())
+            Point::new(
+                centre.x + r * libm::cos(theta),
+                centre.y + r * libm::sin(theta),
+            )
         })
         .collect()
 }
@@ -60,7 +64,7 @@ fn outline_fits(ring: &[Point], outline: &[Point], share: f64) -> bool {
     let perimeter: f64 = (0..n)
         .map(|i| {
             let (a, b) = (outline[i], outline[(i + 1) % n]);
-            (b.x - a.x).hypot(b.y - a.y)
+            libm::hypot(b.x - a.x, b.y - a.y)
         })
         .sum();
     let area = closing::signed_area(outline).abs();
@@ -83,7 +87,7 @@ fn interior_angles(corners: &[Point]) -> Option<Vec<f64>> {
             return None;
         }
         turning = Some(left);
-        angles.push(cross.abs().atan2(ax * bx + ay * by));
+        angles.push(libm::atan2(cross.abs(), ax * bx + ay * by));
     }
     Some(angles)
 }
@@ -94,7 +98,7 @@ fn side_lengths(corners: &[Point]) -> Vec<f64> {
     (0..n)
         .map(|i| {
             let (a, b) = (corners[i], corners[(i + 1) % n]);
-            (b.x - a.x).hypot(b.y - a.y)
+            libm::hypot(b.x - a.x, b.y - a.y)
         })
         .collect()
 }
@@ -129,10 +133,10 @@ pub(super) fn polygon(ring: &[Point], corners: &[Point]) -> Option<DrawnShape> {
     let centre = centroid(corners);
     let radii: Vec<f64> = corners
         .iter()
-        .map(|c| (c.x - centre.x).hypot(c.y - centre.y))
+        .map(|c| libm::hypot(c.x - centre.x, c.y - centre.y))
         .collect();
     let radius = mean(&radii);
-    let first = (corners[0].y - centre.y).atan2(corners[0].x - centre.x);
+    let first = libm::atan2(corners[0].y - centre.y, corners[0].x - centre.x);
     #[allow(clippy::cast_precision_loss)]
     let angle = snapped(
         first,
@@ -165,14 +169,14 @@ pub(super) fn sides_are_straight(ring: &[Point], shape: &DrawnShape) -> bool {
     };
     let step = std::f64::consts::TAU / f64::from(points);
     let radius = radius.as_mm();
-    let apothem = radius * (step / 2.0).cos();
+    let apothem = radius * libm::cos(step / 2.0);
     let (mut out, mut room) = (0.0, 0.0);
     for p in ring {
-        let towards = (p.y - centre.y).atan2(p.x - centre.x) - angle.as_radians();
+        let towards = libm::atan2(p.y - centre.y, p.x - centre.x) - angle.as_radians();
         // The angle from the middle of the side this ray crosses.
         let off = towards.rem_euclid(step) - step / 2.0;
-        let polygon = apothem / off.cos();
-        out += (p.x - centre.x).hypot(p.y - centre.y) - polygon;
+        let polygon = apothem / libm::cos(off);
+        out += libm::hypot(p.x - centre.x, p.y - centre.y) - polygon;
         room += radius - polygon;
     }
     out <= SIDE_BULGE_SHARE * room
@@ -186,7 +190,7 @@ pub(super) fn star(ring: &[Point], corners: &[Point]) -> Option<DrawnShape> {
     let centre = centroid(corners);
     let radii: Vec<f64> = corners
         .iter()
-        .map(|c| (c.x - centre.x).hypot(c.y - centre.y))
+        .map(|c| libm::hypot(c.x - centre.x, c.y - centre.y))
         .collect();
     let even: Vec<f64> = radii.iter().step_by(2).copied().collect();
     let odd: Vec<f64> = radii.iter().skip(1).step_by(2).copied().collect();
@@ -205,13 +209,13 @@ pub(super) fn star(ring: &[Point], corners: &[Point]) -> Option<DrawnShape> {
     }
     let angles: Vec<f64> = corners
         .iter()
-        .map(|c| (c.y - centre.y).atan2(c.x - centre.x))
+        .map(|c| libm::atan2(c.y - centre.y, c.x - centre.x))
         .collect();
     let n = corners.len();
     let gaps: Vec<f64> = (0..n)
         .map(|i| {
             let d = angles[(i + 1) % n] - angles[i];
-            d.sin().atan2(d.cos()).abs()
+            libm::atan2(libm::sin(d), libm::cos(d)).abs()
         })
         .collect();
     #[allow(clippy::cast_precision_loss)]

@@ -63,6 +63,126 @@
           }
         ]
       }
+    },
+    {
+      "files": [
+        "src/**"
+      ],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "Math",
+            "property": "sin",
+            "message": "Math.sin is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "cos",
+            "message": "Math.cos is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "tan",
+            "message": "Math.tan is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "asin",
+            "message": "Math.asin is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "acos",
+            "message": "Math.acos is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "atan",
+            "message": "Math.atan is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "atan2",
+            "message": "Math.atan2 is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "sinh",
+            "message": "Math.sinh is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "cosh",
+            "message": "Math.cosh is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "tanh",
+            "message": "Math.tanh is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "asinh",
+            "message": "Math.asinh is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "acosh",
+            "message": "Math.acosh is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "atanh",
+            "message": "Math.atanh is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "exp",
+            "message": "Math.exp is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "expm1",
+            "message": "Math.expm1 is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "log",
+            "message": "Math.log is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "log1p",
+            "message": "Math.log1p is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "log10",
+            "message": "Math.log10 is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "log2",
+            "message": "Math.log2 is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "pow",
+            "message": "Math.pow is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "hypot",
+            "message": "Math.hypot is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          },
+          {
+            "object": "Math",
+            "property": "cbrt",
+            "message": "Math.cbrt is approximated differently by the JavaScript engines of the desktop app (ADR vtqk decision 7). A stored number comes from curvyo-ui-core through lib/sliderCurve.ts or lib/powersOfTen.ts; a drawing-only use opts out on its own line with a reason."
+          }
+        ]
+      }
     }
   ]
 }

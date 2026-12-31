@@ -1,6 +1,7 @@
 //! A primitive as an element of the SVG export (`specs/0024-svg-import-export` criteria 55, 57,
 //! 139 and 140): `<rect>`, `<ellipse>` or `<circle>`, Inkscape stars and arcs, or a `<path>` with
 //! the primitive's numbers as shadow data.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Angle, ArcKind, CornerRadii, Curve, EllipseArc, EllipseFrame, Length, Point, RectBounds, Shape,
@@ -21,7 +22,7 @@ const ANGLE_SETTLE_PASSES: usize = 8;
 pub(crate) fn stored_angle(radians: f64) -> f64 {
     let mut value = radians;
     for _ in 0..ANGLE_SETTLE_PASSES {
-        let back = value.to_degrees().to_radians();
+        let back = value * (180.0 / std::f64::consts::PI) * (std::f64::consts::PI / 180.0);
         if back == value {
             break;
         }
@@ -104,7 +105,7 @@ fn rect_kind(
             ExportKind::Rect {
                 rect,
                 radius: r,
-                rotation_deg: turn.to_degrees(),
+                rotation_deg: turn * (180.0 / std::f64::consts::PI),
             },
             shadow,
         );
@@ -151,7 +152,7 @@ fn ellipse_kind(
                 center: c,
                 rx,
                 ry,
-                rotation_deg: turn.to_degrees(),
+                rotation_deg: turn * (180.0 / std::f64::consts::PI),
             },
             shadow,
         );
@@ -217,7 +218,7 @@ fn arc_kind(
         ExportKind::Arc {
             arc: data,
             path,
-            rotation_deg: turn.to_degrees(),
+            rotation_deg: turn * (180.0 / std::f64::consts::PI),
         },
         shadow,
     )
@@ -322,7 +323,11 @@ mod tests {
         for radians in [2.598_162_104_591_138_7, 0.1, 1.0, 6.2, 1e-3] {
             let value = stored_angle(radians);
             assert!((value - radians).abs() < 1e-12);
-            assert_eq!(value.to_degrees().to_radians().to_bits(), value.to_bits());
+            assert_eq!(
+                ((value * (180.0 / std::f64::consts::PI)) * (std::f64::consts::PI / 180.0))
+                    .to_bits(),
+                value.to_bits()
+            );
         }
     }
 }

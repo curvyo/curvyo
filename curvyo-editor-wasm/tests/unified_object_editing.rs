@@ -240,11 +240,17 @@ fn a_star_inner_radius_drag_shows_a_ratio_readout() {
     let mut session = open(&document);
     click(&mut session, pt(100.0, 50.0)); // the outline of the first outer vertex
     let theta = std::f64::consts::PI / 5.0;
-    let knob = pt(60.0 + 20.0 * theta.cos(), 50.0 + 20.0 * theta.sin());
+    let knob = pt(
+        60.0 + 20.0 * libm::cos(theta),
+        50.0 + 20.0 * libm::sin(theta),
+    );
     session.pointer_hover(knob, false, false);
     assert_eq!(session.handle_hint(), "param-inner");
     session.pointer_down(knob, false);
-    let to = pt(knob.x + 2.0 * theta.cos(), knob.y + 2.0 * theta.sin());
+    let to = pt(
+        knob.x + 2.0 * libm::cos(theta),
+        knob.y + 2.0 * libm::sin(theta),
+    );
     session.pointer_hover(to, false, false);
     assert_eq!(readout(&session).as_deref(), Some("ratio 0.55"));
     session.pointer_up(to, false, false);
@@ -506,7 +512,7 @@ fn a_double_click_on_a_star_knob_opens_the_ratio_field_with_its_range() {
     click(&mut session, pt(100.0, 50.0));
     let theta = std::f64::consts::PI / 5.0;
     let r = 40.0 * 0.456;
-    let knob = pt(60.0 + r * theta.cos(), 50.0 + r * theta.sin());
+    let knob = pt(60.0 + r * libm::cos(theta), 50.0 + r * libm::sin(theta));
     session.pointer_hover(knob, false, false);
     session.pointer_down(knob, false);
     session.pointer_up(knob, false, false);
@@ -616,6 +622,7 @@ fn a_resize_with_the_switch_off_does_not_rewrite_the_radius_so_a_peers_radius_su
     }
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn merged(a: &Document, b: &Document) -> Document {
     let loro = loro::LoroDoc::new();
     loro.import(&a.export_loro_snapshot().unwrap()).unwrap();
@@ -916,7 +923,7 @@ fn a_200_object_move_draws_within_the_frame_budget() {
                 let a = f64::from(n) / 50.0 * std::f64::consts::TAU;
                 NewAnchor::corner(
                     AnchorId::new(1, u64::from(i) * 50 + u64::from(n)),
-                    pt(cx + 8.0 * a.cos(), cy + 8.0 * a.sin()),
+                    pt(cx + 8.0 * libm::cos(a), cy + 8.0 * libm::sin(a)),
                 )
             })
             .collect();

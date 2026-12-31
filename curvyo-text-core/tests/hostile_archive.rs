@@ -67,6 +67,7 @@ fn ac16_prefixes() {
 }
 
 /// An archive of `entries` (name, stored or deflated, bytes).
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn archive_of(entries: &[(String, bool, Vec<u8>)]) -> Vec<u8> {
     let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, stored, data) in entries {

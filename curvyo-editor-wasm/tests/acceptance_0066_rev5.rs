@@ -121,7 +121,7 @@ fn pos(g: &sk::Sketch, id: &sk::EntityId) -> Pt {
     (p.x.0, p.y.0)
 }
 fn near(a: Pt, b: Pt, tol: f64) -> bool {
-    (a.0 - b.0).hypot(a.1 - b.1) < tol
+    libm::hypot(a.0 - b.0, a.1 - b.1) < tol
 }
 fn point_near(g: &sk::Sketch, p: Pt, tol: f64) -> Option<sk::EntityId> {
     g.entities
@@ -195,7 +195,7 @@ fn dist_seg(p: Pt, a: Pt, b: Pt) -> f64 {
     } else {
         (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / l2).clamp(0.0, 1.0)
     };
-    (p.0 - (a.0 + t * dx)).hypot(p.1 - (a.1 + t * dy))
+    libm::hypot(p.0 - (a.0 + t * dx), p.1 - (a.1 + t * dy))
 }
 fn sign(v: f64) -> f64 {
     if v < 0.0 { -1.0 } else { 1.0 }
@@ -279,7 +279,7 @@ fn check_dimension(s: &Session, horizontal: bool, a: Pt, b: Pt) -> Vec<String> {
     }
     // coverage: each extension line, and the dimension line between the extension lines
     for (i, e) in ext.iter().enumerate() {
-        let len = (e.1.0 - e.0.0).hypot(e.1.1 - e.0.1);
+        let len = libm::hypot(e.1.0 - e.0.0, e.1.1 - e.0.1);
         let mut gaps = 0;
         let n = (len / 3.0) as usize;
         for k in 1..n {
@@ -774,7 +774,7 @@ fn ac50_constraint_and_dimension_tools_pick_the_point_too() {
         click_rel(s, 100.0, -99.0);
         click_rel(s, 250.0, 150.0);
         click_rel(s, 300.0, 40.0); // the label position
-        let want = ((150.0_f64 + 93.0).hypot(150.0)) / scale(s);
+        let want = (libm::hypot(150.0_f64 + 93.0, 150.0)) / scale(s);
         let shown: Vec<String> = view(s)["annotations"]
             .as_array()
             .unwrap()
@@ -1134,7 +1134,7 @@ fn mirror_holds(
         _ => {
             let (la, lb) = line.unwrap();
             let d = (lb.0 - la.0, lb.1 - la.1);
-            let len = d.0.hypot(d.1);
+            let len = libm::hypot(d.0, d.1);
             let mid = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
             let off = ((mid.0 - la.0) * d.1 - (mid.1 - la.1) * d.0).abs() / len;
             let dot = ((b.0 - a.0) * d.0 + (b.1 - a.1) * d.1).abs() / len;

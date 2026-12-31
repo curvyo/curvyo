@@ -70,7 +70,7 @@ fn drawing() -> Vec<DrawingNode> {
                 curve: curvyo_document_core::Curve::ELLIPSE_DEFAULT,
                 rounded: curvyo_document_core::Rounded::ZERO,
             },
-            rotation: Angle::from_radians(30_f64.to_radians()),
+            rotation: Angle::from_radians(30_f64 * (core::f64::consts::PI / 180.0)),
             style: Style::default(),
         },
     ]
@@ -113,7 +113,9 @@ fn ac3_one_layer_in_one_commit_and_one_undo_removes_it() {
     let ObjectSnapshot::Primitive(ellipse) = document.object(top[1]).unwrap() else {
         panic!()
     };
-    assert!((ellipse.rotation.as_radians() - 30_f64.to_radians()).abs() < 1e-9);
+    assert!(
+        (ellipse.rotation.as_radians() - 30_f64 * (core::f64::consts::PI / 180.0)).abs() < 1e-9
+    );
     let step = document.own_steps().last().unwrap().clone();
     document.undo_step(step.step).unwrap();
     assert!(!document.contains_node(layer));

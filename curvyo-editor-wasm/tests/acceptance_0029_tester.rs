@@ -819,8 +819,8 @@ fn c17_an_ellipse_is_flattened_within_0_01_mm() {
     let f = |q: (i64, i64)| (q.0 as f64 / 1000.0 - cx, 300.0 - q.1 as f64 / 1000.0 - cy);
     let radial = |(x, y): (f64, f64)| {
         // distance to the ellipse along the ray, approximate by scaling
-        let t = ((x / rx).powi(2) + (y / ry).powi(2)).sqrt();
-        let r = x.hypot(y);
+        let t = ((x / rx) * (x / rx) + (y / ry) * (y / ry)).sqrt();
+        let r = libm::hypot(x, y);
         r - r / t
     };
     let mut n = 0;
@@ -1933,6 +1933,7 @@ fn zip_members(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn rezip(files: &std::collections::BTreeMap<String, Vec<u8>>) -> Vec<u8> {
     use std::io::Write as _;
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));

@@ -100,6 +100,7 @@ fn c8_older_documents_open_as_plain_paths_and_survive_a_resave() {
 
 /// Criterion 8: a file that claims a newer version is refused, not opened without the data.
 #[test]
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn c8_a_newer_file_is_refused() {
     let doc = Document::new(5);
     let bytes = pack(&doc, "test").unwrap();

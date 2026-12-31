@@ -179,7 +179,7 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
             limits.push(("hinge_hole", mm(most)));
         }
         Hinge::Band => {
-            let angle = v.degrees("hinge_angle").to_radians();
+            let angle = v.degrees("hinge_angle") * (core::f64::consts::PI / 180.0);
             let (r, high) = band_radius(v, (t, joint, angle), depth_key);
             radius = Some(r);
             limits.push(("hinge_radius", mm(high)));
@@ -209,7 +209,7 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
             catch.then_some(catch_inset),
         ));
     }
-    let angle = v.degrees("hinge_angle").to_radians();
+    let angle = v.degrees("hinge_angle") * (core::f64::consts::PI / 180.0);
     let ear = (hinge == Hinge::Wall).then(|| Pivot::for_hinge(hinge, t, angle, hole).outer);
     let (fit, hinge_run) = fit(v, [width, depth, height], joint, ear);
     let sizes = Sizes {

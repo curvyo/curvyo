@@ -196,12 +196,12 @@ fn the_fingers_of_neighbouring_pieces_alternate_at_every_corner() {
             "the owner keeps the top and bottom pieces"
         );
         // The piece reaches `m` past its inner end at a convex corner: the middle of the slant.
-        let turn = f64::to_radians(turns[(k + 1) % 6]);
-        let m = T * ((turn / 2.0).tan() + 0.5 / turn.tan());
+        let turn = turns[(k + 1) % 6] * (core::f64::consts::PI / 180.0);
+        let m = T * (libm::tan(turn / 2.0) + 0.5 / libm::tan(turn));
         let reach = rb.2 - right.iter().map(|s| s.2).fold(f64::MAX, f64::min);
         assert!((reach - m).abs() < 0.02, "{k}: reach {reach} vs {m}");
-        let (inner, outer) = (T / turn.sin(), T * (turn / 2.0).tan());
-        let bound = T * (0.5 / turn.tan()).abs();
+        let (inner, outer) = (T / libm::sin(turn), T * libm::tan(turn / 2.0));
+        let bound = T * (0.5 / libm::tan(turn)).abs();
         assert!((m - inner).abs() <= bound + 1e-9 && (m - outer).abs() <= bound + 1e-9);
     }
 }
@@ -219,12 +219,12 @@ fn a_piece_is_as_long_as_its_edge_plus_its_two_finger_reaches() {
     ];
     let turns = [51.3_f64, 46.3, 82.4, 82.4, 46.3, 51.3];
     let reach = |degrees: f64| {
-        let turn = degrees.to_radians();
-        T * ((turn / 2.0).tan() + 0.5 / turn.tan())
+        let turn = degrees * (core::f64::consts::PI / 180.0);
+        T * (libm::tan(turn / 2.0) + 0.5 / libm::tan(turn))
     };
     for (k, piece) in walls(&g).iter().enumerate() {
         let ((ax, ay), (bx, by)) = corners[k];
-        let edge_length = f64::hypot(bx - ax, by - ay);
+        let edge_length = libm::hypot(bx - ax, by - ay);
         let b = bounds(&piece.paths[0]);
         // The piece starts at the corner before its edge (the mating end) and ends at the next.
         let expected = edge_length + reach(turns[k]) + reach(turns[(k + 1) % 6]);
@@ -277,7 +277,7 @@ fn ngon(n: u32, radius: f64) -> ClosedPath {
         .map(|i| {
             let a = (f64::from(i) + 0.5) * std::f64::consts::TAU / f64::from(n)
                 - std::f64::consts::FRAC_PI_2;
-            (radius * a.cos(), radius * a.sin())
+            (radius * libm::cos(a), radius * libm::sin(a))
         })
         .collect();
     polygon(&pts)
@@ -286,10 +286,6 @@ fn ngon(n: u32, radius: f64) -> ClosedPath {
 /// Criterion 3 and ADR 0083 §3 (revision 2): a 20-gon turns 18 degrees per join, below the
 /// Corner angle, so it is one strip of bent spans with slits, a seam in the top straight and a
 /// bent mark per kink.
-#[cfg_attr(
-    target_os = "macos",
-    ignore = "the test builds its input with the system's float math, which differs from Linux in the last digit"
-)]
 #[test]
 fn a_20_gon_is_one_strip_with_a_bent_span_at_every_kink() {
     let g = generate(&with_outline(ngon(20, 90.0), &[]), None);
@@ -448,11 +444,11 @@ fn a_crossing_outline_reads_as_the_default_and_a_curve_is_built_as_drawn() {
 #[test]
 fn a_spike_is_built_anyway_and_named_in_a_warning() {
     // A triangle with a 22 degree tip at the top.
-    let tip = 11.0_f64.to_radians();
+    let tip = 11.0_f64 * (core::f64::consts::PI / 180.0);
     let spike = polygon(&[
         (0.0, -100.0),
-        (100.0 * tip.tan(), 0.0),
-        (-100.0 * tip.tan(), 0.0),
+        (100.0 * libm::tan(tip), 0.0),
+        (-100.0 * libm::tan(tip), 0.0),
     ]);
     let g = generate(&with_outline(spike, &[]), None);
     let sharp: Vec<_> = g
@@ -541,7 +537,7 @@ fn a_star_joins_at_convex_and_concave_corners_and_its_cover_does_not_cross_itsel
         .map(|i| {
             let r = if i % 2 == 0 { 60.0 } else { 24.0 };
             let a = f64::from(i) * std::f64::consts::PI / 5.0 - std::f64::consts::FRAC_PI_2;
-            (r * a.cos(), r * a.sin())
+            (r * libm::cos(a), r * libm::sin(a))
         })
         .collect();
     let g = generate(&with_outline(polygon(&pts), &[]), None);
@@ -614,11 +610,11 @@ fn corner_marks_carry_a_unit_bisector_pointing_into_the_box() {
     for mark in &g.marks.on_footprint {
         if let Mark::Corner { at, bisector, .. } = mark {
             count += 1;
-            let length = bisector.x.hypot(bisector.y);
+            let length = libm::hypot(bisector.x, bisector.y);
             assert!((length - 1.0).abs() < 1e-9, "{at:?} {bisector:?}");
             // The centre of the coffin is the origin: a step along the bisector gets closer.
-            let before = at.x.hypot(at.y);
-            let after = (at.x + bisector.x).hypot(at.y + bisector.y);
+            let before = libm::hypot(at.x, at.y);
+            let after = libm::hypot(at.x + bisector.x, at.y + bisector.y);
             assert!(after < before, "into the box: {at:?}");
         }
     }

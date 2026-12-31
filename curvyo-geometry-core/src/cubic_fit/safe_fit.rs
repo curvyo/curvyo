@@ -105,7 +105,7 @@ fn unmeasurable(source: &impl ParamCurveFit, range: Range<f64>, accuracy: f64) -
     let moment = d.x * x + d.y * y;
     let chord2_inv = chord2.recip();
     let unit_area = area * chord2_inv;
-    let mx = moment * chord2_inv.powi(2);
+    let mx = moment * (chord2_inv * chord2_inv);
     let chord = chord2.sqrt();
     let huge: Vec<(f64, f64)> = candidate_arms(th0, th1, unit_area, mx)
         .into_iter()
@@ -123,8 +123,8 @@ fn unmeasurable(source: &impl ParamCurveFit, range: Range<f64>, accuracy: f64) -
         return false;
     }
     let aff = Affine::translate(start.p.to_vec2()) * Affine::rotate(th) * Affine::scale(chord);
-    let (s0, c0) = th0.sin_cos();
-    let (s1, c1) = th1.sin_cos();
+    let (s0, c0) = libm::sincos(th0);
+    let (s1, c1) = libm::sincos(th1);
     huge.into_iter().any(|(d0, d1)| {
         let unit = CubicBez::new(
             (0.0, 0.0),
@@ -205,8 +205,8 @@ fn mod_2pi(th: f64) -> f64 {
 /// The arm lengths `(d0, d1)` of the candidates kurbo's `cubic_fit` returns for a unit chord.
 fn candidate_arms(th0: f64, th1: f64, area: f64, mx: f64) -> Vec<(f64, f64)> {
     const EPS: f64 = 1e-12;
-    let (s0, c0) = th0.sin_cos();
-    let (s1, c1) = th1.sin_cos();
+    let (s0, c0) = libm::sincos(th0);
+    let (s1, c1) = libm::sincos(th1);
     let a4 = -9.
         * c0
         * (((2. * s1 * c1 * c0 + s0 * (2. * c1 * c1 - 1.)) * c0 - 2. * s1 * c1) * c0
@@ -306,4 +306,36 @@ pub(crate) fn strays(path: &BezPath, points: &[Point], limit: f64) -> bool {
             found.is_none()
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use kurbo::{BezPath, PathEl, Point};
+
+    use super::simplify;
+
+    /// The smooth path of a pencil stroke at accuracy 0.32 whose second range has a candidate
+    /// with a near-zero denominator: its arms are about 1e10 long, so they differ by orders of
+    /// magnitude between two maths libraries that differ in the last digit of `sin_cos`. kurbo
+    /// computes its candidates with `std`, so the guard must too, or it passes a candidate
+    /// kurbo then measures (`1u64 << nmax` overflow in `solve_itp`).
+    #[test]
+    #[allow(clippy::unreadable_literal, reason = "captured digits, kept exact")]
+    fn a_candidate_at_a_zero_denominator_is_split_as_kurbo_sees_it() {
+        let p = |x: f64, y: f64| Point::new(x, y);
+        let mut path = BezPath::new();
+        path.move_to(p(0.0, 0.0));
+        path.push(PathEl::CurveTo(
+            p(-0.2163505886643392, -0.08950641244851394),
+            p(-1.0782058055673478, 0.6341786387332936),
+            p(-1.0843278310814384, 0.8931496278873823),
+        ));
+        path.push(PathEl::CurveTo(
+            p(-1.090449856595529, 1.1521206170414708),
+            p(-0.21133143275069252, 1.4437132170850078),
+            p(-0.03673215308454303, 1.5538259349245322),
+        ));
+        let fitted = simplify(&path, 0.32);
+        assert!(fitted.elements().len() >= 2);
+    }
 }

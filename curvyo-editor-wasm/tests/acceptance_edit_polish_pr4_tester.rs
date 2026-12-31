@@ -55,7 +55,7 @@ fn pnear(a: Point, b: Point) -> bool {
 }
 
 fn rot(p: Point, c: Point, a: f64) -> Point {
-    let (s, co) = a.sin_cos();
+    let (s, co) = libm::sincos(a);
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     pt(c.x + dx * co - dy * s, c.y + dx * s + dy * co)
 }
@@ -1607,8 +1607,22 @@ fn c23_a_typed_copy_of_a_rotated_primitive_uses_the_drawn_bounds_for_absolute() 
         .collect();
     // reference: tight bounds of a rotated ellipse
     let (a, b, th) = (20.0_f64, 8.0_f64, 0.5_f64);
-    let hw = (a * a * th.cos().powi(2) + b * b * th.sin().powi(2)).sqrt();
-    let hh = (a * a * th.sin().powi(2) + b * b * th.cos().powi(2)).sqrt();
+    let hw = (a * a * {
+        let v = libm::cos(th);
+        v * v
+    } + b * b * {
+        let v = libm::sin(th);
+        v * v
+    })
+    .sqrt();
+    let hh = (a * a * {
+        let v = libm::sin(th);
+        v * v
+    } + b * b * {
+        let v = libm::cos(th);
+        v * v
+    })
+    .sqrt();
     assert!(
         (top_left[0] - (60.0 - hw)).abs() < 0.06,
         "{top_left:?} vs {}",
@@ -1859,7 +1873,7 @@ fn c41_a_copy_of_200_objects_previews_within_8_ms() {
                     AnchorId::new(1, (i * 50 + j + 1) as u64),
                     pt(
                         f64::from(i % 10) * 12.0 + f64::from(j) * 0.2,
-                        f64::from(i / 10) * 12.0 + (f64::from(j) * 0.7).sin(),
+                        f64::from(i / 10) * 12.0 + libm::sin(f64::from(j) * 0.7),
                     ),
                 )
             })

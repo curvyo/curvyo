@@ -444,7 +444,7 @@ fn ac34_rotated_compound_has_an_oriented_box_that_holds_every_anchor() {
 }
 
 fn rotated_point(p: Point, pivot: Point, a: f64) -> Point {
-    let (s, c) = a.sin_cos();
+    let (s, c) = libm::sincos(a);
     let (dx, dy) = (p.x - pivot.x, p.y - pivot.y);
     pt(pivot.x + dx * c - dy * s, pivot.y + dx * s + dy * c)
 }

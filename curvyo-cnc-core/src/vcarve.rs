@@ -236,7 +236,7 @@ mod tests {
             let near = points
                 .iter()
                 .min_by(|a, b| {
-                    let d = |p: &&&CarvePoint| (p.at.x - c.0).hypot(p.at.y - c.1);
+                    let d = |p: &&&CarvePoint| libm::hypot(p.at.x - c.0, p.at.y - c.1);
                     d(a).total_cmp(&d(b))
                 })
                 .unwrap();

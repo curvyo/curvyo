@@ -1,6 +1,7 @@
 //! The start of a branch (ADR 0063 §4, branch start, amended 2026-11-20): where its butt end's
 //! farther corner (nearer corner for a gap) lies `(0.5 - p) w` from the parent's fitted centre
 //! curve, inside the junction zone along the straight extension of its edge measure.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use kurbo::{Point, Vec2};
 
@@ -34,7 +35,7 @@ impl ParentCurve {
         let mut flat = Vec::with_capacity(coarse.len());
         for pair in coarse.windows(2) {
             let (a, b) = (pair[0], pair[1]);
-            let length = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt();
+            let length = ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)).sqrt();
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let pieces = (length / PARENT_PIECE_MM).ceil().max(1.0) as usize;
             for k in 0..pieces {
@@ -51,7 +52,9 @@ impl ParentCurve {
         }
         let mut lengths = vec![0.0];
         for pair in flat.windows(2) {
-            let step = ((pair[1].x - pair[0].x).powi(2) + (pair[1].y - pair[0].y).powi(2)).sqrt();
+            let step = ((pair[1].x - pair[0].x) * (pair[1].x - pair[0].x)
+                + (pair[1].y - pair[0].y) * (pair[1].y - pair[0].y))
+                .sqrt();
             lengths.push(lengths[lengths.len() - 1] + step);
         }
         let total = lengths[lengths.len() - 1].max(1e-12);

@@ -1,6 +1,7 @@
 //! The words of the arc and curve edits (`specs/0021-ellipse-arcs-and-shaping/` criteria
 //! 6, 25, 43 and 65): the pointer readout of a drag and the polite announcement after a
 //! release or a bar commit.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{ArcKind, Rounded, Shape, effective_curve, effective_rounded};
 
@@ -12,7 +13,9 @@ use crate::shape_arc_edit::{ArcEnd, arc_capable};
 #[must_use]
 pub fn arc_readout(shape: &Shape, end: ArcEnd) -> Option<String> {
     let (start, stop) = shown_arc_angles(shape)?;
-    let sweep = arc_capable(shape)?.map_or(360.0, |arc| arc.sweep().as_radians().to_degrees());
+    let sweep = arc_capable(shape)?.map_or(360.0, |arc| {
+        arc.sweep().as_radians() * (180.0 / core::f64::consts::PI)
+    });
     let (name, angle) = match end {
         ArcEnd::Start => ("start", start),
         ArcEnd::End => ("end", stop),
@@ -114,7 +117,7 @@ mod tests {
     }
 
     fn deg(v: f64) -> Angle {
-        Angle::from_radians(v.to_radians())
+        Angle::from_radians(v * (core::f64::consts::PI / 180.0))
     }
 
     /// Criteria 6, 25 and 65: the readouts and announcements as the spec writes them.

@@ -118,7 +118,7 @@ impl Session {
         drag.pointer = point;
         let threshold = TransformHandleTolerances::at_scale(self.view().scale()).drag_threshold_mm;
         drag.moved |=
-            (point.x - drag.start.press.x).hypot(point.y - drag.start.press.y) > threshold;
+            libm::hypot(point.x - drag.start.press.x, point.y - drag.start.press.y) > threshold;
         if drag.moved {
             let edit = match drag.start.handle {
                 GradientHandle::Stop(index) => drag

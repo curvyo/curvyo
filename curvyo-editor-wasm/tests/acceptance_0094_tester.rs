@@ -149,7 +149,7 @@ fn convex_distance(poly: &[Point], p: Point) -> f64 {
         let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let (nx, ny) = if twice > 0.0 { (dy, -dx) } else { (-dy, dx) };
-        worst = worst.max(((p.x - a.x) * nx + (p.y - a.y) * ny) / dx.hypot(dy));
+        worst = worst.max(((p.x - a.x) * nx + (p.y - a.y) * ny) / libm::hypot(dx, dy));
     }
     worst
 }

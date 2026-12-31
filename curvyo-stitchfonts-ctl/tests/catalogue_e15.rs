@@ -95,10 +95,6 @@ fn expected_files(dir: &Path, prefix: &str, out: &mut BTreeMap<String, Vec<u8>>)
 /// Criteria 171 and 180: the conversion's output equals the goldens byte for byte, and two runs
 /// are byte-identical. `CURVYO_UPDATE_GOLDEN=1` rewrites `expected/`; review the diff.
 #[test]
-#[cfg_attr(
-    windows,
-    ignore = "a stitch file's hash differs: the platform's sin and cos (Frage jaa6)"
-)]
 fn c171_c180_the_fixture_catalogue_matches_its_goldens_twice() {
     let out = converted();
     assert_eq!(out, converted());
@@ -134,16 +130,18 @@ fn c171_c180_the_fixture_catalogue_matches_its_goldens_twice() {
 }
 
 /// Criteria 171 (b) and 178: the stitch zip is the very zip a maker's drop of the folder gives
-/// (slice 14's `stitch_folder_zip`), and it reads as the slice 14 fixture zip does. (The
+/// (slice 14's `folder_zip`), and it reads as the slice 14 fixture zip does. (The
 /// fixture's deflate bytes came from a build with another `flate2` back end; the files are
 /// equal.)
 #[test]
 fn c171_the_stitch_zip_is_the_dropped_folders_zip() {
     let out = converted();
     let zip = &out["fonts/curvyo_stitch_test/curvyo_stitch_test.stitch.zip"];
-    let dropped =
-        curvyo_text_core::stitch_folder_zip("curvyo_stitch_test", &files_in(&test_font_dir()))
-            .unwrap();
+    let dropped = curvyo_document_core::zip_entry::folder_zip(
+        "curvyo_stitch_test",
+        &files_in(&test_font_dir()),
+    )
+    .unwrap();
     assert!(
         zip == &dropped,
         "the stitch zip differs from a dropped folder's"
@@ -208,7 +206,7 @@ fn region(paths: &[BezPath]) -> Vec<Vec<Point>> {
     let zero = Vec2 { x: 0.0, y: 0.0 };
     let mut polygons: Vec<Vec<(Point, Vec2, Vec2)>> = Vec::new();
     for path in paths {
-        kurbo::flatten(path.iter(), 0.001, |el| match el {
+        curvyo_geometry_core::flatten_path(path.iter(), 0.001, |el| match el {
             PathEl::MoveTo(p) => polygons.push(vec![(Point { x: p.x, y: p.y }, zero, zero)]),
             PathEl::LineTo(p) => {
                 polygons
@@ -232,7 +230,7 @@ fn samples(polygons: &[Vec<Point>], step: f64) -> Vec<(f64, f64)> {
     for poly in polygons {
         for (k, a) in poly.iter().enumerate() {
             let b = poly[(k + 1) % poly.len()];
-            let n = (((b.x - a.x).hypot(b.y - a.y) / step).ceil() as usize).max(1);
+            let n = ((libm::hypot(b.x - a.x, b.y - a.y) / step).ceil() as usize).max(1);
             for i in 0..n {
                 let t = i as f64 / n as f64;
                 out.push((a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
@@ -247,7 +245,7 @@ fn farthest(a: &[(f64, f64)], b: &[(f64, f64)]) -> f64 {
     a.iter()
         .map(|p| {
             b.iter()
-                .map(|q| (p.0 - q.0).hypot(p.1 - q.1))
+                .map(|q| libm::hypot(p.0 - q.0, p.1 - q.1))
                 .fold(f64::MAX, f64::min)
         })
         .fold(0.0, f64::max)

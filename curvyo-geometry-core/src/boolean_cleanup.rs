@@ -13,6 +13,7 @@
 //! many units in theory; rounds after the first only remove vertices that the repairing union
 //! has just created, which are few, and the measured deviation of a polyline circle of 100,000
 //! vertices is under one unit.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use crate::boolean_grid::{Path64, Paths64, Point64, double_area, normalize};
 
@@ -324,8 +325,8 @@ mod tests {
                     let angle = std::f64::consts::TAU * i as f64 / count as f64;
                     #[allow(clippy::cast_possible_truncation)]
                     Point64::new(
-                        (radius * angle.cos()).round() as i64,
-                        (radius * angle.sin()).round() as i64,
+                        (radius * libm::cos(angle)).round() as i64,
+                        (radius * libm::sin(angle)).round() as i64,
                     )
                 })
                 .collect();

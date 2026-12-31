@@ -1,3 +1,4 @@
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 use super::*;
 
 const TOLERANCE_PX: f64 = 1e-6;
@@ -156,7 +157,7 @@ fn a_radius_text_box_never_lies_on_the_circle() {
         // The box corner nearest the centre stays outside the circle.
         let nearest = Point::new(marks.text.x - hw, marks.text.y + hh);
         assert!(
-            nearest.x.hypot(nearest.y) > radius,
+            libm::hypot(nearest.x, nearest.y) > radius,
             "{scale}: {:?} inside R {radius}",
             marks.text
         );

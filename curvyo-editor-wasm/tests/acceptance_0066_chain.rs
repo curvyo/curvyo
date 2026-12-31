@@ -87,7 +87,7 @@ fn s15_connected_chain_pointer_view_draw_and_parity_fixture() {
         let endpoint = candidate.point(&"p49".into()).unwrap();
         if frame >= 20 {
             let reach = 49.0 * 34.0_f64.sqrt();
-            let norm = target.x.hypot(target.y);
+            let norm = libm::hypot(target.x, target.y);
             assert!(
                 endpoint
                     .distance(sk::Position::mm(

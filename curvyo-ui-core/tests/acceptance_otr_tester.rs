@@ -13,15 +13,13 @@ use curvyo_ui_core::{format_degrees, parse_entry_number, snap_angle, snap_skew_a
 use proptest::prelude::*;
 
 fn snap_deg(raw: f64) -> f64 {
-    snap_angle(Angle::from_radians(raw.to_radians()))
-        .as_radians()
-        .to_degrees()
+    snap_angle(Angle::from_radians(raw * (core::f64::consts::PI / 180.0))).as_radians()
+        * (180.0 / core::f64::consts::PI)
 }
 
 fn skew_snap_deg(raw: f64) -> f64 {
-    snap_skew_angle(Angle::from_radians(raw.to_radians()))
-        .as_radians()
-        .to_degrees()
+    snap_skew_angle(Angle::from_radians(raw * (core::f64::consts::PI / 180.0))).as_radians()
+        * (180.0 / core::f64::consts::PI)
 }
 
 /// Every stop of {k*15} u {k*22.5} within +-1080 degrees, ascending.

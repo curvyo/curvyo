@@ -37,7 +37,7 @@ fn picture(paper_right: bool) -> Vec<u8> {
     for y in 0..SIDE {
         for x in 0..SIDE {
             let (cx, cy) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
-            let disc = (cx - 250.0).hypot(cy - 500.0) <= 150.0;
+            let disc = libm::hypot(cx - 250.0, cy - 500.0) <= 150.0;
             let square = (600..900).contains(&x) && (350..650).contains(&y);
             let bar = (480..520).contains(&y);
             let grey = (850..950).contains(&x) && (50..150).contains(&y);
@@ -181,7 +181,7 @@ fn outside_by(p: Point, quad: &[Point]) -> f64 {
     for i in 0..quad.len() {
         let (a, b) = (quad[i], quad[(i + 1) % quad.len()]);
         let (ex, ey) = (b.x - a.x, b.y - a.y);
-        let len = ex.hypot(ey);
+        let len = libm::hypot(ex, ey);
         // Clockwise on screen (y down): the inside has a negative cross product with each edge.
         let d = ((p.x - a.x) * ey - (p.y - a.y) * ex) / len;
         worst = worst.max(d);
@@ -417,7 +417,7 @@ fn c8_a_turned_and_scaled_picture_clips_as_the_upright_one() {
     let place = Affine::translation(Vec2::new(40.0, 10.0))
         .compose(Affine::rotation_about(
             Point::new(0.0, 0.0),
-            Angle::from_radians(30.0_f64.to_radians()),
+            Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
         ))
         .compose(Affine::scale(0.6, 0.6));
     clips_as_upright(place);
@@ -429,7 +429,7 @@ fn c8_a_skewed_picture_clips_as_the_upright_one() {
     let place = Affine::translation(Vec2::new(40.0, 10.0))
         .compose(Affine::rotation_about(
             Point::new(0.0, 0.0),
-            Angle::from_radians(30.0_f64.to_radians()),
+            Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
         ))
         .compose(Affine::new(0.6, 0.0, 0.18, 0.6, 0.0, 0.0));
     clips_as_upright(place);
@@ -578,7 +578,8 @@ fn text_picture() -> Vec<u8> {
             let (x, y) = (f64::from(i % 200) + 0.5, f64::from(i / 200) + 0.5);
             let bar = (20.0..120.0).contains(&x)
                 && ((36.0..44.0).contains(&y) || (136.0..144.0).contains(&y));
-            let disc = (x - 160.0).hypot(y - 50.0) <= 20.0 || (x - 160.0).hypot(y - 150.0) <= 20.0;
+            let disc = libm::hypot(x - 160.0, y - 50.0) <= 20.0
+                || libm::hypot(x - 160.0, y - 150.0) <= 20.0;
             let v = if bar || disc { 0 } else { 255 };
             [v, v, v, 255]
         })
@@ -721,7 +722,7 @@ fn c4_a_ring_across_the_stencil_edge_keeps_its_hole_on_both_sides() {
     let ring: Vec<u8> = (0..SIDE * SIDE)
         .flat_map(|i| {
             let (x, y) = (f64::from(i % SIDE) + 0.5, f64::from(i / SIDE) + 0.5);
-            let r = (x - 500.0).hypot(y - 500.0);
+            let r = libm::hypot(x - 500.0, y - 500.0);
             let v = if (150.0..=300.0).contains(&r) { 0 } else { 255 };
             [v, v, v, 255]
         })

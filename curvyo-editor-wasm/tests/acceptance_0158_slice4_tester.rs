@@ -75,7 +75,7 @@ fn along(pts: &[(f64, f64)], step: f64) -> Vec<(f64, f64)> {
     let mut out = vec![pts[0]];
     for w in pts.windows(2) {
         let (a, b) = (w[0], w[1]);
-        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        let len = libm::hypot(b.0 - a.0, b.1 - a.1);
         let n = ((len / step).ceil() as usize).max(1);
         for k in 1..=n {
             let f = k as f64 / n as f64;
@@ -212,7 +212,7 @@ fn seg_dist(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     } else {
         (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / l2).clamp(0.0, 1.0)
     };
-    (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+    libm::hypot(p.0 - a.0 - t * dx, p.1 - a.1 - t * dy)
 }
 
 fn dist_poly(p: (f64, f64), poly: &[(f64, f64)]) -> f64 {
@@ -224,7 +224,7 @@ fn dist_poly(p: (f64, f64), poly: &[(f64, f64)]) -> f64 {
 fn cum_len(poly: &[(f64, f64)]) -> Vec<f64> {
     let mut c = vec![0.0];
     for w in poly.windows(2) {
-        c.push(c.last().unwrap() + (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1));
+        c.push(c.last().unwrap() + libm::hypot(w[1].0 - w[0].0, w[1].1 - w[0].1));
     }
     c
 }
@@ -438,7 +438,10 @@ const TAU: f64 = std::f64::consts::TAU;
 
 fn dirv(deg: f64) -> (f64, f64) {
     // counter-clockwise on screen in a y-down document
-    (deg.to_radians().cos(), -deg.to_radians().sin())
+    (
+        libm::cos(deg * (core::f64::consts::PI / 180.0)),
+        -libm::sin(deg * (core::f64::consts::PI / 180.0)),
+    )
 }
 
 /// Every outline of `p` flattened to a ring (closed, first point not repeated), `n` points per
@@ -480,7 +483,7 @@ fn edges(rs: &[Vec<(f64, f64)>]) -> Vec<((f64, f64), (f64, f64))> {
 fn perimeter(rs: &[Vec<(f64, f64)>]) -> f64 {
     edges(rs)
         .iter()
-        .map(|(a, b)| (b.0 - a.0).hypot(b.1 - a.1))
+        .map(|(a, b)| libm::hypot(b.0 - a.0, b.1 - a.1))
         .sum()
 }
 
@@ -587,7 +590,10 @@ fn sweep_rows(
     n: usize,
 ) -> Rows {
     let a = dirv(theta);
-    let nr = (theta.to_radians().sin(), theta.to_radians().cos());
+    let nr = (
+        libm::sin(theta * (core::f64::consts::PI / 180.0)),
+        libm::cos(theta * (core::f64::consts::PI / 180.0)),
+    );
     let shape = |c: (f64, f64)| -> Vec<(f64, f64)> {
         if flat {
             let (hl, ht) = (w / 2.0, 0.15 * w / 2.0);
@@ -605,7 +611,7 @@ fn sweep_rows(
                     let t = TAU * f64::from(i) / 96.0;
                     // circumscribed so the polygon's area matches the disc's
                     let r = w / 2.0 * 1.000_5;
-                    (c.0 + r * t.cos(), c.1 + r * t.sin())
+                    (c.0 + r * libm::cos(t), c.1 + r * libm::sin(t))
                 })
                 .collect()
         }
@@ -763,7 +769,7 @@ fn wavy(len: f64) -> Vec<(f64, f64)> {
     (0..=(len as usize))
         .map(|i| {
             let x = i as f64;
-            (20.0 + x, 100.0 + 12.0 * (TAU * x / 80.0).sin())
+            (20.0 + x, 100.0 + 12.0 * libm::sin(TAU * x / 80.0))
         })
         .collect()
 }
@@ -798,8 +804,8 @@ fn thickness_across(p: &PathSnapshot, c: (f64, f64), phi: f64) -> f64 {
 }
 
 fn formula(w: f64, phi: f64, theta: f64) -> f64 {
-    let a = (phi - theta).to_radians();
-    w * a.sin().abs() + 0.15 * w * a.cos().abs()
+    let a = (phi - theta) * (core::f64::consts::PI / 180.0);
+    w * libm::sin(a).abs() + 0.15 * w * libm::cos(a).abs()
 }
 
 // ================================================================ 4a: criteria 1 to 14
@@ -856,9 +862,9 @@ fn c02_the_thickness_follows_the_nib_formula_in_every_direction() {
             }
             // the ends are the nib itself: the extent along the travel is L plus the nib's own
             let d = dirv(phi);
-            let a = (phi - theta).to_radians();
+            let a = (phi - theta) * (core::f64::consts::PI / 180.0);
             let ext = extent_along(&rings(p, 24), d);
-            let want_ext = 100.0 + w * a.cos().abs() + 0.15 * w * a.sin().abs();
+            let want_ext = 100.0 + w * libm::cos(a).abs() + 0.15 * w * libm::sin(a).abs();
             if (ext - want_ext).abs() > 0.02 {
                 bad.push((theta, phi, ext, want_ext));
             }
@@ -997,8 +1003,8 @@ fn circle_pts(r: f64, deg: f64) -> Vec<(f64, f64)> {
     let n = 720;
     let dense: Vec<(f64, f64)> = (0..=n)
         .map(|i| {
-            let t = deg.to_radians() * f64::from(i) / f64::from(n);
-            (100.0 + r * t.cos(), 100.0 + r * t.sin())
+            let t = (deg * (core::f64::consts::PI / 180.0)) * f64::from(i) / f64::from(n);
+            (100.0 + r * libm::cos(t), 100.0 + r * libm::sin(t))
         })
         .collect();
     resample(&dense)
@@ -1010,7 +1016,7 @@ fn s_pts() -> Vec<(f64, f64)> {
             let t = f64::from(i) / 400.0;
             (
                 30.0 + 100.0 * t,
-                100.0 + 25.0 * (TAU * t).sin() * (1.0 - 0.3 * t),
+                100.0 + 25.0 * libm::sin(TAU * t) * (1.0 - 0.3 * t),
             )
         })
         .collect();
@@ -1021,7 +1027,10 @@ fn eight_pts() -> Vec<(f64, f64)> {
     let dense: Vec<(f64, f64)> = (0..=1200)
         .map(|i| {
             let t = TAU * f64::from(i) / 1200.0;
-            (100.0 + 30.0 * t.sin(), 100.0 + 15.0 * (2.0 * t).sin())
+            (
+                100.0 + 30.0 * libm::sin(t),
+                100.0 + 15.0 * libm::sin(2.0 * t),
+            )
         })
         .collect();
     resample(&dense)
@@ -1112,7 +1121,16 @@ fn c07_retracing_stroke_and_a_sharp_reversal_stay_valid() {
     let cusp: Vec<(f64, f64)> = {
         let mut v = straight((100.0, 100.0), 0.0, 60.0);
         let end = *v.last().unwrap();
-        let back = along(&[end, (70.0, 100.0 + 60.0 * 2f64.to_radians().tan())], 1.0);
+        let back = along(
+            &[
+                end,
+                (
+                    70.0,
+                    100.0 + 60.0 * libm::tan(2f64 * (core::f64::consts::PI / 180.0)),
+                ),
+            ],
+            1.0,
+        );
         v.extend(back);
         v
     };
@@ -1175,7 +1193,7 @@ fn c03_node_counts_per_millimetre_of_outline() {
                 s.set_pencil_smoothing(Length::from_mm(0.4));
                 let pts = wavy(len);
                 if pressure {
-                    feed_press(&mut s, &pts, |f| 0.5 + 0.4 * (TAU * 2.0 * f).sin());
+                    feed_press(&mut s, &pts, |f| 0.5 + 0.4 * libm::sin(TAU * 2.0 * f));
                 } else {
                     feed(&mut s, &pts, Pr::None, true);
                 }
@@ -1214,7 +1232,7 @@ fn c03_node_budget_with_pressure_is_one_node_per_two_mm() {
         for len in [50.0, 150.0, 300.0] {
             let mut s = brush_session(brush, 45.0, 2.0);
             s.set_pencil_smoothing(Length::from_mm(0.4));
-            feed_press(&mut s, &wavy(len), |f| 0.5 + 0.4 * (TAU * 2.0 * f).sin());
+            feed_press(&mut s, &wavy(len), |f| 0.5 + 0.4 * libm::sin(TAU * 2.0 * f));
             let p = &paths(&s)[0];
             let per = perimeter(&rings(p, 8));
             let nodes = p.all_anchors().count();
@@ -1252,7 +1270,7 @@ fn c03_the_outline_is_identical_for_every_way_the_samples_are_batched() {
                 let worst = r
                     .iter()
                     .zip(&v)
-                    .map(|(a, b)| (a.0 - b.0).hypot(a.1 - b.1))
+                    .map(|(a, b)| libm::hypot(a.0 - b.0, a.1 - b.1))
                     .fold(0.0, f64::max);
                 println!("C03 chunk {chunk}: worst difference {worst:e}");
                 assert!(worst <= 0.002, "chunk {chunk}: {worst}");
@@ -2097,8 +2115,8 @@ fn big_doc(shapes: usize, nodes: usize) -> Document {
                 anchor(
                     90,
                     (i * nodes + k) as u64 + 1,
-                    cx + 2.0 * t.cos(),
-                    cy + 2.0 * t.sin(),
+                    cx + 2.0 * libm::cos(t),
+                    cy + 2.0 * libm::sin(t),
                 )
             })
             .collect();
@@ -2429,12 +2447,15 @@ fn shape_pts(kind: &str, len: f64) -> Vec<(f64, f64)> {
         .map(|i| {
             let f = i as f64 / n as f64;
             match kind {
-                "wave" => (20.0 + len * f, 100.0 + 12.0 * (TAU * len * f / 80.0).sin()),
+                "wave" => (
+                    20.0 + len * f,
+                    100.0 + 12.0 * libm::sin(TAU * len * f / 80.0),
+                ),
                 "loop" => {
                     let t = TAU * (len / 60.0) * f;
                     (
-                        20.0 + len * f - 9.0 * t.sin() * 1.6,
-                        100.0 - 9.0 * t.cos() * 1.6,
+                        20.0 + len * f - 9.0 * libm::sin(t) * 1.6,
+                        100.0 - 9.0 * libm::cos(t) * 1.6,
                     )
                 }
                 _ => {
@@ -2461,7 +2482,7 @@ fn f2_nodes_after_the_fix_no_pure_polylines_and_fidelity_to_the_numeric_sweep() 
                 s.set_pencil_smoothing(Length::from_mm(0.4));
                 let pts = wavy(len);
                 if pressure {
-                    feed_press(&mut s, &pts, |f| 0.5 + 0.4 * (TAU * 2.0 * f).sin());
+                    feed_press(&mut s, &pts, |f| 0.5 + 0.4 * libm::sin(TAU * 2.0 * f));
                 } else {
                     feed(&mut s, &pts, Pr::None, true);
                 }
@@ -2508,7 +2529,7 @@ fn f3_no_committed_outline_crosses_itself_over_angles_shapes_lengths_and_pressur
                     let mut s = brush_session(Brush::Calligraphy, theta, 2.0);
                     s.set_pencil_smoothing(Length::from_mm(0.4));
                     if pressure {
-                        feed_press(&mut s, &pts, |f| 0.5 + 0.4 * (TAU * 3.0 * f).sin());
+                        feed_press(&mut s, &pts, |f| 0.5 + 0.4 * libm::sin(TAU * 3.0 * f));
                     } else {
                         feed(&mut s, &pts, Pr::None, true);
                     }
@@ -2533,7 +2554,7 @@ fn f3_no_committed_outline_crosses_itself_over_angles_shapes_lengths_and_pressur
                 }
                 let mut s = brush_session(Brush::Marker, 0.0, 2.0);
                 if pressure {
-                    feed_press(&mut s, &pts, |f| 0.5 + 0.4 * (TAU * 3.0 * f).sin());
+                    feed_press(&mut s, &pts, |f| 0.5 + 0.4 * libm::sin(TAU * 3.0 * f));
                 } else {
                     feed(&mut s, &pts, Pr::None, true);
                 }

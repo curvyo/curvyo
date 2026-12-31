@@ -54,7 +54,7 @@ fn tree_id(id: NodeId) -> TreeID {
 }
 
 fn deg(d: f64) -> Angle {
-    Angle::from_radians(d.to_radians())
+    Angle::from_radians(d * (core::f64::consts::PI / 180.0))
 }
 
 fn new_text(d: &Document, layout: &TextLayoutValues) -> NodeId {
@@ -78,6 +78,7 @@ fn raw(d: &Document, id: NodeId) -> Vec<Option<LoroValue>> {
         .collect()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn reopen_with(d: &Document, id: NodeId, writes: &[(&str, LoroValue)]) -> Document {
     let loro = LoroDoc::new();
     loro.import(&d.export_loro_snapshot().unwrap()).unwrap();
@@ -186,7 +187,7 @@ fn ac37_lenient_read_of_residue() {
     assert_eq!(t.letter_spacing, 2.0);
     assert_eq!(t.word_spacing, -1.0);
     assert_eq!(t.line_spacing, Some(0.0));
-    assert!((t.rotation.as_radians().to_degrees() + 90.0).abs() < 1e-9);
+    assert!((t.rotation.as_radians() * (180.0 / core::f64::consts::PI) + 90.0).abs() < 1e-9);
 
     let opened = reopen_with(
         &d,
@@ -206,13 +207,7 @@ fn ac37_lenient_read_of_residue() {
     );
     // A huge rotation wraps to a finite angle in (-180, 180].
     let opened = reopen_with(&d, id, &[("text_rotation", LoroValue::Double(1e300))]);
-    let r = opened
-        .text(id)
-        .unwrap()
-        .layout
-        .rotation
-        .as_radians()
-        .to_degrees();
+    let r = opened.text(id).unwrap().layout.rotation.as_radians() * (180.0 / core::f64::consts::PI);
     assert!(r.is_finite() && r > -180.0 && r <= 180.0, "{r}");
 }
 

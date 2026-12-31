@@ -1,6 +1,7 @@
 //! The value fields of the text layout block (`specs/0079-text-layout-controls` criteria 7, 10,
 //! 12, 13, 16, 26 to 28, 27b; UX notes §0, §6 and §10.3): their scales relative to Size, what they show
 //! for one or several subjects, and the values a change sets.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::ops::RangeInclusive;
 
@@ -225,7 +226,9 @@ impl LayoutField {
             Self::LetterSpacing => Some(values.letter_spacing * subject.size_mm),
             Self::WordSpacing => Some(values.word_spacing * subject.size_mm),
             Self::LineSpacing => values.line_spacing.map(|f| f * subject.size_mm),
-            Self::CharacterRotation => Some(values.rotation.as_radians().to_degrees()),
+            Self::CharacterRotation => {
+                Some(values.rotation.as_radians() * (180.0 / core::f64::consts::PI))
+            }
             Self::Taper => Some(values.taper * 100.0),
             Self::HorizontalKerning => Some(subject.kern.kern_x * subject.size_mm),
             Self::VerticalKerning => Some(subject.kern.kern_y * subject.size_mm),
@@ -313,7 +316,7 @@ pub fn field_view(field: LayoutField, subjects: &[LayoutSubject]) -> LayoutField
 
 /// The smallest 1-2-5 step that is at least `at_least`.
 fn one_two_five(at_least: f64) -> f64 {
-    let decade = 10_f64.powf(at_least.log10().floor());
+    let decade = libm::pow(10_f64, libm::log10(at_least).floor());
     [1.0, 2.0, 5.0, 10.0]
         .into_iter()
         .map(|m| m * decade)
@@ -420,7 +423,8 @@ pub fn set_field(
             let mut kern = subject.kern;
             if field == LayoutField::CharacterRotation {
                 let degrees = value.unwrap_or(0.0);
-                values.rotation = Angle::from_radians(degrees.to_radians()).normalized();
+                values.rotation =
+                    Angle::from_radians(degrees * (core::f64::consts::PI / 180.0)).normalized();
                 kerns.push(kern);
                 return values;
             }
@@ -562,7 +566,10 @@ mod tests {
         let auto = set_field(LayoutField::LineSpacing, &[a], None);
         assert_eq!(auto.values[0].line_spacing, None);
         let turned = set_field(LayoutField::CharacterRotation, &[a], Some(270.0));
-        assert!((turned.values[0].rotation.as_radians().to_degrees() + 90.0).abs() < 1e-9);
+        assert!(
+            (turned.values[0].rotation.as_radians() * (180.0 / core::f64::consts::PI) + 90.0).abs()
+                < 1e-9
+        );
     }
 
     #[test]

@@ -141,7 +141,9 @@ export function pairMap(
 ): { degrees: number; shift: [number, number] } | { error: string } {
   const a: [number, number] = [then[1][0] - then[0][0], then[1][1] - then[0][1]];
   const b: [number, number] = [now[1][0] - now[0][0], now[1][1] - now[0][1]];
+  // oxlint-disable-next-line no-restricted-properties -- preview text; the connector computes the stored map (ADR vtqk decision 7)
   const la = Math.hypot(a[0], a[1]);
+  // oxlint-disable-next-line no-restricted-properties -- preview text; the connector computes the stored map (ADR vtqk decision 7)
   const lb = Math.hypot(b[0], b[1]);
   const apart = lb - la;
   if (Math.abs(apart) > MATCH_MM) {
@@ -150,6 +152,7 @@ export function pairMap(
   const cos = (a[0] * b[0] + a[1] * b[1]) / (la * lb);
   const sin = (a[0] * b[1] - a[1] * b[0]) / (la * lb);
   // The angle as measured: the connector decides whether the turn is too small to matter for the lines it moves.
+  // oxlint-disable-next-line no-restricted-properties -- preview text; the connector computes the stored map (ADR vtqk decision 7)
   const degrees = (Math.atan2(sin, cos) * 180) / Math.PI;
   const mid = (p: [[number, number], [number, number]], i: number) => (p[0][i] + p[1][i]) / 2;
   return { degrees, shift: [mid(now, 0) - mid(then, 0), mid(now, 1) - mid(then, 1)] };
@@ -167,6 +170,7 @@ export function mapText(shift: [number, number] | null, degrees: number | null |
 /** The degrees of a stored map's turn, `null` for a pure shift. */
 export function turnDegrees(turn: { cos: number; sin: number } | undefined): number | null {
   if (turn === undefined) return null;
+  // oxlint-disable-next-line no-restricted-properties -- preview text; the connector computes the stored map (ADR vtqk decision 7)
   const degrees = (Math.atan2(turn.sin, turn.cos) * 180) / Math.PI;
   return Math.abs(degrees) < 0.005 ? null : degrees;
 }

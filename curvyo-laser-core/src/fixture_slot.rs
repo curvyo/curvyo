@@ -47,7 +47,7 @@ impl Slot {
                 dx.abs() <= self.width.as_mm() / 2.0 + grow
                     && dy.abs() <= self.height.as_mm() / 2.0 + grow
             }
-            SlotShape::Circle => dx.hypot(dy) <= self.diameter.as_mm() / 2.0 + grow,
+            SlotShape::Circle => libm::hypot(dx, dy) <= self.diameter.as_mm() / 2.0 + grow,
         }
     }
 

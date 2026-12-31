@@ -13,7 +13,7 @@ fn wave(y: f64, sign: f64) -> Vec<(f64, f64)> {
     (0_u8..=46)
         .map(|step| {
             let x = 2.25 + f64::from(step) * 0.25;
-            let s = (std::f64::consts::PI * (x - 2.25) / 2.875).sin();
+            let s = libm::sin(std::f64::consts::PI * (x - 2.25) / 2.875);
             (x, y + sign * 1.25 * s)
         })
         .collect()

@@ -57,8 +57,8 @@ pub fn wavy(nodes: usize, cx: f64, cy: f64) -> Anchors {
     let radius = nodes as f64 / std::f64::consts::TAU;
     let position = |i: usize| {
         let angle = std::f64::consts::TAU * i as f64 / nodes as f64;
-        let r = radius + 2.0 * (nodes as f64 / 10.0 * angle).sin();
-        Point::new(cx + r * angle.cos(), cy + r * angle.sin())
+        let r = radius + 2.0 * libm::sin(nodes as f64 / 10.0 * angle);
+        Point::new(cx + r * libm::cos(angle), cy + r * libm::sin(angle))
     };
     (0..nodes)
         .map(|i| {
@@ -172,7 +172,7 @@ pub fn perimeter(result: &BooleanResult) -> f64 {
             (0..outline.len())
                 .map(|i| {
                     let (a, b) = (outline[i], outline[(i + 1) % outline.len()]);
-                    (b.x - a.x).hypot(b.y - a.y)
+                    libm::hypot(b.x - a.x, b.y - a.y)
                 })
                 .sum::<f64>()
         })
@@ -240,7 +240,7 @@ pub fn distance_to_segment(p: Grid, a: Grid, b: Grid) -> f64 {
     } else {
         0.0
     };
-    (px - ax - t * dx).hypot(py - ay - t * dy)
+    libm::hypot(px - ax - t * dx, py - ay - t * dy)
 }
 
 /// Whether two segments cross at a point interior to both, by more than the grid can resolve.
@@ -318,15 +318,15 @@ pub fn check_invariants(result: &BooleanResult) -> Result<(), String> {
             }
             segments.push((b, c));
             let (dx, dy) = ((c.0 - a.0) as f64, (c.1 - a.1) as f64);
-            let length = dx.hypot(dy);
+            let length = libm::hypot(dx, dy);
             if length > 0.0 {
                 let distance =
                     (((b.0 - a.0) as f64) * dy - ((b.1 - a.1) as f64) * dx).abs() / length;
                 // Waived at a pinch vertex, next to an edge of three units or less, and where the
                 // vertex touches another edge within a unit: at that size the grid cannot place
                 // a vertex better, and removing it would change how the outlines touch.
-                let short = ((b.0 - a.0) as f64).hypot((b.1 - a.1) as f64) <= 3.0
-                    || ((c.0 - b.0) as f64).hypot((c.1 - b.1) as f64) <= 3.0;
+                let short = libm::hypot((b.0 - a.0) as f64, (b.1 - a.1) as f64) <= 3.0
+                    || libm::hypot((c.0 - b.0) as f64, (c.1 - b.1) as f64) <= 3.0;
                 if distance <= 1.0
                     && seen[&b] == 1
                     && !short

@@ -32,6 +32,7 @@ pub(super) fn file_with_features(features: &serde_json::Value) -> Vec<u8> {
 }
 
 /// `document` packed as a newer build wrote it, carrying `features` in its manifest.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 pub(super) fn file_of(
     document: &curvyo_document_core::Document,
     features: &serde_json::Value,

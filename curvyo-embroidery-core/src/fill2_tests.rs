@@ -57,7 +57,7 @@ fn arc() -> ItemOutline {
     let points: Vec<(f64, f64)> = (0..=60)
         .map(|k| {
             let a = -std::f64::consts::FRAC_PI_2 - sweep / 2.0 + sweep * f64::from(k) / 60.0;
-            (35.0 + r * a.cos(), 75.0 + r * a.sin())
+            (35.0 + r * libm::cos(a), 75.0 + r * libm::sin(a))
         })
         .collect();
     outline(&points, false)
@@ -106,7 +106,7 @@ fn parallel_offset_rows_of_an_arc_are_concentric() {
         );
         let r = p.distance(centre);
         // Within the arc's sweep the rows are circles 0.25 mm apart about its centre.
-        let a = (p.y - centre.y).atan2(p.x - centre.x) + std::f64::consts::FRAC_PI_2;
+        let a = libm::atan2(p.y - centre.y, p.x - centre.x) + std::f64::consts::FRAC_PI_2;
         if a.abs() < 0.7 {
             let k = (r - 40.0) / 0.25;
             assert!((k - k.round()).abs() * 0.25 < 0.05, "{p:?} at {r}");

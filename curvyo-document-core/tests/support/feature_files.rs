@@ -19,6 +19,7 @@ pub fn features_of(bytes: &[u8]) -> Value {
 }
 
 /// `bytes` with the entry of `feature` one version above the one this build writes.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 pub fn as_older_build_sees_it(bytes: &[u8], feature: &str) -> Vec<u8> {
     let mut archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut out = ZipWriter::new(Cursor::new(Vec::new()));

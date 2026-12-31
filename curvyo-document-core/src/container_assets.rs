@@ -6,7 +6,6 @@
 use std::io::{Cursor, Read};
 use std::sync::Arc;
 
-use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::assets::{
@@ -14,6 +13,7 @@ use crate::assets::{
     MAX_PROJECT_ASSET_BYTES, asset_extension,
 };
 use crate::error::SaveError;
+use crate::zip_entry::start_entry;
 
 const ASSETS_DIR: &str = "assets/";
 const DERIVED_DIR: &str = "assets/derived/";
@@ -24,19 +24,14 @@ pub(crate) fn write_assets(
     writer: &mut ZipWriter<Cursor<Vec<u8>>>,
     store: &AssetStore,
 ) -> Result<(), SaveError> {
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     for (hash, bytes) in store.iter() {
         let name = format!("{ASSETS_DIR}{}.{}", hash.as_str(), asset_extension(bytes));
-        writer
-            .start_file(name, options)
-            .map_err(|_| SaveError::Container)?;
+        start_entry(writer, name, CompressionMethod::Stored).map_err(|_| SaveError::Container)?;
         std::io::Write::write_all(writer, bytes).map_err(|_| SaveError::Container)?;
     }
     for (hash, bytes) in store.iter_derived() {
         let name = format!("{DERIVED_DIR}{}.png", hash.as_str());
-        writer
-            .start_file(name, options)
-            .map_err(|_| SaveError::Container)?;
+        start_entry(writer, name, CompressionMethod::Stored).map_err(|_| SaveError::Container)?;
         std::io::Write::write_all(writer, bytes).map_err(|_| SaveError::Container)?;
     }
     Ok(())

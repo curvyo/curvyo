@@ -96,6 +96,7 @@ export function GeneratorsSet({
   // Where the press went down, so the click that ends a drag places nothing a second time.
   const [down, setDown] = useState<{ x: number; y: number } | null>(null);
   const moved = (event: React.MouseEvent) =>
+    // oxlint-disable-next-line no-restricted-properties -- a pointer distance against a pixel threshold, nothing is stored
     down ? Math.hypot(event.clientX - down.x, event.clientY - down.y) : 0;
   const startDrag = (event: React.PointerEvent<HTMLElement>, kind: string, preset: string | null, label: string, disabled: string | null) => {
     setDown({ x: event.clientX, y: event.clientY });

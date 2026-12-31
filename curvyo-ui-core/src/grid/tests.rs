@@ -1,4 +1,5 @@
 //! Grid layout (`specs/0090-grid` criteria 4 to 9); the snapping tests are in `snap_tests.rs`.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 #![allow(clippy::float_cmp)] // Exact grid coordinates are the point of these checks.
 
 use std::f64::consts::{FRAC_PI_4, FRAC_PI_6};
@@ -259,7 +260,7 @@ fn a_log_grid_repeats_decades_with_lines_at_log10_n() {
         assert_eq!(decade.emphasis, 1.0);
     }
     for n in 2..10 {
-        let pos = f64::from(n).log10() * 25.0;
+        let pos = libm::log10(f64::from(n)) * 25.0;
         assert!(lines.iter().any(|l| (l.pos - pos).abs() < TOL), "{n}");
         assert!(
             lines.iter().any(|l| (l.pos - (pos - 25.0)).abs() < TOL),
@@ -275,7 +276,7 @@ fn an_adaptive_log_grid_refines_cells_wider_than_48_px() {
         scale: GridScale::Logarithmic,
         ..shown()
     };
-    let one_one = 1.1_f64.log10() * 25.0;
+    let one_one = libm::log10(1.1_f64) * 25.0;
     let at = |zoom: f64| {
         axis_lines(&grid, scale(zoom), 0.0, 25.0)
             .into_iter()
@@ -329,7 +330,7 @@ fn a_hidden_grid_draws_nothing_and_a_shown_one_stays_inside_its_page() {
 #[test]
 fn the_line_count_is_bounded_by_the_screen_at_every_zoom() {
     let (w, h): (f64, f64) = (3840.0, 2160.0);
-    let budget = 2.0 * (w.hypot(h) / 4.0) + 64.0;
+    let budget = 2.0 * (libm::hypot(w, h) / 4.0) + 64.0;
     let page = |grid: PageGrid| Page {
         size: DocumentSize::from_mm(10_000.0, 10_000.0),
         ..page_with(grid)

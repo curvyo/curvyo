@@ -15,7 +15,6 @@ use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Write};
 
 use serde::{Deserialize, Serialize};
-use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::document::{CURRENT_FORMAT_VERSION, Document};
@@ -136,10 +135,9 @@ fn pack_members(
     let manifest_bytes = serde_json::to_vec(&manifest).map_err(|_| SaveError::Container)?;
 
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-    write_member(&mut writer, MANIFEST_MEMBER, &manifest_bytes, options)?;
-    write_member(&mut writer, LORO_SNAPSHOT_MEMBER, &loro_bytes, options)?;
-    write_member(&mut writer, DOCUMENT_JSON_MEMBER, &json_bytes, options)?;
+    write_member(&mut writer, MANIFEST_MEMBER, &manifest_bytes)?;
+    write_member(&mut writer, LORO_SNAPSHOT_MEMBER, &loro_bytes)?;
+    write_member(&mut writer, DOCUMENT_JSON_MEMBER, &json_bytes)?;
     let record = document
         .share
         .borrow()
@@ -147,14 +145,14 @@ fn pack_members(
         .filter(|_| members == Members::Save);
     if let Some(record) = record {
         let (name, bytes) = crate::container_share::share_member(&record)?;
-        write_member(&mut writer, name, &bytes, options)?;
+        write_member(&mut writer, name, &bytes)?;
     }
     // ADR 0084 §1: the page list the library reads without opening, for a saved file only.
     if members == Members::Save {
         let summary = crate::library_summary::library_summary(document)
             .to_bytes()
             .map_err(|_| SaveError::Container)?;
-        write_member(&mut writer, crate::LIBRARY_MEMBER, &summary, options)?;
+        write_member(&mut writer, crate::LIBRARY_MEMBER, &summary)?;
     }
     if members != Members::Recovery {
         document.prune_derived_assets();
@@ -162,7 +160,7 @@ fn pack_members(
     }
     // ADR dqvc decision 9: what the opened file carried and this build does not know goes back as it was.
     for (name, bytes) in &pass.members {
-        write_member(&mut writer, name, bytes, options)?;
+        write_member(&mut writer, name, bytes)?;
     }
     let cursor = writer.finish().map_err(|_| SaveError::Container)?;
     Ok(cursor.into_inner())
@@ -172,10 +170,8 @@ fn write_member(
     writer: &mut ZipWriter<Cursor<Vec<u8>>>,
     name: &str,
     bytes: &[u8],
-    options: SimpleFileOptions,
 ) -> Result<(), SaveError> {
-    writer
-        .start_file(name, options)
+    crate::zip_entry::start_entry(writer, name, CompressionMethod::Deflated)
         .map_err(|_| SaveError::Container)?;
     writer.write_all(bytes).map_err(|_| SaveError::Container)
 }
@@ -270,6 +266,9 @@ fn read_member(archive: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> Result<Ve
 
 #[cfg(test)]
 mod tests {
+
+    use zip::write::SimpleFileOptions;
+
     use super::*;
 
     /// The version the committed `future_format_version.curvyo` declares: far
@@ -333,6 +332,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
     fn zip_missing_required_members_is_damaged() {
         let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
         let options = SimpleFileOptions::default();
@@ -347,7 +347,6 @@ mod tests {
     #[test]
     fn future_format_version_is_refused() {
         let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-        let options = SimpleFileOptions::default();
         let manifest = Manifest {
             format_version: CURRENT_FORMAT_VERSION + 1,
             loro_snapshot_version: CURRENT_LORO_SNAPSHOT_VERSION,
@@ -357,10 +356,9 @@ mod tests {
             extra: serde_json::Map::new(),
         };
         let manifest_bytes = serde_json::to_vec(&manifest).expect("serialize");
-        write_member(&mut writer, MANIFEST_MEMBER, &manifest_bytes, options).expect("manifest");
-        write_member(&mut writer, LORO_SNAPSHOT_MEMBER, b"irrelevant", options)
-            .expect("loro member");
-        write_member(&mut writer, DOCUMENT_JSON_MEMBER, b"{}", options).expect("json member");
+        write_member(&mut writer, MANIFEST_MEMBER, &manifest_bytes).expect("manifest");
+        write_member(&mut writer, LORO_SNAPSHOT_MEMBER, b"irrelevant").expect("loro member");
+        write_member(&mut writer, DOCUMENT_JSON_MEMBER, b"{}").expect("json member");
         let bytes = writer.finish().expect("finish").into_inner();
 
         let expected_found = CURRENT_FORMAT_VERSION + 1;
@@ -407,7 +405,6 @@ mod tests {
         .expect("write not_a_project.txt");
 
         let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-        let options = SimpleFileOptions::default();
         let manifest = Manifest {
             format_version: FAR_FUTURE_FORMAT_VERSION,
             loro_snapshot_version: CURRENT_LORO_SNAPSHOT_VERSION,
@@ -417,10 +414,9 @@ mod tests {
             extra: serde_json::Map::new(),
         };
         let manifest_bytes = serde_json::to_vec(&manifest).expect("serialize");
-        write_member(&mut writer, MANIFEST_MEMBER, &manifest_bytes, options).expect("manifest");
-        write_member(&mut writer, LORO_SNAPSHOT_MEMBER, b"irrelevant", options)
-            .expect("loro member");
-        write_member(&mut writer, DOCUMENT_JSON_MEMBER, b"{}", options).expect("json member");
+        write_member(&mut writer, MANIFEST_MEMBER, &manifest_bytes).expect("manifest");
+        write_member(&mut writer, LORO_SNAPSHOT_MEMBER, b"irrelevant").expect("loro member");
+        write_member(&mut writer, DOCUMENT_JSON_MEMBER, b"{}").expect("json member");
         let future_version = writer.finish().expect("finish").into_inner();
         std::fs::write(
             fixtures_dir.join("future_format_version.curvyo"),
@@ -537,18 +533,11 @@ mod tests {
             &mut malformed_writer,
             MANIFEST_MEMBER,
             &malformed_manifest_bytes,
-            options,
         )
         .expect("manifest");
-        write_member(
-            &mut malformed_writer,
-            LORO_SNAPSHOT_MEMBER,
-            &malformed_loro,
-            options,
-        )
-        .expect("loro member");
-        write_member(&mut malformed_writer, DOCUMENT_JSON_MEMBER, b"{}", options)
-            .expect("json member");
+        write_member(&mut malformed_writer, LORO_SNAPSHOT_MEMBER, &malformed_loro)
+            .expect("loro member");
+        write_member(&mut malformed_writer, DOCUMENT_JSON_MEMBER, b"{}").expect("json member");
         let malformed_bytes = malformed_writer.finish().expect("finish").into_inner();
         std::fs::write(
             fixtures_dir.join("malformed_paths.curvyo"),

@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn a_rotated_rectangle_is_one_and_a_parallelogram_is_not() {
-        let (s, c) = std::f64::consts::FRAC_PI_6.sin_cos();
+        let (s, c) = libm::sincos(std::f64::consts::FRAC_PI_6);
         let at = |x: f64, y: f64| (x * c - y * s, x * s + y * c);
         let r = poly(&[at(0.0, 0.0), at(20.0, 0.0), at(20.0, 6.0), at(0.0, 6.0)]);
         assert!(rectangle(&r).is_some());

@@ -249,11 +249,12 @@ fn four_link_proper_rotations_and_degenerate_certificates_are_finite() {
             .iter()
             .enumerate()
             .map(|(i, &(x, y))| {
-                g.point(&format!("p{i}").into())
+                let v = g
+                    .point(&format!("p{i}").into())
                     .unwrap()
                     .distance(Position::mm(x, y))
-                    .0
-                    .powi(2)
+                    .0;
+                v * v
             })
             .sum::<f64>()
     });
@@ -284,7 +285,7 @@ fn four_link_proper_rotations_and_degenerate_certificates_are_finite() {
     let end = tangent.point(&"p2".into()).unwrap();
     near(end.distance(Position::mm(10.0, 0.0)).0, 0.0);
     // At this double root, raw-goal tolerance propagates as sqrt(error), not linearly.
-    let d = end.x.0.hypot(end.y.0);
+    let d = libm::hypot(end.x.0, end.y.0);
     let h = (25.0 - d * d / 4.0).max(0.0).sqrt();
     let sign = first.point(&"p1".into()).unwrap().y.0.signum();
     let expected = Position::mm(

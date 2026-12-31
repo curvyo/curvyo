@@ -57,8 +57,8 @@ mod tests {
     fn on_a_curve_every_point_lies_half_the_width_from_the_line() {
         let arc: Vec<Point> = (0..=90)
             .map(|i| {
-                let a = f64::from(i).to_radians();
-                Point::new(30.0 * a.cos(), 30.0 * a.sin())
+                let a = f64::from(i) * (std::f64::consts::PI / 180.0);
+                Point::new(30.0 * libm::cos(a), 30.0 * libm::sin(a))
             })
             .collect();
         let points = zigzag_stitch(&arc, mm(3.0), mm(2.0));

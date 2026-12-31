@@ -64,7 +64,7 @@ fn tree_id(id: NodeId) -> TreeID {
 }
 
 fn deg(value: f64) -> Angle {
-    Angle::from_radians(value.to_radians())
+    Angle::from_radians(value * (core::f64::consts::PI / 180.0))
 }
 
 fn circle(d: &Document, x: f64, r: f64) -> NodeId {
@@ -151,6 +151,7 @@ fn curve_polygon_star_document() -> (Document, Vec<(NodeId, f64)>) {
 }
 
 /// A file whose ellipse's meta map gets `edit` after a valid arc or curve was written.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn damaged(edit: impl FnOnce(&loro::LoroMap)) -> Vec<u8> {
     let (d, id) = arc_document(ArcKind::Pie);
     let loro = LoroDoc::new();
@@ -275,8 +276,8 @@ fn ac14_ac32_ac50_the_goldens_read_back() {
             panic!("{name}: an ellipse with an arc");
         };
         assert_eq!(arc.kind, kind);
-        assert!((arc.start().as_radians().to_degrees() - 30.0).abs() < 1e-9);
-        assert!((arc.end().as_radians().to_degrees() - 150.0).abs() < 1e-9);
+        assert!((arc.start().as_radians() * (180.0 / core::f64::consts::PI) - 30.0).abs() < 1e-9);
+        assert!((arc.end().as_radians() * (180.0 / core::f64::consts::PI) - 150.0).abs() < 1e-9);
     }
     let d = unpack(
         2,

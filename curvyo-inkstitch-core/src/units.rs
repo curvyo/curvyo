@@ -69,7 +69,9 @@ impl Angle {
     /// `degrees` as an angle, `None` when it is not finite.
     #[must_use]
     pub fn from_degrees(degrees: f64) -> Option<Self> {
-        degrees.is_finite().then(|| Self(degrees.to_radians()))
+        degrees
+            .is_finite()
+            .then(|| Self(degrees * (std::f64::consts::PI / 180.0)))
     }
 
     /// The angle in radians.

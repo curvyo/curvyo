@@ -476,8 +476,8 @@ fn c3_a_curve_pick_is_radius_and_a_segment_pick_gives_its_length() {
     s.set_tool(Tool::Measure);
     // Curve pick on the outline away from the quadrant nodes, Shift held at the pick.
     let on = pt(
-        100.0 + 25.0 * (0.4_f64).cos(),
-        100.0 + 25.0 * (0.4_f64).sin(),
+        100.0 + 25.0 * libm::cos(0.4_f64),
+        100.0 + 25.0 * libm::sin(0.4_f64),
     );
     hover(&mut s, on, NONE);
     assert_eq!(
@@ -663,8 +663,8 @@ fn c6_alt_cycles_radius_and_diameter_only_while_placing_and_not_when_held_at_the
     let d = Document::new(1);
     let _ = circle(&d, pt(100.0, 100.0), 25.0);
     let on = pt(
-        100.0 + 25.0 * (0.4_f64).cos(),
-        100.0 + 25.0 * (0.4_f64).sin(),
+        100.0 + 25.0 * libm::cos(0.4_f64),
+        100.0 + 25.0 * libm::sin(0.4_f64),
     );
     let mut s = open(&d, true);
     s.set_tool(Tool::Measure);

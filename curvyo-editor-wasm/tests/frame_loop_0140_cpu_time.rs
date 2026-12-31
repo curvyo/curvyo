@@ -36,7 +36,7 @@ fn polygon(d: &Document, cx: f64, cy: f64, first: u64) -> NodeId {
             let a = f64::from(k) * std::f64::consts::TAU / 20.0;
             NewAnchor::corner(
                 AnchorId::new(1, first + u64::from(k)),
-                Point::new(cx + 3.5 * a.cos(), cy + 3.5 * a.sin()),
+                Point::new(cx + 3.5 * libm::cos(a), cy + 3.5 * libm::sin(a)),
             )
         })
         .collect();

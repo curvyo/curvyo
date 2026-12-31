@@ -201,6 +201,7 @@ fn a_laser_page_comes_in_and_its_placed_page_becomes_copies() {
 /// Criterion 4: a page of a kind this build does not know comes in as a drawing page with the
 /// reason.
 #[test]
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn an_unknown_page_kind_comes_in_as_a_drawing_page() {
     let source = Document::new(1);
     let extra = source.add_page();

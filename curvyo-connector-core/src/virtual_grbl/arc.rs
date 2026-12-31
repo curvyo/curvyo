@@ -22,7 +22,7 @@ pub fn arc_segments(
     let centre = [from[0] + offset[0], from[1] + offset[1]];
     let (mut r0, mut r1) = (-offset[0], -offset[1]);
     let (rt0, rt1) = (target[0] - centre[0], target[1] - centre[1]);
-    let mut travel = (r0 * rt1 - r1 * rt0).atan2(r0 * rt0 + r1 * rt1);
+    let mut travel = libm::atan2(r0 * rt1 - r1 * rt0, r0 * rt0 + r1 * rt1);
     if clockwise {
         if travel >= -ANGULAR_EPSILON {
             travel -= std::f64::consts::TAU;
@@ -56,7 +56,7 @@ pub fn arc_segments(
                 count += 1;
             } else {
                 let a = f64::from(i) * theta;
-                let (sin_i, cos_i) = a.sin_cos();
+                let (sin_i, cos_i) = libm::sincos(a);
                 r0 = -offset[0] * cos_i + offset[1] * sin_i;
                 r1 = -offset[0] * sin_i - offset[1] * cos_i;
                 count = 0;
@@ -86,12 +86,12 @@ mod tests {
         assert!(points.len() > 50, "{}", points.len());
         let mut from = [10.0, 0.0];
         for p in &points {
-            let r = p[0].hypot(p[1]);
+            let r = libm::hypot(p[0], p[1]);
             assert!((r - 10.0).abs() < 1e-4, "{r}");
             assert!(p[1] >= -1e-9, "counter-clockwise from the east runs north");
             let mid = [f64::midpoint(from[0], p[0]), f64::midpoint(from[1], p[1])];
             // GRBL rounds the chord count down, so a chord may bulge a little past `$12`.
-            assert!(10.0 - mid[0].hypot(mid[1]) <= 0.002_1);
+            assert!(10.0 - libm::hypot(mid[0], mid[1]) <= 0.002_1);
             from = [p[0], p[1]];
         }
         assert_eq!(*points.last().unwrap(), [-10.0, 0.0, -1.0]);

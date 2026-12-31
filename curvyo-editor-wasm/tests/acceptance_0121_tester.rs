@@ -171,7 +171,7 @@ fn measure_by(fx: &mut Fx, fit: Affine, which: &[u8], noise: &[(u8, f64, f64)]) 
 fn the_fit() -> Affine {
     Affine::translation(Vec2::new(83.4, 41.2)).compose(Affine::rotation_about(
         Point::new(0.0, 0.0),
-        Angle::from_radians(1.8_f64.to_radians()),
+        Angle::from_radians(1.8_f64 * (core::f64::consts::PI / 180.0)),
     ))
 }
 

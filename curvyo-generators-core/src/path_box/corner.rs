@@ -110,7 +110,7 @@ mod tests {
     #[test]
     fn the_tip_error_is_the_bound_of_the_spec_at_60_120_and_30_degrees() {
         for (degrees, factor) in [(60.0, 0.288_675), (120.0, 0.288_675), (30.0, 0.866_025)] {
-            let corner = Corner::new(f64::to_radians(degrees), T);
+            let corner = Corner::new(degrees * (core::f64::consts::PI / 180.0), T);
             assert!(
                 (corner.tip_error(T) - factor * T).abs() < 1e-4,
                 "{degrees}: {}",
@@ -124,7 +124,7 @@ mod tests {
     #[test]
     fn a_finger_tip_stands_within_the_bound_of_the_slanted_end() {
         for degrees in [60.0, 90.0, 135.0] {
-            let turn = f64::to_radians(degrees);
+            let turn = degrees * (core::f64::consts::PI / 180.0);
             let corner = Corner::new(turn, T);
             let inner = T / libm::sin(turn);
             let outer = T * libm::tan(turn / 2.0);
@@ -144,7 +144,7 @@ mod tests {
     #[test]
     fn owner_and_mate_fingers_alternate_with_the_same_centres() {
         for degrees in [60.0, 90.0, 135.0, -60.0, -90.0] {
-            let corner = Corner::new(f64::to_radians(degrees), T);
+            let corner = Corner::new(degrees * (core::f64::consts::PI / 180.0), T);
             let (height, length) = (47.0, 30.0);
             let owner = steps(height, T, true, &corner, (End::Finish, length));
             let mate = steps(height, T, false, &corner, (End::Start, 0.0));
@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn a_corner_sharper_than_30_degrees_caps_the_zone_at_two_thicknesses() {
-        let corner = Corner::new(f64::to_radians(165.0), T);
+        let corner = Corner::new(165.0 * (core::f64::consts::PI / 180.0), T);
         assert!((corner.z - 2.0 * T).abs() < 1e-9 && corner.m <= 2.0 * T + 1e-9);
     }
 }

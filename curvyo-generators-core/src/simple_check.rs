@@ -41,8 +41,10 @@ pub(crate) fn assert_simple(path: &ClosedPath, what: &str) {
     let count = points.len();
     for first in 0..count {
         for second in first + 1..count {
-            let gap =
-                (points[first].x - points[second].x).hypot(points[first].y - points[second].y);
+            let gap = libm::hypot(
+                points[first].x - points[second].x,
+                points[first].y - points[second].y,
+            );
             assert!(gap > 1e-6, "{what}: vertex {first} repeats at {second}");
         }
     }

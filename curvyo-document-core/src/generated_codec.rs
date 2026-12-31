@@ -33,6 +33,7 @@
 //! three integers 0 to 255 or with a `job` that is not a bool; a frame that is not six finite numbers or holds
 //! scale or shear beyond 1e-9.
 
+use crate::plain_map::plain_map;
 use std::collections::{BTreeMap, HashMap};
 
 use loro::{LoroMap, LoroValue, ValueOrContainer};
@@ -182,11 +183,9 @@ pub(crate) fn json_to_loro(value: &Value) -> LoroValue {
         Value::Array(items) => {
             LoroValue::List(items.iter().map(json_to_loro).collect::<Vec<_>>().into())
         }
-        Value::Object(map) => LoroValue::Map(
+        Value::Object(map) => plain_map(
             map.iter()
-                .map(|(key, value)| (key.clone(), json_to_loro(value)))
-                .collect::<HashMap<String, LoroValue>>()
-                .into(),
+                .map(|(key, value)| (key.clone(), json_to_loro(value))),
         ),
     }
 }
@@ -256,9 +255,9 @@ fn record_value(record: &GeneratedRecord) -> LoroValue {
             .iter()
             .map(|(key, paint)| (key.clone(), paint_value(*paint)))
             .collect();
-        map.insert("part_paints".to_owned(), LoroValue::Map(paints.into()));
+        map.insert("part_paints".to_owned(), plain_map(paints));
     }
-    LoroValue::Map(map.into())
+    plain_map(map)
 }
 
 /// One part paint as a map value; `job` is written only when it is false.
@@ -277,7 +276,7 @@ fn paint_value(paint: PartPaint) -> LoroValue {
     if !paint.job {
         entry.insert("job".to_owned(), LoroValue::Bool(false));
     }
-    LoroValue::Map(entry.into())
+    plain_map(entry)
 }
 
 /// The paint a stored entry holds, `None` for any other shape.
@@ -363,7 +362,7 @@ pub(crate) fn frame_is_valid(frame: Affine) -> bool {
 /// chain of turns never drifts out of the limit the reader enforces.
 #[must_use]
 pub fn orthonormalised(frame: Affine) -> Affine {
-    let length = frame.a.hypot(frame.b);
+    let length = libm::hypot(frame.a, frame.b);
     if length < f64::EPSILON {
         return Affine::new(1.0, 0.0, 0.0, 1.0, frame.e, frame.f);
     }

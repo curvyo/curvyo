@@ -2,6 +2,7 @@
 //! criterion 6, UX notes §6.4): an end moves alone, Shift locks its angle about the other end
 //! to the angle stops, Ctrl moves the whole line, the Radial centre always moves the whole
 //! circle, an inner stop slides along the line.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, GradientBox, GradientGeometry, Point, Vec2};
 
@@ -30,12 +31,12 @@ fn moved(p: Point, d: Vec2) -> Point {
 /// page's (0 right, counter-clockwise with Y down), as the readout shows it.
 fn snapped_about(pivot: Point, free: Point) -> Point {
     let (dx, dy) = (free.x - pivot.x, free.y - pivot.y);
-    let length = dx.hypot(dy);
+    let length = libm::hypot(dx, dy);
     if length.is_nan() || length <= 0.0 {
         return free;
     }
-    let angle = snap_angle(Angle::from_radians((-dy).atan2(dx))).as_radians();
-    let (sin, cos) = angle.sin_cos();
+    let angle = snap_angle(Angle::from_radians(libm::atan2(-dy, dx))).as_radians();
+    let (sin, cos) = libm::sincos(angle);
     Point::new(pivot.x + cos * length, pivot.y - sin * length)
 }
 

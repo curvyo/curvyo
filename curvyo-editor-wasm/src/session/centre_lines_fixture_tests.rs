@@ -29,8 +29,8 @@ fn arc(cx: f64, cy: f64, rx: f64, ry: f64, from: f64, to: f64, w0: f64, w1: f64)
                 let t = f64::from(i) / 96.0;
                 let a = from + (to - from) * t;
                 (
-                    cx + rx * a.cos(),
-                    cy + ry * a.sin(),
+                    cx + rx * libm::cos(a),
+                    cy + ry * libm::sin(a),
                     f64::midpoint(w0, (w1 - w0) * t),
                 )
             })
@@ -82,7 +82,7 @@ fn drawing() -> (Vec<Line>, Vec<(f64, f64, f64)>) {
 /// Whether the millimetre point `(x, y)` is dark: inside a stroke and not inside a white disc,
 /// except the pupil (the first disc), which is dark.
 fn dark(lines: &[Line], discs: &[(f64, f64, f64)], x: f64, y: f64) -> bool {
-    let inside = |(cx, cy, r): (f64, f64, f64)| (x - cx).hypot(y - cy) <= r;
+    let inside = |(cx, cy, r): (f64, f64, f64)| libm::hypot(x - cx, y - cy) <= r;
     if inside(discs[0]) {
         return true;
     }
@@ -99,7 +99,7 @@ fn dark(lines: &[Line], discs: &[(f64, f64, f64)], x: f64, y: f64) -> bool {
             } else {
                 0.0
             };
-            (x - ax - t * dx).hypot(y - ay - t * dy) <= ar + (br - ar) * t
+            libm::hypot(x - ax - t * dx, y - ay - t * dy) <= ar + (br - ar) * t
         })
     })
 }

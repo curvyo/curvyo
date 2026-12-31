@@ -43,7 +43,7 @@ fn sans<R>(f: impl FnOnce(&Face) -> R) -> R {
 fn opts(taper: f64, rotation_deg: f64) -> LayoutOptions {
     LayoutOptions {
         taper,
-        rotation_rad: rotation_deg.to_radians(),
+        rotation_rad: rotation_deg * (std::f64::consts::PI / 180.0),
         ..LayoutOptions::default()
     }
 }
@@ -357,7 +357,7 @@ fn c19_taper_then_rotation_not_the_other_way() {
         let turn = |sign: f64| {
             move |p: Point| {
                 // sign 1: clockwise on screen (y down), the Select tool's sign.
-                let (s, c) = (sign * deg.to_radians()).sin_cos();
+                let (s, c) = libm::sincos(sign * deg * (std::f64::consts::PI / 180.0));
                 let v = p - pivot;
                 pivot + kurbo::Vec2::new(v.x * c - v.y * s, v.x * s + v.y * c)
             }

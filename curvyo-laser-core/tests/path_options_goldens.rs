@@ -60,7 +60,7 @@ fn read(text: &str) -> Read {
         let (Some(nx), Some(ny)) = (word(line, 'X'), word(line, 'Y')) else {
             continue;
         };
-        let length = (nx - x).hypot(ny - y);
+        let length = libm::hypot(nx - x, ny - y);
         if g == "G1" && s > 0.0 {
             out.burn += length;
             if run.is_empty() {
@@ -170,7 +170,7 @@ fn start_at(fraction: f64) -> LeafPath {
 }
 
 fn distance(a: At, b: At) -> f64 {
-    (a.0 - b.0).hypot(a.1 - b.1)
+    libm::hypot(a.0 - b.0, a.1 - b.1)
 }
 
 /// Criterion 14: a Line lead-in of 2 mm starts 2 mm below the bottom side of a part.

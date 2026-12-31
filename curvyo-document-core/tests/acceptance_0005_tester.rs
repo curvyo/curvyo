@@ -61,6 +61,7 @@ fn zip_entry(bytes: &[u8], name: &str) -> Vec<u8> {
 /// Re-writes `bytes`'s Loro snapshot with `mutate` applied to the meta map
 /// of the first tree node, and wraps it into a fresh container whose
 /// manifest says `format_version` = `CURRENT_FORMAT_VERSION`.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn craft(document: &Document, mutate: impl Fn(&loro::LoroMap)) -> Vec<u8> {
     let good = document.export_loro_snapshot().unwrap();
     let loro = LoroDoc::new();

@@ -131,7 +131,10 @@ impl Rig {
 /// Inward along the knob's direction: the knob of a star at angle 0 sits at half a step.
 fn inward(from: Point, mm: f64) -> Point {
     let theta = std::f64::consts::TAU / 10.0;
-    Point::new(from.x - mm * theta.cos(), from.y - mm * theta.sin())
+    Point::new(
+        from.x - mm * libm::cos(theta),
+        from.y - mm * libm::sin(theta),
+    )
 }
 
 /// Criteria 1, 3, 4, 5: Shift pressed after the press turns the drag into a copy drag in that

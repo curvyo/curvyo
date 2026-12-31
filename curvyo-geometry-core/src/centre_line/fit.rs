@@ -423,7 +423,7 @@ mod piece_tests {
         for &(length, turn) in steps {
             heading += turn;
             let last = piece[piece.len() - 1];
-            piece.push(last + kurbo::Vec2::new(heading.cos(), heading.sin()) * length);
+            piece.push(last + kurbo::Vec2::new(libm::cos(heading), libm::sin(heading)) * length);
         }
         piece
     }

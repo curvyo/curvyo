@@ -130,6 +130,7 @@ export function placeEntryChip(
 ): Placement {
   let dx = handle.x - center.x;
   let dy = handle.y - center.y;
+  // oxlint-disable-next-line no-restricted-properties -- where a readout is drawn, nothing is stored
   const length = Math.hypot(dx, dy);
   if (length < 1e-6) {
     dx = 0;

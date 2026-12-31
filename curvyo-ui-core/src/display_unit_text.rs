@@ -5,6 +5,7 @@
 //! A value in the display unit is a bare `f64` only inside one function here,
 //! between the text and a [`Length`]. Showing a value never rewrites the
 //! stored one.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     DisplayUnit, DocumentSize, Length, MAX_DOCUMENT_MM, MIN_DOCUMENT_MM, validated_document_side,
@@ -402,9 +403,11 @@ mod tests {
                 let shown = format_field_length(Length::from_mm(mm), unit);
                 let back = parse_document_side(&shown, unit)
                     .unwrap_or_else(|| panic!("{unit:?} {mm}: shown {shown:?} is refused"));
-                let half_step = 0.5
-                    * 10f64.powi(-i32::try_from(field_decimals(unit)).unwrap())
-                    * unit.mm_per_unit();
+                let half_step =
+                    0.5 * libm::pow(
+                        10f64,
+                        f64::from(-i32::try_from(field_decimals(unit)).unwrap()),
+                    ) * unit.mm_per_unit();
                 assert!(
                     (back.as_mm() - mm).abs() <= half_step + 1e-9,
                     "{unit:?} {mm}"

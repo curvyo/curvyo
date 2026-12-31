@@ -147,7 +147,7 @@ fn hausdorff_ok(name: &str) {
                         } else {
                             0.0
                         };
-                        (p.x - s[0].x - t * dx).hypot(p.y - s[0].y - t * dy)
+                        libm::hypot(p.x - s[0].x - t * dx, p.y - s[0].y - t * dy)
                     })
                     .fold(f64::INFINITY, f64::min)
             })

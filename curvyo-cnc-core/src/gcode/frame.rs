@@ -43,9 +43,9 @@ pub(crate) fn arc_extremes(from: WorkPoint, m: &Move, out: &mut Vec<Point>) {
         return;
     };
     let (cx, cy) = (arc.centre.x(), arc.centre.y());
-    let radius = (m.to.x() - cx).hypot(m.to.y() - cy);
-    let start = (from.y() - cy).atan2(from.x() - cx);
-    let end = (m.to.y() - cy).atan2(m.to.x() - cx);
+    let radius = libm::hypot(m.to.x() - cx, m.to.y() - cy);
+    let start = libm::atan2(from.y() - cy, from.x() - cx);
+    let end = libm::atan2(m.to.y() - cy, m.to.x() - cx);
     // The counter-clockwise sweep from `low` to `low + sweep`; a closed arc sweeps the circle.
     let (low, high) = if arc.clockwise {
         (end, start)
@@ -58,7 +58,7 @@ pub(crate) fn arc_extremes(from: WorkPoint, m: &Move, out: &mut Vec<Point>) {
     }
     for quarter in [0.0, FRAC_PI_2, PI, 3.0 * FRAC_PI_2] {
         if (quarter - low).rem_euclid(TAU) <= sweep {
-            let (sin, cos) = f64::sin_cos(quarter);
+            let (sin, cos) = libm::sincos(quarter);
             out.push(Point::new(cx + radius * cos, cy + radius * sin));
         }
     }
@@ -111,7 +111,7 @@ pub fn frame_outline(job: &CncJob, shape: FrameShape) -> Option<Vec<Point>> {
     let nearest = ring
         .iter()
         .enumerate()
-        .min_by(|(_, a), (_, b)| a.x.hypot(a.y).total_cmp(&b.x.hypot(b.y)))
+        .min_by(|(_, a), (_, b)| libm::hypot(a.x, a.y).total_cmp(&libm::hypot(b.x, b.y)))
         .map_or(0, |(i, _)| i);
     ring.rotate_left(nearest);
     Some(ring)

@@ -341,7 +341,7 @@ fn truth_near<'a>(truth: &[&'a str], text: &str) -> Option<&'a str> {
 /// The matrix angle of a text in degrees, `atan2(b, a)`.
 fn angle_of(t: &TextSnapshot) -> f64 {
     let m = t.placement.to_array();
-    m[1].atan2(m[0]).to_degrees()
+    libm::atan2(m[1], m[0]) * (180.0 / core::f64::consts::PI)
 }
 
 /// The difference of two angles in degrees, in 0..=180.

@@ -407,7 +407,7 @@ fn segment_distance(a: (Pt, Pt), b: (Pt, Pt)) -> f64 {
         } else {
             (((p.0 - s.0.0) * dx + (p.1 - s.0.1) * dy) / len2).clamp(0.0, 1.0)
         };
-        (p.0 - (s.0.0 + u * dx)).hypot(p.1 - (s.0.1 + u * dy))
+        libm::hypot(p.0 - (s.0.0 + u * dx), p.1 - (s.0.1 + u * dy))
     }
     let crossing = cross(a.0, a.1, b.0) * cross(a.0, a.1, b.1) < 0.0
         && cross(b.0, b.1, a.0) * cross(b.0, b.1, a.1) < 0.0;

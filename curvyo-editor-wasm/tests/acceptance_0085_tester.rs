@@ -978,12 +978,12 @@ fn assert_parity(name: &str, d: &Document, id: NodeId) {
 #[test]
 fn c11_more_shapes_paint_what_the_canvas_paints() {
     for (deg, name) in [(30.0_f64, "miter 30"), (12.0, "bevel 12")] {
-        let a = deg.to_radians();
+        let a = deg * (core::f64::consts::PI / 180.0);
         let (d, id) = stroked_path(
             &[
                 (0.0, 0.0),
                 (40.0, 0.0),
-                (40.0 - 40.0 * a.cos(), 40.0 * a.sin()),
+                (40.0 - 40.0 * libm::cos(a), 40.0 * libm::sin(a)),
             ],
             false,
             &[width(2.0), StyleEdit::StrokeJoin(LineJoin::Miter)],
@@ -993,7 +993,7 @@ fn c11_more_shapes_paint_what_the_canvas_paints() {
     let star: Vec<(f64, f64)> = (0..5)
         .map(|i| {
             let a = std::f64::consts::TAU * f64::from(i * 2) / 5.0 - std::f64::consts::FRAC_PI_2;
-            (20.0 * a.cos(), 20.0 * a.sin())
+            (20.0 * libm::cos(a), 20.0 * libm::sin(a))
         })
         .collect();
     let (d, id) = stroked_path(&star, true, &[width(3.0)]);
@@ -1105,12 +1105,12 @@ fn c11_more_shapes_paint_what_the_canvas_paints() {
 #[test]
 fn c11_miter_between_svg_limit_4_and_8_matches_the_canvas() {
     for deg in [20.0_f64, 28.0] {
-        let a = deg.to_radians();
+        let a = deg * (core::f64::consts::PI / 180.0);
         let (d, id) = stroked_path(
             &[
                 (0.0, 0.0),
                 (40.0, 0.0),
-                (40.0 - 40.0 * a.cos(), 40.0 * a.sin()),
+                (40.0 - 40.0 * libm::cos(a), 40.0 * libm::sin(a)),
             ],
             false,
             &[width(2.0), StyleEdit::StrokeJoin(LineJoin::Miter)],
@@ -1218,7 +1218,7 @@ fn c29d_five_thousand_nodes_dashed_under_2_s_cpu() {
     let anchors: Vec<NewAnchor> = (0..5000)
         .map(|i| {
             let t = f64::from(i) * 0.05;
-            let p = pt(t * 10.0, 20.0 * (t).sin() + 5.0 * (3.1 * t).cos());
+            let p = pt(t * 10.0, 20.0 * libm::sin(t) + 5.0 * libm::cos(3.1 * t));
             let h = Vec2::new(0.15, 0.0);
             NewAnchor {
                 id: AnchorId::new(9, AID.fetch_add(1, Ordering::SeqCst)),

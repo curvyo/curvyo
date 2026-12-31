@@ -450,7 +450,7 @@ fn c16_apply_and_reset_are_one_step_each_and_leave_the_drawing_untouched() {
     let before = s.d.placed_page(s.placement).unwrap().matrix;
     let fit = Affine::translation(Vec2::new(83.4, 41.2)).compose(Affine::rotation_about(
         Point::new(0.0, 0.0),
-        Angle::from_radians(1.8_f64.to_radians()),
+        Angle::from_radians(1.8_f64 * (core::f64::consts::PI / 180.0)),
     ));
     let n = steps(&s.d);
     s.d.apply_print_and_cut(s.placement, fit).unwrap();

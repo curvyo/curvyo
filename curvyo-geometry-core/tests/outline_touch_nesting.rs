@@ -158,7 +158,10 @@ fn polygon_circle(cx: f64, cy: f64, radius: f64, nodes: usize) -> Anchors {
     let points: Vec<(f64, f64)> = (0..nodes)
         .map(|k| {
             let angle = std::f64::consts::TAU * k as f64 / nodes as f64;
-            (cx + radius * angle.cos(), cy + radius * angle.sin())
+            (
+                cx + radius * libm::cos(angle),
+                cy + radius * libm::sin(angle),
+            )
         })
         .collect();
     polygon(&points)

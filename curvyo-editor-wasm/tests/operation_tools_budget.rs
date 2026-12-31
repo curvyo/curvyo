@@ -181,8 +181,8 @@ fn criterion_0139_25_the_tab_handles_of_a_selected_item_redraw_within_16_ms() {
             curvyo_document_core::NewAnchor::corner(
                 curvyo_document_core::AnchorId::new(1, u64::from(k) + 1),
                 Point::new(
-                    origin.x + 100.0 + 60.0 * a.cos(),
-                    origin.y + 100.0 + 60.0 * a.sin(),
+                    origin.x + 100.0 + 60.0 * libm::cos(a),
+                    origin.y + 100.0 + 60.0 * libm::sin(a),
                 ),
             )
         })

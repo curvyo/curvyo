@@ -74,13 +74,15 @@ fn near(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64), tol: f64) -> bool {
 }
 
 fn has_node(r: &OffsetOutlines, x: f64, y: f64, tol: f64) -> bool {
-    nodes(r).iter().any(|p| (p.x - x).hypot(p.y - y) <= tol)
+    nodes(r)
+        .iter()
+        .any(|p| libm::hypot(p.x - x, p.y - y) <= tol)
 }
 
 fn nodes_within(r: &OffsetOutlines, c: Point, radius: f64) -> Vec<Point> {
     nodes(r)
         .into_iter()
-        .filter(|p| (p.x - c.x).hypot(p.y - c.y) <= radius)
+        .filter(|p| libm::hypot(p.x - c.x, p.y - c.y) <= radius)
         .collect()
 }
 
@@ -185,7 +187,7 @@ fn ac18_l_shape_outset_reflex_corner_stays_sharp() {
         );
         if join == OffsetJoin::Round {
             for p in nodes_within(&r, Point::new(20.0, 0.0), 2.5) {
-                let dist = (p.x - 20.0).hypot(p.y);
+                let dist = libm::hypot(p.x - 20.0, p.y);
                 assert!((dist - 2.0).abs() <= 0.011, "round arc node at {dist}");
             }
         }
@@ -216,7 +218,7 @@ fn ac18_l_shape_inset_reflex_corner_follows_join() {
                 "{join:?}: the gap at the reflex corner is closed"
             );
             for p in around {
-                let dist = (p.x - 10.0).hypot(p.y - 10.0);
+                let dist = libm::hypot(p.x - 10.0, p.y - 10.0);
                 assert!(
                     (dist - 2.0).abs() <= 0.011,
                     "{join:?}: node {p:?} at {dist}"
@@ -230,27 +232,27 @@ fn ac18_l_shape_inset_reflex_corner_follows_join() {
 
 #[test]
 fn ac19_miter_limit_clips_a_20_degree_corner() {
-    let a = 10f64.to_radians();
+    let a = 10f64 * (core::f64::consts::PI / 180.0);
     let tri = polygon(&[
         (0.0, 0.0),
-        (50.0 * a.cos(), -50.0 * a.sin()),
-        (50.0 * a.cos(), 50.0 * a.sin()),
+        (50.0 * libm::cos(a), -50.0 * libm::sin(a)),
+        (50.0 * libm::cos(a), 50.0 * libm::sin(a)),
     ]);
     let r = ok(&[tri], 5.0, OffsetJoin::Miter);
     let o = Point::new(0.0, 0.0);
     let far: Vec<Point> = nodes_within(&r, o, 30.0);
     assert!(
         !far.iter()
-            .any(|p| (p.x.hypot(p.y) - 5.0 / a.sin()).abs() < 0.5),
+            .any(|p| (libm::hypot(p.x, p.y) - 5.0 / libm::sin(a)).abs() < 0.5),
         "no 28.8 mm tip"
     );
     let clip: Vec<Point> = far.iter().copied().filter(|p| p.x < 0.0).collect();
     assert_eq!(clip.len(), 2, "two clip nodes at the sharp corner: {far:?}");
     for p in &clip {
         assert!(
-            (p.x.hypot(p.y) - 20.0).abs() <= 0.01,
+            (libm::hypot(p.x, p.y) - 20.0).abs() <= 0.01,
             "clip node {p:?} at {}",
-            p.x.hypot(p.y)
+            libm::hypot(p.x, p.y)
         );
     }
     assert!(
@@ -268,7 +270,7 @@ fn ac19_square_miter_tips_at_5_sqrt2() {
     for p in &r.outlines()[0] {
         let d = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)]
             .iter()
-            .map(|c| (p.point.x - c.0).hypot(p.point.y - c.1))
+            .map(|c| libm::hypot(p.point.x - c.0, p.point.y - c.1))
             .fold(f64::MAX, f64::min);
         assert!((d - 50f64.sqrt()).abs() <= 1e-6);
     }
@@ -300,7 +302,7 @@ fn ac11_results_obey_output_rules_for_many_shapes() {
                     check_node_rules(&r).unwrap_or_else(|e| panic!("{d} {join:?}: {e}"));
                     for o in r.outlines() {
                         assert!(o.windows(2).all(|w| {
-                            (w[0].point.x - w[1].point.x).hypot(w[0].point.y - w[1].point.y)
+                            libm::hypot(w[0].point.x - w[1].point.x, w[0].point.y - w[1].point.y)
                                 >= 0.001 - 1e-9
                         }));
                     }
@@ -344,7 +346,7 @@ fn ac9_self_crossing_bowtie_and_pentagram_nonzero() {
     let pts: Vec<(f64, f64)> = (0..5)
         .map(|i| {
             let a = PI / 2.0 + f64::from(i) * 4.0 * PI / 5.0;
-            (20.0 * a.cos(), 20.0 * a.sin())
+            (20.0 * libm::cos(a), 20.0 * libm::sin(a))
         })
         .collect();
     let star = polygon(&pts);
@@ -444,7 +446,7 @@ fn convex(n: usize, rx: f64, ry: f64, phase: f64) -> Anchors {
     let pts: Vec<(f64, f64)> = (0..n)
         .map(|i| {
             let a = phase + 2.0 * PI * i as f64 / n as f64;
-            (rx * a.cos(), ry * a.sin())
+            (rx * libm::cos(a), ry * libm::sin(a))
         })
         .collect();
     polygon(&pts)

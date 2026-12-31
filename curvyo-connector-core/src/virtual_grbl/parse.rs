@@ -401,7 +401,7 @@ fn arc_action(
         if h < 0.0 {
             return Err(codes::ARC_RADIUS_ERROR);
         }
-        let mut h = -h.sqrt() / x.hypot(y);
+        let mut h = -h.sqrt() / libm::hypot(x, y);
         if !clockwise {
             h = -h;
         }
@@ -414,8 +414,8 @@ fn arc_action(
             return Err(codes::NO_OFFSETS_IN_PLANE);
         }
         let offset = [b.ijk[0].unwrap_or(0.0), b.ijk[1].unwrap_or(0.0)];
-        let radius = offset[0].hypot(offset[1]);
-        let delta = ((x - offset[0]).hypot(y - offset[1]) - radius).abs();
+        let radius = libm::hypot(offset[0], offset[1]);
+        let delta = (libm::hypot(x - offset[0], y - offset[1]) - radius).abs();
         if delta > 0.005 && (delta > 0.5 || delta > 0.001 * radius) {
             return Err(codes::INVALID_TARGET);
         }
@@ -436,7 +436,9 @@ fn motion_action(b: &Block, next: &Modal, pos: [f64; 3], feed_mm_min: f64) -> Re
     let target = target_of(b.axes, next, pos, machine);
     Ok(match next.motion {
         Motion::Probe(kind) => {
-            let length: f64 = (0..3).map(|i| (target[i] - pos[i]).powi(2)).sum();
+            let length: f64 = (0..3)
+                .map(|i| (target[i] - pos[i]) * (target[i] - pos[i]))
+                .sum();
             if length.sqrt() < 1e-6 {
                 return Err(codes::INVALID_TARGET);
             }

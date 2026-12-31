@@ -507,7 +507,7 @@ fn a_200_object_copy_previews_within_the_frame_budget_and_the_commit_is_measured
                 let a = f64::from(n) / 50.0 * std::f64::consts::TAU;
                 NewAnchor::corner(
                     AnchorId::new(1, u64::from(i) * 50 + u64::from(n)),
-                    pt(cx + 8.0 * a.cos(), cy + 8.0 * a.sin()),
+                    pt(cx + 8.0 * libm::cos(a), cy + 8.0 * libm::sin(a)),
                 )
             })
             .collect();

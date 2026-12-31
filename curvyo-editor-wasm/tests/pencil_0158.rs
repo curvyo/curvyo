@@ -61,7 +61,7 @@ fn stroke(
         let t = i as f64 / (n - 1) as f64;
         let at = Point::new(
             from.x + t * length,
-            from.y + 3.0 * (t * std::f64::consts::PI).sin(),
+            from.y + 3.0 * libm::sin(t * std::f64::consts::PI),
         );
         #[allow(clippy::cast_precision_loss)]
         flat.extend(record(

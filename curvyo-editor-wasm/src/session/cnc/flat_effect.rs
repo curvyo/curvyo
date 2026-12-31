@@ -68,14 +68,14 @@ pub(super) fn loops(
 }
 
 fn circle(centre: Point, r: f64) -> Vec<Point> {
-    let step = 2.0 * (1.0 - (0.008 / r.max(0.01)).min(1.0)).acos();
+    let step = 2.0 * libm::acos(1.0 - (0.008 / r.max(0.01)).min(1.0));
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     // invariant: at least 8 and a few thousand sides
     let n = (std::f64::consts::TAU / step.max(1e-3)).ceil().max(8.0) as u32;
     (0..n)
         .map(|k| {
             let a = f64::from(k) * std::f64::consts::TAU / f64::from(n);
-            Point::new(centre.x + r * a.cos(), centre.y + r * a.sin())
+            Point::new(centre.x + r * libm::cos(a), centre.y + r * libm::sin(a))
         })
         .collect()
 }

@@ -1,4 +1,5 @@
 //! Derives ordinary Bézier geometry from editable path controls.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Affine, AnchorId, AnchorKind, CurveKind, NewAnchor, ObjectSnapshot, PathSnapshot, Point,
@@ -207,7 +208,7 @@ mod stretch_tests {
     #[test]
     fn stretch_is_the_largest_lengthening() {
         assert!((stretch(Affine::IDENTITY) - 1.0).abs() < 1e-12);
-        let (sin, cos) = 0.6_f64.sin_cos();
+        let (sin, cos) = libm::sincos(0.6_f64);
         assert!((stretch(Affine::new(cos, sin, -sin, cos, 5.0, 7.0)) - 1.0).abs() < 1e-12);
         assert!((stretch(Affine::scale(3.0, 0.5)) - 3.0).abs() < 1e-12);
         assert!(

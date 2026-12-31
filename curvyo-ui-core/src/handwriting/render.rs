@@ -2,6 +2,7 @@
 //!
 //! Black 0 on white 255, anti-aliased by the exact distance to each segment, independent of the
 //! strokes' colour, width, cap, opacity and pressure; deterministic.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::Point;
 
@@ -181,7 +182,7 @@ fn paint_segment(
             } else {
                 0.0
             };
-            let distance = (cx - a.0 - t * ab_x).hypot(cy - a.1 - t * ab_y);
+            let distance = libm::hypot(cx - a.0 - t * ab_x, cy - a.1 - t * ab_y);
             let coverage = (radius + 0.5 - distance).clamp(0.0, 1.0);
             let at = &mut cover[y * width + x];
             *at = at.max(coverage);

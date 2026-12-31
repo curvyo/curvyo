@@ -170,10 +170,10 @@ fn row(bench: &Bench) -> Option<ListEntry> {
 
 /// The move of the workpiece: a turn of `degrees` about the machine origin, then `t`.
 fn moved(degrees: f64, t: [f64; 2], p: [f64; 2]) -> [f64; 2] {
-    let a = degrees.to_radians();
+    let a = degrees * (core::f64::consts::PI / 180.0);
     [
-        a.cos() * p[0] - a.sin() * p[1] + t[0],
-        a.sin() * p[0] + a.cos() * p[1] + t[1],
+        libm::cos(a) * p[0] - libm::sin(a) * p[1] + t[0],
+        libm::sin(a) * p[0] + libm::cos(a) * p[1] + t[1],
     ]
 }
 

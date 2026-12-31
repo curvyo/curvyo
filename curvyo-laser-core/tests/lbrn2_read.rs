@@ -79,7 +79,7 @@ fn an_ellipse_reads_with_its_radii_and_turned_matrix() {
     let [LbrnShape::Ellipse { matrix, rx, ry, .. }] = project.shapes.as_slice() else {
         panic!("{:?}", project.shapes);
     };
-    let (sin, cos) = 30f64.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(30f64 * (core::f64::consts::PI / 180.0));
     assert_matrix(*matrix, [cos, sin, -sin, cos, 100.0, 100.0]);
     assert_eq!((*rx, *ry), (Length::from_mm(15.0), Length::from_mm(10.0)));
 }

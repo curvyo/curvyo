@@ -113,7 +113,7 @@ fn the_sector_picks_one_of_the_four_angles() {
         measure(DimensionKind::Angle, &[v, first, second], sector)
             .unwrap()
             .raw()
-            .to_degrees()
+            * (180.0 / core::f64::consts::PI)
     };
     assert!(close(degrees(0), 45.0));
     assert!(close(degrees(1), 135.0));
@@ -319,5 +319,5 @@ fn an_angle_between_two_segments_sharing_a_node() {
     ];
     resolve_dimensions_in(&mut objects);
     let (linked, value) = shown(&objects, 2);
-    assert!(linked && close(value.to_degrees(), 90.0));
+    assert!(linked && close(value * (180.0 / core::f64::consts::PI), 90.0));
 }

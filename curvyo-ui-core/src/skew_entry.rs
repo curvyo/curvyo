@@ -5,6 +5,7 @@
 //! through its unchecked half), so a typed value and a dragged one cannot disagree
 //! (`adrs.md`, decision 3). A primitive converts to its path when the angle is
 //! applied. The DOM chip only holds the text, the caret and the focus.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, Document, ObjectSnapshot, PathSnapshot, Point};
 
@@ -133,7 +134,7 @@ impl SkewEntry {
         if degrees.abs() >= 90.0 {
             return Err(InvalidReason::SkewRange);
         }
-        let angle = Angle::from_radians(degrees.to_radians());
+        let angle = Angle::from_radians(degrees * (core::f64::consts::PI / 180.0));
         if angle.as_radians().abs() <= ANGLE_EQUAL_EPSILON_RAD {
             return Ok(None);
         }
@@ -200,7 +201,7 @@ mod tests {
         if rotation_deg != 0.0 {
             let turned = document.object(id).expect("exists").rotated(
                 Point::new(10.0, 5.0),
-                Angle::from_radians(rotation_deg.to_radians()),
+                Angle::from_radians(rotation_deg * (core::f64::consts::PI / 180.0)),
             );
             document.rotate_object(&turned).expect("rotates");
         }
@@ -283,7 +284,8 @@ mod tests {
                         // A pointer displacement along the side's direction
                         // that resolves to `degrees`.
                         let frame = skew_frame(&box_, side, shift);
-                        let d = frame.lever.abs() * degrees.to_radians().tan();
+                        let d = frame.lever.abs()
+                            * libm::tan(degrees * (core::f64::consts::PI / 180.0));
                         let down = box_.to_document(box_.local_center());
                         let local = box_.to_local(down);
                         let moved = if side.skews_along_u() {
@@ -307,7 +309,10 @@ mod tests {
                             shift_lifted: true,
                         };
                         let angle = skew_angle(&box_, side, down, current, shift, false);
-                        assert!((angle.as_radians().to_degrees() - degrees).abs() < 1e-9);
+                        assert!(
+                            (angle.as_radians() * (180.0 / core::f64::consts::PI) - degrees).abs()
+                                < 1e-9
+                        );
                         let dragged = drag.resolve(current, shift, false);
                         assert!(
                             crate::transform_commit::same_within_tolerance(&typed, &dragged),

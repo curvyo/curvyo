@@ -44,7 +44,7 @@ fn session_with_2000_objects() -> Session {
                     let angle = f64::from(i) / 20.0 * std::f64::consts::TAU;
                     NewAnchor::corner(
                         AnchorId::new(1, next),
-                        Point::new(cx + 6.0 * angle.cos(), cy + 6.0 * angle.sin()),
+                        Point::new(cx + 6.0 * libm::cos(angle), cy + 6.0 * libm::sin(angle)),
                     )
                 })
                 .collect();
@@ -67,7 +67,10 @@ fn a_lasso_refresh_over_two_thousand_objects_stays_under_the_budget() {
     let mut total = Duration::ZERO;
     for step in 0..EVENTS {
         let angle = f64::from(step) / f64::from(EVENTS) * std::f64::consts::TAU;
-        let at = Point::new(500.0 + 480.0 * angle.cos(), 400.0 + 390.0 * angle.sin());
+        let at = Point::new(
+            500.0 + 480.0 * libm::cos(angle),
+            400.0 + 390.0 * libm::sin(angle),
+        );
         let started = CpuInstant::now();
         session.pointer_hover(at, false, false);
         // What a frame reads: the legend takes the units, the overlay the envelope.
@@ -95,7 +98,7 @@ fn spiral(points: usize) -> Vec<Point> {
             let t = i as f64 / points as f64;
             let a = 3.0 * std::f64::consts::TAU * t;
             let r = 100.0 + 300.0 * t;
-            Point::new(500.0 + r * a.cos(), 400.0 + r * a.sin())
+            Point::new(500.0 + r * libm::cos(a), 400.0 + r * libm::sin(a))
         })
         .collect()
 }

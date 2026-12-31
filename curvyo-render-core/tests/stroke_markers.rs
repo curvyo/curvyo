@@ -91,7 +91,7 @@ fn arrows(vertices: &[Vertex]) -> Vec<(Point, (f64, f64))> {
                 f64::midpoint(t[1].position.y, t[2].position.y),
             );
             let anchor = pt(f64::midpoint(tip.x, base.x), f64::midpoint(tip.y, base.y));
-            let length = (tip.x - base.x).hypot(tip.y - base.y);
+            let length = libm::hypot(tip.x - base.x, tip.y - base.y);
             (
                 anchor,
                 ((tip.x - base.x) / length, (tip.y - base.y) / length),

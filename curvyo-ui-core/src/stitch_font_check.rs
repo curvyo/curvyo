@@ -63,7 +63,7 @@ mod tests {
         if !licence_file {
             files.retain(|(name, _)| name != "LICENSE");
         }
-        curvyo_text_core::stitch_folder_zip("Abril", &files).unwrap()
+        curvyo_document_core::zip_entry::folder_zip("Abril", &files).unwrap()
     }
 
     /// Criterion 161: the test font is read with its family, size range and licence file text.

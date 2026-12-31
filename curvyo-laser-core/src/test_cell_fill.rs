@@ -113,20 +113,20 @@ mod tests {
                 for k in 0..steps {
                     let t = f64::from(k) / f64::from(steps);
                     let m = 1.0 - t;
-                    let x = m.powi(3) * p0.x
+                    let x = (m * m * m) * p0.x
                         + 3.0 * m * m * t * p1.x
                         + 3.0 * m * t * t * p2.x
-                        + t.powi(3) * p3.x;
-                    let y = m.powi(3) * p0.y
+                        + (t * t * t) * p3.x;
+                    let y = (m * m * m) * p0.y
                         + 3.0 * m * m * t * p1.y
                         + 3.0 * m * t * t * p2.y
-                        + t.powi(3) * p3.y;
+                        + (t * t * t) * p3.y;
                     points.push((x, y));
                 }
             }
             points.push((first.x, first.y));
             for &(x, y) in &points {
-                worst = worst.max(((x - cx).hypot(y - cy) - r).abs());
+                worst = worst.max((libm::hypot(x - cx, y - cy) - r).abs());
                 lo = (lo.0.min(x), lo.1.min(y));
                 hi = (hi.0.max(x), hi.1.max(y));
                 if let Some((px, py)) = previous {

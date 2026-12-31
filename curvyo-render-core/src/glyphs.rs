@@ -420,8 +420,8 @@ pub fn rounded_rect(
             let t = i as f64 / ARC_SEGMENTS as f64;
             let angle = start + t * std::f64::consts::FRAC_PI_2;
             outline.push(place(
-                arc_center.x + radius * angle.cos(),
-                arc_center.y + radius * angle.sin(),
+                arc_center.x + radius * libm::cos(angle),
+                arc_center.y + radius * libm::sin(angle),
             ));
         }
     }
@@ -475,7 +475,10 @@ pub fn arc_arrow(center: Point, diameter_mm: f64, thickness_mm: f64, color: Rgba
     let sweep = 1.5 * std::f64::consts::PI;
     let at = |radius: f64, t: f64| {
         let angle = start + t * sweep;
-        center.translated(Vec2::new(radius * angle.cos(), radius * angle.sin()))
+        center.translated(Vec2::new(
+            radius * libm::cos(angle),
+            radius * libm::sin(angle),
+        ))
     };
     let mut list = DrawList::default();
     for i in 0..SEGMENTS {
@@ -491,7 +494,7 @@ pub fn arc_arrow(center: Point, diameter_mm: f64, thickness_mm: f64, color: Rgba
     }
     // Arrowhead at the sweep's end, pointing along the clockwise tangent.
     let end_angle = start + sweep;
-    let tangent = Vec2::new(-end_angle.sin(), end_angle.cos());
+    let tangent = Vec2::new(-libm::sin(end_angle), libm::cos(end_angle));
     let tip = at(mid, 1.0).translated(tangent.scaled(thickness_mm * 1.6));
     let base_half = thickness_mm;
     list.push_triangle(
@@ -678,7 +681,7 @@ pub fn rings(
     let unit: Vec<(f64, f64)> = (0..=SEGMENTS)
         .map(|i| {
             let angle = (i as f64) / (SEGMENTS as f64) * std::f64::consts::TAU;
-            (angle.cos(), angle.sin())
+            (libm::cos(angle), libm::sin(angle))
         })
         .collect();
     list.triangles.reserve(centers.len() * SEGMENTS * 6);
@@ -712,7 +715,10 @@ fn ring_or_disc(
     #[allow(clippy::cast_precision_loss)]
     let on_circle = |radius: f64, i: usize| {
         let angle = (i as f64) / (SEGMENTS as f64) * std::f64::consts::TAU;
-        center.translated(Vec2::new(angle.cos() * radius, angle.sin() * radius))
+        center.translated(Vec2::new(
+            libm::cos(angle) * radius,
+            libm::sin(angle) * radius,
+        ))
     };
 
     let mut list = DrawList::default();

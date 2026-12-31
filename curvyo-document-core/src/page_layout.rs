@@ -80,7 +80,7 @@ impl Rect {
     pub(crate) fn distance(self, other: Self) -> f64 {
         let dx = (self.x0 - other.x1).max(other.x0 - self.x1).max(0.0);
         let dy = (self.y0 - other.y1).max(other.y0 - self.y1).max(0.0);
-        dx.hypot(dy)
+        libm::hypot(dx, dy)
     }
 
     /// The gap Add page leaves after this frame.

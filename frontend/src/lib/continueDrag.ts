@@ -16,6 +16,7 @@ export type Placed = readonly (Pt | null)[];
 
 /** Whether a press at `pointer` (screen CSS px) hits the ring drawn at `ring` (screen CSS px). */
 export function hitsRing(ring: Pt | null, pointer: Pt): boolean {
+  // oxlint-disable-next-line no-restricted-properties -- a pointer distance against a pixel threshold, nothing is stored
   return ring !== null && Math.hypot(pointer[0] - ring[0], pointer[1] - ring[1]) <= HIT_RADIUS_PX;
 }
 
@@ -29,6 +30,7 @@ export function snapEntry(placed: Placed, at: Pt): number | null {
   let nearestDistance = Infinity;
   placed.forEach((point, index) => {
     if (point === null) return;
+    // oxlint-disable-next-line no-restricted-properties -- a pointer distance against a pixel threshold, nothing is stored
     const distance = Math.hypot(point[0] - at[0], point[1] - at[1]);
     if (distance < nearestDistance) {
       nearest = index;
@@ -38,6 +40,7 @@ export function snapEntry(placed: Placed, at: Pt): number | null {
   const best = nearest === null ? null : placed[nearest];
   if (best === null) return null;
   // The same place is one place (X18): the lowest index there, which is the latest pass.
+  // oxlint-disable-next-line no-restricted-properties -- a pointer distance against a pixel threshold, nothing is stored
   return placed.findIndex((point) => point !== null && Math.hypot(point[0] - best[0], point[1] - best[1]) <= SAME_XY_MM);
 }
 

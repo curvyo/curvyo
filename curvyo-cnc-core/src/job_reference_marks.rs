@@ -158,7 +158,7 @@ fn too_close(a: WorkPoint, b: WorkPoint) -> bool {
 }
 
 fn apart(a: WorkPoint, b: WorkPoint) -> f64 {
-    (a.x() - b.x()).hypot(a.y() - b.y())
+    libm::hypot(a.x() - b.x(), a.y() - b.y())
 }
 
 impl Site<'_> {

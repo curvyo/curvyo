@@ -106,7 +106,7 @@ fn points(o: &TextOutline) -> Vec<Point> {
 }
 
 fn radius(p: Point) -> f64 {
-    (p.x - CENTRE.x).hypot(p.y - CENTRE.y)
+    libm::hypot(p.x - CENTRE.x, p.y - CENTRE.y)
 }
 
 /// The outer stem edges of the H: the corners furthest along and against the line on its
@@ -146,7 +146,7 @@ fn stems(o: &TextOutline, (base, up): (Point, Vec2)) -> [(Point, Point); 2] {
 /// The distance of the circle's centre from the line through `a` and `b`.
 fn miss(a: Point, b: Point) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
-    ((CENTRE.x - a.x) * dy - (CENTRE.y - a.y) * dx).abs() / dx.hypot(dy)
+    ((CENTRE.x - a.x) * dy - (CENTRE.y - a.y) * dx).abs() / libm::hypot(dx, dy)
 }
 
 #[test]

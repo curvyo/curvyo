@@ -35,7 +35,7 @@ impl Session {
         let mode = self.sketch.mode;
         let direction = if mode == ContinuationMode::FreeLine {
             let angle = value(angle, Dimension::Angle)?;
-            (angle.cos(), angle.sin())
+            (libm::cos(angle), libm::sin(angle))
         } else {
             let tangent = match self.sketch.chain.as_ref() {
                 // A free first segment takes its direction from the sketch X axis.

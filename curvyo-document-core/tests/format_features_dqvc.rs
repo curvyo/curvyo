@@ -29,6 +29,7 @@ fn members(bytes: &[u8]) -> Members {
         .collect()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn zip_of(ms: &[(String, Vec<u8>)]) -> Vec<u8> {
     let mut w = ZipWriter::new(Cursor::new(Vec::new()));
     for (n, b) in ms {

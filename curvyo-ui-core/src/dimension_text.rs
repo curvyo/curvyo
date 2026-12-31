@@ -1,5 +1,6 @@
 //! Formats a dimension's value as its canvas text ("12.5 mm", "R 25 mm", "⌀ 50 mm", "45°"), the
 //! one formatter Sketch and Vector dimensions share (`specs/0070-measure-and-dimension` DIM-TEXT).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{DimensionKind, DimensionValue, DisplayUnit, Length};
 
@@ -44,7 +45,12 @@ pub fn dimension_text(
 ) -> String {
     let value = value.raw();
     let prefix = match kind {
-        DimensionKind::Angle => return format!("{}°", trimmed(value.to_degrees(), decimals)),
+        DimensionKind::Angle => {
+            return format!(
+                "{}°",
+                trimmed(value * (180.0 / core::f64::consts::PI), decimals)
+            );
+        }
         DimensionKind::Radius => "R ",
         DimensionKind::Diameter => "⌀ ",
         DimensionKind::Horizontal => "↔ ",
@@ -67,7 +73,10 @@ pub fn dimension_text(
 pub fn dimension_speech(kind: DimensionKind, value: DimensionValue, unit: DisplayUnit) -> String {
     let value = value.raw();
     if kind == DimensionKind::Angle {
-        return format!("{} degrees", trimmed(value.to_degrees(), VECTOR_DECIMALS));
+        return format!(
+            "{} degrees",
+            trimmed(value * (180.0 / core::f64::consts::PI), VECTOR_DECIMALS)
+        );
     }
     let word = match unit {
         DisplayUnit::Mm => "millimetres",

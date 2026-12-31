@@ -57,7 +57,7 @@ fn distance(a: &[Vertex], b: &[Vertex]) -> f64 {
         a.iter()
             .map(|p| {
                 b.iter()
-                    .map(|q| (p.position.x - q.position.x).hypot(p.position.y - q.position.y))
+                    .map(|q| libm::hypot(p.position.x - q.position.x, p.position.y - q.position.y))
                     .fold(f64::INFINITY, f64::min)
             })
             .fold(0.0, f64::max)

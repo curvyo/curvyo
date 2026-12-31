@@ -244,7 +244,7 @@ fn a_stretch_with_a_rotation_in_one_gesture_turns_and_stretches_the_instance_in_
     let (d, source, group) = one_source();
     let instance = d.children(Some(group))[1];
     let source_before = drawn_points(&d, source);
-    let (sin, cos) = 0.6_f64.sin_cos();
+    let (sin, cos) = libm::sincos(0.6_f64);
     let turn = Affine::new(cos, sin, -sin, cos, 0.0, 0.0);
     let stretch = Affine::scale(2.0, 1.0);
     let gesture = shift(7.0, -3.0).compose(about(CENTRE, turn.compose(stretch)));

@@ -43,7 +43,7 @@ fn page_file() -> (Vec<u8>, String) {
                 next += 1;
                 NewAnchor::corner(
                     AnchorId::new(3, next),
-                    Point::new(cx + 3.0 * a.cos(), cy + 3.0 * a.sin()),
+                    Point::new(cx + 3.0 * libm::cos(a), cy + 3.0 * libm::sin(a)),
                 )
             })
             .collect();

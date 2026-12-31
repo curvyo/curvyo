@@ -77,7 +77,7 @@ pub(super) fn push_disc(list: &mut DrawList, centre: Point, radius: f64, color: 
     const STEPS: u32 = 12;
     for k in 0..STEPS {
         let a = |k: u32| f64::from(k) * std::f64::consts::TAU / f64::from(STEPS);
-        let p = |a: f64| centre.translated(Vec2::new(radius * a.cos(), radius * a.sin()));
+        let p = |a: f64| centre.translated(Vec2::new(radius * libm::cos(a), radius * libm::sin(a)));
         for position in [centre, p(a(k)), p(a(k + 1))] {
             list.triangles.push(Vertex { position, color });
         }
@@ -91,7 +91,7 @@ fn luminance(c: RgbaColor) -> f64 {
         if v <= 0.040_45 {
             v / 12.92
         } else {
-            ((v + 0.055) / 1.055).powf(2.4)
+            libm::pow((v + 0.055) / 1.055, 2.4)
         }
     };
     0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)

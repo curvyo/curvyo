@@ -140,8 +140,8 @@ fn a_hundred_paths_of_a_hundred_anchors_are_undone_within_250_ms_behind_the_busy
                 NewAnchor::corner(
                     AnchorId::new(1, anchor),
                     pt(
-                        f64::from(p % 10) * 50.0 + 20.0 * a.cos(),
-                        f64::from(p / 10) * 50.0 + 20.0 * a.sin(),
+                        f64::from(p % 10) * 50.0 + 20.0 * libm::cos(a),
+                        f64::from(p / 10) * 50.0 + 20.0 * libm::sin(a),
                     ),
                 )
             })
@@ -199,7 +199,10 @@ fn moving_one_path_of_nineteen_hundred_anchors_is_undone_and_redone_within_100_m
     let anchors: Vec<NewAnchor> = (0..1_900_u64)
         .map(|n| {
             let a = n as f64 / 1_900.0 * std::f64::consts::TAU;
-            NewAnchor::corner(AnchorId::new(1, n), pt(100.0 * a.cos(), 100.0 * a.sin()))
+            NewAnchor::corner(
+                AnchorId::new(1, n),
+                pt(100.0 * libm::cos(a), 100.0 * libm::sin(a)),
+            )
         })
         .collect();
     let _ = document.create_path(&anchors, true);

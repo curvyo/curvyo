@@ -132,7 +132,10 @@ mod tests {
     fn length(points: &[Xy]) -> f64 {
         points
             .windows(2)
-            .map(|w| ((w[1].0 - w[0].0).powi(2) + (w[1].1 - w[0].1).powi(2)).sqrt())
+            .map(|w| {
+                ((w[1].0 - w[0].0) * (w[1].0 - w[0].0) + (w[1].1 - w[0].1) * (w[1].1 - w[0].1))
+                    .sqrt()
+            })
             .sum()
     }
 
@@ -175,7 +178,8 @@ mod tests {
         assert_eq!(*arc.last().unwrap(), (0.0, 0.0));
         let centre = (0.0, -1_000.0);
         for p in &arc {
-            let r = ((p.0 - centre.0).powi(2) + (p.1 - centre.1).powi(2)).sqrt();
+            let r =
+                ((p.0 - centre.0) * (p.0 - centre.0) + (p.1 - centre.1) * (p.1 - centre.1)).sqrt();
             assert!((r - 1_000.0).abs() < 1e-6);
         }
         // Tangent at the junction: the last chord runs nearly along +x.

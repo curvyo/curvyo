@@ -5,6 +5,7 @@
 //!
 //! Pure: it reads snapshots and the selected units and returns a plan or a refusal. The write is
 //! the session's; the sentences are the host's.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{NewAnchor, NodeId, ObjectSnapshot, Point, Style};
 use curvyo_geometry_core::{BooleanError, Outline, Welded, weld};
@@ -163,7 +164,7 @@ fn line_length(outlines: &[(Vec<Point>, bool)]) -> f64 {
                 .windows(2)
                 .map(|pair| (pair[0], pair[1]))
                 .chain(closing)
-                .map(|(a, b)| ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt())
+                .map(|(a, b)| ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)).sqrt())
                 .sum::<f64>()
         })
         .sum()

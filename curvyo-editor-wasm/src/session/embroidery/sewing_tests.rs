@@ -156,8 +156,14 @@ fn c108_fill_markers_are_set_and_returned_to_automatic() {
     let points = needles(&s);
     // Y up in the plan: the bottom-left corner is (-25, -15), the top-right (25, 15).
     let (first, last) = (points[0], points[points.len() - 1]);
-    assert!((first.0 + 25.0).hypot(first.1 + 15.0) <= 0.35, "{first:?}");
-    assert!((last.0 - 25.0).hypot(last.1 - 15.0) <= 0.35, "{last:?}");
+    assert!(
+        libm::hypot(first.0 + 25.0, first.1 + 15.0) <= 0.35,
+        "{first:?}"
+    );
+    assert!(
+        libm::hypot(last.0 - 25.0, last.1 - 15.0) <= 0.35,
+        "{last:?}"
+    );
     let part = &view(&s)["operations"][0]["itemSewing"];
     assert_eq!(part["start"], "Set");
     assert_eq!(part["end"], "Set");

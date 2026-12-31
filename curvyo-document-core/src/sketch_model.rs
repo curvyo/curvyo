@@ -91,7 +91,7 @@ impl SketchSnapshot {
         snapshot.placement = map.compose(snapshot.placement);
         snapshot.resolved = snapshot.resolved.mapped(map);
         snapshot.resolved.rotation =
-            crate::Angle::from_radians(snapshot.placement.b.atan2(snapshot.placement.a));
+            crate::Angle::from_radians(libm::atan2(snapshot.placement.b, snapshot.placement.a));
         snapshot
     }
 }

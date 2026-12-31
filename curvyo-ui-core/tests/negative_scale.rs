@@ -222,21 +222,26 @@ fn shift_mirrors_about_the_centre() {
 fn a_rotated_rectangle_turns_over_along_its_own_axis() {
     let mut rig = Rig::new();
     let id = rig.rect(0.0, 0.0, 20.0, 10.0);
-    let turned = rig
-        .document
-        .object(id)
-        .unwrap()
-        .rotated(pt(10.0, 5.0), Angle::from_radians(30.0_f64.to_radians()));
+    let turned = rig.document.object(id).unwrap().rotated(
+        pt(10.0, 5.0),
+        Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
+    );
     rig.document.rotate_object(&turned).unwrap();
     rig.select(&[id]);
-    let u = Vec2::new(30.0_f64.to_radians().cos(), 30.0_f64.to_radians().sin());
+    let u = Vec2::new(
+        libm::cos(30.0_f64 * (core::f64::consts::PI / 180.0)),
+        libm::sin(30.0_f64 * (core::f64::consts::PI / 180.0)),
+    );
     let e = pt(10.0 + 10.0 * u.x, 5.0 + 10.0 * u.y);
     let to = pt(10.0 - 20.0 * u.x, 5.0 - 20.0 * u.y);
     rig.drag(e, to, NONE);
     let Some(ObjectSnapshot::Primitive(primitive)) = rig.document.object(id) else {
         panic!("still a rectangle");
     };
-    assert!((primitive.rotation.as_radians() - 30.0_f64.to_radians()).abs() < 1e-12);
+    assert!(
+        (primitive.rotation.as_radians() - 30.0_f64 * (core::f64::consts::PI / 180.0)).abs()
+            < 1e-12
+    );
     let Shape::Rect { bounds, .. } = primitive.shape else {
         panic!("still a rectangle");
     };

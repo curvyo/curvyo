@@ -44,7 +44,7 @@ fn pnear(a: Point, b: Point, eps: f64) -> bool {
 }
 
 fn rot(p: Point, c: Point, a: f64) -> Point {
-    let (s, co) = a.sin_cos();
+    let (s, co) = libm::sincos(a);
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     pt(c.x + dx * co - dy * s, c.y + dx * s + dy * co)
 }
@@ -345,9 +345,12 @@ fn skew_hint_of(side: (f64, f64)) -> &'static str {
 /// The pointer position `deg` (clockwise) from `handle` as seen from `pivot`.
 fn swept_to(handle: Point, pivot: Point, deg: f64) -> Point {
     let v = (handle.x - pivot.x, handle.y - pivot.y);
-    let end = v.1.atan2(v.0) + deg.to_radians();
-    let dist = v.0.hypot(v.1);
-    pt(pivot.x + dist * end.cos(), pivot.y + dist * end.sin())
+    let end = libm::atan2(v.1, v.0) + deg * (core::f64::consts::PI / 180.0);
+    let dist = libm::hypot(v.0, v.1);
+    pt(
+        pivot.x + dist * libm::cos(end),
+        pivot.y + dist * libm::sin(end),
+    )
 }
 
 fn rotate_drag(s: &mut Session, handle: Point, pivot: Point, deg: f64, shift: bool, ctrl: bool) {
@@ -700,7 +703,7 @@ fn ac05_four_corner_rotate_handles_always_exist_at_32_px_on_the_diagonal() {
                 let towards = b.corner(sx, sy);
                 let dx = towards.x - p.x;
                 let dy = towards.y - p.y;
-                let l = dx.hypot(dy);
+                let l = libm::hypot(dx, dy);
                 pt(p.x + dx / l * 14.0 / kk, p.y + dy / l * 14.0 / kk)
             };
             assert_eq!(
@@ -816,7 +819,7 @@ fn ac07_polygon_and_star_have_all_eight_rotate_positions() {
         for i in 0..720 {
             let a = f64::from(i) * PI / 360.0;
             for r in [20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0] {
-                let p = pt(b.c.x + r * a.cos(), b.c.y + r * a.sin());
+                let p = pt(b.c.x + r * libm::cos(a), b.c.y + r * libm::sin(a));
                 s.pointer_hover(p, true, false);
                 match s.handle_hint().as_str() {
                     "rotate-corner" => corner_hits += 1,
@@ -839,7 +842,7 @@ fn ac07_polygon_and_star_have_all_eight_rotate_positions() {
         for i in 0..720 {
             let a = f64::from(i) * PI / 360.0;
             for r in [10.0, 15.0, 20.0, 25.0, 30.0, 40.0] {
-                let p = pt(b.c.x + r * a.cos(), b.c.y + r * a.sin());
+                let p = pt(b.c.x + r * libm::cos(a), b.c.y + r * libm::sin(a));
                 s.pointer_hover(p, true, false);
                 if s.handle_hint().starts_with("skew") {
                     skew_hits += 1;
@@ -974,7 +977,8 @@ fn model_hint(
     let depth = (hw - p.0.abs()).min(hh - p.1.abs());
     let mut best: Option<(&Cand, f64)> = None;
     for cand in &c {
-        let d = ((p.0 - cand.pos.0).powi(2) + (p.1 - cand.pos.1).powi(2)).sqrt();
+        let d = ((p.0 - cand.pos.0) * (p.0 - cand.pos.0) + (p.1 - cand.pos.1) * (p.1 - cand.pos.1))
+            .sqrt();
         if d > cand.radius {
             continue;
         }
@@ -995,7 +999,7 @@ fn model_hint(
         return Some((cand.class, d));
     }
     if s >= 48.0 && inside {
-        let dc = p.0.hypot(p.1);
+        let dc = libm::hypot(p.0, p.1);
         if dc <= (12.0_f64).min(s / 4.0) {
             return Some(("move", dc));
         }
@@ -1241,7 +1245,11 @@ fn ac11_shift_press_on_a_side_rotate_handle_starts_a_rotate_not_a_shift_click_se
     s.pointer_up(to, true, false);
     let p = prim(&s);
     assert!(
-        near(p.rotation.as_radians(), 25.0_f64.to_radians(), 1e-9),
+        near(
+            p.rotation.as_radians(),
+            25.0_f64 * (core::f64::consts::PI / 180.0),
+            1e-9
+        ),
         "{:?}",
         p.rotation
     );
@@ -1302,7 +1310,7 @@ fn ac12_ac13_corner_rotate_pivots_about_the_centre_or_with_shift_the_opposite_co
                     &s,
                     b.c,
                     pivot,
-                    32.0_f64.to_radians(),
+                    32.0_f64 * (core::f64::consts::PI / 180.0),
                     th,
                     &format!("th={th} corner=({sx},{sy}) shift={shift}"),
                 );
@@ -1324,7 +1332,7 @@ fn ac13_side_rotate_with_shift_pivots_about_the_opposite_side_midpoint() {
                 &s,
                 b.c,
                 pivot,
-                -41.0_f64.to_radians(),
+                -(41.0_f64 * (core::f64::consts::PI / 180.0)),
                 th,
                 &format!("side ({nx},{ny}) th={th}"),
             );
@@ -1343,7 +1351,14 @@ fn ac13_side_handle_with_shift_released_during_the_drag_pivots_about_the_centre(
     s.pointer_hover(to, true, false);
     s.pointer_hover(to, false, false); // Shift released mid-drag
     s.pointer_up(to, false, false);
-    assert_rect_rotated_about(&s, b.c, b.c, 33.0_f64.to_radians(), 0.0, "shift released");
+    assert_rect_rotated_about(
+        &s,
+        b.c,
+        b.c,
+        33.0_f64 * (core::f64::consts::PI / 180.0),
+        0.0,
+        "shift released",
+    );
 }
 
 #[test]
@@ -1389,7 +1404,7 @@ fn ac15_ctrl_snaps_the_angle_about_whichever_pivot_applies() {
             &s,
             b.c,
             pivot,
-            22.5_f64.to_radians(),
+            22.5_f64 * (core::f64::consts::PI / 180.0),
             0.0,
             &format!("ctrl shift={shift}"),
         );
@@ -1425,9 +1440,14 @@ fn ac33_ac34_ctrl_rotate_snaps_through_the_session_to_the_union_of_stops() {
         let h = b.rot_corner(kk, 1.0, -1.0);
         rotate_drag(&mut s, h, b.c, raw, false, true);
         assert!(
-            adiff(prim(&s).rotation.as_radians(), f64::to_radians(want)).abs() < 1e-9,
+            adiff(
+                prim(&s).rotation.as_radians(),
+                want * (core::f64::consts::PI / 180.0)
+            )
+            .abs()
+                < 1e-9,
             "raw {raw} -> {} want {want}",
-            prim(&s).rotation.as_radians().to_degrees()
+            prim(&s).rotation.as_radians() * (180.0 / core::f64::consts::PI)
         );
     }
 }
@@ -1436,11 +1456,18 @@ fn ac33_ac34_ctrl_rotate_snaps_through_the_session_to_the_union_of_stops() {
 fn ac33_the_snap_is_measured_from_the_angle_at_drag_start() {
     // object already at 10 degrees: a 19 degree sweep snaps the DELTA to
     // 22.5 so the object ends at 32.5, not at a stop of the absolute angle
-    let (mut s, b) = selected_rect_rotated(10.0_f64.to_radians());
+    let (mut s, b) = selected_rect_rotated(10.0_f64 * (core::f64::consts::PI / 180.0));
     let kk = k(&s);
     let h = b.rot_corner(kk, 1.0, -1.0);
     rotate_drag(&mut s, h, b.c, 19.0, false, true);
-    assert!(adiff(prim(&s).rotation.as_radians(), 32.5_f64.to_radians()).abs() < 1e-9);
+    assert!(
+        adiff(
+            prim(&s).rotation.as_radians(),
+            32.5_f64 * (core::f64::consts::PI / 180.0)
+        )
+        .abs()
+            < 1e-9
+    );
 }
 
 #[test]
@@ -1449,7 +1476,14 @@ fn ac36_ctrl_is_irrelevant_without_it_and_rotation_is_unsnapped() {
     let kk = k(&s);
     let h = b.rot_corner(kk, 1.0, -1.0);
     rotate_drag(&mut s, h, b.c, 19.0, false, false);
-    assert!(adiff(prim(&s).rotation.as_radians(), 19.0_f64.to_radians()).abs() < 1e-9);
+    assert!(
+        adiff(
+            prim(&s).rotation.as_radians(),
+            19.0_f64 * (core::f64::consts::PI / 180.0)
+        )
+        .abs()
+            < 1e-9
+    );
 }
 
 #[test]
@@ -1510,7 +1544,7 @@ fn ac16_ac17_pivot_rule_is_identical_for_every_kind_and_writes_frame_or_anchors(
         let pivot = case.bx.corner(-1.0, -1.0);
         let c0 = case.bx.c;
         rotate_drag(&mut s, h, pivot, 27.0, true, false);
-        let alpha = 27.0_f64.to_radians();
+        let alpha = 27.0_f64 * (core::f64::consts::PI / 180.0);
         let want_c = rot(c0, pivot, alpha);
         match doc_of(&s).object(doc_of(&s).object_ids()[0]).unwrap() {
             ObjectSnapshot::RegistrationMark(_) => unreachable!("no registration mark here"),
@@ -1577,9 +1611,20 @@ fn ac16_polygon_and_star_shift_pivot_rotation_moves_the_frame_centre() {
             Shape::Polygon { frame, .. } | Shape::Star { frame, .. } => frame.center,
             _ => panic!(),
         };
-        let want = rot(pt(30.0, 30.0), pivot, 20.0_f64.to_radians());
+        let want = rot(
+            pt(30.0, 30.0),
+            pivot,
+            20.0_f64 * (core::f64::consts::PI / 180.0),
+        );
         assert!(pnear(centre, want, 1e-6), "centre {centre:?} want {want:?}");
-        assert!(adiff(p.rotation.as_radians(), 20.0_f64.to_radians()).abs() < 1e-9);
+        assert!(
+            adiff(
+                p.rotation.as_radians(),
+                20.0_f64 * (core::f64::consts::PI / 180.0)
+            )
+            .abs()
+                < 1e-9
+        );
     }
 }
 
@@ -1658,7 +1703,7 @@ fn same_rect_state(a: &Session, b: &Session, eps: f64, ctx: &str) {
 #[test]
 fn ac18_double_click_on_a_corner_rotate_handle_opens_the_angle_entry_prefilled_with_the_rotation() {
     for th_deg in [0.0, 37.428, -120.0] {
-        let (mut s, b) = selected_rect_rotated(f64::to_radians(th_deg));
+        let (mut s, b) = selected_rect_rotated(th_deg * (core::f64::consts::PI / 180.0));
         let kk = k(&s);
         let h = b.rot_corner(kk, 1.0, -1.0);
         let before = snapshot_bytes(&s);
@@ -1693,7 +1738,7 @@ fn ac18_prefill_matches_the_live_readout_of_a_drag_and_its_sign_convention() {
     s.pointer_hover(swept_to(h, b.c, -23.4), false, false);
     let readout = s.live_readout().unwrap().text;
     s.escape();
-    let (mut s2, b2) = selected_rect_rotated(f64::to_radians(-23.4));
+    let (mut s2, b2) = selected_rect_rotated(-23.4 * (core::f64::consts::PI / 180.0));
     let e = open_entry(&mut s2, b2.rot_corner(kk, 1.0, -1.0), false, false).unwrap();
     assert!(
         near(
@@ -1716,7 +1761,12 @@ fn ac19_enter_sets_the_absolute_rotation_in_one_commit() {
         let out = s.commit_transform_entry(typed, "", 0);
         assert_eq!(out, EntryOutcome::Committed, "typed {typed:?}");
         assert!(
-            adiff(prim(&s).rotation.as_radians(), 45.0_f64.to_radians()).abs() < 1e-12,
+            adiff(
+                prim(&s).rotation.as_radians(),
+                45.0_f64 * (core::f64::consts::PI / 180.0)
+            )
+            .abs()
+                < 1e-12,
             "{typed:?}"
         );
         assert!(
@@ -1737,7 +1787,14 @@ fn ac19_enter_sets_the_absolute_rotation_in_one_commit() {
         s.commit_transform_entry("12,5", "", 0),
         EntryOutcome::Committed
     );
-    assert!(adiff(prim(&s).rotation.as_radians(), 12.5_f64.to_radians()).abs() < 1e-12);
+    assert!(
+        adiff(
+            prim(&s).rotation.as_radians(),
+            12.5_f64 * (core::f64::consts::PI / 180.0)
+        )
+        .abs()
+            < 1e-12
+    );
 }
 
 #[test]
@@ -1781,7 +1838,7 @@ fn ac19_negative_and_large_angles_are_normalized_and_the_file_reopens() {
             "{typed}: rotation {r} not normalized"
         );
         if typed != "99999999999999999999999" {
-            let want = typed.parse::<f64>().unwrap().to_radians();
+            let want = typed.parse::<f64>().unwrap() * (core::f64::consts::PI / 180.0);
             assert!(adiff(r, want).abs() < 1e-9, "{typed}: {r} vs {want}");
         }
         // reopen
@@ -1792,7 +1849,7 @@ fn ac19_negative_and_large_angles_are_normalized_and_the_file_reopens() {
 
 #[test]
 fn ac19_untouched_prefill_and_equal_value_write_nothing() {
-    let (mut s, b) = selected_rect_rotated(f64::to_radians(37.428));
+    let (mut s, b) = selected_rect_rotated(37.428 * (core::f64::consts::PI / 180.0));
     let h = b.rot_corner(k(&s), 1.0, -1.0);
     let e = open_entry(&mut s, h, false, false).unwrap();
     let before = snapshot_bytes(&s);
@@ -1961,7 +2018,7 @@ fn ac22_pivot_of_the_entry_is_fixed_when_it_opens() {
             &s,
             b.c,
             pivot,
-            50.0_f64.to_radians(),
+            50.0_f64 * (core::f64::consts::PI / 180.0),
             0.0,
             &format!("shift_open={shift_open} {corner:?}"),
         );
@@ -1996,7 +2053,7 @@ fn ac22_side_handle_entry_needs_shift_and_pivots_about_the_opposite_side() {
             &s2,
             b.c,
             b.mid(-nx, -ny),
-            30.0_f64.to_radians(),
+            30.0_f64 * (core::f64::consts::PI / 180.0),
             0.0,
             &format!("side ({nx},{ny})"),
         );
@@ -2009,7 +2066,7 @@ fn ac16_a_typed_angle_and_a_dragged_angle_leave_the_same_state() {
         for shift in [false, true] {
             for (sx, sy) in CORNERS {
                 let typed = 70.0_f64;
-                let delta = typed - th0.to_degrees();
+                let delta = typed - th0 * (180.0 / core::f64::consts::PI);
                 let (mut a, b) = selected_rect_rotated(th0);
                 let kk = k(&a);
                 let h = b.rot_corner(kk, sx, sy);
@@ -2050,7 +2107,14 @@ fn ac24_a_typed_rotation_survives_save_and_reopen_and_the_kind_is_unchanged() {
         .primitive(d.object_ids()[0])
         .expect("still a primitive rectangle");
     assert!(matches!(p.shape, Shape::Rect { .. }));
-    assert!(adiff(p.rotation.as_radians(), 33.3_f64.to_radians()).abs() < 1e-12);
+    assert!(
+        adiff(
+            p.rotation.as_radians(),
+            33.3_f64 * (core::f64::consts::PI / 180.0)
+        )
+        .abs()
+            < 1e-12
+    );
 }
 
 #[test]
@@ -2615,7 +2679,7 @@ fn ac25_ellipse_entry_agrees_with_what_the_resize_readout_shows() {
 /// (u_min, u_max, v_min, v_max) with u along (cos th, sin th), v along
 /// (-sin th, cos th).
 fn tight_box(p: &curvyo_document_core::PathSnapshot, th: f64) -> (f64, f64, f64, f64) {
-    let (sn, cs) = th.sin_cos();
+    let (sn, cs) = libm::sincos(th);
     let uv = |q: Point| (q.x * cs + q.y * sn, -q.x * sn + q.y * cs);
     let mut ext = (
         f64::INFINITY,
@@ -2659,7 +2723,7 @@ fn tight_box(p: &curvyo_document_core::PathSnapshot, th: f64) -> (f64, f64, f64,
 fn path_bx(p: &curvyo_document_core::PathSnapshot) -> Bx {
     let th = p.rotation.as_radians();
     let (u0, u1, v0, v1) = tight_box(p, th);
-    let (sn, cs) = th.sin_cos();
+    let (sn, cs) = libm::sincos(th);
     let (cu, cv) = (f64::midpoint(u0, u1), f64::midpoint(v0, v1));
     Bx {
         c: pt(cu * cs - cv * sn, cu * sn + cv * cs),
@@ -2679,7 +2743,7 @@ fn skew_ref(
 ) -> Vec<(Point, Vec2, Vec2)> {
     let th = p.rotation.as_radians();
     let (u0, u1, v0, v1) = tight_box(p, th);
-    let (sn, cs) = th.sin_cos();
+    let (sn, cs) = libm::sincos(th);
     let (uh, vh) = ((cs, sn), (-sn, cs));
     let along_u = side.1 != 0.0;
     // grabbed and fixed line coordinates on the across axis
@@ -2739,7 +2803,7 @@ fn skew_drag(
     shift: bool,
     ctrl: bool,
 ) -> (Point, Point) {
-    let (sn, cs) = b.th.sin_cos();
+    let (sn, cs) = libm::sincos(b.th);
     let (uh, vh) = ((cs, sn), (-sn, cs));
     let from = skew_handle_pos(s, b, side);
     let along = if side.1 != 0.0 { uh } else { vh };
@@ -3226,11 +3290,11 @@ fn ac47_ctrl_snaps_the_skew_angle_and_caps_it_at_75_degrees() {
     ];
     for (raw, snapped) in cases {
         let (mut s, b) = selected_triangle();
-        let d = 20.0 * f64::tan(raw.to_radians());
+        let d = 20.0 * libm::tan(raw * (core::f64::consts::PI / 180.0));
         skew_drag(&mut s, &b, (0.0, -1.0), d, 0.0, false, true);
         let p = path_of(&s);
         // the grabbed (top) edge anchor (0,0) moved by h * tan(snapped)
-        let want = 20.0 * f64::tan(f64::to_radians(snapped));
+        let want = 20.0 * libm::tan(snapped * (core::f64::consts::PI / 180.0));
         assert!(
             near(p.anchors[0].point.x, want, 1e-6),
             "raw {raw}: moved {} want {want}",
@@ -3254,7 +3318,10 @@ fn ac40_skew_readout_has_axis_sign_and_one_decimal() {
     s.pointer_hover(pt(from.x - 20.0 * 3.732_050_8, from.y), false, true);
     assert_eq!(s.live_readout().unwrap().text, "Skew x \u{2212}75°");
     s.pointer_hover(
-        pt(from.x + 20.0 * f64::tan(19.0_f64.to_radians()), from.y),
+        pt(
+            from.x + 20.0 * libm::tan(19.0_f64 * (core::f64::consts::PI / 180.0)),
+            from.y,
+        ),
         false,
         true,
     );
@@ -3317,7 +3384,7 @@ fn ac40_preview_and_commit_are_the_same_function() {
 fn ac48_skew_cursor_is_rotated_with_the_box() {
     for th_deg in [0.0_f64, 30.0, -50.0] {
         let doc = triangle_doc();
-        rotate_doc_object(&doc, th_deg.to_radians());
+        rotate_doc_object(&doc, th_deg * (core::f64::consts::PI / 180.0));
         let (mut s, b) = select_path(&doc);
         let kk = k(&s);
         for side in SIDES {
@@ -3796,7 +3863,7 @@ fn commit_with_bad_field_index_and_no_entry_does_not_panic() {
 fn zoom_to_pct(s: &mut Session, percent: i64) {
     let current = s.zoom_percent() as f64;
     let factor = percent as f64 / current;
-    s.wheel(0.0, -400.0 * factor.log2(), 0.0, 0.0, false, true);
+    s.wheel(0.0, -400.0 * libm::log2(factor), 0.0, 0.0, false, true);
     assert!(
         (s.zoom_percent() - percent).abs() <= 1,
         "wanted {percent} got {}",

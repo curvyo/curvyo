@@ -1,4 +1,5 @@
 //! Composition of an eligible finite guide with one independent axis constraint.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 use super::{HeldSnap, Point, SnapProbe, SnapSettings, SnapTargets, Vec2};
 
 type Composition = (HeldSnap, HeldSnap, (HeldSnap, HeldSnap));
@@ -45,8 +46,10 @@ pub(super) fn compose(
             else {
                 continue;
             };
-            let distance = (cx.coordinate - probe.x[cx.probe].value)
-                .hypot(cy.coordinate - probe.y[cy.probe].value);
+            let distance = libm::hypot(
+                cx.coordinate - probe.x[cx.probe].value,
+                cy.coordinate - probe.y[cy.probe].value,
+            );
             if best
                 .as_ref()
                 .is_none_or(|(d, id, _)| (distance, target) < (*d, *id))

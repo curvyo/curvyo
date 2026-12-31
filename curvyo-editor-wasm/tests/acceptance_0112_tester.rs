@@ -732,6 +732,7 @@ fn c9_peers_with_the_same_id_both_keep_their_grids() {
     assert!(m.pack("m").is_ok());
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn merged(a: &Document, b: &Document) -> Document {
     let loro = loro::LoroDoc::new();
     loro.import(&a.export_loro_snapshot().unwrap()).unwrap();

@@ -2,6 +2,7 @@
 //! (`specs/0074-text-objects` criterion 3; UX notes §2, "Look in edit mode"), in document mm,
 //! turned and skewed with the text's placement; across the column in vertical text
 //! (`specs/0079-text-layout-controls` criterion 24).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::ops::Range;
 

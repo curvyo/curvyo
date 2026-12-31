@@ -265,3 +265,53 @@ fn golden_palette_records_v1() {
         .unwrap();
     assert_eq!(b.entry(LibraryKind::Palette, ID), None);
 }
+
+/// Records written before the `curvyo/loro` fork (Loro's hash-order tables, ADR vtqk decision 16) are
+/// still read: the four `*_record_v1.bin` whose bytes moved are kept in `fixtures/library/hash_order/`,
+/// and each applies to a fresh list to the same entry as the regenerated record next to it.
+#[test]
+fn records_in_the_old_hash_order_still_decode_to_the_same_entries() {
+    const PALETTE: &str = "6f1c2a4e-9b3d-4c1a-8e2f-0a1b2c3d4e5f";
+    let cases = [
+        ("machine_record_v1.bin", LibraryKind::Machine, MACHINE),
+        ("material_record_v1.bin", LibraryKind::Material, MATERIAL),
+        (
+            "generator_preset_record_v1.bin",
+            LibraryKind::GeneratorPreset,
+            PRESET,
+        ),
+        ("palette_record_v1.bin", LibraryKind::Palette, PALETTE),
+    ];
+    for (name, kind, id) in cases {
+        let start = LibraryList::new(PEER).snapshot().unwrap();
+        let old = std::fs::read(fixture("hash_order").join(name)).unwrap();
+        assert_ne!(old, std::fs::read(fixture(name)).unwrap(), "{name}");
+        let GroupRecord::Library { payload, .. } = route_group_record(&old).unwrap() else {
+            panic!("{name} is not a library record");
+        };
+        // The material record continues the machine record's history, so a list takes that first.
+        let machine_first = |from_old: bool, list: &LibraryList| {
+            if name == "material_record_v1.bin" {
+                let first = if from_old {
+                    let bytes = std::fs::read(fixture("hash_order/machine_record_v1.bin")).unwrap();
+                    match route_group_record(&bytes).unwrap() {
+                        GroupRecord::Library { payload, .. } => payload.to_vec(),
+                        GroupRecord::Devices(_) => unreachable!(),
+                    }
+                } else {
+                    golden_update("machine_record_v1.bin")
+                };
+                list.import_updates(&first).unwrap();
+            }
+        };
+        let from_old = LibraryList::from_snapshot(0x0a0b_0c0d_0e0f_1011, &start).unwrap();
+        machine_first(true, &from_old);
+        from_old.import_updates(payload).unwrap();
+        let from_new = LibraryList::from_snapshot(0x0a0b_0c0d_0e0f_1012, &start).unwrap();
+        machine_first(false, &from_new);
+        from_new.import_updates(&golden_update(name)).unwrap();
+        let entry = from_old.entry(kind, id).unwrap();
+        assert!(entry.sync, "{name}");
+        assert_eq!(Some(entry), from_new.entry(kind, id), "{name}");
+    }
+}

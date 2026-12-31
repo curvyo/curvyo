@@ -396,8 +396,11 @@ fn ac20_rotated_rect_flip() {
         let d = radius_rect([1.0, 2.0, 3.0, 4.0]);
         let id = d.object_ids()[0];
         let o = d.object(id).unwrap();
-        d.rotate_object(&o.rotated(pt(65.0, 55.0), Angle::from_radians(deg.to_radians())))
-            .unwrap();
+        d.rotate_object(&o.rotated(
+            pt(65.0, 55.0),
+            Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
+        ))
+        .unwrap();
         let mut s = open(&d);
         select_all(&mut s);
         let before = objects(&s);
@@ -613,11 +616,10 @@ fn ac21_ac22_primitives_mirror_image_and_involution() {
         rx: Length::from_mm(12.0),
         ry: Length::from_mm(5.0),
     });
-    d.rotate_object(
-        &d.object(e)
-            .unwrap()
-            .rotated(pt(60.0, 60.0), Angle::from_radians(30.0_f64.to_radians())),
-    )
+    d.rotate_object(&d.object(e).unwrap().rotated(
+        pt(60.0, 60.0),
+        Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
+    ))
     .unwrap();
     let st = d.create_star(
         StarFrame {
@@ -1081,11 +1083,10 @@ fn ac10_readout_escape() {
 fn ac12_rotated_own_axis() {
     let d = Document::new(1);
     let id = d.create_rect(rb(50.0, 50.0, 20.0, 10.0));
-    d.rotate_object(
-        &d.object(id)
-            .unwrap()
-            .rotated(pt(60.0, 55.0), Angle::from_radians(30.0_f64.to_radians())),
-    )
+    d.rotate_object(&d.object(id).unwrap().rotated(
+        pt(60.0, 55.0),
+        Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
+    ))
     .unwrap();
     let mut s = open(&d);
     select_all(&mut s);
@@ -1093,7 +1094,10 @@ fn ac12_rotated_own_axis() {
     // W edge at centre - 10 u. Pointer = centre - 20 u (10 beyond).
     let (c, u) = (
         pt(60.0, 55.0),
-        (30.0_f64.to_radians().cos(), 30.0_f64.to_radians().sin()),
+        (
+            libm::cos(30.0_f64 * (core::f64::consts::PI / 180.0)),
+            libm::sin(30.0_f64 * (core::f64::consts::PI / 180.0)),
+        ),
     );
     let e = pt(c.x + 10.0 * u.0, c.y + 10.0 * u.1);
     let to = pt(c.x - 20.0 * u.0, c.y - 20.0 * u.1);
@@ -1105,7 +1109,10 @@ fn ac12_rotated_own_axis() {
         "width {}",
         b.width.as_mm()
     );
-    assert!(near(rot, 30.0_f64.to_radians(), 1e-9), "rotation stays");
+    assert!(
+        near(rot, 30.0_f64 * (core::f64::consts::PI / 180.0), 1e-9),
+        "rotation stays"
+    );
     // centre = (10,5) - 15 u in the spec frame, here + (50,50)
     let centre = {
         // centre of the unrotated bounds is not the rotated centre; use the outline
@@ -1908,7 +1915,7 @@ fn ac27_budgets_5000_objects() {
                     .map(|k| {
                         let a = std::f64::consts::TAU * f64::from(k) / 20.0;
                         n += 1;
-                        anchor(n, cx + 4.0 * a.cos(), cy + 4.0 * a.sin())
+                        anchor(n, cx + 4.0 * libm::cos(a), cy + 4.0 * libm::sin(a))
                     })
                     .collect();
                 let _ = d.create_path(&anchors, true);

@@ -1,4 +1,5 @@
 //! Grid snapping (`specs/0090-grid` criteria 12 to 15).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 #![allow(clippy::float_cmp)] // Exact grid coordinates are the point of these checks.
 
 use std::collections::HashSet;
@@ -133,7 +134,7 @@ fn a_log_grid_snaps_to_its_lines_as_drawn() {
         mode: GridMode::Fixed,
         ..shown()
     })];
-    let target = 3.0_f64.log10() * 25.0;
+    let target = libm::log10(3.0_f64) * 25.0;
     let points = [Point::new(target + 0.3, 100.0 + 12.0)];
     let found = snap_to_grid(&input(&pages, &points, 4.0), &settings(), &mut None).unwrap();
     assert!((found.point.x - target).abs() < TOL);

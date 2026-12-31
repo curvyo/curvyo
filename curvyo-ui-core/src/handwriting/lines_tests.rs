@@ -1,4 +1,5 @@
 //! Line grouping on synthetic written strokes (`specs/0158-pen-display` slice 6 criteria 5, 10).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use super::*;
 
@@ -19,7 +20,7 @@ fn dot(x: f64, y: f64) -> Vec<Point> {
 
 /// `strokes` turned by `degrees` about the origin.
 fn turned(strokes: Vec<Vec<Point>>, degrees: f64) -> Vec<Vec<Point>> {
-    let (s, c) = degrees.to_radians().sin_cos();
+    let (s, c) = libm::sincos(degrees * (core::f64::consts::PI / 180.0));
     strokes
         .into_iter()
         .map(|st| {
@@ -104,7 +105,7 @@ fn a_line_sloped_by_five_degrees_is_one_line_with_its_slope() {
     }));
     let lines = group_lines(&turned(flat, 5.0));
     assert_eq!(lines.len(), 1);
-    let degrees = lines[0].baseline.angle.as_radians().to_degrees();
+    let degrees = lines[0].baseline.angle.as_radians() * (180.0 / core::f64::consts::PI);
     assert!((degrees - 5.0).abs() < 0.5, "{degrees}");
 }
 

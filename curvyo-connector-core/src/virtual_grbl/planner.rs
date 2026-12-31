@@ -88,7 +88,10 @@ pub fn block(
 #[must_use]
 pub fn junction_max_sq(a: &Block, b: &Block, s: &GrblSettings) -> f64 {
     let cos = -(a.unit[0] * b.unit[0] + a.unit[1] * b.unit[1] + a.unit[2] * b.unit[2]);
-    let limit = a.nominal.min(b.nominal).powi(2);
+    let limit = {
+        let v = a.nominal.min(b.nominal);
+        v * v
+    };
     if cos > 0.999_999 {
         return 0.0;
     }
@@ -127,7 +130,7 @@ pub fn durations(blocks: &[Block], entry_sq: f64, s: &GrblSettings) -> Vec<(f64,
         entry[i] = junction_max_sq(&blocks[i - 1], &blocks[i], s);
     }
     if n > 0 {
-        entry[0] = entry_sq.min(blocks[0].nominal.powi(2));
+        entry[0] = entry_sq.min(blocks[0].nominal * blocks[0].nominal);
     }
     for i in (0..n).rev() {
         let reach = entry[i + 1] + 2.0 * blocks[i].accel * blocks[i].length;

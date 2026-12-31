@@ -109,6 +109,7 @@ fn mk(d: &Document, of: NodeId) -> NodeId {
 }
 
 /// Rezips `d` with a Loro snapshot in which the matrix of each listed clone is replaced.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn forge(d: &Document, edits: &[(NodeId, [f64; 6])]) -> Document {
     use std::io::{Read, Write};
     let l = LoroDoc::new();
@@ -363,6 +364,7 @@ fn chain() -> (Document, NodeId, NodeId, NodeId) {
 use curvyo_document_core::{MovePlan, MoveTarget, Vec2};
 use curvyo_ui_core::{OffsetDirection, OffsetResultChoice};
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn repack(d: &Document, l: &LoroDoc) -> Vec<u8> {
     use std::io::{Read, Write};
     l.commit();

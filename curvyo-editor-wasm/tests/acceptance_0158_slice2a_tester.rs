@@ -193,7 +193,7 @@ fn stroke(s: &mut Session, from: Point, n: usize, lift: bool) {
     let mut flat = Vec::new();
     for i in 0..n {
         let t = i as f64 / (n - 1) as f64;
-        let at = Point::new(from.x + 80.0 * t, from.y + 6.0 * (t * 3.0).sin());
+        let at = Point::new(from.x + 80.0 * t, from.y + 6.0 * libm::sin(t * 3.0));
         flat.extend(record(s, at, 0.1 + 0.8 * t, false, 1.0, i as f64 * 4.0));
     }
     if lift {

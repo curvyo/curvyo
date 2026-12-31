@@ -43,7 +43,7 @@ fn pclose(a: Point, b: Point) -> bool {
 /// Rotates `p` about `c` by `a` radians, y-down screen convention
 /// (positive = clockwise on screen). Own formula, not the crate's.
 fn rot(p: Point, c: Point, a: f64) -> Point {
-    let (s, co) = a.sin_cos();
+    let (s, co) = libm::sincos(a);
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     pt(c.x + dx * co - dy * s, c.y + dx * s + dy * co)
 }
@@ -282,10 +282,13 @@ fn rotate_drag(
     ctrl: bool,
 ) {
     let v = (handle.x - pivot.x, handle.y - pivot.y);
-    let dist = v.0.hypot(v.1);
-    let start = v.1.atan2(v.0);
-    let end = start + degrees.to_radians();
-    let to = pt(pivot.x + dist * end.cos(), pivot.y + dist * end.sin());
+    let dist = libm::hypot(v.0, v.1);
+    let start = libm::atan2(v.1, v.0);
+    let end = start + degrees * (core::f64::consts::PI / 180.0);
+    let to = pt(
+        pivot.x + dist * libm::cos(end),
+        pivot.y + dist * libm::sin(end),
+    );
     drag(session, handle, to, shift, ctrl);
 }
 
@@ -293,9 +296,12 @@ fn rotate_drag(
 /// `pivot`, at the handle's own distance.
 fn swept_to(handle: Point, pivot: Point, degrees: f64) -> Point {
     let v = (handle.x - pivot.x, handle.y - pivot.y);
-    let end = v.1.atan2(v.0) + degrees.to_radians();
-    let dist = v.0.hypot(v.1);
-    pt(pivot.x + dist * end.cos(), pivot.y + dist * end.sin())
+    let end = libm::atan2(v.1, v.0) + degrees * (core::f64::consts::PI / 180.0);
+    let dist = libm::hypot(v.0, v.1);
+    pt(
+        pivot.x + dist * libm::cos(end),
+        pivot.y + dist * libm::sin(end),
+    )
 }
 
 /// [`rotate_drag`] for the Shift-only side rotate handles: Shift is held
@@ -456,7 +462,7 @@ fn ac1_polygon_and_star_have_eight_resize_handles_plus_rotate_0019_c56() {
             .expect("a curve handle at 72 px and up");
         let true_mid = mid_of(outline.len() - 1, 0);
         assert!(
-            ((curve_at.x - true_mid.x).hypot(curve_at.y - true_mid.y)) * s.view().scale()
+            (libm::hypot(curve_at.x - true_mid.x, curve_at.y - true_mid.y)) * s.view().scale()
                 <= 14.0 + 1e-6,
             "the curve handle sits at the middle of the side before vertex 0"
         );
@@ -907,7 +913,10 @@ fn ac8_stroke_stays_positive_for_every_object_kind_when_collapsed() {
     let docs = [
         (
             ellipse_doc(20.0, 10.0, 20.0, 10.0),
-            pt(20.0 + 20.0 * 0.6_f64.cos(), 10.0 + 10.0 * 0.6_f64.sin()),
+            pt(
+                20.0 + 20.0 * libm::cos(0.6_f64),
+                10.0 + 10.0 * libm::sin(0.6_f64),
+            ),
         ),
         (s_curve_doc(), pt(20.0, 10.0)),
         (triangle_doc(), pt(20.0, 0.0)),
@@ -1408,9 +1417,9 @@ fn ac15_rotate_a_37_degree_arbitrary_drag_and_readout() {
     let c = pt(20.0, 10.0);
     let handle = rotate_handle(&s, 0.0, 0.0, 40.0, c, 0.0);
     let v = (handle.x - c.x, handle.y - c.y);
-    let dist = v.0.hypot(v.1);
-    let end = v.1.atan2(v.0) + 37.4_f64.to_radians();
-    let to = pt(c.x + dist * end.cos(), c.y + dist * end.sin());
+    let dist = libm::hypot(v.0, v.1);
+    let end = libm::atan2(v.1, v.0) + 37.4_f64 * (core::f64::consts::PI / 180.0);
+    let to = pt(c.x + dist * libm::cos(end), c.y + dist * libm::sin(end));
     s.pointer_hover(handle, false, false);
     s.pointer_down(handle, false);
     s.pointer_hover(to, false, false);
@@ -1419,7 +1428,10 @@ fn ac15_rotate_a_37_degree_arbitrary_drag_and_readout() {
     assert!(pclose(readout.anchor, to));
     s.pointer_up(to, false, false);
     let (.., rotation) = rect_of(&s);
-    assert!(close(rotation, 37.4_f64.to_radians()), "{rotation}");
+    assert!(
+        close(rotation, 37.4_f64 * (core::f64::consts::PI / 180.0)),
+        "{rotation}"
+    );
     assert!(s.live_readout().is_none());
 }
 
@@ -1462,8 +1474,11 @@ fn ac15_rotating_through_more_than_half_a_turn_stays_normalized() {
     let (.., rotation) = rect_of(&s);
     assert!(rotation > -PI - EPS && rotation <= PI + EPS, "{rotation}");
     // 200 deg is equivalent to -160 deg.
-    let diff = ((rotation - 200.0_f64.to_radians()) / (2.0 * PI)).round();
-    assert!(close(rotation, 200.0_f64.to_radians() + diff * 2.0 * PI));
+    let diff = ((rotation - 200.0_f64 * (core::f64::consts::PI / 180.0)) / (2.0 * PI)).round();
+    assert!(close(
+        rotation,
+        200.0_f64 * (core::f64::consts::PI / 180.0) + diff * 2.0 * PI
+    ));
 }
 
 #[test]
@@ -1552,12 +1567,12 @@ fn ac17_ctrl_snaps_rotation_to_15_and_22_5_degree_stops_with_exact_boundaries() 
         let handle = rotate_handle(&s, 0.0, 0.0, 40.0, c, 0.0);
         rotate_drag(&mut s, handle, c, drag_deg, false, true);
         let (.., rotation) = rect_of(&s);
-        let mut diff = rotation - f64::to_radians(expect_deg);
+        let mut diff = rotation - expect_deg * (core::f64::consts::PI / 180.0);
         diff = (diff + PI).rem_euclid(2.0 * PI) - PI;
         assert!(
             diff.abs() < 1e-6,
             "drag {drag_deg}: got {} deg, expected {expect_deg}",
-            rotation.to_degrees()
+            rotation * (180.0 / core::f64::consts::PI)
         );
     }
 }
@@ -1591,17 +1606,24 @@ fn ac17_ctrl_snaps_relative_to_the_angle_at_drag_start() {
     let handle = rotate_handle(&s, 0.0, 0.0, 40.0, c, 0.0);
     rotate_drag(&mut s, handle, c, 10.0, false, false);
     // Reselect the rotated rectangle: click on its rotated top edge.
-    let on_edge = rot(pt(20.0, 0.0), c, 10.0_f64.to_radians());
+    let on_edge = rot(pt(20.0, 0.0), c, 10.0_f64 * (core::f64::consts::PI / 180.0));
     click(&mut s, pt(300.0, 300.0));
     click(&mut s, on_edge);
-    let handle = rotate_handle(&s, 0.0, 0.0, 40.0, c, 10.0_f64.to_radians());
+    let handle = rotate_handle(
+        &s,
+        0.0,
+        0.0,
+        40.0,
+        c,
+        10.0_f64 * (core::f64::consts::PI / 180.0),
+    );
     assert_eq!(hint_at(&mut s, handle), "rotate", "rotated rotate handle");
     rotate_drag(&mut s, handle, c, 20.0, false, true);
     let (.., rotation) = rect_of(&s);
     assert!(
-        close(rotation, 32.5_f64.to_radians()),
+        close(rotation, 32.5_f64 * (core::f64::consts::PI / 180.0)),
         "expected 32.5 deg, got {} deg",
-        rotation.to_degrees()
+        rotation * (180.0 / core::f64::consts::PI)
     );
 }
 
@@ -1631,7 +1653,7 @@ fn rotated_rect_session(deg: f64) -> (Session, Point, f64) {
     let c = pt(20.0, 10.0);
     let handle = rotate_handle(&s, 0.0, 0.0, 40.0, c, 0.0);
     rotate_drag(&mut s, handle, c, deg, false, false);
-    (s, c, deg.to_radians())
+    (s, c, deg * (core::f64::consts::PI / 180.0))
 }
 
 #[test]
@@ -1660,7 +1682,7 @@ fn ac18_after_deselect_and_reselect_handles_are_oriented_to_the_rotation() {
         for (name, stale) in eight(0.0, 0.0, 40.0, 20.0, c, 0.0) {
             let near = rotated
                 .iter()
-                .any(|r| (r.x - stale.x).hypot(r.y - stale.y) < limit);
+                .any(|r| libm::hypot(r.x - stale.x, r.y - stale.y) < limit);
             if !near {
                 // Not a handle cursor: the arrow, or `move` where a press inside
                 // the box moves the object (`0007` criterion 28).
@@ -1772,7 +1794,7 @@ fn ac18_rotated_primitive_corner_resize_pins_the_opposite_corner_in_document_spa
     let se = rot(pt(40.0, 20.0), c, a);
     // Move SE by exactly +10 along local x and +5 along local y.
     let delta_local = (10.0, 5.0);
-    let (sn, cs) = a.sin_cos();
+    let (sn, cs) = libm::sincos(a);
     let to = pt(
         se.x + delta_local.0 * cs - delta_local.1 * sn,
         se.y + delta_local.0 * sn + delta_local.1 * cs,
@@ -1814,7 +1836,7 @@ fn ac18_rotated_path_resize_pins_the_opposite_local_corner_and_keeps_rotation() 
     let nw_before = rot(pt(0.0, 0.0), c, a);
     let se = rot(pt(40.0, 20.0), c, a);
     // +20 local x, +10 local y => document (-10, 20) rotated: local (dx,dy)=(20,10).
-    let (sn, cs) = a.sin_cos();
+    let (sn, cs) = libm::sincos(a);
     let to = pt(se.x + 20.0 * cs - 10.0 * sn, se.y + 20.0 * sn + 10.0 * cs);
     drag(&mut s, se, to, false, false);
     let p = path_of(&s);
@@ -1865,7 +1887,7 @@ fn ac18_after_a_resize_the_box_keeps_the_object_orientation() {
     click(&mut s, pt(500.0, 500.0));
     click(&mut s, rot(pt(20.0, 0.0), c, a));
     let e = rot(pt(40.0, 10.0), c, a);
-    let (sn, cs) = a.sin_cos();
+    let (sn, cs) = libm::sincos(a);
     drag(
         &mut s,
         e,
@@ -1959,7 +1981,10 @@ fn ac19_ac21_rotated_primitives_persist_and_stay_the_same_kind() {
         let handle = rotate_handle(&s, min.x, min.y, max.x, c, 0.0);
         rotate_drag(&mut s, handle, c, 50.0, false, false);
         let rotated = prim(&s);
-        assert!(close(rotated.rotation.as_radians(), 50.0_f64.to_radians()));
+        assert!(close(
+            rotated.rotation.as_radians(),
+            50.0_f64 * (core::f64::consts::PI / 180.0)
+        ));
         assert_eq!(
             std::mem::discriminant(&rotated.shape),
             std::mem::discriminant(&before.shape),
@@ -2002,7 +2027,7 @@ fn ac19_rotated_star_keeps_theta_and_rotation_separate() {
         "theta untouched"
     );
     assert!(
-        close(after.4, 40.0_f64.to_radians()),
+        close(after.4, 40.0_f64 * (core::f64::consts::PI / 180.0)),
         "rotation is the new register"
     );
     assert!(pclose(after.0.center, before.0.center));
@@ -2042,13 +2067,16 @@ fn ac20_rotation_register_accumulates_across_two_rotate_drags_of_a_path() {
     let handle = rotate_handle(&s, 0.0, 0.0, 40.0, c, 0.0);
     rotate_drag(&mut s, handle, c, 30.0, false, false);
     click(&mut s, pt(500.0, 500.0));
-    let a = 30.0_f64.to_radians();
+    let a = 30.0_f64 * (core::f64::consts::PI / 180.0);
     click(&mut s, rot(pt(20.0, 0.0), c, a));
     let handle = rotate_handle(&s, 0.0, 0.0, 40.0, c, a);
     rotate_drag(&mut s, handle, c, 40.0, false, false);
     let p = path_of(&s);
     assert!(
-        close(p.rotation.as_radians(), 70.0_f64.to_radians()),
+        close(
+            p.rotation.as_radians(),
+            70.0_f64 * (core::f64::consts::PI / 180.0)
+        ),
         "{}",
         p.rotation.as_radians()
     );
@@ -2109,7 +2137,7 @@ fn ac23_moving_a_rotated_and_scaled_object_is_a_pure_translation() {
     click(&mut s, rot(pt(20.0, 0.0), c, a));
     // Resize first: E edge +10 along local x.
     let e = rot(pt(40.0, 10.0), c, a);
-    let (sn, cs) = a.sin_cos();
+    let (sn, cs) = libm::sincos(a);
     drag(
         &mut s,
         e,
@@ -2475,14 +2503,16 @@ fn rotate_rect_via_document(deg: f64, radius: f64) -> (Session, Point, f64) {
     let id = document.object_ids()[0];
     let c = pt(20.0, 10.0);
     document
-        .rotate_object(
-            &document
-                .object(id)
-                .expect("object exists")
-                .rotated(c, Angle::from_radians(deg.to_radians())),
-        )
+        .rotate_object(&document.object(id).expect("object exists").rotated(
+            c,
+            Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
+        ))
         .expect("rotate");
-    (open_in_session(&document), c, deg.to_radians())
+    (
+        open_in_session(&document),
+        c,
+        deg * (core::f64::consts::PI / 180.0),
+    )
 }
 
 /// A rectangle's radius handle at `corner` (signs of the local corner), from
@@ -2515,7 +2545,7 @@ fn radius_knob(
 /// The document-space step of `d` millimetres along a local corner's inward
 /// diagonal, for a primitive rotated by `a`.
 fn inward_step(corner: (f64, f64), a: f64, d: f64) -> (f64, f64) {
-    let (sn, cs) = a.sin_cos();
+    let (sn, cs) = libm::sincos(a);
     let inward = (-corner.0 / 2.0_f64.sqrt(), -corner.1 / 2.0_f64.sqrt());
     (
         d * (inward.0 * cs - inward.1 * sn),
@@ -2586,7 +2616,7 @@ fn ac25_a_rotated_rect_resize_handle_drags_in_local_axes() {
     click(&mut s, rot(pt(10.0, 0.0), c, a));
     // S edge handle (20,20) rotated; drag it 5 along local +y.
     let se = rot(pt(20.0, 20.0), c, a);
-    let (sn, cs) = a.sin_cos();
+    let (sn, cs) = libm::sincos(a);
     drag(
         &mut s,
         se,
@@ -2607,7 +2637,7 @@ fn ac25_a_rotated_star_inner_ratio_handle_follows_the_rotation() {
     let document = star_doc(30.0, 30.0, 10.0, 5, 0.5);
     let id = document.object_ids()[0];
     let c = pt(30.0, 30.0);
-    let rotation = 100.0_f64.to_radians();
+    let rotation = 100.0_f64 * (core::f64::consts::PI / 180.0);
     document
         .rotate_object(
             &document
@@ -2627,11 +2657,14 @@ fn ac25_a_rotated_star_inner_ratio_handle_follows_the_rotation() {
     assert_eq!(s.tool(), Tool::Select);
     // First inner vertex in the local frame: theta = -pi/2 + pi/5, radius 5.
     let theta = -FRAC_PI_2 + PI / 5.0;
-    let local = pt(30.0 + 5.0 * theta.cos(), 30.0 + 5.0 * theta.sin());
+    let local = pt(30.0 + 5.0 * libm::cos(theta), 30.0 + 5.0 * libm::sin(theta));
     let handle = rot(local, c, rotation);
     // Drag it inward by 2 along its own (rotated) direction => ratio 0.3.
     let dir = theta + rotation;
-    let to = pt(handle.x - 2.0 * dir.cos(), handle.y - 2.0 * dir.sin());
+    let to = pt(
+        handle.x - 2.0 * libm::cos(dir),
+        handle.y - 2.0 * libm::sin(dir),
+    );
     drag(&mut s, handle, to, false, false);
     let (_, _, ratio, ..) = star_like(&s);
     assert!(
@@ -2656,7 +2689,7 @@ fn ac25_a_rotated_polygon_corner_handle_follows_the_rotation_and_scales_the_radi
     let document = polygon_doc(30.0, 30.0, 10.0, 6);
     let id = document.object_ids()[0];
     let c = pt(30.0, 30.0);
-    let rotation = 90.0_f64.to_radians();
+    let rotation = 90.0_f64 * (core::f64::consts::PI / 180.0);
     document
         .rotate_object(
             &document
@@ -2680,7 +2713,7 @@ fn ac25_a_rotated_polygon_corner_handle_follows_the_rotation_and_scales_the_radi
     assert!(pclose(corner, pt(20.0, 40.0)));
     // 6 along each local axis is the factor 1.3 on both axes about the opposite corner
     // (`0047` criterion 12): radius 13.
-    let (sn, cs) = rotation.sin_cos();
+    let (sn, cs) = libm::sincos(rotation);
     let to = pt(
         corner.x + 6.0 * cs - 6.0 * sn,
         corner.y + 6.0 * sn + 6.0 * cs,
@@ -2741,7 +2774,7 @@ fn ac25_a_rotated_rect_draws_all_four_radius_handles_on_the_rotated_corners() {
         let (want, _) = radius_knob(&s, c, a, (40.0, 20.0), corner, 5.0);
         // The knob's 4 px centre dot has its vertices 2 px from the centre.
         let on_dot = list.triangles.iter().any(|v| {
-            let d = (v.position.x - want.x).hypot(v.position.y - want.y) * scale;
+            let d = libm::hypot(v.position.x - want.x, v.position.y - want.y) * scale;
             (d - 2.0).abs() < 0.05
         });
         assert!(
@@ -2829,7 +2862,7 @@ fn a_resize_never_writes_rotation_and_a_move_writes_only_the_frame() {
     click(&mut s, rot(pt(20.0, 0.0), c, a));
     let from = vv_of(&s);
     let e = rot(pt(40.0, 10.0), c, a);
-    let (sn, cs) = a.sin_cos();
+    let (sn, cs) = libm::sincos(a);
     drag(&mut s, e, pt(e.x + 5.0 * cs, e.y + 5.0 * sn), false, false);
     let ops = update_ops_since(&s, &from);
     assert!(ops.contains("rect_bounds"), "{ops}");
@@ -3182,13 +3215,13 @@ fn ac18_rotated_s_curve_resize_is_an_exact_affine_scale_in_the_local_frame() {
     let c = pt(20.0, 10.0);
     let handle = rotate_handle(&s, 0.0, 0.0, 40.0, c, 0.0);
     rotate_drag(&mut s, handle, c, 45.0, false, false);
-    let a = 45.0_f64.to_radians();
+    let a = 45.0_f64 * (core::f64::consts::PI / 180.0);
     click(&mut s, pt(500.0, 500.0));
     click(&mut s, rot(pt(20.0, 10.0), c, 0.0)); // the curve's centre is on the curve
     // E handle of the local box (40,10) -> pull 20 along local x. Local box
     // edge handle position in document: rot((40,10)).
     let e = rot(pt(40.0, 10.0), c, a);
-    let (sn, cs) = a.sin_cos();
+    let (sn, cs) = libm::sincos(a);
     drag(
         &mut s,
         e,
@@ -3203,8 +3236,8 @@ fn ac18_rotated_s_curve_resize_is_an_exact_affine_scale_in_the_local_frame() {
     let (a0, a1) = (&p.anchors[0], &p.anchors[1]);
     let un = |v: Vec2| {
         Vec2::new(
-            v.x * (-a).cos() - v.y * (-a).sin(),
-            v.x * (-a).sin() + v.y * (-a).cos(),
+            v.x * libm::cos(-a) - v.y * libm::sin(-a),
+            v.x * libm::sin(-a) + v.y * libm::cos(-a),
         )
     };
     let (p0, p1) = (back(a0.point), back(a1.point));

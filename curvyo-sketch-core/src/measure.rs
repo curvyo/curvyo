@@ -42,13 +42,14 @@ pub fn measure(s: &Sketch, r: &Relation) -> Result<Quantity, SketchError> {
             let (a0, a1) = s.line(a)?;
             let (b0, b1) = s.line(b)?;
             (
-                (b1.y.0 - b0.y.0).atan2(b1.x.0 - b0.x.0) - (a1.y.0 - a0.y.0).atan2(a1.x.0 - a0.x.0),
+                libm::atan2(b1.y.0 - b0.y.0, b1.x.0 - b0.x.0)
+                    - libm::atan2(a1.y.0 - a0.y.0, a1.x.0 - a0.x.0),
                 Dimension::Angle,
             )
         }
         Relation::AxisAngle { line, .. } => {
             let (a, b) = s.line(line)?;
-            ((b.y.0 - a.y.0).atan2(b.x.0 - a.x.0), Dimension::Angle)
+            (libm::atan2(b.y.0 - a.y.0, b.x.0 - a.x.0), Dimension::Angle)
         }
         Relation::EllipseRadius { curve, axis, .. } => {
             let (major, minor) = ellipse_radii(s, curve)?;
@@ -72,7 +73,7 @@ pub(crate) fn ellipse_radii(s: &Sketch, id: &EntityId) -> Result<(f64, f64), Ske
             ..
         }) => {
             let focal = s.point(center)?.distance(s.point(focus)?).0;
-            Ok((focal.hypot(minor_radius.0), minor_radius.0))
+            Ok((libm::hypot(focal, minor_radius.0), minor_radius.0))
         }
         _ => Err(SketchError::Invalid("expected ellipse".into())),
     }
@@ -115,5 +116,5 @@ pub(crate) fn distance_to_segment(p: Position, a: Position, b: Position) -> f64 
         ((p.x.0 - a.x.0) * dx + (p.y.0 - a.y.0) * dy) / denominator
     }
     .clamp(0.0, 1.0);
-    (p.x.0 - a.x.0 - t * dx).hypot(p.y.0 - a.y.0 - t * dy)
+    libm::hypot(p.x.0 - a.x.0 - t * dx, p.y.0 - a.y.0 - t * dy)
 }

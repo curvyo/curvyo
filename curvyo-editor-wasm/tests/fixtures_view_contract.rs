@@ -81,7 +81,7 @@ fn state_every_kind() -> Document {
     );
     let turn = Affine::rotation_about(
         Point::new(80.0, 70.0),
-        Angle::from_radians(30f64.to_radians()),
+        Angle::from_radians(30f64 * (core::f64::consts::PI / 180.0)),
     );
     d.set_fixture_matrix(
         holder,

@@ -43,7 +43,7 @@ fn pnear(a: Point, b: Point, eps: f64) -> bool {
 }
 
 fn rot(p: Point, c: Point, a: f64) -> Point {
-    let (s, co) = a.sin_cos();
+    let (s, co) = libm::sincos(a);
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     pt(c.x + dx * co - dy * s, c.y + dx * s + dy * co)
 }
@@ -344,7 +344,7 @@ fn tight_box(p: &curvyo_document_core::PathSnapshot, th: f64) -> (f64, f64, f64,
 }
 
 fn tight_box_of(anchors: &[(Point, Vec2, Vec2)], closed: bool, th: f64) -> (f64, f64, f64, f64) {
-    let (sn, cs) = th.sin_cos();
+    let (sn, cs) = libm::sincos(th);
     let uv = |q: Point| (q.x * cs + q.y * sn, -q.x * sn + q.y * cs);
     let mut ext = (
         f64::INFINITY,
@@ -401,7 +401,7 @@ fn tight_drawn(shape: &Shape, rotation: Angle) -> (f64, f64, f64, f64) {
 fn path_bx(p: &curvyo_document_core::PathSnapshot) -> Bx {
     let th = p.rotation.as_radians();
     let (u0, u1, v0, v1) = tight_box(p, th);
-    let (sn, cs) = th.sin_cos();
+    let (sn, cs) = libm::sincos(th);
     let (cu, cv) = (f64::midpoint(u0, u1), f64::midpoint(v0, v1));
     Bx {
         c: pt(cu * cs - cv * sn, cu * sn + cv * cs),
@@ -421,7 +421,7 @@ fn skew_ref(
 ) -> Vec<(Point, Vec2, Vec2)> {
     let th = p.rotation.as_radians();
     let (u0, u1, v0, v1) = tight_box(p, th);
-    let (sn, cs) = th.sin_cos();
+    let (sn, cs) = libm::sincos(th);
     let (uh, vh) = ((cs, sn), (-sn, cs));
     let along_u = side.1 != 0.0;
     let (lo, hi) = if along_u { (v0, v1) } else { (u0, u1) };
@@ -550,7 +550,7 @@ fn tight_of(o: &ObjectSnapshot) -> (f64, f64, f64, f64) {
                     let (w, h) = (b.width.as_mm(), b.height.as_mm());
                     let c = pt(b.origin.x + w / 2.0, b.origin.y + h / 2.0);
                     let r = uniform_mm(corner_radii).max(0.0).min(w / 2.0).min(h / 2.0);
-                    let (cs, sn) = (th.cos().abs(), th.sin().abs());
+                    let (cs, sn) = (libm::cos(th).abs(), libm::sin(th).abs());
                     let hx = f64::midpoint((w - 2.0 * r) * cs, (h - 2.0 * r) * sn) + r;
                     let hy = f64::midpoint((w - 2.0 * r) * sn, (h - 2.0 * r) * cs) + r;
                     (c.x - hx, c.y - hy, c.x + hx, c.y + hy)
@@ -565,8 +565,8 @@ fn tight_of(o: &ObjectSnapshot) -> (f64, f64, f64, f64) {
                         let a =
                             frame.angle.as_radians() + th + 2.0 * PI * f64::from(i) / f64::from(n);
                         pts.push(pt(
-                            frame.center.x + frame.radius.as_mm() * a.cos(),
-                            frame.center.y + frame.radius.as_mm() * a.sin(),
+                            frame.center.x + frame.radius.as_mm() * libm::cos(a),
+                            frame.center.y + frame.radius.as_mm() * libm::sin(a),
                         ));
                     }
                     hull(&pts)
@@ -585,8 +585,8 @@ fn tight_of(o: &ObjectSnapshot) -> (f64, f64, f64, f64) {
                                 + th
                                 + 2.0 * PI * (f64::from(i) + off) / f64::from(n);
                             pts.push(pt(
-                                frame.center.x + frame.radius.as_mm() * rr * a.cos(),
-                                frame.center.y + frame.radius.as_mm() * rr * a.sin(),
+                                frame.center.x + frame.radius.as_mm() * rr * libm::cos(a),
+                                frame.center.y + frame.radius.as_mm() * rr * libm::sin(a),
                             ));
                         }
                     }
@@ -845,7 +845,7 @@ fn c10_typed_skew_equals_the_reference_and_a_drag_for_every_side_rotation_and_sh
                         2.0 * b.hw
                     };
                     let lever = if shift { across / 2.0 } else { across };
-                    let dd = lever * alpha.to_radians().tan();
+                    let dd = lever * libm::tan(alpha * (core::f64::consts::PI / 180.0));
                     let want = skew_ref(&before, side, shift, dd);
 
                     let n = change_count(&s);
@@ -873,7 +873,7 @@ fn c10_typed_skew_equals_the_reference_and_a_drag_for_every_side_rotation_and_sh
 
                     // the same skew by a real drag ends in the same document
                     let (mut s2, b2) = select_path(&d);
-                    let (sn, cs) = b2.th.sin_cos();
+                    let (sn, cs) = libm::sincos(b2.th);
                     let along = if side.1 != 0.0 { (cs, sn) } else { (-sn, cs) };
                     let from = skew_handle_pos(&s2, &b2, side);
                     let to = pt(from.x + along.0 * dd, from.y + along.1 * dd);
@@ -1012,7 +1012,12 @@ fn c11_decimal_comma_point_and_degree_sign_are_accepted_and_ctrl_has_no_cap() {
     let want = |alpha: f64| {
         let (s, _b) = select_path(&rect_path_doc());
         let before = path_of(&s);
-        skew_ref(&before, (0.0, -1.0), false, 10.0 * alpha.to_radians().tan())
+        skew_ref(
+            &before,
+            (0.0, -1.0),
+            false,
+            10.0 * libm::tan(alpha * (core::f64::consts::PI / 180.0)),
+        )
     };
     for (text, alpha) in [
         ("30.5", 30.5),
@@ -1355,8 +1360,8 @@ fn c16_the_hit_region_is_min_12_and_s_over_4_px_and_other_double_clicks_keep_the
             pt(30.0, 0.0)
         } else {
             pt(
-                60.0 + 60.0 * (-0.9_f64).cos(),
-                40.0 + 40.0 * (-0.9_f64).sin(),
+                60.0 + 60.0 * libm::cos(-0.9_f64),
+                40.0 + 40.0 * libm::sin(-0.9_f64),
             )
         };
         let c = pt(60.0, 40.0);
@@ -2677,7 +2682,7 @@ fn c57a_key_s_equals_a_shift_drag_of_the_se_corner_for_rect_ellipse_path_at_seve
                 click(&mut b, on);
                 b.set_scale_stroke_width(stroke);
                 let from = bx.corner(1.0, 1.0);
-                let (sn, cs) = bx.th.sin_cos();
+                let (sn, cs) = libm::sincos(bx.th);
                 let (dx, dy) = ((w2 - w) / 2.0, (h2 - h) / 2.0);
                 let to = pt(from.x + dx * cs - dy * sn, from.y + dx * sn + dy * cs);
                 drag_mod(&mut b, from, to, true, false);
@@ -3005,8 +3010,22 @@ fn oracle_sanity_the_drawn_ellipse_outline_is_within_a_few_hundredths_of_the_exa
     let o = d.object(d.object_ids()[0]).unwrap();
     let (x0, y0, x1, y1) = tight_of(&o);
     let th: f64 = 0.9;
-    let hx = (60.0_f64.powi(2) * th.cos().powi(2) + 40.0_f64.powi(2) * th.sin().powi(2)).sqrt();
-    let hy = (60.0_f64.powi(2) * th.sin().powi(2) + 40.0_f64.powi(2) * th.cos().powi(2)).sqrt();
+    let hx = ((60.0_f64 * 60.0_f64) * {
+        let v = libm::cos(th);
+        v * v
+    } + (40.0_f64 * 40.0_f64) * {
+        let v = libm::sin(th);
+        v * v
+    })
+    .sqrt();
+    let hy = ((60.0_f64 * 60.0_f64) * {
+        let v = libm::sin(th);
+        v * v
+    } + (40.0_f64 * 40.0_f64) * {
+        let v = libm::cos(th);
+        v * v
+    })
+    .sqrt();
     assert!(near(x0, 70.0 - hx, 0.03) && near(x1, 70.0 + hx, 0.03));
     assert!(near(y0, 60.0 - hy, 0.03) && near(y1, 60.0 + hy, 0.03));
 }

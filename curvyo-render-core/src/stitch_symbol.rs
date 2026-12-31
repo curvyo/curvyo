@@ -92,7 +92,7 @@ pub(crate) fn stitch_symbol(
                 let ring: Vec<(f64, f64)> = (0..=32)
                     .map(|k| {
                         let a = f64::from(k) * std::f64::consts::TAU / 32.0;
-                        (8.0 + r * a.cos(), 8.0 + r * a.sin())
+                        (8.0 + r * libm::cos(a), 8.0 + r * libm::sin(a))
                     })
                     .collect();
                 list.extend(polyline(at, &ring, box_width, ink, None));
@@ -206,7 +206,7 @@ fn fill_symbol(
                 .map(|k| {
                     let theta = f64::from(k) * std::f64::consts::PI / 12.0;
                     let r = 1.0 + 5.5 * theta / (4.0 * std::f64::consts::PI);
-                    (8.0 + r * theta.cos(), 8.0 + r * theta.sin())
+                    (8.0 + r * libm::cos(theta), 8.0 + r * libm::sin(theta))
                 })
                 .collect();
             list.extend(polyline(at, &spiral, width, ink, None));

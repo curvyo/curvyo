@@ -78,6 +78,7 @@ fn golden_document() -> Document {
     document
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container_from_loro(loro_bytes: &[u8]) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": CURRENT_FORMAT_VERSION,
@@ -290,6 +291,7 @@ fn a_file_from_the_previous_version_opens_with_no_layers_and_default_registers()
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn a_file_of_a_newer_version_is_refused() {
     let document = golden_document();
     let bytes = pack(&document, "t").unwrap();

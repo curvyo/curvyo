@@ -231,7 +231,7 @@ fn dist_to_segment(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
     } else {
         0.0
     };
-    (p[0] - (a[0] + t * dx)).hypot(p[1] - (a[1] + t * dy))
+    libm::hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy))
 }
 
 fn inside(poly: &[[f64; 2]], p: [f64; 2]) -> bool {
@@ -306,16 +306,16 @@ fn chords(leg: &PathLeg) -> Vec<([f64; 2], [f64; 2], f64, f64)> {
         return vec![(a, b, za, zb)];
     };
     let (ra, rb) = (
-        (a[0] - arc.centre[0]).hypot(a[1] - arc.centre[1]),
-        (b[0] - arc.centre[0]).hypot(b[1] - arc.centre[1]),
+        libm::hypot(a[0] - arc.centre[0], a[1] - arc.centre[1]),
+        libm::hypot(b[0] - arc.centre[0], b[1] - arc.centre[1]),
     );
     let r = ra.max(rb);
     if r < 1e-9 {
         return vec![(a, b, za, zb)];
     }
-    let angle = |p: [f64; 2]| (p[1] - arc.centre[1]).atan2(p[0] - arc.centre[0]);
+    let angle = |p: [f64; 2]| libm::atan2(p[1] - arc.centre[1], p[0] - arc.centre[0]);
     let mut sweep = angle(b) - angle(a);
-    let full = (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-9;
+    let full = libm::hypot(a[0] - b[0], a[1] - b[1]) < 1e-9;
     let tau = std::f64::consts::TAU;
     if arc.clockwise {
         while sweep >= 0.0 {
@@ -332,7 +332,7 @@ fn chords(leg: &PathLeg) -> Vec<([f64; 2], [f64; 2], f64, f64)> {
             sweep = tau;
         }
     }
-    let step = 2.0 * (1.0 - (0.005 / r).min(1.0)).acos().max(0.01);
+    let step = 2.0 * libm::acos(1.0 - (0.005 / r).min(1.0)).max(0.01);
     // invariant: the count is positive and bounded by the sweep over the step, far below 10^6
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let n = ((sweep.abs() / step).ceil() as usize).clamp(1, 100_000);
@@ -344,8 +344,8 @@ fn chords(leg: &PathLeg) -> Vec<([f64; 2], [f64; 2], f64, f64)> {
         let rad = ra + (rb - ra) * t;
         (
             [
-                arc.centre[0] + rad * ang.cos(),
-                arc.centre[1] + rad * ang.sin(),
+                arc.centre[0] + rad * libm::cos(ang),
+                arc.centre[1] + rad * libm::sin(ang),
             ],
             za + (zb - za) * t,
         )
@@ -442,7 +442,7 @@ pub fn grow_polygon(corners: &[[f64; 2]], by: f64) -> Vec<[f64; 2]> {
     let side = if area >= 0.0 { 1.0 } else { -1.0 };
     let normal = |a: [f64; 2], b: [f64; 2]| {
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-        let len = dx.hypot(dy).max(f64::MIN_POSITIVE);
+        let len = libm::hypot(dx, dy).max(f64::MIN_POSITIVE);
         [dy / len * side, -dx / len * side]
     };
     (0..n)

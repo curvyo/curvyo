@@ -210,7 +210,10 @@ fn sheet_crosses(
 fn ring(out: &mut Vec<GridStroke>, centre: Point, radius: f64) {
     let at = |k: u32| {
         let a = f64::from(k) / f64::from(RING_SEGMENTS) * std::f64::consts::TAU;
-        Point::new(centre.x + radius * a.cos(), centre.y + radius * a.sin())
+        Point::new(
+            centre.x + radius * libm::cos(a),
+            centre.y + radius * libm::sin(a),
+        )
     };
     for k in 0..RING_SEGMENTS {
         out.push(stroke(at(k), at(k + 1)));
@@ -224,7 +227,7 @@ fn ring(out: &mut Vec<GridStroke>, centre: Point, radius: f64) {
 
 /// A dashed line from `a` to `b`, dashes in screen px of `px` mm.
 fn dashed(out: &mut Vec<GridStroke>, a: Point, b: Point, px: f64) {
-    let length = (b.x - a.x).hypot(b.y - a.y);
+    let length = libm::hypot(b.x - a.x, b.y - a.y);
     let (dash, gap) = (DASH_PX.0 * px, DASH_PX.1 * px);
     if length <= 0.0 || dash <= 0.0 {
         return;

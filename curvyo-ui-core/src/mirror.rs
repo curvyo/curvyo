@@ -13,6 +13,7 @@
 //! one across it), an orientation θ becomes 2φ − θ, and the object's own frame is
 //! reflected along its local x axis (or its local y axis): a rectangle's local left and
 //! right radii (or top and bottom radii) swap, so each stays at its physical corner.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Angle, CornerRadii, EllipseAxes, Linear, ObjectSnapshot, PathSnapshot, Point,
@@ -56,7 +57,7 @@ impl Mirror {
     /// The reflection's linear part, `R(φ) · diag(fx, fy) · R(−φ)`.
     fn linear(self) -> Linear {
         let (fx, fy) = self.factors();
-        let (sin, cos) = self.axes.as_radians().sin_cos();
+        let (sin, cos) = libm::sincos(self.axes.as_radians());
         [
             [fx * cos * cos + fy * sin * sin, (fx - fy) * cos * sin],
             [(fx - fy) * cos * sin, fx * sin * sin + fy * cos * cos],
@@ -408,7 +409,7 @@ mod tests {
             let rect = rect_with_tl_radius(&document);
             let rect = rect.rotated(
                 Point::new(15.0, 5.0),
-                Angle::from_radians(f64::to_radians(degrees)),
+                Angle::from_radians(degrees * (core::f64::consts::PI / 180.0)),
             );
             let flipped = mirrored(&rect, h_flip(40.0));
             let sum =

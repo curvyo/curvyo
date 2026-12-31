@@ -70,11 +70,11 @@ impl Session {
                 let angle = self
                     .select
                     .live_skew_angle(anchor, self.held.shift, self.held.ctrl)?;
-                skew_readout(side, angle.as_radians().to_degrees())
+                skew_readout(side, angle.as_radians() * (180.0 / core::f64::consts::PI))
             }
             EditHandle::Rotate(_) => {
                 let live = self.select_live_transform()?;
-                format_degrees(live.orientation().as_radians().to_degrees())
+                format_degrees(live.orientation().as_radians() * (180.0 / core::f64::consts::PI))
             }
             EditHandle::Resize(_) => {
                 // The signed factors of the box axes: a minus on a turned-over axis and

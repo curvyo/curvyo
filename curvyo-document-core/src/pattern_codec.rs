@@ -12,6 +12,7 @@
 //!                    params: { name: number } }     an absent parameter = its default
 //! ```
 
+use crate::plain_map::plain_map;
 use std::collections::HashMap;
 
 use loro::{LoroMap, LoroValue};
@@ -131,9 +132,9 @@ fn pattern_to_value(pattern: &PatternFill) -> LoroValue {
             FIELD_WHOLE_PIECES.to_owned(),
             LoroValue::Bool(pattern.whole_pieces),
         ),
-        (FIELD_PARAMS.to_owned(), LoroValue::from(params)),
+        (FIELD_PARAMS.to_owned(), plain_map(params)),
     ]);
-    LoroValue::from(map)
+    plain_map(map)
 }
 
 /// Writes the paint and the pattern where they changed; returns whether anything was written.

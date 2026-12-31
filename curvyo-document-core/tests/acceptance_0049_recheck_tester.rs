@@ -207,6 +207,7 @@ fn labels(d: &Document) -> Vec<String> {
     changes.into_iter().map(|(_, m)| m).collect()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn reopen(peer: u64, loro_bytes: &[u8]) -> Result<Document, OpenError> {
     use std::io::{Read, Write};
     let packed = pack(&Document::new(1), "0.1.0").unwrap();

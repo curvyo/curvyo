@@ -166,9 +166,9 @@ fn c89_c90_the_view_draws_and_times_the_arcs_as_the_machine_runs_them() {
     let mut from = WorkPoint::mm(0.0, 0.0, 0.0);
     for m in &job.job.moves {
         if let Some(arc) = m.arc {
-            let r = (from.x() - arc.centre.x()).hypot(from.y() - arc.centre.y());
+            let r = libm::hypot(from.x() - arc.centre.x(), from.y() - arc.centre.y());
             for p in chords(from, m, ARC_TOLERANCE_MM) {
-                let d = (p.x() - arc.centre.x()).hypot(p.y() - arc.centre.y());
+                let d = libm::hypot(p.x() - arc.centre.x(), p.y() - arc.centre.y());
                 assert!((d - r).abs() <= 0.01, "{d} {r}");
             }
         }

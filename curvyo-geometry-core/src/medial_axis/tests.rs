@@ -1,6 +1,7 @@
 //! Step 0 of ADR 0063 Decision 10: the axis of strokes drawn from known centre lines lies within
 //! `T(w)/2` of the centre line, its width within `T(w)/2` of the drawn width, and the skeleton of
 //! a 20-shape drawing stays within its CPU budget.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 #[path = "../../tests/budget_factor/mod.rs"]
 mod budget_factor;
@@ -45,13 +46,13 @@ pub(crate) fn arc(centre: Point, radius: f64, start: f64, end: f64) -> Vec<Outli
         .ceil()
         .max(1.0);
     let step = (end - start) / pieces;
-    let k = 4.0 / 3.0 * (step / 4.0).tan() * radius;
+    let k = 4.0 / 3.0 * libm::tan(step / 4.0) * radius;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     (0..=pieces as usize)
         .map(|i| {
             #[allow(clippy::cast_precision_loss)]
             let angle = start + step * i as f64;
-            let (s, c) = angle.sin_cos();
+            let (s, c) = libm::sincos(angle);
             let tangent = DocVec::new(-s * k, c * k);
             (
                 DocPoint::new(centre.x + radius * c, centre.y + radius * s),
@@ -527,14 +528,14 @@ pub(crate) fn noisy_bar() -> Region {
     }
     for i in 1..32 {
         let a = -std::f64::consts::FRAC_PI_2 + f64::from(i) * std::f64::consts::PI / 32.0;
-        ring.push(Point::new(40.0 + a.cos(), a.sin()));
+        ring.push(Point::new(40.0 + libm::cos(a), libm::sin(a)));
     }
     for i in (0..=200).rev() {
         ring.push(Point::new(f64::from(i) * 0.2, 1.0 + jag()));
     }
     for i in 1..32 {
         let a = std::f64::consts::FRAC_PI_2 + f64::from(i) * std::f64::consts::PI / 32.0;
-        ring.push(Point::new(a.cos(), a.sin()));
+        ring.push(Point::new(libm::cos(a), libm::sin(a)));
     }
     let doc: Vec<DocPoint> = ring.iter().map(|p| DocPoint::new(p.x, p.y)).collect();
     let regions = super::region::regions_of_paths(&[snap_polygon(&doc)]);

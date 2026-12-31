@@ -131,6 +131,7 @@ fn members(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn rezip(files: &BTreeMap<String, Vec<u8>>) -> Vec<u8> {
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, content) in files {

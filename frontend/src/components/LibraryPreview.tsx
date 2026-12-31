@@ -290,6 +290,7 @@ export function LibraryPreview({ getSession, sync, canvasRef, showNotice, active
       window.removeEventListener("pointerup", up);
       setMarquee(null);
       const end = local(released);
+      // oxlint-disable-next-line no-restricted-properties -- a pointer distance against a pixel threshold, nothing is stored
       if (Math.hypot(end.x - at.x, end.y - at.y) <= 4) {
         if (!shift) {
           setPicks([]);

@@ -1,4 +1,5 @@
 //! What output pages draw in the plane (`0093` criteria 6, 8, 9, 10; `0098` criteria 10, 12).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -315,8 +316,8 @@ fn origin_marker(
 
 /// Largest length scaling of a placement map, used for tessellation tolerance.
 pub(super) fn linear_scale(map: Affine) -> f64 {
-    let first = (map.a + map.d).hypot(map.b - map.c);
-    let second = (map.a - map.d).hypot(map.b + map.c);
+    let first = libm::hypot(map.a + map.d, map.b - map.c);
+    let second = libm::hypot(map.a - map.d, map.b + map.c);
     let maximum = f64::midpoint(first, second);
     if maximum.is_finite() && maximum > UNIFORM_EPS {
         maximum

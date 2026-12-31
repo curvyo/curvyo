@@ -61,7 +61,7 @@ fn disc(document: &Document, x: f64, y: f64, radius: f64) -> NodeId {
 /// A circle path of four smooth nodes, turned by `degrees` about its centre.
 fn turned_circle(document: &Document, first: u64, radius: f64, degrees: f64) -> NodeId {
     let k = radius * 0.552_284_749_830_793_4;
-    let (s, c) = degrees.to_radians().sin_cos();
+    let (s, c) = libm::sincos(degrees * (core::f64::consts::PI / 180.0));
     let turn = |x: f64, y: f64| (x * c - y * s, x * s + y * c);
     let node = |n: u64, x: f64, y: f64, hin: (f64, f64), hout: (f64, f64)| {
         let (px, py) = turn(x, y);
@@ -93,7 +93,7 @@ fn points_of(piece: &[NewAnchor]) -> Vec<Point> {
 }
 
 fn near(a: Point, b: Point) -> bool {
-    (a.x - b.x).hypot(a.y - b.y) <= 0.01
+    libm::hypot(a.x - b.x, a.y - b.y) <= 0.01
 }
 
 /// 12: two crossing lines give four pieces, each from or to (5, 5).
@@ -505,7 +505,7 @@ mod pieces_rejoin {
                     t,
                 )
                 .new_point;
-                total += (at.x - last.x).hypot(at.y - last.y);
+                total += libm::hypot(at.x - last.x, at.y - last.y);
                 last = at;
             }
         }
@@ -547,7 +547,7 @@ mod pieces_rejoin {
                 prop_assert!((total - whole).abs() <= 1e-3 * whole.max(1.0), "{total} against {whole}");
                 for pair in pieces.windows(2) {
                     let (end, start) = (pair[0].last().unwrap().point, pair[1][0].point);
-                    prop_assert!((end.x - start.x).hypot(end.y - start.y) < 1e-6);
+                    prop_assert!(libm::hypot(end.x - start.x, end.y - start.y) < 1e-6);
                 }
                 if !original.closed {
                     prop_assert_eq!(pieces[0][0].point, original.anchors[0].point);

@@ -1,4 +1,5 @@
 //! The box a generator builds from one selected closed outline (ADR 0083 §2, spec `0149`).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Affine, Document, NodeId, ObjectSnapshot, Point};
 use curvyo_extension_core::{ClosedPath, Cubic, Generated, Param, ParamValue, StoredParams};
@@ -42,7 +43,7 @@ pub fn outline_of(object: &ObjectSnapshot) -> Option<ClosedPath> {
     let count = anchors.len();
     // A zero-length segment (an import that closes with a `C` onto its start) is dropped: it must
     // never read as a corner (ADR 0083 §13.1).
-    let near = |a: Point, b: Point| (a.x - b.x).hypot(a.y - b.y) <= 1e-6;
+    let near = |a: Point, b: Point| libm::hypot(a.x - b.x, a.y - b.y) <= 1e-6;
     let segments = (0..count)
         .filter_map(|i| {
             let (a, b) = (anchors[i], anchors[(i + 1) % count]);

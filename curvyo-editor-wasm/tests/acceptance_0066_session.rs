@@ -117,7 +117,7 @@ fn s15_actual_100_entity_pointer_view_draw_thread_cpu() {
     for frame in 0..100 {
         let angle = 0.2 + f64::from(frame) * 0.009;
         let radius = if frame % 2 == 0 { 10.0 } else { 20.0 };
-        let target = Point::new(radius * angle.cos(), radius * angle.sin());
+        let target = Point::new(radius * libm::cos(angle), radius * libm::sin(angle));
         let ((), elapsed) = cpu_time::cpu_time_of(|| {
             s.pointer_hover(placement.apply_point(target), false, false);
             std::hint::black_box(s.sketch_view_json());

@@ -88,6 +88,7 @@ fn raw(d: &Document, id: NodeId) -> Vec<Option<LoroValue>> {
         .collect()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn reopen_with(d: &Document, id: NodeId, writes: &[(&str, LoroValue)]) -> Document {
     let loro = LoroDoc::new();
     loro.import(&d.export_loro_snapshot().unwrap()).unwrap();

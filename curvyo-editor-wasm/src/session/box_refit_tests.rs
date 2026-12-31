@@ -46,7 +46,7 @@ fn selected(
     let frame = StarFrame {
         center: c,
         radius: Length::from_mm(r),
-        angle: Angle::from_radians(deg.to_radians()),
+        angle: Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
     };
     let id = match shape(frame) {
         Shape::Polygon {
@@ -64,8 +64,8 @@ fn selected(
     };
     session.set_tool(Tool::Select);
     let first = pt(
-        c.x + r * deg.to_radians().cos(),
-        c.y + r * deg.to_radians().sin(),
+        c.x + r * libm::cos(deg * (core::f64::consts::PI / 180.0)),
+        c.y + r * libm::sin(deg * (core::f64::consts::PI / 180.0)),
     );
     session.pointer_down(first, false);
     session.pointer_up(first, false, false);
@@ -113,7 +113,7 @@ fn drawn_box(session: &Session) -> [Point; 4] {
 /// The direction of the drawn box's top edge, in radians.
 fn box_direction(corners: &[Point; 4]) -> f64 {
     let edge = corners[0].vector_to(corners[1]);
-    edge.y.atan2(edge.x)
+    libm::atan2(edge.y, edge.x)
 }
 
 fn handle_position(session: &Session, wanted: EditHandle, side_rotate: bool) -> Point {
@@ -145,7 +145,7 @@ fn shown_degrees(session: &Session, id: NodeId) -> f64 {
     let p = primitive_of(session, id);
     let c = frame_of(&p.shape).center;
     let v = outline_of_rotated(&p.shape, p.rotation)[0].point;
-    (v.y - c.y).atan2(v.x - c.x).to_degrees()
+    libm::atan2(v.y - c.y, v.x - c.x) * (180.0 / core::f64::consts::PI)
 }
 
 /// A press on the rotate handle of the box's NE corner, then `deg` degrees
@@ -162,9 +162,12 @@ fn rotate_drag(
     let handle = handle_position(session, EditHandle::Rotate(ResizeDirection::Ne), false);
     let turned = |d: f64| {
         let v = pivot.vector_to(handle);
-        let end = v.y.atan2(v.x) + d.to_radians();
-        let dist = v.x.hypot(v.y);
-        pt(pivot.x + dist * end.cos(), pivot.y + dist * end.sin())
+        let end = libm::atan2(v.y, v.x) + d * (core::f64::consts::PI / 180.0);
+        let dist = libm::hypot(v.x, v.y);
+        pt(
+            pivot.x + dist * libm::cos(end),
+            pivot.y + dist * libm::sin(end),
+        )
     };
     session.pointer_hover(handle, shift, ctrl);
     session.pointer_down(handle, shift);
@@ -197,8 +200,8 @@ fn the_drawn_selected_and_hovered_box_is_the_turned_square() {
     assert_corners(&drawn_box(&session), want, 0.01);
     // The first outer vertex is on the middle of the right-hand side.
     let first = pt(
-        10.0 * 30.0_f64.to_radians().cos(),
-        10.0 * 30.0_f64.to_radians().sin(),
+        10.0 * libm::cos(30.0_f64 * (core::f64::consts::PI / 180.0)),
+        10.0 * libm::sin(30.0_f64 * (core::f64::consts::PI / 180.0)),
     );
     let mid = pt(
         f64::midpoint(want[1].x, want[2].x),
@@ -252,11 +255,10 @@ fn a_rotated_rectangles_cursor_is_unchanged() {
             width: Length::from_mm(20.0),
             height: Length::from_mm(20.0),
         });
-    let rotated = session
-        .document
-        .object(id)
-        .unwrap()
-        .rotated(pt(10.0, 10.0), Angle::from_radians(30.0_f64.to_radians()));
+    let rotated = session.document.object(id).unwrap().rotated(
+        pt(10.0, 10.0),
+        Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
+    );
     session.document.rotate_object(&rotated).unwrap();
     session.set_tool(Tool::Select);
     let corner = rotated_corner(pt(10.0, 10.0), pt(0.0, 0.0), 30.0);
@@ -268,7 +270,10 @@ fn a_rotated_rectangles_cursor_is_unchanged() {
 }
 
 fn rotated_corner(pivot: Point, p: Point, deg: f64) -> Point {
-    p.rotated_around(pivot, Angle::from_radians(deg.to_radians()))
+    p.rotated_around(
+        pivot,
+        Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
+    )
 }
 
 /// Criterion 12: the move region is the turned box. The probe points are far
@@ -354,9 +359,14 @@ fn a_rotate_drag_keeps_box_and_readout_the_same_angle_and_commits_the_last_live_
                 .unwrap();
             let live = drawn_box(s);
             assert!(
-                angle_diff(box_direction(&live), shown.to_radians()).abs() < 1e-3,
+                angle_diff(
+                    box_direction(&live),
+                    shown * (core::f64::consts::PI / 180.0)
+                )
+                .abs()
+                    < 1e-3,
                 "box {} vs readout {shown}",
-                box_direction(&live).to_degrees()
+                box_direction(&live) * (180.0 / core::f64::consts::PI)
             );
             if shift {
                 let marker = s
@@ -379,11 +389,23 @@ fn a_rotate_drag_keeps_box_and_readout_the_same_angle_and_commits_the_last_live_
         // The shown angle moved by the swept angle; the box turned with it.
         let shown = shown_degrees(&session, id);
         assert!(
-            angle_diff(box_direction(&committed), shown.to_radians()).abs() < 1e-9,
+            angle_diff(
+                box_direction(&committed),
+                shown * (core::f64::consts::PI / 180.0)
+            )
+            .abs()
+                < 1e-9,
             "box {} vs shape {shown}",
-            box_direction(&committed).to_degrees()
+            box_direction(&committed) * (180.0 / core::f64::consts::PI)
         );
-        assert!((angle_diff(shown.to_radians(), (78.7_f64 + 20.0).to_radians())).abs() < 1e-3);
+        assert!(
+            (angle_diff(
+                shown * (core::f64::consts::PI / 180.0),
+                (78.7_f64 + 20.0) * (core::f64::consts::PI / 180.0)
+            ))
+            .abs()
+                < 1e-3
+        );
     }
 }
 
@@ -397,7 +419,7 @@ fn a_ctrl_rotate_lands_the_box_on_the_snapped_angle() {
     assert!((shown - 75.0).abs() < 1e-9, "{shown}");
     let direction = box_direction(&drawn_box(&session));
     assert!(
-        angle_diff(direction, 75.0_f64.to_radians()).abs() < 1e-12,
+        angle_diff(direction, 75.0_f64 * (core::f64::consts::PI / 180.0)).abs() < 1e-12,
         "{direction}"
     );
 }
@@ -412,7 +434,7 @@ fn a_corner_resize_follows_the_pointer_and_keeps_the_angle() {
     let ne = handle_position(&session, EditHandle::Resize(ResizeDirection::Ne), false);
     assert!(near(ne, pt(13.66, -3.66), 0.01), "{ne:?}");
     // Four millimetres right and up in the box's own axes (turned by 30 degrees).
-    let (sin, cos) = 30.0_f64.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(30.0_f64 * (core::f64::consts::PI / 180.0));
     let to = pt(ne.x + 4.0 * (cos + sin), ne.y + 4.0 * (sin - cos));
     session.pointer_hover(ne, false, false);
     session.pointer_down(ne, false);
@@ -433,7 +455,14 @@ fn a_corner_resize_follows_the_pointer_and_keeps_the_angle() {
     );
     assert!((shown_degrees(&session, id) - 30.0).abs() < 1e-6);
     // The box keeps the direction and the dragged handle sits under the pointer.
-    assert!(angle_diff(box_direction(&drawn_box(&session)), 30.0_f64.to_radians()).abs() < 1e-9);
+    assert!(
+        angle_diff(
+            box_direction(&drawn_box(&session)),
+            30.0_f64 * (core::f64::consts::PI / 180.0)
+        )
+        .abs()
+            < 1e-9
+    );
     let ne_after = handle_position(&session, EditHandle::Resize(ResizeDirection::Ne), false);
     assert!(near(ne_after, to, 0.01), "{ne_after:?} vs {to:?}");
 }
@@ -448,14 +477,14 @@ fn a_typed_angle_gives_the_box_that_direction() {
         assert_eq!(outcome, EntryOutcome::Committed, "{typed}");
         let direction = box_direction(&drawn_box(&session));
         assert!(
-            angle_diff(direction, f64::to_radians(typed)).abs() < 1e-9,
+            angle_diff(direction, typed * (core::f64::consts::PI / 180.0)).abs() < 1e-9,
             "typed {typed}: box {}",
-            direction.to_degrees()
+            direction * (180.0 / core::f64::consts::PI)
         );
         assert!(
             angle_diff(
-                shown_degrees(&session, id).to_radians(),
-                f64::to_radians(typed)
+                shown_degrees(&session, id) * (core::f64::consts::PI / 180.0),
+                typed * (core::f64::consts::PI / 180.0)
             )
             .abs()
                 < 1e-9

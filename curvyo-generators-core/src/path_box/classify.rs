@@ -100,7 +100,7 @@ pub(crate) fn classify(path: &ClosedPath, corner_degrees: f64) -> Classified {
             let a = tangent(from[i], &path.segments[i], true);
             let b = tangent(from[next], &path.segments[next], false);
             let turn = libm::atan2(a.0 * b.1 - a.1 * b.0, a.0 * b.0 + a.1 * b.1);
-            let degrees = turn.abs().to_degrees();
+            let degrees = turn.abs() * (180.0 / core::f64::consts::PI);
             let kind = if degrees <= TANGENT_DEGREES {
                 JoinKind::Tangent
             } else if degrees <= corner_degrees {

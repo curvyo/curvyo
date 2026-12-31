@@ -1,5 +1,6 @@
 //! What Simplify acts on and what it writes: the outlines of a selection, the counts of what is
 //! skipped, and the rewrites its result becomes (`specs/0172-node-edit-overhaul` criteria 41-43).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     AnchorId, AnchorKind, Document, NewAnchor, NodeId, OutlineRewrite, PathRewrite,
@@ -245,7 +246,7 @@ mod tests {
             .map(|k| {
                 NewAnchor::corner(
                     AnchorId::new(1, first + k),
-                    Point::new(k as f64 * 0.1, (k as f64 * 0.1).sin()),
+                    Point::new(k as f64 * 0.1, libm::sin(k as f64 * 0.1)),
                 )
             })
             .collect();

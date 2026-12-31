@@ -81,7 +81,10 @@ fn length(pieces: &[Vec<Point>]) -> f64 {
         .iter()
         .map(|p| {
             p.windows(2)
-                .map(|w| ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt())
+                .map(|w| {
+                    ((w[1].x - w[0].x) * (w[1].x - w[0].x) + (w[1].y - w[0].y) * (w[1].y - w[0].y))
+                        .sqrt()
+                })
                 .sum::<f64>()
         })
         .sum()

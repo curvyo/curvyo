@@ -1,5 +1,6 @@
 //! The Spiro interpolation constraints of a curve at unit scale: their errors for given segment
 //! coefficients.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use crate::spiro_approx::adaptive_integral;
 
@@ -21,7 +22,7 @@ pub(super) fn segment_ends(
 ) -> Option<[[f64; 4]; 2]> {
     let a = points[i];
     let b = points[(i + 1) % points.len()];
-    let chord = (b.0 - a.0).hypot(b.1 - a.1);
+    let chord = libm::hypot(b.0 - a.0, b.1 - a.1);
     if !chord.is_finite() || chord <= CHORD_FLOOR {
         return None;
     }
@@ -33,8 +34,8 @@ pub(super) fn segment_ends(
         spiro_inner::integrate_spiro(k, &mut value);
         (value[0], value[1])
     };
-    let l = xy.0.hypot(xy.1) / chord;
-    let th = xy.1.atan2(xy.0);
+    let l = libm::hypot(xy.0, xy.1) / chord;
+    let th = libm::atan2(xy.1, xy.0);
     let angle_even = 0.5 * k[0] + k[2] / 48.0;
     let angle_odd = 0.125 * k[1] + k[3] / 384.0 - th;
     let curvature_even = l * (k[0] + 0.125 * k[2]);
@@ -83,7 +84,7 @@ impl Layout {
             .map(|i| {
                 let a = points[i];
                 let b = points[(i + 1) % points.len()];
-                (b.1 - a.1).atan2(b.0 - a.0)
+                libm::atan2(b.1 - a.1, b.0 - a.0)
             })
             .collect();
         let bends = (0..segments)

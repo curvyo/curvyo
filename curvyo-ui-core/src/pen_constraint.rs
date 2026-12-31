@@ -1,5 +1,6 @@
 //! The Pen's Ctrl rule: the point that keeps the distance from the last node and takes the
 //! nearest angle stop (`specs/0072-pen-angle-snap-and-typed-values/`, `adrs.md` decision 1).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, Point, Tolerance};
 
@@ -19,8 +20,11 @@ pub fn constrain_segment(last: Point, raw: Point) -> Point {
     if !length.is_finite() || length <= ON_LAST.as_mm() {
         return raw;
     }
-    let stop = snap_angle(Angle::from_radians(offset.y.atan2(offset.x))).as_radians();
-    Point::new(last.x + length * stop.cos(), last.y + length * stop.sin())
+    let stop = snap_angle(Angle::from_radians(libm::atan2(offset.y, offset.x))).as_radians();
+    Point::new(
+        last.x + length * libm::cos(stop),
+        last.y + length * libm::sin(stop),
+    )
 }
 
 #[cfg(test)]
@@ -53,8 +57,11 @@ mod tests {
         let diagonal = constrain_segment(last, Point::new(112.0, 38.0));
         assert!(((diagonal.x - 100.0) + (diagonal.y - 50.0)).abs() < 1e-9);
         let fifteen = last.vector_to(constrain_segment(last, Point::new(140.0, 62.0)));
-        assert!((fifteen.y.atan2(fifteen.x).to_degrees() - 15.0).abs() < 1e-9);
-        assert!((fifteen.length() - 12.0f64.hypot(40.0)).abs() < 1e-9);
+        assert!(
+            (libm::atan2(fifteen.y, fifteen.x) * (180.0 / core::f64::consts::PI) - 15.0).abs()
+                < 1e-9
+        );
+        assert!((fifteen.length() - libm::hypot(12.0f64, 40.0)).abs() < 1e-9);
     }
 
     /// Criterion 3: the handle example, N = (130, 50), pointer (150, 52).

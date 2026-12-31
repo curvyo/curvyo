@@ -67,7 +67,7 @@ fn wave(n: usize, length: f64) -> Vec<Point> {
         .map(|i| {
             #[allow(clippy::cast_precision_loss)]
             let t = i as f64 / (n - 1) as f64;
-            Point::new(20.0 + t * length, 80.0 + 6.0 * (t * 9.0).sin())
+            Point::new(20.0 + t * length, 80.0 + 6.0 * libm::sin(t * 9.0))
         })
         .collect()
 }
@@ -89,7 +89,7 @@ fn paths(session: &Session) -> Vec<PathSnapshot> {
 }
 
 fn distance(a: Point, b: Point) -> f64 {
-    (a.x - b.x).hypot(a.y - b.y)
+    libm::hypot(a.x - b.x, a.y - b.y)
 }
 
 /// The colours drawn by the session's frame.

@@ -36,7 +36,7 @@ impl Recogniser {
         if chord <= 0.0 {
             return 0.0;
         }
-        let steep = STEM_DEGREES.to_radians().tan();
+        let steep = crate::turn::skew_factor(STEM_DEGREES);
         // (lean in degrees, length) of every near-vertical chord.
         let mut leans: Vec<(f64, f64)> = Vec::new();
         for ring in self.loops.iter().map(|l| &l.points) {
@@ -56,7 +56,10 @@ impl Recogniser {
                 let (da, db) = (d.dot(u), d.dot(n));
                 if db.abs() > 0.0 && da.abs() <= steep * db.abs() {
                     // y runs down: a stretch whose top lies right of its bottom leans right.
-                    leans.push(((-da / db).atan().to_degrees(), d.hypot()));
+                    leans.push((
+                        libm::atan(-da / db) * (180.0 / std::f64::consts::PI),
+                        d.hypot(),
+                    ));
                 }
                 i = j.max(i + 1);
             }

@@ -163,5 +163,5 @@ impl Machine {
 fn too_close(points: HandPoints, slot: usize, at: [Millimetres; 2]) -> Option<usize> {
     let other = 1 - slot;
     let o = points[other]?;
-    ((at[0].0 - o[0].0).hypot(at[1].0 - o[1].0) < MIN_SPREAD).then_some(other + 1)
+    (libm::hypot(at[0].0 - o[0].0, at[1].0 - o[1].0) < MIN_SPREAD).then_some(other + 1)
 }

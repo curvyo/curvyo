@@ -136,7 +136,7 @@ pub fn tartan_fill(rings: &[Vec<Point>], t: &Tartan, ends: TravelEnds) -> Vec<Ta
     // Upstream `_get_rotation_center` and `_get_dimensions`: the bounding box's centre, a square
     // around it reaching every turn of the area, and room for one sett more.
     let centre = Point::new(f64::midpoint(min_x, max_x), f64::midpoint(min_y, max_y));
-    let radius = (max_x - min_x).hypot(max_y - min_y) / 2.0;
+    let radius = libm::hypot(max_x - min_x, max_y - min_y) / 2.0;
     let sett_width: f64 = sett.iter().map(|s| s.width.get()).sum();
     let spacing = t.row_spacing.get().max(0.1) / 2.0;
     let extra = sett_width.max(4.0 * spacing);
@@ -144,15 +144,15 @@ pub fn tartan_fill(rings: &[Vec<Point>], t: &Tartan, ends: TravelEnds) -> Vec<Ta
     let a = t.angle.radians();
     let frame = Frame {
         centre,
-        cos: a.cos(),
-        sin: a.sin(),
+        cos: libm::cos(a),
+        sin: libm::sin(a),
     };
     let turned: Vec<Vec<Point>> = rings
         .iter()
         .map(|r| r.iter().map(|&p| frame.to_sett(p)).collect())
         .collect();
-    let row = ROW_DEGREES.to_radians();
-    let along = Vec2::new(row.cos(), row.sin());
+    let row = ROW_DEGREES * (std::f64::consts::PI / 180.0);
+    let along = Vec2::new(libm::cos(row), libm::sin(row));
     let normal = Vec2::new(-along.y, along.x);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a page's rows
     let count = ((hi - lo) / spacing).ceil() as usize + 1;
@@ -373,7 +373,7 @@ mod tests {
         );
         // The sett starts at the square's far corner; a point is red when its x or y lies in a
         // red stripe of that sett.
-        let radius = 60.0_f64.hypot(60.0) / 2.0;
+        let radius = libm::hypot(60.0, 60.0) / 2.0;
         let origin = 30.0 - radius - 15.0;
         let red = |v: f64| {
             (v - origin).rem_euclid(15.0) <= 10.0 + 0.1

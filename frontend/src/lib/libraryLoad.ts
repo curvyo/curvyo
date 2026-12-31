@@ -144,6 +144,7 @@ export async function importIcon(
   }
   let reader: WasmLibrarySource | null = null;
   try {
+    // power-operator-ok: the range of a random session id, nothing stored from it
     reader = WasmLibrarySource.open_svg(icon.svg, BigInt(Math.floor(Math.random() * 2 ** 48) + 1));
     const roots = JSON.parse(reader.page_objects("first")) as { id: unknown }[];
     const answer = importFromLibrary(
@@ -260,6 +261,7 @@ export async function iconSlotSource(
   if (!icon) {
     return null;
   }
+  // power-operator-ok: the range of a random session id, nothing stored from it
   const reader = WasmLibrarySource.open_svg(icon.svg, BigInt(Math.floor(Math.random() * 2 ** 48) + 1));
   const roots = (JSON.parse(reader.page_objects("first")) as { id: unknown }[]).map((r) => JSON.stringify(r.id));
   return {

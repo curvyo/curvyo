@@ -92,7 +92,7 @@ fn a_typed_0_39_stays_within_a_twentieth_of_a_percent() {
     let p3 = b.point;
     let mid = |f: fn(Point) -> f64| (f(p0) + 3.0 * f(p1) + 3.0 * f(p2) + f(p3)) / 8.0;
     let (x, y) = (mid(|p| p.x), mid(|p| p.y));
-    let radial = ((x / 30.0).powi(2) + ((y - 5.0) / 12.0).powi(2)).sqrt();
+    let radial = ((x / 30.0) * (x / 30.0) + ((y - 5.0) / 12.0) * ((y - 5.0) / 12.0)).sqrt();
     assert!((radial - 1.0).abs() < 5e-4, "radial {radial}");
 }
 
@@ -118,10 +118,10 @@ fn over_range_keeps_the_ellipse_and_grows_the_box() {
             let t = f64::from(k) / 1024.0;
             let u = 1.0 - t;
             let pt = |f: fn(Point) -> f64| {
-                u.powi(3) * f(a.point)
+                (u * u * u) * f(a.point)
                     + 3.0 * u * u * t * f(a.point.translated(a.handle_out))
                     + 3.0 * u * t * t * f(b.point.translated(b.handle_in))
-                    + t.powi(3) * f(b.point)
+                    + (t * t * t) * f(b.point)
             };
             let (x, y) = (pt(|p| p.x), pt(|p| p.y));
             assert!(x >= min.x - 1e-6 && x <= max.x + 1e-6);

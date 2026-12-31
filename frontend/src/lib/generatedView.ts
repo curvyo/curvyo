@@ -3,6 +3,8 @@
 // tests load it without a bundler. The rules (clamps, derived values, notices) are Rust's.
 
 import { type QrChecks, decodeChecks } from "./qrChecks.ts";
+import { decimalsOfStep } from "./powersOfTen.ts";
+import { hundredCurvePosition, hundredCurveValue } from "./sliderCurve.ts";
 import { type QrSeries, decodeSeries } from "./qrSeries.ts";
 
 /** One option of a choice row; a pick list shows `detail` muted at the right and lists the options
@@ -458,9 +460,8 @@ export function positionOf(row: GeneratedRow, value: number): number {
   if (curve === "linear") {
     return t;
   }
-  const inner = 1 + 99 * t;
   // Below the track's left end the curve reaches 1 - 1 / 99 of the span under it, then stops.
-  return inner > 0 ? Math.log(inner) / Math.log(100) : -1;
+  return hundredCurvePosition(t);
 }
 
 /** The step of one grid: the row's step (a count steps by whole numbers), Shift ten times, Ctrl a
@@ -479,14 +480,14 @@ function onGrid(row: GeneratedRow, value: number, grid: SliderGrid): number {
   const step = stepOf(row, grid);
   const { min, max } = bounds(row);
   const rounded = Math.round(value / step) * step;
-  const decimals = Math.max(0, Math.ceil(-Math.log10(step)) + 1);
+  const decimals = decimalsOfStep(step);
   return Math.min(max, Math.max(min, Number(rounded.toFixed(decimals))));
 }
 
 /** The value at position `p` of the field on `grid`. */
 export function valueAt(row: GeneratedRow, p: number, grid: SliderGrid): number {
   const { from, to, curve } = trackOf(row);
-  const t = curve === "linear" ? p : (100 ** p - 1) / 99;
+  const t = curve === "linear" ? p : hundredCurveValue(p);
   return onGrid(row, from + (to - from) * t, grid);
 }
 
@@ -494,7 +495,7 @@ export function valueAt(row: GeneratedRow, p: number, grid: SliderGrid): number 
 export function stepValue(row: GeneratedRow, value: number, steps: number, grid: SliderGrid): number {
   const step = stepOf(row, grid);
   const { min, max } = bounds(row);
-  const decimals = Math.max(0, Math.ceil(-Math.log10(step)) + 1);
+  const decimals = decimalsOfStep(step);
   return Math.min(max, Math.max(min, Number((value + steps * step).toFixed(decimals))));
 }
 

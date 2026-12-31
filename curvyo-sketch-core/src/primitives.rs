@@ -94,7 +94,7 @@ pub(crate) fn create_circle_three_points(
     let ex = third.x.0 - origin.x.0;
     let ey = third.y.0 - origin.y.0;
     let determinant = 2.0 * (dx * ey - dy * ex);
-    let scale = dx.hypot(dy) * ex.hypot(ey);
+    let scale = libm::hypot(dx, dy) * libm::hypot(ex, ey);
     if !scale.is_finite() || scale <= 1e-18 || determinant.abs() <= 1e-12 * scale {
         return Err(invalid("circle picks are collinear or coincident"));
     }
@@ -194,7 +194,7 @@ pub(crate) fn create_ellipse_three_points(
     let dy = third.y.0 - center.y.0;
     let x = dx * direction.0 + dy * direction.1;
     let y = -dx * direction.1 + dy * direction.0;
-    let remainder = 1.0 - (x / major).powi(2);
+    let remainder = 1.0 - (x / major) * (x / major);
     if remainder <= 1e-12 || y.abs() <= 1e-9 {
         return Err(invalid("third point does not define a finite ellipse"));
     }
@@ -254,7 +254,7 @@ pub(crate) fn create_arc_three_points(
         return Err(invalid("missing constructed circle"));
     };
     let c = s.point(&center)?;
-    let angles = points.map(|p| (p.y.0 - c.y.0).atan2(p.x.0 - c.x.0));
+    let angles = points.map(|p| libm::atan2(p.y.0 - c.y.0, p.x.0 - c.x.0));
     let reverse = (angles[1] - angles[0]).rem_euclid(std::f64::consts::TAU)
         > (angles[2] - angles[0]).rem_euclid(std::f64::consts::TAU);
     let start = EntityId::from(format!("{prefix}:start"));

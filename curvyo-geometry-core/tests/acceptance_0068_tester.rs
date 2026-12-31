@@ -35,7 +35,7 @@ fn welded(operands: &[Operand]) -> Welded {
 }
 
 fn distance(a: Point, b: Point) -> f64 {
-    (a.x - b.x).hypot(a.y - b.y)
+    libm::hypot(a.x - b.x, a.y - b.y)
 }
 
 /// The segments of an outline, the closing one included when it is closed.

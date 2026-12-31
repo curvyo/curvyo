@@ -407,7 +407,7 @@ fn dots_follow_a_curve_and_a_closed_outline_without_breaking() {
     let mut previous = false;
     for k in 0..=steps {
         let a = f64::from(k) / f64::from(steps) * std::f64::consts::TAU;
-        let here = covered(&list, pt(20.0 * a.cos(), 20.0 * a.sin()));
+        let here = covered(&list, pt(20.0 * libm::cos(a), 20.0 * libm::sin(a)));
         if here && !previous {
             inked += 1;
         }

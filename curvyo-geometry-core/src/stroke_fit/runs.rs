@@ -39,7 +39,7 @@ pub(crate) fn corner_reach(accuracy: f64) -> f64 {
 /// turn by more than [`CORNER_DEGREES`]; the sharpest of each run within `reach` is kept.
 pub(crate) fn corners(points: &[Point], accuracy: f64) -> Vec<usize> {
     let reach = corner_reach(accuracy);
-    let limit = CORNER_DEGREES.to_radians().cos();
+    let limit = libm::cos(CORNER_DEGREES * (core::f64::consts::PI / 180.0));
     let n = points.len();
     // The turn at each sample as the cosine between its chords, `None` near the ends.
     let mut back = 0;

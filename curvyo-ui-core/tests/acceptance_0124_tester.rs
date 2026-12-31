@@ -124,7 +124,7 @@ fn transform(s: &str) -> M {
             "translate" => [1.0, 0.0, 0.0, 1.0, v[0], *v.get(1).unwrap_or(&0.0)],
             "scale" => [v[0], 0.0, 0.0, *v.get(1).unwrap_or(&v[0]), 0.0, 0.0],
             "rotate" => {
-                let (s, c) = v[0].to_radians().sin_cos();
+                let (s, c) = libm::sincos(v[0] * (core::f64::consts::PI / 180.0));
                 let r = [c, s, -s, c, 0.0, 0.0];
                 if v.len() == 3 {
                     mul(
@@ -135,8 +135,22 @@ fn transform(s: &str) -> M {
                     r
                 }
             }
-            "skewX" => [1.0, 0.0, v[0].to_radians().tan(), 1.0, 0.0, 0.0],
-            "skewY" => [1.0, v[0].to_radians().tan(), 0.0, 1.0, 0.0, 0.0],
+            "skewX" => [
+                1.0,
+                0.0,
+                libm::tan(v[0] * (core::f64::consts::PI / 180.0)),
+                1.0,
+                0.0,
+                0.0,
+            ],
+            "skewY" => [
+                1.0,
+                libm::tan(v[0] * (core::f64::consts::PI / 180.0)),
+                0.0,
+                1.0,
+                0.0,
+                0.0,
+            ],
             other => panic!("transform {other}"),
         };
         m = mul(m, t);
@@ -156,7 +170,7 @@ struct Grad {
 fn t_of(g: &Grad, element: M, doc: (f64, f64)) -> f64 {
     let q = ap(inv(mul(element, g.transform)), doc);
     if g.radial {
-        ((q.0 - g.p[0]).powi(2) + (q.1 - g.p[1]).powi(2)).sqrt() / g.p[2]
+        ((q.0 - g.p[0]) * (q.0 - g.p[0]) + (q.1 - g.p[1]) * (q.1 - g.p[1])).sqrt() / g.p[2]
     } else {
         let (dx, dy) = (g.p[2] - g.p[0], g.p[3] - g.p[1]);
         ((q.0 - g.p[0]) * dx + (q.1 - g.p[1]) * dy) / (dx * dx + dy * dy)

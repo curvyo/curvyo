@@ -2,6 +2,8 @@
 // session serves for the Data and Layout groups, and the arithmetic of their Value fields. The words
 // (the summary line, the row sentences, the template errors) are Rust's; here only their decoding.
 
+import { pow10 } from "./powersOfTen.ts";
+
 /** The Source strip: None, Counter or Table (criterion 61). */
 export type SeriesSource = "none" | "counter" | "table";
 
@@ -255,7 +257,7 @@ export function parseNumber(field: SeriesNumber, text: string): number | null {
   if (!Number.isFinite(value) || text.trim() === "" || value < field.min || value > field.typedMax) {
     return null;
   }
-  const factor = 10 ** field.decimals;
+  const factor = pow10(field.decimals);
   return Math.round(value * factor) / factor;
 }
 

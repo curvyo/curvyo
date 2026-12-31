@@ -77,6 +77,7 @@ fn op_count(document: &Document) -> i32 {
     loro_of(document).oplog_vv().values().copied().sum()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container_from_loro(loro_bytes: &[u8]) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": CURRENT_FORMAT_VERSION,

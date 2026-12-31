@@ -102,7 +102,7 @@ fn requested_seed_preserves_fixed_targets_and_repeated_curve_branch() {
     let intent = graph.clone();
     for i in 0..20 {
         let angle = std::f64::consts::FRAC_PI_4 + f64::from(i) * 0.01;
-        let target = Position::mm(20.0 * angle.cos(), 20.0 * angle.sin());
+        let target = Position::mm(20.0 * libm::cos(angle), 20.0 * libm::sin(angle));
         graph = curvyo_sketch_core::solve_seeded(
             &intent,
             &graph,
@@ -114,7 +114,7 @@ fn requested_seed_preserves_fixed_targets_and_repeated_curve_branch() {
         .candidate
         .unwrap();
         validate_candidate(&intent, &graph).unwrap();
-        let expected = Position::mm(10.0 * angle.cos(), 10.0 * angle.sin());
+        let expected = Position::mm(10.0 * libm::cos(angle), 10.0 * libm::sin(angle));
         assert!(graph.point(&"p".into()).unwrap().distance(expected).0 < 1e-4);
     }
     let mut fixed = intent;

@@ -1,5 +1,6 @@
 //! Customer feedback on PR #243: the edges, vertices, centres and axis ends of primitives as
 //! Measure picks.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 use super::*;
 use curvyo_document_core::{
     CornerRadii, Curve, EllipseFrame, InnerRatio, PointCount, RectBounds, StarFrame, Style, Vec2,
@@ -229,7 +230,10 @@ fn an_ellipse_offers_its_centre_and_its_four_axis_ends_as_points() {
         }
     ));
     // Its rim between the ends has no radius: no curve pick (Proposal).
-    let rim = Point::new(50.0 + 30.0 * 0.6_f64.cos(), 50.0 + 15.0 * 0.6_f64.sin());
+    let rim = Point::new(
+        50.0 + 30.0 * libm::cos(0.6_f64),
+        50.0 + 15.0 * libm::sin(0.6_f64),
+    );
     assert!(!matches!(pick(ellipse(), rim), MeasurePick::Curve { .. }));
 }
 

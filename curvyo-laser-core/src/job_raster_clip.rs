@@ -56,7 +56,7 @@ fn spans_on_line(area: &ClipArea, a: Point, b: Point) -> Vec<(f64, f64)> {
 fn distance_um(a: PointUm, b: PointUm) -> f64 {
     #[allow(clippy::cast_precision_loss)]
     let (dx, dy) = ((b.x - a.x) as f64, (b.y - a.y) as f64);
-    dx.hypot(dy)
+    libm::hypot(dx, dy)
 }
 
 fn mm(p: PointUm) -> Point {

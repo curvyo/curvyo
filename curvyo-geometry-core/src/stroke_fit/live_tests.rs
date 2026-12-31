@@ -37,7 +37,7 @@ fn preview(live: &LiveFit) -> (BezPath, Vec<(Point, f64, Option<f64>)>) {
         let samples = chunk.samples(Length::from_mm(0.25));
         let mut last = samples[0].0;
         for (point, width) in samples {
-            offset += (point.x - last.x).hypot(point.y - last.y);
+            offset += libm::hypot(point.x - last.x, point.y - last.y);
             last = point;
             along.push((Point::new(point.x, point.y), offset, width));
         }
@@ -72,7 +72,7 @@ fn forced_end_tangents_are_kept_by_the_fitter() {
     let points: Vec<Point> = (0..=60)
         .map(|i| {
             let a = f64::from(i) / 60.0 * 1.2;
-            Point::new(20.0 * a.cos(), 20.0 * a.sin())
+            Point::new(20.0 * libm::cos(a), 20.0 * libm::sin(a))
         })
         .collect();
     let start = kurbo::Vec2::new(0.05, 1.0);

@@ -1,5 +1,6 @@
 //! `clip_region` against `specs/0067-clipping` criteria 8, 15, 18 to 20: the Intersection of
 //! `crate::boolean` is the oracle of every closed case.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use super::*;
 use crate::visible_region::tests::disc;
@@ -36,7 +37,7 @@ fn star(points: usize, outer: f64, inner: f64) -> Vec<OutlineTriple> {
             #[allow(clippy::cast_precision_loss)]
             let angle = std::f64::consts::PI * i as f64 / points as f64;
             let r = if i % 2 == 0 { outer } else { inner };
-            (r * angle.cos(), r * angle.sin())
+            (r * libm::cos(angle), r * libm::sin(angle))
         })
         .collect();
     corners(&tips)
@@ -142,7 +143,9 @@ fn content_outside_the_clip_gives_nothing() {
 fn length(piece: &[Point]) -> f64 {
     piece
         .windows(2)
-        .map(|w| ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt())
+        .map(|w| {
+            ((w[1].x - w[0].x) * (w[1].x - w[0].x) + (w[1].y - w[0].y) * (w[1].y - w[0].y)).sqrt()
+        })
         .sum()
 }
 

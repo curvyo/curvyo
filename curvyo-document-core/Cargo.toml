@@ -16,12 +16,21 @@ path = "tests/all.rs"
 name = "budget"
 path = "tests/budget.rs"
 
+[[test]]
+name = "container_members_golden"
+path = "tests/container_members_golden.rs"
+
+[[test]]
+name = "loro_bytes_golden"
+path = "tests/loro_bytes_golden.rs"
+
 [lints]
 workspace = true
 
 [dependencies]
 curvyo-sketch-core = { path = "../curvyo-sketch-core", version = "0.1.0" }
 kurbo.workspace = true
+libm.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -33,9 +42,15 @@ sha2.workspace = true
 
 # `tests/acceptance_0016_pr2_tester.rs` times the rotate commit by the thread's CPU time, so a
 # busy test run does not distort the ratio it asserts.
-[dev-dependencies]
-# Property tests of the page auto-layout (ADR 0051 Verification); the workspace's version.
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+# Property tests of the page auto-layout (ADR 0051 Verification); the workspace's version. Not built
+# for wasm32 (it needs OS facilities there; the wasm build runs the member goldens only).
 proptest.workspace = true
+
+# `tests/container_members_golden.rs` and `tests/loro_bytes_golden.rs` are also run in the wasm build, in Node, by
+# `wasm-bindgen-test-runner` (specs/s3ax criterion 19). The version `curvyo-geometry-core` uses.
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
 
 [target.'cfg(unix)'.dev-dependencies]
 rustix = { version = "1.1", features = ["time"] }

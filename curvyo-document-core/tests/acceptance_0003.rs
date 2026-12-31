@@ -252,14 +252,14 @@ fn ac19_ellipse_outline_is_4_smooth_nodes_within_0_1_percent_of_a_true_circle() 
     let p3 = south.point;
     let t = 0.5_f64;
     let mt = 1.0 - t;
-    let x = mt.powi(3) * p0.x
-        + 3.0 * mt.powi(2) * t * p1.x
-        + 3.0 * mt * t.powi(2) * p2.x
-        + t.powi(3) * p3.x;
-    let y = mt.powi(3) * p0.y
-        + 3.0 * mt.powi(2) * t * p1.y
-        + 3.0 * mt * t.powi(2) * p2.y
-        + t.powi(3) * p3.y;
+    let x = (mt * mt * mt) * p0.x
+        + 3.0 * (mt * mt) * t * p1.x
+        + 3.0 * mt * (t * t) * p2.x
+        + (t * t * t) * p3.x;
+    let y = (mt * mt * mt) * p0.y
+        + 3.0 * (mt * mt) * t * p1.y
+        + 3.0 * mt * (t * t) * p2.y
+        + (t * t * t) * p3.y;
     let dist = (x * x + y * y).sqrt();
     let deviation = (dist - 50.0).abs() / 50.0;
     assert!(
@@ -343,6 +343,7 @@ fn craft_project_with_raw_point_count(raw_point_count: i64) -> Vec<u8> {
     build_project_zip(&bad_loro_bytes)
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn build_project_zip(loro_bytes: &[u8]) -> Vec<u8> {
     use std::io::{Cursor, Write};
     use zip::write::SimpleFileOptions;
@@ -486,7 +487,7 @@ fn ac11_polygon_center_and_one_vertex_at_b_remaining_evenly_spaced() {
     );
     // All vertices equidistant from the center (regular polygon).
     for anchor in &outline {
-        let r = (anchor.point.x.powi(2) + anchor.point.y.powi(2)).sqrt();
+        let r = (anchor.point.x * anchor.point.x + anchor.point.y * anchor.point.y).sqrt();
         assert!((r - 10.0).abs() < 1e-9);
     }
 }
@@ -503,7 +504,7 @@ fn ac12_star_outer_and_inner_vertices_alternate_at_the_given_ratio() {
     let outline = outline_of(&document.primitive(id).unwrap().shape);
     assert_eq!(outline.len(), 10, "2N for N=5");
     for (i, anchor) in outline.iter().enumerate() {
-        let r = (anchor.point.x.powi(2) + anchor.point.y.powi(2)).sqrt();
+        let r = (anchor.point.x * anchor.point.x + anchor.point.y * anchor.point.y).sqrt();
         if i % 2 == 0 {
             assert!(
                 (r - 10.0).abs() < 1e-6,

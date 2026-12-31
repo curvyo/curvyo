@@ -204,12 +204,18 @@ fn a_turn_that_moves_the_farther_point_by_a_hundredth_or_less_is_left_out() {
     let marks = [mm(0.0, 0.0), mm(200.0, 0.0)];
     // The chord of 200 mm turned by 0.00005 rad moves its end by 0.005 mm about the midpoint.
     let angle = 0.000_05_f64;
-    let tilted = [mm(0.0, 0.0), mm(200.0 * angle.cos(), 200.0 * angle.sin())];
+    let tilted = [
+        mm(0.0, 0.0),
+        mm(200.0 * libm::cos(angle), 200.0 * libm::sin(angle)),
+    ];
     let rigid = Rigid::from_points(marks, tilted).unwrap();
     assert!(rigid.turn.is_identity());
     // Twice as much is kept.
     let angle = 0.000_2_f64;
-    let tilted = [mm(0.0, 0.0), mm(200.0 * angle.cos(), 200.0 * angle.sin())];
+    let tilted = [
+        mm(0.0, 0.0),
+        mm(200.0 * libm::cos(angle), 200.0 * libm::sin(angle)),
+    ];
     assert!(
         !Rigid::from_points(marks, tilted)
             .unwrap()
@@ -223,7 +229,10 @@ fn a_small_turn_stays_when_the_remainder_lies_far_from_the_points() {
     // 0.005 mm at the points, but a corner 1000 mm from the midpoint moves 0.05 mm.
     let marks = [mm(0.0, 0.0), mm(200.0, 0.0)];
     let angle = 0.000_05_f64;
-    let tilted = [mm(0.0, 0.0), mm(200.0 * angle.cos(), 200.0 * angle.sin())];
+    let tilted = [
+        mm(0.0, 0.0),
+        mm(200.0 * libm::cos(angle), 200.0 * libm::sin(angle)),
+    ];
     assert!(
         Rigid::from_points_reaching(marks, tilted, 150.0)
             .unwrap()
@@ -253,7 +262,7 @@ fn a_point_turned_and_turned_back_is_the_point_within_a_nanometre() {
     for _ in 0..500 {
         let angle = (random(&mut seed) - 0.5) * std::f64::consts::PI;
         let rigid = Rigid {
-            turn: Turn::new(angle.cos(), angle.sin()).unwrap(),
+            turn: Turn::new(libm::cos(angle), libm::sin(angle)).unwrap(),
             shift: mm(
                 random(&mut seed) * 400.0 - 200.0,
                 random(&mut seed) * 300.0 - 150.0,
@@ -287,7 +296,7 @@ fn a_text_turned_and_turned_back_gives_its_coordinates_within_the_rounding() {
     for _ in 0..100 {
         let angle = (random(&mut seed) - 0.5) * std::f64::consts::PI;
         let rigid = Rigid {
-            turn: Turn::new(angle.cos(), angle.sin()).unwrap(),
+            turn: Turn::new(libm::cos(angle), libm::sin(angle)).unwrap(),
             shift: mm(
                 random(&mut seed) * 40.0 - 20.0,
                 random(&mut seed) * 40.0 - 20.0,
@@ -387,7 +396,7 @@ fn after_a_probe_with_x_the_next_filled_in_axis_is_unknown() {
 fn two_thousand_turned_g91_steps_end_where_the_map_ends() {
     // `G91 X0.1` turned one degree loses 0.25 um per line when each vector is rounded alone; with
     // the rounding carried the sum stays within the last decimal.
-    let (sin, cos) = 1.0_f64.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(1.0_f64 * (core::f64::consts::PI / 180.0));
     let map = Rigid {
         turn: Turn::new(cos, sin).unwrap(),
         shift: mm(0.0, 0.0),

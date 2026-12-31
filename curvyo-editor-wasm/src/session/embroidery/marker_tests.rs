@@ -180,25 +180,34 @@ fn c107_a_closed_line_start_marker_drags_along_the_path_in_one_step_and_deletes_
     assert!(!start.set);
     assert!(start.point.vector_to(at(&s, -20.0, -20.0)).length() < 1e-6);
     let first = needles(&s)[0];
-    assert!((first.0 + 20.0).hypot(first.1 + 20.0) < 0.1, "{first:?}");
+    assert!(
+        libm::hypot(first.0 + 20.0, first.1 + 20.0) < 0.1,
+        "{first:?}"
+    );
     // Drag to just off the middle of the right side: the start slides onto the path.
     let steps = s.undo_len();
     s.pointer_down(start.point, false);
     s.pointer_hover(at(&s, 0.0, 0.0), false, false);
     s.pointer_hover(at(&s, 20.6, 5.0), false, false);
     let live = needles(&s)[0];
-    assert!((live.0 - 20.0).hypot(live.1 - 5.0) < 0.1, "live: {live:?}");
+    assert!(
+        libm::hypot(live.0 - 20.0, live.1 - 5.0) < 0.1,
+        "live: {live:?}"
+    );
     assert_eq!(s.undo_len(), steps, "nothing written during the drag");
     assert!(s.tab_readout().unwrap().text.starts_with("Start · "));
     s.pointer_up(at(&s, 20.6, 5.0), false, false);
     assert_eq!(s.undo_len(), steps + 1);
     assert_eq!(undo_name(&mut s), "Move start point");
     let first = needles(&s)[0];
-    assert!((first.0 - 20.0).hypot(first.1 - 5.0) < 0.1, "{first:?}");
+    assert!(
+        libm::hypot(first.0 - 20.0, first.1 - 5.0) < 0.1,
+        "{first:?}"
+    );
     let points = needles(&s);
     let last = points[points.len() - 1];
     assert!(
-        (last.0 - 20.0).hypot(last.1 - 5.0) < 1.0,
+        libm::hypot(last.0 - 20.0, last.1 - 5.0) < 1.0,
         "runs round back: {last:?}"
     );
     let set = marker(&s, MarkerShape::Triangle);
@@ -253,7 +262,7 @@ fn c108_fill_start_and_end_markers_drag_live_and_hold_at_the_area() {
     s.pointer_hover(at(&s, -25.0, 15.0), false, false);
     let first = item_needles(&s, id)[0];
     assert!(
-        (first.0 + 25.0).hypot(first.1 - 15.0) <= 0.35,
+        libm::hypot(first.0 + 25.0, first.1 - 15.0) <= 0.35,
         "live: {first:?}"
     );
     assert_eq!(s.undo_len(), steps);

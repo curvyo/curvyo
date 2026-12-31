@@ -316,14 +316,14 @@ fn c26_c27_generic_writes_an_arc_as_chords_on_its_circle() {
         .iter()
         .filter(|(s, _)| matches!(s, Seg::Line { rapid: false, .. }))
         .map(|(s, _)| s.to())
-        .filter(|p| (p[0] - 50.0).hypot(p[1] - 100.0) > 1.0)
+        .filter(|p| libm::hypot(p[0] - 50.0, p[1] - 100.0) > 1.0)
         .collect();
     assert!(pts.len() > 60, "{} chord ends", pts.len());
     // The 10 mm circle inside, less the tool's 1.5875 mm radius.
     let radius = 10.0 - 3.175 / 2.0;
     for p in &pts {
         assert!(
-            ((p[0] - 50.0).hypot(p[1] - 100.0) - radius).abs() < 0.004,
+            (libm::hypot(p[0] - 50.0, p[1] - 100.0) - radius).abs() < 0.004,
             "{p:?}"
         );
     }
@@ -332,7 +332,7 @@ fn c26_c27_generic_writes_an_arc_as_chords_on_its_circle() {
             f64::midpoint(pair[0][0], pair[1][0]),
             f64::midpoint(pair[0][1], pair[1][1]),
         ];
-        let sag = radius - (mid[0] - 50.0).hypot(mid[1] - 100.0);
+        let sag = radius - libm::hypot(mid[0] - 50.0, mid[1] - 100.0);
         assert!(sag <= 0.004 + 0.002, "sag {sag}");
     }
 }

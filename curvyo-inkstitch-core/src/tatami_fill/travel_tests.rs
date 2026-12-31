@@ -18,7 +18,7 @@ fn circle(c: Point, r: f64, n: u32) -> Vec<Point> {
     (0..n)
         .map(|k| {
             let a = TAU * f64::from(k) / f64::from(n);
-            Point::new(c.x + r * a.cos(), c.y + r * a.sin())
+            Point::new(c.x + r * libm::cos(a), c.y + r * libm::sin(a))
         })
         .collect()
 }
@@ -57,7 +57,7 @@ fn a_square_with_a_round_hole_is_one_block_with_travel_inside_the_area() {
     let points = &runs[0];
     // The hole as its 64-gon: a point inside it lies nearer the centre than the polygon's
     // inradius by more than 0.1 mm.
-    let inradius = 10.0 * (std::f64::consts::PI / 64.0).cos();
+    let inradius = 10.0 * libm::cos(std::f64::consts::PI / 64.0);
     for p in points {
         assert!(
             p.x > -0.1 && p.x < 50.1 && p.y > -0.1 && p.y < 50.1,

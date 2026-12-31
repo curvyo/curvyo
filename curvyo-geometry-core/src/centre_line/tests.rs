@@ -1,5 +1,6 @@
 //! Centre lines of strokes drawn from known centre lines (`specs/0117-centre-lines` criteria 5
 //! to 13): position, width, ends, junctions, branch starts, blobs and inner areas.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Length, Point as DocPoint, Tolerance};
 use kurbo::Point;
@@ -143,12 +144,12 @@ fn linear_taper() -> (Vec<crate::medial_axis::Region>, Vec<Truth>) {
     // The discs are flattened as the production outlines are.
     let tolerance = crate::medial_axis::region::FLATTEN_MM - crate::boolean_grid::GRID_MM;
     let disc = |x: f64, r: f64| {
-        let sides = (std::f64::consts::PI / (1.0 - tolerance / r).acos()).ceil();
+        let sides = (std::f64::consts::PI / libm::acos(1.0 - tolerance / r)).ceil();
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let points: Vec<DocPoint> = (0..sides as u32)
             .map(|i| {
                 let a = f64::from(i) * 2.0 * std::f64::consts::PI / sides;
-                DocPoint::new(x + r * a.cos(), r * a.sin())
+                DocPoint::new(x + r * libm::cos(a), r * libm::sin(a))
             })
             .collect();
         snap_polygon(&points)
@@ -314,7 +315,7 @@ fn criterion_12_an_iris_in_an_eye_ring_stays_filled() {
         let mut points: Vec<DocPoint> = (0..96)
             .map(|i| {
                 let a = f64::from(i) * std::f64::consts::PI / 48.0;
-                DocPoint::new(cx + r * a.cos(), cy + r * a.sin())
+                DocPoint::new(cx + r * libm::cos(a), cy + r * libm::sin(a))
             })
             .collect();
         if reverse {
@@ -370,7 +371,7 @@ fn criterion_13_inner_areas_move_the_hole_inward() {
     let result = lines(&[ring], &options);
     assert_eq!(result.inner_areas.len(), 1);
     for p in &result.inner_areas[0] {
-        let r = p.x.hypot(p.y);
+        let r = libm::hypot(p.x, p.y);
         assert!((r - 3.7).abs() <= 0.012, "{r}");
     }
     let off = lines(
@@ -457,7 +458,7 @@ fn criterion_11_loops_back_to_one_merged_junction_are_kept() {
 
 /// `strokes` rotated by `degrees`, scaled by `scale` and moved off the origin.
 fn transformed(strokes: Vec<Stroke>, degrees: f64, scale: f64) -> Vec<Stroke> {
-    let (s, c) = degrees.to_radians().sin_cos();
+    let (s, c) = libm::sincos(degrees * (core::f64::consts::PI / 180.0));
     let map = |x: f64, y: f64| ((c * x - s * y) * scale, (s * x + c * y) * scale);
     strokes
         .into_iter()
@@ -924,7 +925,7 @@ fn criterion_12_an_eye_with_a_highlight_stays_filled() {
         let mut points: Vec<(f64, f64)> = (0..64)
             .map(|i| {
                 let a = f64::from(i) * std::f64::consts::PI / 32.0;
-                (cx + r * a.cos(), cy + r * a.sin())
+                (cx + r * libm::cos(a), cy + r * libm::sin(a))
             })
             .collect();
         if reverse {

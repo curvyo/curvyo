@@ -164,7 +164,7 @@ fn area(o: &ObjectSnapshot) -> Option<f64> {
 }
 
 fn rotated(p: Point, c: Point, a: f64) -> Point {
-    let (s, co) = a.sin_cos();
+    let (s, co) = libm::sincos(a);
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     pt(c.x + dx * co - dy * s, c.y + dx * s + dy * co)
 }
@@ -197,7 +197,7 @@ proptest! {
         specs in prop::collection::vec(path_spec(true), 1..4),
         dx in -60.0..60.0_f64, dy in -60.0..60.0_f64,
     ) {
-        prop_assume!(dx.hypot(dy) > 2.0);
+        prop_assume!(libm::hypot(dx, dy) > 2.0);
         let (d, _) = build(&specs);
         let before = read(&d);
         let g = SelectTool::group_of(&before, &select_all(&before)).unwrap();
@@ -256,7 +256,7 @@ proptest! {
         let c = pt((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
         let off = 32.0 / K / std::f64::consts::SQRT_2;
         let from = pt(hi.x + off, lo.y - off);
-        let delta = degrees.to_radians();
+        let delta = degrees * (core::f64::consts::PI / 180.0);
         let to = rotated(from, c, delta);
         let after = gesture(&d, from, to, Modifiers::NONE);
         let flat = |os: &[ObjectSnapshot]| -> Vec<Point> {
@@ -269,8 +269,8 @@ proptest! {
         }
         for i in 0..fa.len().min(12) {
             for j in (i + 1)..fa.len().min(12) {
-                let da = (fa[i].x - fa[j].x).hypot(fa[i].y - fa[j].y);
-                let db = (fb[i].x - fb[j].x).hypot(fb[i].y - fb[j].y);
+                let da = libm::hypot(fa[i].x - fa[j].x, fa[i].y - fa[j].y);
+                let db = libm::hypot(fb[i].x - fb[j].x, fb[i].y - fb[j].y);
                 prop_assert!(close(da, db), "distance {i} {j}");
             }
         }

@@ -5,6 +5,7 @@
 //! the live segment (the pointer, constrained while Ctrl is held) into every call; the entry
 //! shows its values until the first edit, then keeps them, and resolves the typed and kept
 //! values into the point of the next node.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, DisplayUnit, Length, Point, Tolerance};
 use curvyo_geometry_core::MAX_COORDINATE_MM;
@@ -50,7 +51,7 @@ impl Polar {
         let offset = last.vector_to(end);
         Self {
             length: Length::from_mm(offset.length()),
-            angle: Angle::from_radians(offset.y.atan2(offset.x)),
+            angle: Angle::from_radians(libm::atan2(offset.y, offset.x)),
         }
     }
 }
@@ -155,7 +156,10 @@ impl PenEntry {
         let shown = self.kept_or_live(live_end);
         match field {
             PenEntryField::Length => format_status_length(shown.length, unit),
-            PenEntryField::Angle => decimal_text(shown.angle.as_radians().to_degrees(), 1),
+            PenEntryField::Angle => decimal_text(
+                shown.angle.as_radians() * (180.0 / core::f64::consts::PI),
+                1,
+            ),
         }
     }
 
@@ -197,10 +201,10 @@ impl PenEntry {
                 Some(degrees) if degrees.is_finite() => degrees,
                 _ => {
                     notice = notice.or(Some(PenEntryNotice::AngleNotANumber(kept.angle)));
-                    kept.angle.as_radians().to_degrees()
+                    kept.angle.as_radians() * (180.0 / core::f64::consts::PI)
                 }
             },
-            None => kept.angle.as_radians().to_degrees(),
+            None => kept.angle.as_radians() * (180.0 / core::f64::consts::PI),
         };
         if length_mm < 0.0 {
             length_mm = -length_mm;
@@ -211,7 +215,7 @@ impl PenEntry {
             return Err(LengthNotPositive);
         }
         let degrees = half_turn_range(degrees);
-        let (sin, cos) = degrees.to_radians().sin_cos();
+        let (sin, cos) = libm::sincos(degrees * (core::f64::consts::PI / 180.0));
         let reach = reach_inside_limit(self.last, cos, sin);
         if length_mm > reach {
             length_mm = reach;
@@ -224,7 +228,7 @@ impl PenEntry {
         Ok(PenEntryPlaced {
             point: Point::new(self.last.x + length_mm * cos, self.last.y + length_mm * sin),
             length: Length::from_mm(length_mm),
-            angle: Angle::from_radians(degrees.to_radians()),
+            angle: Angle::from_radians(degrees * (core::f64::consts::PI / 180.0)),
             notice,
         })
     }
@@ -350,7 +354,7 @@ mod tests {
     #[test]
     fn not_a_number_uses_the_frozen_value() {
         let placed = typed("", "0").unwrap();
-        assert_at(placed, 100.0 + 10f64.hypot(30.0), 50.0);
+        assert_at(placed, 100.0 + libm::hypot(10f64, 30.0), 50.0);
         assert!(matches!(
             placed.notice,
             Some(PenEntryNotice::LengthNotANumber(_))
@@ -384,7 +388,9 @@ mod tests {
             let placed = typed("30", angle).unwrap();
             assert_at(placed, 100.0, 80.0);
             assert_eq!(placed.notice, None);
-            assert!((placed.angle.as_radians().to_degrees() - 90.0).abs() < 1e-9);
+            assert!(
+                (placed.angle.as_radians() * (180.0 / core::f64::consts::PI) - 90.0).abs() < 1e-9
+            );
         }
     }
 

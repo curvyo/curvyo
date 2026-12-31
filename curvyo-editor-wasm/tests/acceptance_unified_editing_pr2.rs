@@ -41,7 +41,7 @@ fn near(a: f64, b: f64, eps: f64) -> bool {
 }
 
 fn rot(p: Point, c: Point, a: f64) -> Point {
-    let (s, co) = a.sin_cos();
+    let (s, co) = libm::sincos(a);
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     pt(c.x + dx * co - dy * s, c.y + dx * s + dy * co)
 }
@@ -389,7 +389,7 @@ fn ac25_creation_drags_follow_the_constraint_and_create_exactly_as_0003() {
         } => {
             assert_eq!(count.get(), 6);
             assert!(near(frame.center.x, a.x, 1e-9) && near(frame.center.y, a.y, 1e-9));
-            let rb = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt();
+            let rb = ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)).sqrt();
             assert!(near(frame.radius.as_mm(), rb, 1e-9));
         }
         other => panic!("polygon expected {other:?}"),

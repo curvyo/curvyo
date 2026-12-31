@@ -10,6 +10,7 @@ export const RETURN_RECHECK_MAX_MS = 15_000;
 
 /** The wait before the check after `attempts` checks that were asked: doubles, capped. */
 export function returnRecheckWaitMs(attempts: number): number {
+  // power-operator-ok: a back-off delay in ms, nothing is stored
   return Math.min(RETURN_RECHECK_MAX_MS, RETURN_RECHECK_MIN_MS * 2 ** Math.min(Math.max(attempts, 0), 16));
 }
 

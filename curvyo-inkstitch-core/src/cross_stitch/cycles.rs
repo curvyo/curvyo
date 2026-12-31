@@ -204,7 +204,7 @@ impl Crosses {
     /// The connection point of `region` nearest `point` (half-cell units; upstream `get_corner`).
     pub(crate) fn nearest_point(&self, region: &[usize], point: (f64, f64)) -> Option<Key> {
         #[allow(clippy::cast_precision_loss)] // half cells of a page
-        let d = |k: Key| (k.0 as f64 - point.0).hypot(k.1 as f64 - point.1);
+        let d = |k: Key| libm::hypot(k.0 as f64 - point.0, k.1 as f64 - point.1);
         region
             .iter()
             .flat_map(|&i| self.list[i].connections())

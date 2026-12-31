@@ -10,7 +10,7 @@
 
 use kurbo::{
     BezPath, CubicBez, CurveFitSample, ParamCurve, ParamCurveDeriv, ParamCurveFit, PathEl, Point,
-    QuadBez, Vec2, common::solve_cubic, fit_to_bezpath,
+    QuadBez, Vec2, fit_to_bezpath,
 };
 
 /// The smallest scale of the map (criterion 17).
@@ -119,7 +119,7 @@ impl Taper {
         let Some(at) = self.clamp_y() else {
             return Vec::new();
         };
-        let mut roots: Vec<f64> = solve_cubic(c[0] - at, c[1], c[2], c[3])
+        let mut roots: Vec<f64> = kurbo::common::solve_cubic(c[0] - at, c[1], c[2], c[3])
             .into_iter()
             .filter(|u| *u > 1e-9 && *u < 1.0 - 1e-9)
             .collect();

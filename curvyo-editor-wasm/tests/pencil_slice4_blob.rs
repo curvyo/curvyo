@@ -380,7 +380,7 @@ fn outline_length(path: &PathSnapshot) -> f64 {
                     (0..16)
                         .map(|k| {
                             let (p, q) = (at(f64::from(k) / 16.0), at(f64::from(k + 1) / 16.0));
-                            (q.x - p.x).hypot(q.y - p.y)
+                            libm::hypot(q.x - p.x, q.y - p.y)
                         })
                         .sum::<f64>()
                 })
@@ -405,10 +405,10 @@ fn c17_three_pressure_strokes_merged_are_curves_of_one_node_per_two_mm() {
             let t = f64::from(i) / 400.0;
             let p = Point::new(
                 a.x + (b.x - a.x) * t,
-                a.y + (b.y - a.y) * t + 4.0 * (t * 12.0).sin(),
+                a.y + (b.y - a.y) * t + 4.0 * libm::sin(t * 12.0),
             );
             let mut r = record(&session, p, 1.0, f64::from(i) * 8.0 + 10_000.0 * k as f64);
-            r[2] = 0.5 + 0.4 * (std::f64::consts::TAU * 2.0 * t).sin();
+            r[2] = 0.5 + 0.4 * libm::sin(std::f64::consts::TAU * 2.0 * t);
             flat.extend(r);
         }
         flat.extend(record(&session, b, 0.0, 3300.0 + 10_000.0 * k as f64));

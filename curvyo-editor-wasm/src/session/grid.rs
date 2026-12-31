@@ -46,7 +46,8 @@ pub struct GridRecord {
 
 /// The angle in degrees for the field: `(-180, 180]`, at most one decimal, never `-0`.
 fn angle_text(angle: Angle) -> String {
-    let degrees = (angle.normalized().as_radians().to_degrees() * 10.0).round() / 10.0;
+    let degrees =
+        ((angle.normalized().as_radians() * (180.0 / core::f64::consts::PI)) * 10.0).round() / 10.0;
     if degrees.abs() < 0.05 {
         "0".to_owned()
     } else {
@@ -177,7 +178,7 @@ impl Session {
             },
             "angle" => match parse_entry_number(text, true) {
                 Some(degrees) => self.edit_active_grid(|grid| {
-                    grid.angle = Angle::from_radians(degrees.to_radians());
+                    grid.angle = Angle::from_radians(degrees * (core::f64::consts::PI / 180.0));
                 }),
                 None => Err("number"),
             },

@@ -45,13 +45,13 @@ fn results(operands: &[Operand]) -> (Pieces, Pieces) {
 }
 
 fn distance(a: Point, b: Point) -> f64 {
-    (a.x - b.x).hypot(a.y - b.y)
+    libm::hypot(a.x - b.x, a.y - b.y)
 }
 
 /// Distance of `p` from the line through `a` and `b`.
 fn off_line(p: Point, a: Point, b: Point) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
-    ((p.x - a.x) * dy - (p.y - a.y) * dx).abs() / dx.hypot(dy)
+    ((p.x - a.x) * dy - (p.y - a.y) * dx).abs() / libm::hypot(dx, dy)
 }
 
 /// `0016` criterion 24: no two consecutive nodes closer than 0.001 mm, no node within 0.001 mm

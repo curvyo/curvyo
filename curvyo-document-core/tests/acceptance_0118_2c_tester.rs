@@ -287,6 +287,7 @@ fn format_61_round_trip_keeps_the_point_and_the_pick() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn format_61_a_damaged_point_is_kept_as_stored_and_saved_back_unchanged() {
     let d = Document::new(1);
     let m = laser_page(&d);

@@ -32,9 +32,10 @@ pub fn measure(kind: DimensionKind, points: &[Point], sector: u8) -> Option<Dime
             let (r1, r2) = angle_rays(*vertex, *first, *second, sector)?;
             let cross = r1.x * r2.y - r1.y * r2.x;
             let dot = r1.x * r2.x + r1.y * r2.y;
-            Some(DimensionValue::Angle(Angle::from_radians(
-                cross.abs().atan2(dot),
-            )))
+            Some(DimensionValue::Angle(Angle::from_radians(libm::atan2(
+                cross.abs(),
+                dot,
+            ))))
         }
         _ => None,
     }

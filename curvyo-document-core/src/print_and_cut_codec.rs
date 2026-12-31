@@ -11,6 +11,7 @@
 //! Absent means no measure. A register that does not read this way is `Unreadable`: the group
 //! says so with empty rows and the next measure write replaces it; the file still opens.
 
+use crate::plain_map::plain_map;
 use std::collections::{BTreeMap, HashMap};
 
 use loro::{LoroMap, LoroValue, ValueOrContainer};
@@ -151,7 +152,7 @@ pub(crate) fn write_register(meta: &LoroMap, measures: &PrintAndCutMeasures) {
         })
         .collect();
     let mut value: HashMap<String, LoroValue> = HashMap::from([
-        (MARKS.to_owned(), LoroValue::from(marks)),
+        (MARKS.to_owned(), plain_map(marks)),
         (TOLERANCE.to_owned(), LoroValue::I64(measures.tolerance_um)),
     ]);
     if let Some(reset) = measures.reset {
@@ -164,6 +165,5 @@ pub(crate) fn write_register(meta: &LoroMap, measures: &PrintAndCutMeasures) {
     }
     // invariant: inserting a plain map value under a known key on an attached map cannot fail.
     #[allow(clippy::unwrap_used)]
-    meta.insert(KEY_PRINT_AND_CUT, LoroValue::from(value))
-        .unwrap();
+    meta.insert(KEY_PRINT_AND_CUT, plain_map(value)).unwrap();
 }

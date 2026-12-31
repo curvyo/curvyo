@@ -143,7 +143,7 @@ fn s5_c8_the_embroidery_crate_holds_no_writer() {
 }
 
 /// S5-C10: no new crate dependency beyond the formats crate itself in the two moved-from crates,
-/// and the formats crate's own dependencies are serde and thiserror.
+/// and the formats crate's own dependencies are libm (ADR vtqk: every float function), serde and thiserror.
 #[test]
 fn s5_c10_dependencies_are_the_formats_crate_only() {
     let lock = std::fs::read_to_string(root().join("Cargo.lock")).unwrap();
@@ -153,7 +153,7 @@ fn s5_c10_dependencies_are_the_formats_crate_only() {
         .unwrap();
     for dep in block.lines().filter(|l| l.starts_with(" \"")) {
         assert!(
-            ["serde", "thiserror"].iter().any(|d| dep
+            ["libm", "serde", "thiserror"].iter().any(|d| dep
                 .trim()
                 .trim_matches(|c| c == '"' || c == ',')
                 .starts_with(d)),

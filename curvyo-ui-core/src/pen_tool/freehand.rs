@@ -1,4 +1,5 @@
 //! Simplifies a freehand sample chain within an explicit distance tolerance.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Length, NewAnchor, Point};
 
@@ -11,7 +12,7 @@ fn distance(point: Point, start: Point, end: Point) -> f64 {
     } else {
         0.0
     };
-    (point.x - (start.x + t * dx)).hypot(point.y - (start.y + t * dy))
+    libm::hypot(point.x - (start.x + t * dx), point.y - (start.y + t * dy))
 }
 
 pub(super) fn simplify(nodes: &mut Vec<NewAnchor>, tolerance: Length) {

@@ -779,7 +779,9 @@ fn s4b_c09_a_hold_or_alarm_report_ends_the_pattern_and_no_jog_line_follows() {
         r.machine.grbl.lock().unwrap().receive(b"~");
         std::thread::sleep(Duration::from_millis(600));
         let p = r.machine.pos();
-        let moved = ((p[0] - stands[0]).powi(2) + (p[1] - stands[1]).powi(2)).sqrt();
+        let moved = ((p[0] - stands[0]) * (p[0] - stands[0])
+            + (p[1] - stands[1]) * (p[1] - stands[1]))
+            .sqrt();
         if moved >= 1.0 {
             failures.push(format!(
                 "{how}: pending motion ran on, {moved} mm; 0x85 sent: {}, moving at the end: {}",

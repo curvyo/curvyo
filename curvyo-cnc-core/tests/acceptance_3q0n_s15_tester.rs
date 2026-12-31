@@ -78,7 +78,7 @@ fn seg_dist(p: P, a: P, b: P) -> f64 {
     } else {
         0.0
     };
-    (p[0] - a[0] - t * dx).hypot(p[1] - a[1] - t * dy)
+    libm::hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
 }
 
 /// Distance from `p` to a convex polygon (any winding): 0 inside.
@@ -124,11 +124,11 @@ fn samples(leg: &PathLeg) -> Vec<[f64; 3]> {
     let mut out = Vec::new();
     if let Some(arc) = leg.arc {
         let c = arc.centre;
-        let r = (a[0] - c[0]).hypot(a[1] - c[1]);
-        let a0 = (a[1] - c[1]).atan2(a[0] - c[0]);
-        let a1 = (b[1] - c[1]).atan2(b[0] - c[0]);
+        let r = libm::hypot(a[0] - c[0], a[1] - c[1]);
+        let a0 = libm::atan2(a[1] - c[1], a[0] - c[0]);
+        let a1 = libm::atan2(b[1] - c[1], b[0] - c[0]);
         let tau = std::f64::consts::TAU;
-        let same = (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-9;
+        let same = libm::hypot(a[0] - b[0], a[1] - b[1]) < 1e-9;
         let raw = if arc.clockwise { a0 - a1 } else { a1 - a0 };
         let sweep = if same { tau } else { raw.rem_euclid(tau) };
         let n = ((r * sweep).max(dz) / 0.1).ceil().clamp(1.0, 40000.0) as usize;
@@ -140,13 +140,13 @@ fn samples(leg: &PathLeg) -> Vec<[f64; 3]> {
                 a0 + sweep * t
             };
             out.push([
-                c[0] + r * ang.cos(),
-                c[1] + r * ang.sin(),
+                c[0] + r * libm::cos(ang),
+                c[1] + r * libm::sin(ang),
                 a[2] + (b[2] - a[2]) * t,
             ]);
         }
     } else {
-        let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+        let len = libm::hypot(b[0] - a[0], b[1] - a[1]);
         let n = (len.max(dz) / 0.1).ceil().clamp(1.0, 40000.0) as usize;
         for k in 0..=n {
             let t = k as f64 / n as f64;
@@ -201,7 +201,7 @@ fn oracle(leg: &PathLeg, poly: &[P], top: Top, side: f64) -> Verdict {
 // ---------------------------------------------------------------- layouts
 
 fn rect_poly(c: P, w: f64, h: f64, ang: f64) -> Vec<P> {
-    let (s, co) = ang.sin_cos();
+    let (s, co) = libm::sincos(ang);
     [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
         .iter()
         .map(|(sx, sy)| {
@@ -230,11 +230,11 @@ fn kind(rng: &mut Rng) -> CrossKind {
 
 fn arc_leg(c: P, r: f64, a0: f64, sweep: f64, cw: bool, z: (f64, f64)) -> PathLeg {
     let a1 = if cw { a0 - sweep } else { a0 + sweep };
-    let from = [c[0] + r * a0.cos(), c[1] + r * a0.sin()];
+    let from = [c[0] + r * libm::cos(a0), c[1] + r * libm::sin(a0)];
     let to = if sweep >= std::f64::consts::TAU - 1e-12 {
         from
     } else {
-        [c[0] + r * a1.cos(), c[1] + r * a1.sin()]
+        [c[0] + r * libm::cos(a1), c[1] + r * libm::sin(a1)]
     };
     PathLeg {
         from: xyz(from[0], from[1], z.0),
@@ -280,7 +280,10 @@ fn gen_leg(rng: &mut Rng, poly: &[P], side: f64, top: Top) -> PathLeg {
             // graze a corner
             let c = poly[rng.n(4)];
             let phi = rng.r(0.0, std::f64::consts::TAU);
-            let (d, nrm) = ([phi.cos(), phi.sin()], [-phi.sin(), phi.cos()]);
+            let (d, nrm) = (
+                [libm::cos(phi), libm::sin(phi)],
+                [-libm::sin(phi), libm::cos(phi)],
+            );
             let off = offs(rng) * rng.pick(&[-1.0, 1.0]);
             let l = rng.r(2.0, 30.0);
             let m = [c[0] + nrm[0] * off, c[1] + nrm[1] * off];
@@ -294,7 +297,7 @@ fn gen_leg(rng: &mut Rng, poly: &[P], side: f64, top: Top) -> PathLeg {
             // run along an edge
             let i = rng.n(4);
             let (a, b) = (poly[i], poly[(i + 1) % 4]);
-            let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+            let len = libm::hypot(b[0] - a[0], b[1] - a[1]);
             let e = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
             let nrm = [e[1], -e[0]];
             let o = offs(rng);
@@ -317,7 +320,7 @@ fn gen_leg(rng: &mut Rng, poly: &[P], side: f64, top: Top) -> PathLeg {
             // end exactly on the grown edge (outwards of an edge midpoint)
             let i = rng.n(4);
             let (a, b) = (poly[i], poly[(i + 1) % 4]);
-            let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+            let len = libm::hypot(b[0] - a[0], b[1] - a[1]);
             let nrm = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len];
             let o = offs(rng);
             let mid = [f64::midpoint(a[0], b[0]), f64::midpoint(a[1], b[1])];
@@ -371,7 +374,7 @@ fn gen_leg(rng: &mut Rng, poly: &[P], side: f64, top: Top) -> PathLeg {
             // tiny arc at the boundary
             let i = rng.n(4);
             let (a, b) = (poly[i], poly[(i + 1) % 4]);
-            let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+            let len = libm::hypot(b[0] - a[0], b[1] - a[1]);
             let nrm = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len];
             let t = rng.f();
             let o = offs(rng);
@@ -387,7 +390,7 @@ fn gen_leg(rng: &mut Rng, poly: &[P], side: f64, top: Top) -> PathLeg {
         }
         _ => {
             // a short arc around the polygon's centre: the chord misses, the bulge may enter
-            let half_diag = (poly[0][0] - centre[0]).hypot(poly[0][1] - centre[1]);
+            let half_diag = libm::hypot(poly[0][0] - centre[0], poly[0][1] - centre[1]);
             let r = half_diag + side + rng.r(-0.5, 3.0);
             let (a0, sweep, cw) = (
                 rng.r(0.0, std::f64::consts::TAU),
@@ -971,13 +974,13 @@ fn random_job(rng: &mut Rng) -> CncJob {
             let q = [rng.r(5.0, 120.0), rng.r(5.0, 120.0)];
             if rng.chance(0.3) {
                 let (cx, cy) = (rng.r(5.0, 120.0), rng.r(5.0, 120.0));
-                let r = (at[0] - cx).hypot(at[1] - cy).max(1.0);
-                let a0 = (at[1] - cy).atan2(at[0] - cx);
+                let r = libm::hypot(at[0] - cx, at[1] - cy).max(1.0);
+                let a0 = libm::atan2(at[1] - cy, at[0] - cx);
                 let cw = rng.chance(0.5);
                 let a1 = if cw { a0 - 1.2 } else { a0 + 1.2 };
                 let to = [
-                    ((cx + r * a1.cos()) * 1000.0).round() / 1000.0,
-                    ((cy + r * a1.sin()) * 1000.0).round() / 1000.0,
+                    ((cx + r * libm::cos(a1)) * 1000.0).round() / 1000.0,
+                    ((cy + r * libm::sin(a1)) * 1000.0).round() / 1000.0,
                     -1.0,
                 ];
                 let mut m = mv(MoveKind::Cut, to);
@@ -1085,7 +1088,7 @@ fn s15_c7_c8_every_rapid_written_stays_above_the_fixtures_in_every_dialect() {
                     b[2] <= max_before.max(z_top) + 1e-6,
                     "seed {seed} {format:?}: a raise above the Z travel: {b:?}"
                 );
-                if (a[0] - b[0]).hypot(a[1] - b[1]) <= 0.01 {
+                if libm::hypot(a[0] - b[0], a[1] - b[1]) <= 0.01 {
                     continue;
                 }
                 for (ko, poly) in keeps.iter().zip(keeps.iter().map(|k| &k.footprint)) {

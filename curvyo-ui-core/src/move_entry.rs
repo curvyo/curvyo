@@ -8,6 +8,7 @@
 //! exists once, here. The DOM chip only holds the text, the caret and the focus
 //! (`adrs.md`, decision 3). Absolute positions are measured from the active page's origin corner,
 //! positive into the page (`specs/0090-grid` criterion 19).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Document, NodeId, ObjectSnapshot, Page, Point, Vec2};
 
@@ -780,7 +781,7 @@ mod tests {
         let id = rect(&document, 0.0, 0.0, 20.0, 10.0);
         let turned = document.object(id).expect("exists").rotated(
             Point::new(10.0, 5.0),
-            Angle::from_radians(30.0_f64.to_radians()),
+            Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
         );
         document.rotate_object(&turned).expect("rotates");
         let entry = fresh_entry_of(&document, id);

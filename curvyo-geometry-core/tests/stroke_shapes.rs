@@ -68,7 +68,7 @@ fn circle(r: f64) -> Ideal {
 
 fn ellipse(a: f64, b: f64) -> Ideal {
     dense(
-        |t| Point::new(a * (TAU * t).cos(), b * (TAU * t).sin()),
+        |t| Point::new(a * libm::cos(TAU * t), b * libm::sin(TAU * t)),
         2000,
         true,
     )
@@ -78,7 +78,7 @@ fn regular(n: usize, r: f64) -> Ideal {
     let vertices: Vec<Point> = (0..n)
         .map(|k| {
             let a = -PI / 2.0 + TAU * k as f64 / n as f64;
-            Point::new(r * a.cos(), r * a.sin())
+            Point::new(r * libm::cos(a), r * libm::sin(a))
         })
         .collect();
     ring_of(&vertices)
@@ -89,7 +89,7 @@ fn star(r: f64, ratio: f64) -> Ideal {
         .map(|k| {
             let a = -PI / 2.0 + PI * f64::from(k) / 5.0;
             let rr = if k % 2 == 0 { r } else { r * ratio };
-            Point::new(rr * a.cos(), rr * a.sin())
+            Point::new(rr * libm::cos(a), rr * libm::sin(a))
         })
         .collect();
     ring_of(&vertices)
@@ -105,9 +105,9 @@ fn rect(w: f64, h: f64) -> Ideal {
 }
 
 fn arc(r: f64, degrees: f64) -> Ideal {
-    let sweep = degrees.to_radians();
+    let sweep = degrees * (core::f64::consts::PI / 180.0);
     dense(
-        |t| Point::new(r * (sweep * t).cos(), r * (sweep * t).sin()),
+        |t| Point::new(r * libm::cos(sweep * t), r * libm::sin(sweep * t)),
         1000,
         false,
     )
@@ -121,10 +121,10 @@ fn line(length: f64) -> Ideal {
 fn superellipse(a: f64, b: f64, p: f64) -> Ideal {
     dense(
         |t| {
-            let (s, c) = (TAU * t).sin_cos();
+            let (s, c) = libm::sincos(TAU * t);
             Point::new(
-                a * c.signum() * c.abs().powf(2.0 / p),
-                b * s.signum() * s.abs().powf(2.0 / p),
+                a * c.signum() * libm::pow(c.abs(), 2.0 / p),
+                b * s.signum() * libm::pow(s.abs(), 2.0 / p),
             )
         },
         2000,
@@ -173,7 +173,7 @@ fn longer_side(points: &[Point]) -> f64 {
 /// The tips of a hand drawing `ideal` as `draw` says, one about every 0.7 mm.
 fn drawn(ideal: &Ideal, draw: Draw) -> Vec<Point> {
     let scale = draw.size / longer_side(&ideal.points);
-    let (sin, cos) = draw.rotation.sin_cos();
+    let (sin, cos) = libm::sincos(draw.rotation);
     let mut pts: Vec<Point> = ideal
         .points
         .iter()
@@ -190,7 +190,7 @@ fn drawn(ideal: &Ideal, draw: Draw) -> Vec<Point> {
     let segments = if ideal.closed { n } else { n - 1 };
     for i in 0..segments {
         let (a, b) = (pts[i], pts[(i + 1) % n]);
-        cumulative.push(cumulative[i] + (b.x - a.x).hypot(b.y - a.y));
+        cumulative.push(cumulative[i] + libm::hypot(b.x - a.x, b.y - a.y));
     }
     let total = cumulative[segments];
     let at = |s: f64| {
@@ -230,7 +230,7 @@ fn drawn(ideal: &Ideal, draw: Draw) -> Vec<Point> {
             let s = s0 + length * i as f64 / count as f64;
             let (point, normal) = at(s);
             let wobble = draw.jitter
-                * (0.7 * (TAU * s / l1 + p1).sin() + 0.3 * (TAU * s / l2 + p2).sin())
+                * (0.7 * libm::sin(TAU * s / l1 + p1) + 0.3 * libm::sin(TAU * s / l2 + p2))
                 + 0.05 * (random.next() - 0.5);
             Point::new(point.x + wobble * normal.0, point.y + wobble * normal.1)
         })
@@ -278,8 +278,8 @@ fn bean() -> Ideal {
     dense(
         |t| {
             let a = TAU * t;
-            let r = 30.0 * (1.0 + 0.35 * (2.0 * a).cos() - 0.25 * a.sin());
-            Point::new(r * a.cos() * 1.3, r * a.sin())
+            let r = 30.0 * (1.0 + 0.35 * libm::cos(2.0 * a) - 0.25 * libm::sin(a));
+            Point::new(r * libm::cos(a) * 1.3, r * libm::sin(a))
         },
         2000,
         true,
@@ -292,7 +292,7 @@ fn letter_d() -> Ideal {
         .collect();
     points.extend((0..=600).map(|i| {
         let a = -PI / 2.0 + PI * f64::from(i) / 600.0;
-        Point::new(35.0 * a.cos(), 30.0 + 30.0 * a.sin())
+        Point::new(35.0 * libm::cos(a), 30.0 + 30.0 * libm::sin(a))
     }));
     Ideal {
         points,
@@ -305,11 +305,11 @@ fn lemon() -> Ideal {
     let mut points = Vec::new();
     for i in 0..500 {
         let a = -0.9 + 1.8 * f64::from(i) / 500.0;
-        points.push(Point::new(50.0 * a.sin(), 50.0 * a.cos() - 30.0));
+        points.push(Point::new(50.0 * libm::sin(a), 50.0 * libm::cos(a) - 30.0));
     }
     for i in 0..500 {
         let a = 0.9 - 1.8 * f64::from(i) / 500.0;
-        points.push(Point::new(50.0 * a.sin(), -50.0 * a.cos() + 30.0));
+        points.push(Point::new(50.0 * libm::sin(a), -50.0 * libm::cos(a) + 30.0));
     }
     Ideal {
         points,
@@ -323,7 +323,7 @@ fn letter_s() -> Ideal {
             let a = PI * 1.5 * (1.0 - 2.0 * t);
             let (cy, sign) = if t < 0.5 { (-15.0, 1.0) } else { (15.0, -1.0) };
             let local = if t < 0.5 { a } else { -a };
-            Point::new(15.0 * local.cos() * sign, cy + 15.0 * local.sin())
+            Point::new(15.0 * libm::cos(local) * sign, cy + 15.0 * libm::sin(local))
         },
         1000,
         false,
@@ -335,7 +335,7 @@ fn spiral(turns: f64) -> Ideal {
         |t| {
             let a = TAU * turns * t;
             let r = 3.0 + 40.0 * t;
-            Point::new(r * a.cos(), r * a.sin())
+            Point::new(r * libm::cos(a), r * libm::sin(a))
         },
         3000,
         false,
@@ -368,8 +368,8 @@ fn wobbly_circle(r: f64, share: f64) -> Vec<Point> {
     (0..=720)
         .map(|i| {
             let a = TAU * f64::from(i) / 720.0;
-            let rr = r * (1.0 + share * (5.0 * a).sin());
-            Point::new(100.0 + rr * a.cos(), 100.0 + rr * a.sin())
+            let rr = r * (1.0 + share * libm::sin(5.0 * a));
+            Point::new(100.0 + rr * libm::cos(a), 100.0 + rr * libm::sin(a))
         })
         .collect()
 }
@@ -415,7 +415,7 @@ fn criterion_7_near_squares_and_near_circles_snap() {
     // 3 degrees off the axis is put on it, 10 degrees is kept.
     let turned = |degrees: f64| {
         let draw = Draw {
-            rotation: f64::to_radians(degrees),
+            rotation: (degrees * (core::f64::consts::PI / 180.0)),
             ..Draw::clean(100.0)
         };
         recognise_stroke(&drawn(&rect(100.0, 60.0), draw))
@@ -427,7 +427,7 @@ fn criterion_7_near_squares_and_near_circles_snap() {
     let Some(DrawnShape::Rect { rotation, .. }) = turned(10.0) else {
         panic!()
     };
-    assert!((rotation.as_radians().to_degrees() - 10.0).abs() < 1.0);
+    assert!((rotation.as_radians() * (180.0 / core::f64::consts::PI) - 10.0).abs() < 1.0);
     let Some(DrawnShape::Line { from, to }) = recognise_stroke(&drawn(
         &line(80.0),
         Draw {
@@ -463,7 +463,9 @@ fn criterion_8_a_rough_rectangle_lies_on_its_box() {
         assert!((centre.x - 100.0).abs() < 2.0 && (centre.y - 100.0).abs() < 2.0);
         assert!((width.as_mm() - 100.0).abs() < 2.0, "{width:?}");
         assert!((height.as_mm() - 60.0).abs() < 2.0, "{height:?}");
-        assert!((got.as_radians() - rotation).abs().to_degrees() < angle_tolerance);
+        assert!(
+            (got.as_radians() - rotation).abs() * (180.0 / core::f64::consts::PI) < angle_tolerance
+        );
     }
     let Some(DrawnShape::Ellipse { centre, rx, ry, .. }) = recognise_stroke(&drawn(
         &ellipse(50.0, 30.0),
@@ -552,7 +554,10 @@ fn squiggle() -> Ideal {
     dense(
         |t| {
             let a = TAU * 2.0 * t;
-            Point::new(60.0 * t + 8.0 * a.sin(), -12.0 * (0.5 - 0.5 * a.cos()))
+            Point::new(
+                60.0 * t + 8.0 * libm::sin(a),
+                -12.0 * (0.5 - 0.5 * libm::cos(a)),
+            )
         },
         1500,
         false,
@@ -561,7 +566,7 @@ fn squiggle() -> Ideal {
 
 fn wavy_line() -> Ideal {
     dense(
-        |t| Point::new(100.0 * t, 6.0 * (TAU * 3.0 * t).sin()),
+        |t| Point::new(100.0 * t, 6.0 * libm::sin(TAU * 3.0 * t)),
         1500,
         false,
     )
@@ -572,8 +577,14 @@ fn heart() -> Ideal {
         |t| {
             let a = TAU * t;
             Point::new(
-                16.0 * a.sin().powi(3),
-                -(13.0 * a.cos() - 5.0 * (2.0 * a).cos() - 2.0 * (3.0 * a).cos() - (4.0 * a).cos()),
+                16.0 * {
+                    let v = libm::sin(a);
+                    v * v * v
+                },
+                -(13.0 * libm::cos(a)
+                    - 5.0 * libm::cos(2.0 * a)
+                    - 2.0 * libm::cos(3.0 * a)
+                    - libm::cos(4.0 * a)),
             )
         },
         2000,
@@ -585,7 +596,7 @@ fn pentagram() -> Ideal {
     let vertices: Vec<Point> = (0..5)
         .map(|k| {
             let a = -PI / 2.0 + TAU * 2.0 * f64::from(k) / 5.0;
-            Point::new(40.0 * a.cos(), 40.0 * a.sin())
+            Point::new(40.0 * libm::cos(a), 40.0 * libm::sin(a))
         })
         .collect();
     ring_of(&vertices)

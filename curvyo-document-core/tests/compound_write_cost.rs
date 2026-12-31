@@ -31,7 +31,7 @@ fn outlines(count: usize, per_outline: usize) -> Vec<(Vec<NewAnchor>, bool)> {
                     let angle = if o % 2 == 1 { -angle } else { angle };
                     NewAnchor::corner(
                         AnchorId::new(9, (o * per_outline + k) as u64),
-                        Point::new(radius * angle.cos(), radius * angle.sin()),
+                        Point::new(radius * libm::cos(angle), radius * libm::sin(angle)),
                     )
                 })
                 .collect();

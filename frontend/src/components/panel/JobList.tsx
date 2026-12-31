@@ -250,6 +250,7 @@ export function JobList({
       const d = dragging.current;
       if (d === null) return;
       if (!d.moved) {
+        // oxlint-disable-next-line no-restricted-properties -- a pointer distance against a pixel threshold, nothing is stored
         const decision = dragDecision(d.type, d.held ? HOLD_MS : 0, Math.hypot(e.clientX - d.x, e.clientY - d.y));
         if (decision === "cancel") return end(null, false);
         if (decision === "wait") return;

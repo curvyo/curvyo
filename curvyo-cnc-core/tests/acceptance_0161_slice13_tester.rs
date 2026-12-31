@@ -113,7 +113,7 @@ fn path_points(j: &CncJob) -> Vec<(f64, f64)> {
     for m in &chorded {
         let to = (m.to.x(), m.to.y());
         if let Some(a) = from.filter(|_| m.kind == MoveKind::Cut || m.kind == MoveKind::Plunge) {
-            let len = (to.0 - a.0).hypot(to.1 - a.1);
+            let len = libm::hypot(to.0 - a.0, to.1 - a.1);
             let n = (len / 0.1).ceil().max(1.0) as usize;
             for k in 1..=n {
                 let t = k as f64 / n as f64;
@@ -146,7 +146,7 @@ fn assert_gouge_free(
     for &p in &pts {
         worst_wall = worst_wall.min(wall_distance(p, walls) - (r + leave));
         for &(c, rad) in islands {
-            let d = (p.0 - c.0).hypot(p.1 - c.1) - (rad + r + leave);
+            let d = libm::hypot(p.0 - c.0, p.1 - c.1) - (rad + r + leave);
             worst_island = worst_island.min(d);
         }
     }
@@ -292,7 +292,7 @@ fn c147_offset_grows_the_island_for_plus_and_shrinks_it_for_minus() {
         let j = job(&op);
         path_points(&j)
             .iter()
-            .map(|p| (p.0 - centre.0).hypot(p.1 - centre.1))
+            .map(|p| libm::hypot(p.0 - centre.0, p.1 - centre.1))
             .fold(f64::INFINITY, f64::min)
     };
     let plus = nearest("1");

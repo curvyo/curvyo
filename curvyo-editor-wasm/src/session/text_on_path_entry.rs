@@ -17,7 +17,7 @@ impl Session {
         if entry.kind() != curvyo_ui_core::EntryKind::Angle {
             return None;
         }
-        let shown = entry.object().orientation().as_radians().to_degrees();
+        let shown = entry.object().orientation().as_radians() * (180.0 / core::f64::consts::PI);
         let text = self.sole_text_on_path()?;
         if text.id != entry.object().id() {
             return None;

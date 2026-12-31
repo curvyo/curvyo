@@ -426,7 +426,7 @@ fn dist_seg(p: Point, a: (f64, f64), b: (f64, f64)) -> f64 {
         (((p.x - a.0) * dx + (p.y - a.1) * dy) / len2).clamp(0.0, 1.0)
     };
     let (cx, cy) = (a.0 + t * dx, a.1 + t * dy);
-    ((p.x - cx).powi(2) + (p.y - cy).powi(2)).sqrt()
+    ((p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy)).sqrt()
 }
 
 /// Distance from `p` to the boundary of the rounded rectangle with the given
@@ -447,15 +447,15 @@ fn dist_boundary(p: Point, b: RectBounds, e: [f64; 4]) -> f64 {
     ];
     for (cx, cy, sx, sy, r) in arcs {
         if r <= 0.0 {
-            d = d.min(((p.x - cx).powi(2) + (p.y - cy).powi(2)).sqrt());
+            d = d.min(((p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy)).sqrt());
             continue;
         }
         let (vx, vy) = (p.x - cx, p.y - cy);
         if vx * sx >= 0.0 && vy * sy >= 0.0 {
-            d = d.min((vx.hypot(vy) - r).abs());
+            d = d.min((libm::hypot(vx, vy) - r).abs());
         }
         for end in [(cx + sx * r, cy), (cx, cy + sy * r)] {
-            d = d.min(((p.x - end.0).powi(2) + (p.y - end.1).powi(2)).sqrt());
+            d = d.min(((p.x - end.0) * (p.x - end.0) + (p.y - end.1) * (p.y - end.1)).sqrt());
         }
     }
     d
@@ -488,7 +488,7 @@ fn boundary_samples(b: RectBounds, e: [f64; 4], n: usize) -> Vec<Point> {
         }
         for k in 0..=n {
             let a = std::f64::consts::FRAC_PI_2 * k as f64 / n as f64;
-            v.push(pt(cx + sx * r * a.cos(), cy + sy * r * a.sin()));
+            v.push(pt(cx + sx * r * libm::cos(a), cy + sy * r * libm::sin(a)));
         }
     }
     v
@@ -669,7 +669,7 @@ fn ac16_arc_deviation_is_inside_one_tenth_of_a_percent() {
                 + 3.0 * u * u * t * p1.y
                 + 3.0 * u * t * t * p2.y
                 + t * t * t * p3.y;
-            let d = (x - centre.x).hypot(y - centre.y);
+            let d = libm::hypot(x - centre.x, y - centre.y);
             assert!((d - r).abs() <= 1e-3 * r, "r {r} t {t} d {d}");
         }
     }
@@ -757,6 +757,7 @@ fn ac16_outline_of_a_shape_goes_through_the_same_function() {
 // Raw-file helpers
 // ---------------------------------------------------------------------
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn zip_with(manifest_version: u32, loro_bytes: &[u8], json: &[u8]) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": manifest_version,

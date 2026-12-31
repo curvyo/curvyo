@@ -16,6 +16,12 @@ path = "tests/all.rs"
 name = "adjust_goldens"
 path = "tests/adjust_goldens.rs"
 
+# The raster goldens, a second time on their own so the wasm build can run them in Node (the file
+# is also a module of `all`, where `ramp_page` and `options` are shared).
+[[test]]
+name = "raster_goldens"
+path = "tests/raster_goldens_wasm.rs"
+
 [lints]
 workspace = true
 

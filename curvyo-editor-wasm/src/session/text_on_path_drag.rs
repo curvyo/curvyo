@@ -143,7 +143,7 @@ impl Session {
                 let centre = text.on_path.as_ref()?.curve.as_ref()?.ellipse?.centre;
                 let v = centre.vector_to(point);
                 DragKind::Rotate {
-                    from: v.y.atan2(v.x),
+                    from: libm::atan2(v.y, v.x),
                 }
             } else {
                 DragKind::Size {
@@ -216,7 +216,8 @@ impl Session {
             DragKind::Rotate { from } => {
                 if let Some(ellipse) = ellipse {
                     let v = ellipse.centre.vector_to(point);
-                    let mut degrees = (v.y.atan2(v.x) - from).to_degrees();
+                    let mut degrees =
+                        (libm::atan2(v.y, v.x) - from) * (180.0 / core::f64::consts::PI);
                     if self.held.ctrl {
                         degrees = (degrees / 22.5).round() * 22.5;
                     }

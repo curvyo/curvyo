@@ -58,7 +58,10 @@ fn path_at(document: &Document, k: usize, nodes: u64, anchor: &mut u64) -> NodeI
             let angle = n as f64 / nodes as f64 * std::f64::consts::TAU;
             NewAnchor::corner(
                 AnchorId::new(1, *anchor),
-                Point::new(x + 10.0 + 8.0 * angle.cos(), y + 10.0 + 8.0 * angle.sin()),
+                Point::new(
+                    x + 10.0 + 8.0 * libm::cos(angle),
+                    y + 10.0 + 8.0 * libm::sin(angle),
+                ),
             )
         })
         .collect();

@@ -22,6 +22,7 @@ export interface RingMap {
 export function pairTurn(then: [[number, number], [number, number]], now: [[number, number], [number, number]]): { cos: number; sin: number; shift: [number, number] } | null {
   const a: [number, number] = [then[1][0] - then[0][0], then[1][1] - then[0][1]];
   const b: [number, number] = [now[1][0] - now[0][0], now[1][1] - now[0][1]];
+  // oxlint-disable-next-line no-restricted-properties -- the size of a drawn ring, nothing is stored
   const norm = Math.hypot(a[0], a[1]) * Math.hypot(b[0], b[1]);
   if (norm === 0) return null;
   const map = pairMap(then, now);

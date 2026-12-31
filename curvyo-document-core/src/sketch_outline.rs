@@ -72,7 +72,7 @@ pub(crate) fn outline_scaled(
                         .first()
                         .zip(current.anchors.last())
                         .is_some_and(|(a, b)| {
-                            (a.point.x - b.point.x).hypot(a.point.y - b.point.y) <= 1e-9
+                            libm::hypot(a.point.x - b.point.x, a.point.y - b.point.y) <= 1e-9
                         })
                     && let Some(last) = current.anchors.pop()
                 {
@@ -101,7 +101,7 @@ pub(crate) fn outline_scaled(
         curve_kind: crate::CurveKind::Bezier,
         spiro_transform: None,
         width_points: Vec::new(),
-        rotation: Angle::from_radians(placement.b.atan2(placement.a)),
+        rotation: Angle::from_radians(libm::atan2(placement.b, placement.a)),
         paint_runs: Vec::new(),
         series_extent: None,
     }

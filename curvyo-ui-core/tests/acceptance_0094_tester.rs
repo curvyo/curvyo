@@ -9,7 +9,6 @@
 //!
 //! M1 and M2 are drawn at their own 1000 x 1000 px over 100 x 100 mm; the variants for text,
 //! shapes, Multicolour and the property test use 160 to 400 px to stay fast in debug.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -173,7 +172,7 @@ fn convex_distance(poly: &[Point], p: Point) -> f64 {
         let a = poly[i];
         let b = poly[(i + 1) % poly.len()];
         let (dx, dy) = (b.x - a.x, b.y - a.y);
-        let len = dx.hypot(dy);
+        let len = libm::hypot(dx, dy);
         // Outward normal.
         let (nx, ny) = if ccw { (dy, -dx) } else { (-dy, dx) };
         let d = ((p.x - a.x) * nx + (p.y - a.y) * ny) / len;
@@ -306,7 +305,10 @@ fn ocr_lines(n: u32) -> Vec<OcrLine> {
 /// 30 degrees, 60 mm wide, skewed in x by 0.2, offset by (20, 30) mm.
 fn skew_map(n: u32) -> [f64; 6] {
     let s = 60.0 / f64::from(n);
-    let (c, si) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+    let (c, si) = (
+        libm::cos(30f64 * (core::f64::consts::PI / 180.0)),
+        libm::sin(30f64 * (core::f64::consts::PI / 180.0)),
+    );
     [
         c * s,
         si * s,
@@ -591,7 +593,7 @@ fn circle(cx: f64, cy: f64, r: f64, ccw: bool) -> Vec<Point> {
     (0..256)
         .map(|i| {
             let t = f64::from(i) / 256.0 * std::f64::consts::TAU * if ccw { 1.0 } else { -1.0 };
-            Point::new(cx + r * t.cos(), cy + r * t.sin())
+            Point::new(cx + r * libm::cos(t), cy + r * libm::sin(t))
         })
         .collect()
 }
@@ -640,7 +642,7 @@ fn c5_a_ring_mask_leaves_its_hole_untraced() {
         "the disc within the ring is"
     );
     for p in nodes(&paths) {
-        let r = (p.x - 25.0).hypot(p.y - 50.0);
+        let r = libm::hypot(p.x - 25.0, p.y - 50.0);
         assert!(
             (6.0 - EDGE_MM..=20.0 + EDGE_MM).contains(&r),
             "node {p:?} at radius {r} lies off the ring"
@@ -949,7 +951,10 @@ fn c8_case(map: [f64; 6]) {
 #[test]
 fn c8_rotated_30_degrees_and_60_mm_wide() {
     let s = 60.0 / f64::from(N);
-    let (c, si) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+    let (c, si) = (
+        libm::cos(30f64 * (core::f64::consts::PI / 180.0)),
+        libm::sin(30f64 * (core::f64::consts::PI / 180.0)),
+    );
     c8_case([c * s, si * s, -si * s, c * s, 20.0, 30.0]);
 }
 
@@ -1211,7 +1216,7 @@ fn shapes_sheet(n: u32) -> Vec<u8> {
     for y in 0..n {
         for x in 0..n {
             let (u, v) = ((f64::from(x) + 0.5) * s, (f64::from(y) + 0.5) * s);
-            let ink = (u - 25.0).hypot(v - 25.0) <= 10.0
+            let ink = libm::hypot(u - 25.0, v - 25.0) <= 10.0
                 || ((65.0..=85.0).contains(&u) && (65.0..=85.0).contains(&v))
                 || ((35.0..=60.0).contains(&u) && (45.0..=55.0).contains(&v));
             let c = if ink { 0 } else { 255 };
@@ -1387,9 +1392,9 @@ fn a_mask_edge_across_a_ring_keeps_its_hole() {
     for y in 0..n {
         for x in 0..n {
             let (u, v) = ((f64::from(x) + 0.5) * s, (f64::from(y) + 0.5) * s);
-            let r = (u - 50.0).hypot(v - 50.0);
+            let r = libm::hypot(u - 50.0, v - 50.0);
             // A ring (r 20..30) and an "O" (ellipse ring) at the bottom left.
-            let o = ((u - 20.0) / 10.0).hypot((v - 85.0) / 12.0);
+            let o = libm::hypot((u - 20.0) / 10.0, (v - 85.0) / 12.0);
             let ink = (20.0..=30.0).contains(&r) || (0.6..=1.0).contains(&o);
             let c = if ink { 0 } else { 255 };
             rgba.extend([c, c, c, 255]);
@@ -1652,7 +1657,7 @@ fn a_ring_cut_only_on_its_outer_outline_keeps_its_hole() {
     for y in 0..n {
         for x in 0..n {
             let (u, v) = ((f64::from(x) + 0.5) * s, (f64::from(y) + 0.5) * s);
-            let r = (u - 50.0).hypot(v - 50.0);
+            let r = libm::hypot(u - 50.0, v - 50.0);
             let c = if (15.0..=35.0).contains(&r) { 0 } else { 255 };
             rgba.extend([c, c, c, 255]);
         }

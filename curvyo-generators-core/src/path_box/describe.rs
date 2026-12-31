@@ -52,7 +52,7 @@ pub(crate) fn describe(plan: &Plan, count: usize) -> (Vec<Warning>, Vec<Mark>, V
     let mut warnings = Vec::new();
     let mut marks = Vec::new();
     for (k, vertex) in plan.built.corners.iter().enumerate() {
-        let sharp = vertex.turn.abs() > f64::to_radians(150.0);
+        let sharp = vertex.turn.abs() > (150.0 * (core::f64::consts::PI / 180.0));
         if sharp {
             let (before, after) = ((k + count - 1) % count, k);
             let mut w = warning(
@@ -63,7 +63,9 @@ pub(crate) fn describe(plan: &Plan, count: usize) -> (Vec<Warning>, Vec<Mark>, V
                 ],
             );
             w.value = Some(curvyo_extension_core::ParamValue::Angle(
-                curvyo_extension_core::Degrees(180.0 - vertex.turn.abs().to_degrees()),
+                curvyo_extension_core::Degrees(
+                    180.0 - vertex.turn.abs() * (180.0 / core::f64::consts::PI),
+                ),
             ));
             warnings.push(w);
         }

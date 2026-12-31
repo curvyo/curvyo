@@ -177,7 +177,7 @@ impl Document {
             && (m.b + m.c).abs() < RIGID_EPS
             && (m.a.mul_add(m.d, -(m.b * m.c)) - 1.0).abs() < 1e-9;
         if linear_rigid {
-            let angle = Angle::from_radians(m.b.atan2(m.a));
+            let angle = Angle::from_radians(libm::atan2(m.b, m.a));
             let turned = object.rotated(Point::new(0.0, 0.0), angle);
             return turned.translated(Vec2::new(m.e, m.f));
         }

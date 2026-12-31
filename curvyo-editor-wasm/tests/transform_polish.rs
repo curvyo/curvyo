@@ -628,10 +628,10 @@ fn the_multi_selection_example_moves_every_object_by_one_offset() {
         rx: Length::from_mm(5.0),
         ry: Length::from_mm(5.0),
     });
-    let object = document
-        .object(turned)
-        .unwrap()
-        .rotated(pt(10.0, 5.0), Angle::from_radians(30.0_f64.to_radians()));
+    let object = document.object(turned).unwrap().rotated(
+        pt(10.0, 5.0),
+        Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
+    );
     document.rotate_object(&object).unwrap();
     let mut session = session_of(&document);
     // The rectangle's turned outline passes through (10, -4.3) at its top.

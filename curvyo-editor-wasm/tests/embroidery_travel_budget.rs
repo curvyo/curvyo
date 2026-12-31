@@ -19,7 +19,7 @@ fn gon(c: Point, r: f64, n: usize) -> Vec<Point> {
         .rev()
         .map(|k| {
             let a = k as f64 * TAU / n as f64;
-            Point::new(c.x + r * a.cos(), c.y + r * a.sin())
+            Point::new(c.x + r * libm::cos(a), c.y + r * libm::sin(a))
         })
         .collect()
 }

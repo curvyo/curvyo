@@ -107,14 +107,14 @@ fn cubic(c1: Pt, c2: Pt, to: Pt) -> Cubic {
 /// An ellipse of semi-axes `rx`, `ry` as `segments` cubics, CCW from (rx, 0) (as `0149`).
 fn ellipse_cubics(rx: f64, ry: f64, segments: usize) -> ClosedPath {
     let theta = TAU / segments as f64;
-    let k = 4.0 / 3.0 * (theta / 4.0).tan();
+    let k = 4.0 / 3.0 * libm::tan(theta / 4.0);
     let point = |i: usize| {
         let a = (i % segments) as f64 * theta;
-        (rx * a.cos(), ry * a.sin())
+        (rx * libm::cos(a), ry * libm::sin(a))
     };
     let tangent = |i: usize| {
         let a = (i % segments) as f64 * theta;
-        (-rx * a.sin(), ry * a.cos())
+        (-rx * libm::sin(a), ry * libm::cos(a))
     };
     let curves = (0..segments)
         .map(|i| {
@@ -204,7 +204,7 @@ fn ngon(n: u32, radius: f64) -> ClosedPath {
     let pts: Vec<Pt> = (0..n)
         .map(|i| {
             let a = (f64::from(i) + 0.5) * TAU / f64::from(n) - std::f64::consts::FRAC_PI_2;
-            (radius * a.cos(), radius * a.sin())
+            (radius * libm::cos(a), radius * libm::sin(a))
         })
         .collect();
     ClosedPath {
@@ -427,7 +427,7 @@ fn expected_strip_length(w: f64, d: f64, r: f64, t_w: f64, t_p: f64, windows: us
         return neutral;
     }
     let l = 2.0 * t_p + 2.0 * t_w;
-    let theta = 2.0 * (l / (2.0 * r)).asin();
+    let theta = 2.0 * libm::asin(l / (2.0 * r));
     let per_window = r * theta - l;
     neutral - f64::from(u32::try_from(windows).unwrap()) * per_window
 }
@@ -616,7 +616,7 @@ fn seg_point_distance(p: Pt, a: Pt, b: Pt) -> f64 {
     } else {
         (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0)
     };
-    (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+    libm::hypot(p.0 - a.0 - t * dx, p.1 - a.1 - t * dy)
 }
 
 fn orient(p: Pt, q: Pt, r: Pt) -> f64 {
@@ -650,7 +650,7 @@ fn closest_contours(strip: &Strip) -> f64 {
             let (a, b) = (boxes[i], boxes[j]);
             let dx = (a.0 - b.2).max(b.0 - a.2).max(0.0);
             let dy = (a.1 - b.3).max(b.1 - a.3).max(0.0);
-            if dx.hypot(dy) > 1.0 {
+            if libm::hypot(dx, dy) > 1.0 {
                 continue;
             }
             for &(a0, a1) in &segments[i] {
@@ -669,7 +669,7 @@ fn closest_contours(strip: &Strip) -> f64 {
                     );
                     let dx = (sa.0 - sb.2).max(sb.0 - sa.2).max(0.0);
                     let dy = (sa.1 - sb.3).max(sb.1 - sa.3).max(0.0);
-                    if dx.hypot(dy) > 1.0 {
+                    if libm::hypot(dx, dy) > 1.0 {
                         continue;
                     }
                     best = best.min(segments_distance(a0, a1, b0, b1));
@@ -930,11 +930,6 @@ fn criterion_5_default_rounded_box_curved_top_coffin_and_20_gon_are_byte_identic
         ("path_box_default.txt", &coffin),
         ("path_box_20gon.txt", &gon),
     ] {
-        // The 20-gon's corners come from the system's `sin` and `cos`, which differ from Linux in
-        // the last digit on macOS; the other three inputs are exact.
-        if cfg!(target_os = "macos") && name == "path_box_20gon.txt" {
-            continue;
-        }
         assert_eq!(
             dump(generated),
             golden_text(name),

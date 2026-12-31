@@ -1,6 +1,5 @@
 //! The dash pattern fitted to an outline's corners (`specs/0180-dash-corners` criteria 2 to 10):
 //! pure functions of the outline and the pattern, checked on their arc-length spans.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -285,8 +285,8 @@ fn rot(c: f64, s: f64, w: [f64; 2]) -> [f64; 2] {
 fn fit(p: [[f64; 2]; 2], q: [[f64; 2]; 2]) -> Oracle {
     let a = [p[1][0] - p[0][0], p[1][1] - p[0][1]];
     let b = [q[1][0] - q[0][0], q[1][1] - q[0][1]];
-    let la = a[0].hypot(a[1]);
-    let lb = b[0].hypot(b[1]);
+    let la = libm::hypot(a[0], a[1]);
+    let lb = libm::hypot(b[0], b[1]);
     let c = (a[0] * b[0] + a[1] * b[1]) / (la * lb);
     let s = (a[0] * b[1] - a[1] * b[0]) / (la * lb);
     let rm = rot(c, s, mid(p));
@@ -562,8 +562,8 @@ fn x0k2_s6_c31_a_turn_of_150_degrees_is_accepted_and_maps_the_entry() {
 fn x0k2_s6_c31_a_tiny_turn_of_half_a_degree_is_accepted() {
     let mut m = with_points(&plain());
     run_and_stop(&mut m, 43);
-    let q0 = 0.5_f64.to_radians();
-    let q = [[0.0, 0.0], [20.0 * q0.cos(), 20.0 * q0.sin()]];
+    let q0 = 0.5_f64 * (core::f64::consts::PI / 180.0);
+    let q = [[0.0, 0.0], [20.0 * libm::cos(q0), 20.0 * libm::sin(q0)]];
     let out = start_with_confirms(&mut m, q);
     assert!(refusal(&out).is_none(), "{:?}", out.messages);
     assert!(start_at(&out).is_some());

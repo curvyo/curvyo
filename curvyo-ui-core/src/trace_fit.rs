@@ -486,7 +486,7 @@ mod tests {
         let base = fit_one("Hamburg", upright.clone(), true);
         assert_eq!(base.texts.len(), 1, "{base:?}");
         for degrees in [180.0_f64, 90.0, -90.0] {
-            let turn = Affine::rotate(degrees.to_radians());
+            let turn = kurbo::Affine::rotate(degrees * (core::f64::consts::PI / 180.0));
             let outlines = upright.iter().map(|p| turn * p.clone()).collect();
             let direction = (turn * kurbo::Point::new(1.0, 0.0)).to_vec2();
             let result = fit_along("Hamburg", outlines, true, direction);
@@ -494,7 +494,7 @@ mod tests {
             let (a, b) = (&base.texts[0].run, &result.texts[0].run);
             assert_eq!((&b.text, &b.guessed), (&a.text, &a.guessed), "{degrees}");
             let m = b.placement.as_coeffs();
-            let got = m[1].atan2(m[0]).to_degrees();
+            let got = libm::atan2(m[1], m[0]) * (180.0 / core::f64::consts::PI);
             assert!(
                 ((got - degrees + 540.0) % 360.0 - 180.0).abs() < 0.5,
                 "{degrees}: {got}"

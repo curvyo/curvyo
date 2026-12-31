@@ -395,6 +395,7 @@ mod tests {
     }
 
     /// A copy whose manifest names an unknown `required` feature, with or without `since`.
+    #[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
     fn copy_needing(since: Option<&str>) -> Vec<u8> {
         use std::io::{Cursor, Read, Write};
         let good = pack_recovery(&Document::new(1), "0.1.0").unwrap();

@@ -2,7 +2,6 @@
 //! (0, 0), (60, 0), (0, 100) mm on M1, `curvyo-ui-core/tests/support_0094`) stored in the image's
 //! unit square, made into the worker's mask by `part_region` and traced as the worker traces it;
 //! a lasso that crosses itself paints by non-zero winding, deterministically.
-
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::cast_precision_loss)]
 
 #[path = "support_0094/mod.rs"]
@@ -142,7 +141,7 @@ fn side_distance(a: Point, b: Point, p: Point) -> f64 {
     } else {
         1.0
     };
-    sign * cross(p) / dx.hypot(dy)
+    sign * cross(p) / libm::hypot(dx, dy)
 }
 
 /// Criterion 10: with L1 Inside every node lies inside L1 (at most 0.01 mm out), the disc is cut

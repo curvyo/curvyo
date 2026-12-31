@@ -123,22 +123,32 @@ struct FlankGrid {
 
 fn flank_grid(module: f64, teeth: u32, pressure_angle_deg: f64, outer_radius: f64) -> FlankGrid {
     const N: usize = 40_000;
-    let alpha = pressure_angle_deg.to_radians();
+    let alpha = pressure_angle_deg * (core::f64::consts::PI / 180.0);
     let pitch_radius = module * f64::from(teeth) / 2.0;
-    let base_radius = pitch_radius * alpha.cos();
-    let psi_pitch = alpha.tan() - alpha;
+    let base_radius = pitch_radius * libm::cos(alpha);
+    let psi_pitch = libm::tan(alpha) - alpha;
     let half_tooth = PI / (2.0 * f64::from(teeth));
-    let t_max = (((outer_radius + module) / base_radius).powi(2) - 1.0).sqrt();
+    let t_max = (((outer_radius + module) / base_radius) * ((outer_radius + module) / base_radius)
+        - 1.0)
+        .sqrt();
     let mut right = Vec::with_capacity(N + 1);
     let mut left = Vec::with_capacity(N + 1);
     for i in 0..=N {
         let t = t_max * f64::from(u32::try_from(i).unwrap()) / f64::from(u32::try_from(N).unwrap());
-        let psi = t - t.atan();
+        let psi = t - libm::atan(t);
         let radius = base_radius * (1.0 + t * t).sqrt();
         let phi_right = -half_tooth - psi_pitch + psi;
         let phi_left = half_tooth + psi_pitch - psi;
-        right.push((radius, radius * phi_right.cos(), radius * phi_right.sin()));
-        left.push((radius, radius * phi_left.cos(), radius * phi_left.sin()));
+        right.push((
+            radius,
+            radius * libm::cos(phi_right),
+            radius * libm::sin(phi_right),
+        ));
+        left.push((
+            radius,
+            radius * libm::cos(phi_left),
+            radius * libm::sin(phi_left),
+        ));
     }
     FlankGrid { right, left, teeth }
 }
@@ -148,20 +158,20 @@ fn flank_grid(module: f64, teeth: u32, pressure_angle_deg: f64, outer_radius: f6
 /// grid is 40 000 steps, and a point within 0.01 mm of the curve has its nearest grid point within
 /// the search window.
 fn distance_to_involute(grid: &FlankGrid, x: f64, y: f64, phase: f64) -> f64 {
-    let rho = x.hypot(y);
+    let rho = libm::hypot(x, y);
     let step = 2.0 * PI / f64::from(grid.teeth);
-    let raw = y.atan2(x) - phase;
+    let raw = libm::atan2(y, x) - phase;
     let theta = raw - step * (raw / step).round();
     let mut best = f64::INFINITY;
     for shift in [-1.0, 0.0, 1.0] {
         let phi = theta + shift * step;
-        let (px, py) = (rho * phi.cos(), rho * phi.sin());
+        let (px, py) = (rho * libm::cos(phi), rho * libm::sin(phi));
         for flank in [&grid.right, &grid.left] {
             let index = flank.partition_point(|entry| entry.0 < rho);
             let from = index.saturating_sub(400);
             let to = (index + 400).min(flank.len());
             for &(_, cx, cy) in &flank[from..to] {
-                let d = (cx - px).hypot(cy - py);
+                let d = libm::hypot(cx - px, cy - py);
                 if d < best {
                     best = d;
                 }
@@ -173,13 +183,13 @@ fn distance_to_involute(grid: &FlankGrid, x: f64, y: f64, phase: f64) -> f64 {
 
 fn check_involute_band(generated: &Generated, module: f64, teeth: u32, pressure_angle: f64) {
     let pitch_radius = module * f64::from(teeth) / 2.0;
-    let base_radius = pitch_radius * pressure_angle.to_radians().cos();
+    let base_radius = pitch_radius * libm::cos(pressure_angle * (core::f64::consts::PI / 180.0));
     let grid = flank_grid(module, teeth, pressure_angle, pitch_radius + module);
     let mut band: Vec<(f64, f64)> = Vec::new();
     for part in &generated.parts {
         for path in &part.paths {
             for (x, y) in sample_outline(path) {
-                let rho = x.hypot(y);
+                let rho = libm::hypot(x, y);
                 // Only the flank band: the root and tip arcs and the bore sit outside it.
                 if rho <= (pitch_radius - 0.9 * module).max(base_radius)
                     || rho >= pitch_radius + 0.9 * module

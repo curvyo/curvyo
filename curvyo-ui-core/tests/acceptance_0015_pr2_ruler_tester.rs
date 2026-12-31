@@ -32,7 +32,7 @@ fn view_at(percent: f64, ox: f64, oy: f64) -> ViewTransform {
 fn zoom_sweep() -> Vec<f64> {
     let n = 200;
     (0..=n)
-        .map(|i| 2.0 * (8000.0_f64 / 2.0).powf(f64::from(i) / f64::from(n)))
+        .map(|i| 2.0 * libm::pow(8000.0_f64 / 2.0, f64::from(i) / f64::from(n)))
         .collect()
 }
 
@@ -153,15 +153,15 @@ fn ac5_step_is_smallest_125_at_least_40px_without_labels() {
                 let l = ruler_layout(view, axis, 900.0, unit, 0.0, 0.0);
                 let px_per_unit = view.scale() * mm_per(unit);
                 assert!([1, 2, 5].contains(&l.mantissa), "{unit:?} {pct}");
-                let step = f64::from(l.mantissa) * 10f64.powi(l.exponent);
+                let step = f64::from(l.mantissa) * libm::pow(10f64, f64::from(l.exponent));
                 assert!((l.major_px - step * px_per_unit).abs() < 1e-6 * l.major_px.max(1.0));
                 assert!(l.major_px >= 40.0 - 1e-9, "{unit:?} {pct}: {}", l.major_px);
                 assert!(l.major_px < 100.0 + 1e-9, "{unit:?} {pct}: {}", l.major_px);
                 // minimality: the next smaller 1-2-5 step is under 40 px
                 let smaller = match l.mantissa {
-                    1 => 5.0 * 10f64.powi(l.exponent - 1),
-                    2 => 1.0 * 10f64.powi(l.exponent),
-                    _ => 2.0 * 10f64.powi(l.exponent),
+                    1 => 5.0 * libm::pow(10f64, f64::from(l.exponent - 1)),
+                    2 => 1.0 * libm::pow(10f64, f64::from(l.exponent)),
+                    _ => 2.0 * libm::pow(10f64, f64::from(l.exponent)),
                 };
                 assert!(
                     smaller * px_per_unit < 40.0 + 1e-9,

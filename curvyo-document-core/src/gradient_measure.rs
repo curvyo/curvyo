@@ -32,7 +32,7 @@ impl GradientGeometry {
         };
         let (s, e) = (frame_point(frame, start), frame_point(frame, end));
         let (dx, dy) = (e.x - s.x, e.y - s.y);
-        (dx != 0.0 || dy != 0.0).then(|| Angle::from_radians((-dy).atan2(dx)).normalized())
+        (dx != 0.0 || dy != 0.0).then(|| Angle::from_radians(libm::atan2(-dy, dx)).normalized())
     }
 
     /// The Linear line turned to `angle` about its midpoint, its length kept (criterion 4);
@@ -43,11 +43,11 @@ impl GradientGeometry {
             return self;
         };
         let (s, e) = (frame_point(frame, start), frame_point(frame, end));
-        let half = ((e.x - s.x).hypot(e.y - s.y)) / 2.0;
+        let half = (libm::hypot(e.x - s.x, e.y - s.y)) / 2.0;
         if half.is_nan() || half <= 0.0 || !angle.as_radians().is_finite() {
             return self;
         }
-        let (sin, cos) = angle.as_radians().sin_cos();
+        let (sin, cos) = libm::sincos(angle.as_radians());
         let (mx, my) = (f64::midpoint(s.x, e.x), f64::midpoint(s.y, e.y));
         let (ux, uy) = (cos * half, -sin * half);
         match (
@@ -66,7 +66,7 @@ impl GradientGeometry {
             return None;
         };
         let (c, r) = (frame_point(frame, centre), frame_point(frame, radius));
-        Some(Length::from_mm((r.x - c.x).hypot(r.y - c.y)))
+        Some(Length::from_mm(libm::hypot(r.x - c.x, r.y - c.y)))
     }
 
     /// The Radial radius handle moved along its direction to `radius` from the centre (to the
@@ -88,7 +88,7 @@ impl GradientGeometry {
         }
         let (c, h) = (frame_point(frame, centre), frame_point(frame, handle));
         let (dx, dy) = (h.x - c.x, h.y - c.y);
-        let length = dx.hypot(dy);
+        let length = libm::hypot(dx, dy);
         let (ux, uy) = if length > 0.0 {
             (dx / length, dy / length)
         } else {
@@ -113,7 +113,7 @@ mod tests {
     }
 
     fn degrees(angle: Angle) -> f64 {
-        angle.as_radians().to_degrees()
+        angle.as_radians() * (180.0 / core::f64::consts::PI)
     }
 
     #[test]

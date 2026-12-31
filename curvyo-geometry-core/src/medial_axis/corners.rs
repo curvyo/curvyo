@@ -1,6 +1,7 @@
 //! The ends of the axis a V-bit carves along (`specs/0161-cnc-output` criterion 52, `adrs.md`
 //! CN18): every run to a corner of the outline is kept up to the first sample whose disc reaches
 //! within the tolerance of the corner, so a spur whose junction's disc already reaches it goes.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use super::Region;
 use super::graph::{Graph, NodeKind};
@@ -32,7 +33,7 @@ fn split_point(from: Point64, to: Point64) -> Option<Point64> {
         (to.y - from.y) as f64,
         SPLIT_UNITS as f64,
     );
-    let length = dx.hypot(dy);
+    let length = libm::hypot(dx, dy);
     if length < 3.0 * piece {
         return None;
     }
@@ -51,7 +52,7 @@ fn convex(before: Point64, corner: Point64, after: Point64) -> bool {
         (after.x - corner.x) as f64,
         (after.y - corner.y) as f64,
     );
-    ax * by - ay * bx > CORNER_TURN_SIN * ax.hypot(ay) * bx.hypot(by)
+    ax * by - ay * bx > CORNER_TURN_SIN * libm::hypot(ax, ay) * libm::hypot(bx, by)
 }
 
 fn split_ring(ring: &Path64) -> Path64 {

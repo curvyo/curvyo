@@ -323,7 +323,7 @@ fn a_ring_read_as_o_is_decided_before_the_one_trace() {
     let mut rgba = Vec::new();
     for y in 0..200 {
         for x in 0..200 {
-            let r = (f64::from(x) + 0.5 - 100.0).hypot(f64::from(y) + 0.5 - 100.0);
+            let r = libm::hypot(f64::from(x) + 0.5 - 100.0, f64::from(y) + 0.5 - 100.0);
             let g = if r < 60.0 && r > 20.0 { 0 } else { 255 };
             rgba.extend([g, g, g, 255]);
         }
@@ -474,7 +474,7 @@ fn the_rotated_line_is_one_turned_text_and_runs_repeat() {
     assert_eq!(first.texts.len(), 1, "{first:?}");
     assert_eq!(first.texts[0].0, "Tilted 15");
     let m = first.texts[0].3;
-    let degrees = m[1].atan2(m[0]).to_degrees();
+    let degrees = libm::atan2(m[1], m[0]) * (180.0 / core::f64::consts::PI);
     assert!((degrees + 15.0).abs() <= 1.0, "{degrees}");
     let second = run(&model, "rotated.png");
     assert_eq!(

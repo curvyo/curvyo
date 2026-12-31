@@ -3,6 +3,7 @@
 //!
 //! The targets are the lines a layout draws at full opacity and their intersections, of the shown
 //! grid of the page drawn on top under the moving point. Each probe point costs O(1).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Page, Point, Vec2};
 
@@ -189,7 +190,7 @@ pub fn snap_to_grid(
             .flatten();
         let mut features = Vec::with_capacity(3);
         if let (Some(u), Some(v)) = (u, v)
-            && (u - probe.u).hypot(v - probe.v) <= settings.capture + EPS_MM
+            && libm::hypot(u - probe.u, v - probe.v) <= settings.capture + EPS_MM
         {
             features.push((0, GridFeature::Intersection { u, v }));
         }

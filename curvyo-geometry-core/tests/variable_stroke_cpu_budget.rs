@@ -142,8 +142,8 @@ fn a_two_hundred_node_freehand_path_fits_the_budget() {
     let anchors: Vec<Triple> = (0..200)
         .map(|i| {
             let x = 1.5 * f64::from(i);
-            let y = 12.0 * (x / 9.0).sin() + 1.5 * (x / 7.0).cos();
-            let handle = Vec2::new(0.5, 0.6 * (x / 9.0).cos());
+            let y = 12.0 * libm::sin(x / 9.0) + 1.5 * libm::cos(x / 7.0);
+            let handle = Vec2::new(0.5, 0.6 * libm::cos(x / 9.0));
             (Point::new(x, y), Vec2::new(-handle.x, -handle.y), handle)
         })
         .collect();

@@ -199,10 +199,10 @@ fn spiral(nodes: usize) -> Vec<Triple> {
         let t = k as f64 / half as f64 * 8.0 * std::f64::consts::TAU;
         let r = 10.0 + 4.0 * t / std::f64::consts::TAU + offset;
         #[allow(clippy::cast_precision_loss)]
-        let noise = 0.05 * ((k as f64 * 12.9898).sin() * 43_758.545).fract();
+        let noise = 0.05 * (libm::sin(k as f64 * 12.9898) * 43_758.545).fract();
         let r = r + noise;
         (
-            Point::new(200.0 + r * t.cos(), 200.0 + r * t.sin()),
+            Point::new(200.0 + r * libm::cos(t), 200.0 + r * libm::sin(t)),
             Vec2::ZERO,
             Vec2::ZERO,
         )

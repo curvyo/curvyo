@@ -1,6 +1,7 @@
 //! The typed geometry of a click-to-create placement: the shape that a size, an angle and the
 //! kept direction give from point A (`specs/0052-click-to-create-shapes/` criteria 16 to 19,
 //! `adrs.md` decisions 1 and 2).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Angle, CornerRadii, EllipseFrame, Length, Point, RectBounds, Shape, StarFrame,
@@ -58,7 +59,7 @@ impl BoxAtA {
             -half_w
         };
         let dy = if self.direction.down { half_h } else { -half_h };
-        let (sin, cos) = angle.as_radians().sin_cos();
+        let (sin, cos) = libm::sincos(angle.as_radians());
         Point::new(
             self.a.x + dx * cos - dy * sin,
             self.a.y + dx * sin + dy * cos,
@@ -115,7 +116,7 @@ mod tests {
     const TOL: f64 = 1e-9;
 
     fn degrees(value: f64) -> Angle {
-        Angle::from_radians(value.to_radians())
+        Angle::from_radians(value * (core::f64::consts::PI / 180.0))
     }
 
     fn box_at(a: Point, pointer: Point, w: f64, h: f64, centred: bool) -> BoxAtA {
@@ -240,8 +241,8 @@ mod tests {
         for (angle, x, y) in [(0.0, 125.0, 100.0), (-90.0, 100.0, 75.0)] {
             let frame = placed_star_frame(a, r, degrees(angle));
             let vertex = Point::new(
-                a.x + r.as_mm() * frame.angle.as_radians().cos(),
-                a.y + r.as_mm() * frame.angle.as_radians().sin(),
+                a.x + r.as_mm() * libm::cos(frame.angle.as_radians()),
+                a.y + r.as_mm() * libm::sin(frame.angle.as_radians()),
             );
             assert!((vertex.x - x).abs() < TOL && (vertex.y - y).abs() < TOL);
         }

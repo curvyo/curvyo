@@ -153,7 +153,7 @@ impl Ring {
                 let next = self.vertices[(i + 1) % n];
                 let a = here - prev;
                 let b = next - here;
-                (a.x * b.y - a.y * b.x).atan2(a.x * b.x + a.y * b.y)
+                libm::atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y)
             })
             .collect();
         let sign = turns.iter().sum::<f64>().signum();
@@ -227,7 +227,7 @@ fn polygon_vertices(radius: f64, angle0: f64, point_count: PointCount) -> Vec<Ve
     (0..point_count.get())
         .map(|k| {
             let theta = angle0 + step * f64::from(k);
-            Vec2::new(radius * theta.cos(), radius * theta.sin())
+            Vec2::new(radius * libm::cos(theta), radius * libm::sin(theta))
         })
         .collect()
 }
@@ -245,13 +245,13 @@ fn star_vertices(
     for k in 0..point_count.get() {
         let outer_theta = angle0 + step * f64::from(k);
         vertices.push(Vec2::new(
-            radius * outer_theta.cos(),
-            radius * outer_theta.sin(),
+            radius * libm::cos(outer_theta),
+            radius * libm::sin(outer_theta),
         ));
         let inner_theta = outer_theta + step / 2.0;
         vertices.push(Vec2::new(
-            inner * inner_theta.cos(),
-            inner * inner_theta.sin(),
+            inner * libm::cos(inner_theta),
+            inner * libm::sin(inner_theta),
         ));
     }
     vertices
@@ -317,8 +317,8 @@ pub fn ring_bounds(shape: &Shape) -> Option<(Point, Point)> {
                 continue;
             }
             let bulge = side.normal.scaled(k.signum());
-            let radius = side.c / (2.0 * theta.sin());
-            let center = side.middle - bulge.scaled(radius * theta.cos());
+            let radius = side.c / (2.0 * libm::sin(theta));
+            let center = side.middle - bulge.scaled(radius * libm::cos(theta));
             for (dx, dy) in [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)] {
                 let p = center + Vec2::new(dx * radius, dy * radius);
                 // On the arc: on the bulging side of the chord.
@@ -363,8 +363,8 @@ pub fn ring_extent(shape: &Shape) -> f64 {
             continue;
         }
         let bulge = side.normal.scaled(k.get().signum());
-        let radius = side.c / (2.0 * theta.sin());
-        let center = side.middle - bulge.scaled(radius * theta.cos());
+        let radius = side.c / (2.0 * libm::sin(theta));
+        let center = side.middle - bulge.scaled(radius * libm::cos(theta));
         let away = center.length();
         if away <= f64::EPSILON {
             extent = extent.max(radius);
@@ -390,7 +390,7 @@ pub fn curve_handle_position(shape: &Shape) -> Option<Point> {
     let ring = Ring::of(shape, false)?;
     let k = effective_curve(shape)?.get();
     let side = ring.side(ring.vertices.len() - 1);
-    let sagitta = side.c / 2.0 * (k * ring.full_angle() / 2.0).tan();
+    let sagitta = side.c / 2.0 * libm::tan(k * ring.full_angle() / 2.0);
     Some(ring.place(side.middle + side.normal.scaled(sagitta)))
 }
 
@@ -414,7 +414,7 @@ pub fn curve_from_position(shape: &Shape, local: Point) -> Option<f64> {
     let unit = Vec2::new(offset.x / sx, offset.y / sy);
     let from_middle = unit - side.middle;
     let t = from_middle.x * side.normal.x + from_middle.y * side.normal.y;
-    let k = 2.0 * (2.0 * t / side.c).atan() / ring.full_angle();
+    let k = 2.0 * libm::atan(2.0 * t / side.c) / ring.full_angle();
     k.is_finite().then_some(k)
 }
 
@@ -441,7 +441,8 @@ pub(crate) fn ring_outline(ring: &Ring, k: f64, piece: f64) -> Vec<OutlineAnchor
     let mut anchors: Vec<OutlineAnchor> = Vec::with_capacity(2 * n);
     for (i, side) in pieces.iter().enumerate() {
         let angle = interior[i] + 2.0 * k * phi;
-        let smooth = (angle - std::f64::consts::PI).abs() <= 0.01_f64.to_radians();
+        let smooth =
+            (angle - std::f64::consts::PI).abs() <= 0.01_f64 * (core::f64::consts::PI / 180.0);
         let previous = &pieces[(i + n - 1) % n];
         // invariant: every side has at least one piece.
         #[allow(clippy::unwrap_used)]
@@ -485,15 +486,15 @@ fn side_cubics(side: Side, sign: f64, theta: f64, piece: f64) -> Vec<[Vec2; 4]> 
         return vec![arc_cubic(side.v, side.w, theta, bulge)];
     }
     // The arc's circle: radius c / (2 sin θ), centre behind the chord's middle.
-    let radius = side.c / (2.0 * theta.sin());
-    let center = side.middle - bulge.scaled(radius * theta.cos());
+    let radius = side.c / (2.0 * libm::sin(theta));
+    let center = side.middle - bulge.scaled(radius * libm::cos(theta));
     let start = side.v - center;
     // The way round through the arc's apex, `center + bulge·radius`: the half turn θ from
     // `start` must land on it. Deciding by where the turn ends instead (`end` is reached
     // both ways at a half circle, θ = 90°) flipped a side inward and back between frames.
     let apex = bulge.scaled(radius);
     let half_turn = |sign: f64| {
-        let (sin, cos) = (sign * theta).sin_cos();
+        let (sin, cos) = libm::sincos(sign * theta);
         Vec2::new(start.x * cos - start.y * sin, start.x * sin + start.y * cos)
     };
     let turn = if (half_turn(1.0) - apex).length() <= (half_turn(-1.0) - apex).length() {
@@ -509,7 +510,7 @@ fn side_cubics(side: Side, sign: f64, theta: f64, piece: f64) -> Vec<[Vec2; 4]> 
                 return side.w;
             }
             #[allow(clippy::cast_precision_loss)]
-            let (sin, cos) = (turn * step * j as f64).sin_cos();
+            let (sin, cos) = libm::sincos(turn * step * j as f64);
             center + Vec2::new(start.x * cos - start.y * sin, start.x * sin + start.y * cos)
         })
         .collect();
@@ -545,8 +546,11 @@ fn arc_cubic(v: Vec2, w: Vec2, theta: f64, bulge: Vec2) -> [Vec2; 4] {
     let chord = w - v;
     let c = chord.length();
     let u = chord.scaled(1.0 / c);
-    let (sin, cos) = theta.sin_cos();
-    let length = c / 3.0 / (theta / 2.0).cos().powi(2);
+    let (sin, cos) = libm::sincos(theta);
+    let length = c / 3.0 / {
+        let v = libm::cos(theta / 2.0);
+        v * v
+    };
     let d = u.scaled(cos) + bulge.scaled(sin);
     let d_end = u.scaled(-cos) + bulge.scaled(sin);
     [v, v + d.scaled(length), w + d_end.scaled(length), w]
@@ -626,14 +630,14 @@ mod tests {
                 #[allow(clippy::cast_precision_loss)]
                 let t = s as f64 / per_segment as f64;
                 let mt = 1.0 - t;
-                let x = mt.powi(3) * p0.x
+                let x = (mt * mt * mt) * p0.x
                     + 3.0 * mt * mt * t * p1.x
                     + 3.0 * mt * t * t * p2.x
-                    + t.powi(3) * p3.x;
-                let y = mt.powi(3) * p0.y
+                    + (t * t * t) * p3.x;
+                let y = (mt * mt * mt) * p0.y
                     + 3.0 * mt * mt * t * p1.y
                     + 3.0 * mt * t * t * p2.y
-                    + t.powi(3) * p3.y;
+                    + (t * t * t) * p3.y;
                 points.push(Point::new(x, y));
             }
         }
@@ -730,7 +734,7 @@ mod tests {
             assert!((back - k).abs() < 1e-12, "{k} -> {back}");
             // criterion 23's formula directly
             let (u, v) = (at.x / 30.0, -at.y / 10.0);
-            let formula = ((u + v) - 1.0).atan() / 22.5_f64.to_radians();
+            let formula = libm::atan((u + v) - 1.0) / (22.5_f64 * (core::f64::consts::PI / 180.0));
             assert!((formula - k).abs() < 1e-12);
         }
         for shape in [polygon(6, 20.0, -0.4), star(5, 0.382, 20.0, 0.7)] {

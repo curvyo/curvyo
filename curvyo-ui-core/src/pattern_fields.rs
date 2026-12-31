@@ -1,5 +1,6 @@
 //! The value fields of the Pattern block (`specs/0071-pattern-fill` criterion 2, UX notes §5): each
 //! parameter's scale, rounding grid, text, typed range, and the style edit a value makes.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     GeneratorKind, Length, ParamKind, PatternFill, PatternGenerator, PatternParam, StyleEdit,
@@ -161,8 +162,8 @@ impl PatternField {
             0.0
         };
         let raw = match self.scale(kind) {
-            Scale::Length => LENGTH_MIN * LENGTH_BASE.powf(p),
-            Scale::Margin => MARGIN_MAX * (100.0_f64.powf(p) - 1.0) / 99.0,
+            Scale::Length => LENGTH_MIN * libm::pow(LENGTH_BASE, p),
+            Scale::Margin => MARGIN_MAX * (libm::pow(100.0_f64, p) - 1.0) / 99.0,
             Scale::Angle => -180.0 + 360.0 * p,
             Scale::Percent => 100.0 * p,
             Scale::Count => self.count_min(kind) + (50.0 - self.count_min(kind)) * p,
@@ -175,8 +176,10 @@ impl PatternField {
     #[must_use]
     pub fn position_of(self, kind: GeneratorKind, value: f64) -> f64 {
         let p = match self.scale(kind) {
-            Scale::Length => (value.max(LENGTH_MIN) / LENGTH_MIN).ln() / LENGTH_BASE.ln(),
-            Scale::Margin => (1.0 + value.max(0.0) * 99.0 / MARGIN_MAX).ln() / 100.0_f64.ln(),
+            Scale::Length => libm::log(value.max(LENGTH_MIN) / LENGTH_MIN) / libm::log(LENGTH_BASE),
+            Scale::Margin => {
+                libm::log(1.0 + value.max(0.0) * 99.0 / MARGIN_MAX) / libm::log(100.0_f64)
+            }
             Scale::Angle => (normalized_degrees(value) + 180.0) / 360.0,
             Scale::Percent => value / 100.0,
             Scale::Count => (value - self.count_min(kind)) / (50.0 - self.count_min(kind)),

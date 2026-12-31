@@ -113,7 +113,7 @@ fn hint_at(s: &mut Session, p: Point) -> String {
 fn zoom_to(s: &mut Session, percent: i64) {
     let current = s.zoom_percent() as f64;
     let factor = percent as f64 / current;
-    s.wheel(0.0, -400.0 * factor.log2(), 0.0, 0.0, false, true);
+    s.wheel(0.0, -400.0 * libm::log2(factor), 0.0, 0.0, false, true);
     assert!(
         (s.zoom_percent() - percent).abs() <= 1,
         "wanted {percent}%, got {}%",
@@ -237,11 +237,11 @@ fn a_selected_rect_outline_press_is_a_handle_or_a_move_at_every_zoom() {
         for p in edge_samples() {
             let nearest_px = handles
                 .iter()
-                .map(|h| (h.0 - p.x).hypot(h.1 - p.y) * scale)
+                .map(|h| libm::hypot(h.0 - p.x, h.1 - p.y) * scale)
                 .fold(f64::INFINITY, f64::min);
             let knob_px = knobs
                 .iter()
-                .map(|k| (k.0 - p.x).hypot(k.1 - p.y) * scale)
+                .map(|k| libm::hypot(k.0 - p.x, k.1 - p.y) * scale)
                 .fold(f64::INFINITY, f64::min);
             let hint = hint_at(&mut s, p);
             if knob_px < 11.0 && knob_px <= nearest_px - 0.5 {
@@ -298,7 +298,7 @@ fn a_selected_rect_moves_from_every_body_point_of_the_outline_at_every_zoom() {
         for p in edge_samples() {
             let nearest_px = handles
                 .iter()
-                .map(|h| (h.0 - p.x).hypot(h.1 - p.y) * scale)
+                .map(|h| libm::hypot(h.0 - p.x, h.1 - p.y) * scale)
                 .fold(f64::INFINITY, f64::min);
             if nearest_px <= 17.0 {
                 continue;
@@ -325,7 +325,7 @@ fn a_selected_rect_moves_from_every_body_point_of_the_outline_at_every_zoom() {
 // ---------------------------------------------------------------------
 
 fn rot(p: Point, c: Point, a: f64) -> Point {
-    let (sn, cs) = a.sin_cos();
+    let (sn, cs) = libm::sincos(a);
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     pt(c.x + dx * cs - dy * sn, c.y + dx * sn + dy * cs)
 }
@@ -387,7 +387,7 @@ fn small_objects_keep_all_nine_handles_reachable() {
         for size in [10.0, 12.0, 16.0, 20.0, 30.0, 40.0, 60.0] {
             for (w_px, h_px) in [(size, size), (size, size / 2.0), (size / 2.0, size)] {
                 for deg in [0.0_f64, 30.0, 90.0, -135.0] {
-                    let a = deg.to_radians();
+                    let a = deg * (core::f64::consts::PI / 180.0);
                     let (mut s, c, w, h, scale) = small_session(kind, w_px, h_px, a);
                     // Select via the (rotated) outline: the middle of the top
                     // edge for a rect (any outline point is within 4 px at
@@ -424,7 +424,7 @@ fn small_objects_keep_all_nine_handles_reachable() {
 fn rotate_and_resize_hit_areas_never_swallow_each_other_on_small_objects() {
     for size in [10.0, 14.0, 20.0, 30.0, 60.0] {
         for deg in [0.0_f64, 45.0, 90.0] {
-            let a = deg.to_radians();
+            let a = deg * (core::f64::consts::PI / 180.0);
             let (mut s, c, w, h, scale) = small_session(Kind::Rect, size, size, a);
             click(&mut s, rot(pt(c.x, c.y - h / 2.0), c, a));
             for (name, p) in handle_positions(c, w, h, a, scale) {
@@ -455,7 +455,7 @@ fn a_selected_small_rect_has_an_outline_point_that_moves_it() {
     let mut report = Vec::new();
     for size in [10.0, 12.0, 14.0, 16.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0] {
         for deg in [0.0_f64, 30.0, 90.0] {
-            let a = deg.to_radians();
+            let a = deg * (core::f64::consts::PI / 180.0);
             let (mut s, c, w, h, _scale) = small_session(Kind::Rect, size, size, a);
             click(&mut s, rot(pt(c.x, c.y - h / 2.0), c, a));
             // Search the outline for a body point (hint default).
@@ -493,7 +493,7 @@ fn a_selected_small_rect_has_an_outline_point_that_moves_it() {
 fn small_rotated_rect_resize_and_rotate_behave() {
     for size in [20.0, 40.0, 60.0] {
         for deg in [0.0_f64, 30.0, 90.0] {
-            let a = deg.to_radians();
+            let a = deg * (core::f64::consts::PI / 180.0);
             // Resize SE by dragging 20 px further along the local axes.
             let (mut s, c, w, h, scale) = small_session(Kind::Rect, size, size, a);
             click(&mut s, rot(pt(c.x, c.y - h / 2.0), c, a));
@@ -518,7 +518,7 @@ fn small_rotated_rect_resize_and_rotate_behave() {
             );
             let nw_after = rot(pt(bounds.origin.x, bounds.origin.y), new_c, a);
             assert!(
-                (nw_after.x - nw_before.x).hypot(nw_after.y - nw_before.y) < 1e-6,
+                libm::hypot(nw_after.x - nw_before.x, nw_after.y - nw_before.y) < 1e-6,
                 "{size}px {deg}deg: NW corner moved {nw_before:?} -> {nw_after:?}"
             );
             assert!(
@@ -532,13 +532,14 @@ fn small_rotated_rect_resize_and_rotate_behave() {
             let before = prim(&s);
             let diagonal = 32.0 / scale / std::f64::consts::SQRT_2;
             let handle = rot(pt(c.x + w / 2.0 + diagonal, c.y - h / 2.0 - diagonal), c, a);
-            let to = rot(handle, c, 20.0_f64.to_radians());
+            let to = rot(handle, c, 20.0_f64 * (core::f64::consts::PI / 180.0));
             drag(&mut s, handle, to);
             let after = prim(&s);
             assert_eq!(after.shape, before.shape, "frame untouched {size} {deg}");
             assert_eq!(after.style.stroke.width, before.style.stroke.width);
             let _ = w;
-            let expect = Angle::from_radians(a + 20.0_f64.to_radians()).normalized();
+            let expect =
+                Angle::from_radians(a + 20.0_f64 * (core::f64::consts::PI / 180.0)).normalized();
             assert!(
                 (after.rotation.as_radians() - expect.as_radians()).abs() < 1e-9,
                 "{size} {deg}: rotation {} vs {}",

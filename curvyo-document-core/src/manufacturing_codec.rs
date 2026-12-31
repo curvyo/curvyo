@@ -1,6 +1,7 @@
 //! The stored shape of manufacturings (ADR 0033 §1, §2, §7): the registers of the manufacturing,
 //! placement and fixture nodes, how they are read, and the open-file check.
 
+use crate::plain_map::plain_map;
 use std::collections::HashMap;
 
 use loro::{LoroDoc, LoroMap, LoroTree, LoroValue, TreeID, ValueOrContainer};
@@ -189,8 +190,7 @@ pub(crate) fn write_placement_link(meta: &LoroMap, link: &PlacementLink) {
     ]);
     // invariant: inserting a plain map value under a known key on an attached map cannot fail.
     #[allow(clippy::unwrap_used)]
-    meta.insert(KEY_PLACEMENT_LINK, LoroValue::from(value))
-        .unwrap();
+    meta.insert(KEY_PLACEMENT_LINK, plain_map(value)).unwrap();
 }
 
 /// The placement link, `None` when missing or not `{page string, six finite numbers within
@@ -250,7 +250,7 @@ pub(crate) fn write_plain_map(
         .collect();
     // invariant: inserting a plain map value under a known key on an attached map cannot fail.
     #[allow(clippy::unwrap_used)]
-    meta.insert(key, LoroValue::from(value)).unwrap();
+    meta.insert(key, plain_map(value)).unwrap();
 }
 
 /// A plain Loro value as JSON; `None` for a container, binary or non-finite number.
@@ -289,11 +289,9 @@ pub(crate) fn loro_of(value: &serde_json::Value) -> LoroValue {
         serde_json::Value::Array(items) => {
             LoroValue::from(items.iter().map(loro_of).collect::<Vec<_>>())
         }
-        serde_json::Value::Object(map) => LoroValue::from(
-            map.iter()
-                .map(|(key, value)| (key.clone(), loro_of(value)))
-                .collect::<HashMap<_, _>>(),
-        ),
+        serde_json::Value::Object(map) => {
+            plain_map(map.iter().map(|(key, value)| (key.clone(), loro_of(value))))
+        }
     }
 }
 

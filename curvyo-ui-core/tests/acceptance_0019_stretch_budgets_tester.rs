@@ -72,8 +72,11 @@ fn scene(paths: usize, nodes: usize, stars: usize, rects: usize) -> Document {
             height: Length::from_mm(6.0),
         });
         let o = d.object(id).unwrap();
-        d.rotate_object(&o.rotated(pt(cx, cy), Angle::from_radians(30.0_f64.to_radians())))
-            .unwrap();
+        d.rotate_object(&o.rotated(
+            pt(cx, cy),
+            Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
+        ))
+        .unwrap();
     }
     d
 }

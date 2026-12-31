@@ -130,7 +130,7 @@ impl Nib {
     fn at(angle: Angle) -> Self {
         let theta = angle.as_radians();
         // Counter-clockwise on screen in a y-down document.
-        let axis = Vec2::new(theta.cos(), -theta.sin());
+        let axis = Vec2::new(libm::cos(theta), -libm::sin(theta));
         let across = Vec2::new(-axis.y, axis.x);
         let (a, c) = (axis * 0.5, across * (NIB_THICKNESS / 2.0));
         Self {

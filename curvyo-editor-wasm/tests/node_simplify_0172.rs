@@ -18,7 +18,7 @@ fn wavy(document: &Document, base: u64, y: f64) -> NodeId {
         .map(|k| {
             NewAnchor::corner(
                 AnchorId::new(1, base + k),
-                Point::new(10.0 + k as f64 * 0.3, y + 4.0 * (k as f64 * 0.05).sin()),
+                Point::new(10.0 + k as f64 * 0.3, y + 4.0 * libm::sin(k as f64 * 0.05)),
             )
         })
         .collect();
@@ -189,10 +189,10 @@ fn a_kept_outline_is_counted_with_its_reason() {
         let anchors: Vec<NewAnchor> = (0..count)
             .map(|i| {
                 let t = std::f64::consts::TAU * i as f64 / count as f64;
-                let r = 30.0 * (1.0 + amp * (lobes * t).sin()) + rnd() * 0.3;
+                let r = 30.0 * (1.0 + amp * libm::sin(lobes * t)) + rnd() * 0.3;
                 NewAnchor::corner(
                     AnchorId::new(1, 1000 + i),
-                    Point::new(100.0 + r * t.cos(), 100.0 + r * t.sin()),
+                    Point::new(100.0 + r * libm::cos(t), 100.0 + r * libm::sin(t)),
                 )
             })
             .collect();

@@ -301,7 +301,7 @@ fn parse_expression(
     let expression = if let Ok(number) = text.trim().parse::<f64>() {
         // Bare lengths are millimetres; the Sketch angle entry displays degrees.
         let number = if dimension == Dimension::Angle {
-            number.to_radians()
+            number * (core::f64::consts::PI / 180.0)
         } else {
             number
         };

@@ -20,6 +20,14 @@ path = "tests/budget.rs"
 name = "tiling_golden"
 path = "tests/tiling_golden.rs"
 
+[[test]]
+name = "colour_cmyk_golden"
+path = "tests/colour_cmyk_golden.rs"
+
+[[test]]
+name = "trace_exact_golden"
+path = "tests/trace_exact_golden.rs"
+
 [lints]
 workspace = true
 
@@ -47,6 +55,7 @@ curvyo-embroidery-core = { path = "../curvyo-embroidery-core", version = "0.1.0"
 curvyo-cnc-core = { path = "../curvyo-cnc-core", version = "0.1.0" }
 moxcms.workspace = true
 kurbo.workspace = true
+libm.workspace = true
 serde.workspace = true
 # The stored trace settings of a part are a map of plain JSON values (ADR 0061 §5); the
 # workspace's version, already a dependency of `curvyo-document-core`.
@@ -68,7 +77,9 @@ image.workspace = true
 proptest.workspace = true
 
 # The tiling layout goldens are also compared in the wasm build, in Node, by
-# `wasm-bindgen-test-runner` (`tests/tiling_golden.rs`, `specs/0069-tiling` criterion 41). The
+# `wasm-bindgen-test-runner` (`tests/tiling_golden.rs`, `specs/0069-tiling` criterion 41;
+# `tests/colour_cmyk_golden.rs`, the CMYK bytes of `specs/s3ax` criterion 18;
+# `tests/trace_exact_golden.rs`, a trace with a text region, criterion 7). The
 # version `curvyo-geometry-core` already uses; MIT OR Apache-2.0.
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "0.3"

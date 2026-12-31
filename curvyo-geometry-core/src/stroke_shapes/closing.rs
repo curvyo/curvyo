@@ -1,5 +1,6 @@
 //! The closed ring of a drawn stroke and its corners (ADR 0095 amendment H1): whether the ends
 //! meet, the overshoot dropped, and where the ring turns sharply.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::Point;
 
@@ -45,7 +46,7 @@ pub(super) fn extent(points: &[Point]) -> (f64, f64) {
 pub(super) fn path_length(points: &[Point]) -> f64 {
     points
         .windows(2)
-        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+        .map(|w| libm::hypot(w[1].x - w[0].x, w[1].y - w[0].y))
         .sum()
 }
 
@@ -73,11 +74,11 @@ pub(super) fn closed_ring(tips: &[Point], length: f64) -> Option<&[Point]> {
     let mut along = 0.0;
     let mut best: Option<(usize, f64)> = None;
     for i in 1..tips.len() {
-        along += (tips[i].x - tips[i - 1].x).hypot(tips[i].y - tips[i - 1].y);
+        along += libm::hypot(tips[i].x - tips[i - 1].x, tips[i].y - tips[i - 1].y);
         if along < length - gap {
             continue;
         }
-        let d = (tips[i].x - first.x).hypot(tips[i].y - first.y);
+        let d = libm::hypot(tips[i].x - first.x, tips[i].y - first.y);
         if best.is_none_or(|(_, b)| d < b) {
             best = Some((i, d));
         }
@@ -90,14 +91,15 @@ pub(super) fn closed_ring(tips: &[Point], length: f64) -> Option<&[Point]> {
 /// the step, mm.
 pub(super) fn resampled(ring: &[Point]) -> (Vec<Point>, f64) {
     let n = ring.len();
-    let total = path_length(ring) + (ring[n - 1].x - ring[0].x).hypot(ring[n - 1].y - ring[0].y);
+    let total =
+        path_length(ring) + libm::hypot(ring[n - 1].x - ring[0].x, ring[n - 1].y - ring[0].y);
     #[allow(clippy::cast_precision_loss)]
     let step = (total / MAX_RESAMPLED as f64).max(MIN_STEP_MM);
     let mut out = vec![ring[0]];
     let mut carried = 0.0;
     for i in 0..n {
         let (a, b) = (ring[i], ring[(i + 1) % n]);
-        let piece = (b.x - a.x).hypot(b.y - a.y);
+        let piece = libm::hypot(b.x - a.x, b.y - a.y);
         let mut at = step - carried;
         while at <= piece {
             let t = at / piece;
@@ -109,7 +111,7 @@ pub(super) fn resampled(ring: &[Point]) -> (Vec<Point>, f64) {
     // The last point can repeat the first after a whole number of steps.
     if out.len() > 1 {
         let last = out[out.len() - 1];
-        if (last.x - out[0].x).hypot(last.y - out[0].y) < step / 2.0 {
+        if libm::hypot(last.x - out[0].x, last.y - out[0].y) < step / 2.0 {
             out.pop();
         }
     }
@@ -122,11 +124,11 @@ fn turn_at(points: &[Point], i: usize, k: usize) -> f64 {
     let (back, here, ahead) = (points[(i + n - k) % n], points[i], points[(i + k) % n]);
     let (ax, ay) = (here.x - back.x, here.y - back.y);
     let (bx, by) = (ahead.x - here.x, ahead.y - here.y);
-    let (la, lb) = (ax.hypot(ay), bx.hypot(by));
+    let (la, lb) = (libm::hypot(ax, ay), libm::hypot(bx, by));
     if la <= 0.0 || lb <= 0.0 {
         return 0.0;
     }
-    ((ax * bx + ay * by) / (la * lb)).clamp(-1.0, 1.0).acos()
+    libm::acos(((ax * bx + ay * by) / (la * lb)).clamp(-1.0, 1.0))
 }
 
 /// The corners of `ring` in order from its start, as points: where the chords `reach` before and
@@ -141,7 +143,7 @@ pub(super) fn ring_corners(ring: &[Point], reach: f64, degrees: f64, sharpness: 
         return Vec::new();
     }
     let turns: Vec<f64> = (0..n).map(|i| turn_at(&points, i, k)).collect();
-    let limit = degrees.to_radians();
+    let limit = degrees * (core::f64::consts::PI / 180.0);
     let mut corners = Vec::new();
     for i in 0..n {
         if turns[i] <= limit {
@@ -191,7 +193,7 @@ pub(super) fn sides_hold_tips(ring: &[Point], corners: &[Point], reach: f64, cou
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map_or(0, |(i, _)| i);
         let (a, b) = (corners[side], corners[(side + 1) % n]);
-        let clear = |c: Point| (point.x - c.x).hypot(point.y - c.y) > reach / 2.0;
+        let clear = |c: Point| libm::hypot(point.x - c.x, point.y - c.y) > reach / 2.0;
         if clear(a) && clear(b) {
             held[side] += 1;
         }

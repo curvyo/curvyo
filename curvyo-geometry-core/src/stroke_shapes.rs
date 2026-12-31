@@ -13,6 +13,7 @@
 //! evidence, never a kind on their own: they break a tie between a conic and a cornered kind
 //! that both fit, and they admit regular polygons of 7 and 8 corners, which the geometry alone
 //! cannot tell from a circle (`tests/stroke_shapes_timed.rs`).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 mod boxes;
 mod closing;
@@ -340,7 +341,8 @@ fn cornered_shape(
 fn turns_as_a_conic(ring: &[Point], conic: &DrawnShape, reach: f64) -> bool {
     let limit = match *conic {
         DrawnShape::Ellipse { rx, ry, .. } if rx == ry => CIRCLE_TURN_DEGREES,
-        _ => (closing::max_turn(&guards::outline_points(conic), reach).to_degrees()
+        _ => (closing::max_turn(&guards::outline_points(conic), reach)
+            * (180.0 / core::f64::consts::PI)
             + CONIC_TURN_MARGIN_DEGREES)
             .max(CORNER_TURN_DEGREES),
     };
@@ -394,7 +396,7 @@ fn segment_distance(point: Point, a: Point, b: Point) -> f64 {
     } else {
         0.0
     };
-    (point.x - a.x - t * dx).hypot(point.y - a.y - t * dy)
+    libm::hypot(point.x - a.x - t * dx, point.y - a.y - t * dy)
 }
 
 /// The distance from `point` to the closed polygon through `vertices`.
@@ -419,7 +421,8 @@ fn snap_index(angle: f64, zero: f64, step: f64) -> Option<i64> {
     let nearest = zero + k * step;
     // invariant: k is a rounded quotient of finite angles, far inside i64.
     #[allow(clippy::cast_possible_truncation)]
-    ((angle - nearest).abs() <= AXIS_SNAP_DEGREES.to_radians()).then_some(k as i64)
+    ((angle - nearest).abs() <= AXIS_SNAP_DEGREES * (core::f64::consts::PI / 180.0))
+        .then_some(k as i64)
 }
 
 #[cfg(test)]

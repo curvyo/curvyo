@@ -15,6 +15,7 @@ fn pt(x: f64, y: f64) -> Point {
     Point::new(x, y)
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn merged(a: &Document, b: &Document) -> Document {
     let loro = LoroDoc::new();
     loro.import(&a.export_loro_snapshot().unwrap()).unwrap();

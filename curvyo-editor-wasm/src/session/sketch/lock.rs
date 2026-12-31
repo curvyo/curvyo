@@ -25,15 +25,16 @@ impl Session {
         }
         let anchor = self.sketch_lock_anchor()?;
         let (dx, dy) = (local.x.0 - anchor.x.0, local.y.0 - anchor.y.0);
-        let length = dx.hypot(dy);
+        let length = libm::hypot(dx, dy);
         if length <= DIRECTION_TOLERANCE_MM {
             return None;
         }
-        let angle = curvyo_ui_core::snap_angle(Angle::from_radians(dy.atan2(dx))).as_radians();
+        let angle =
+            curvyo_ui_core::snap_angle(Angle::from_radians(libm::atan2(dy, dx))).as_radians();
         self.sketch.lock = Some(angle);
         Some(Position::mm(
-            anchor.x.0 + length * angle.cos(),
-            anchor.y.0 + length * angle.sin(),
+            anchor.x.0 + length * libm::cos(angle),
+            anchor.y.0 + length * libm::sin(angle),
         ))
     }
 
@@ -146,7 +147,7 @@ impl Session {
         if self.sketch.lock.is_some()
             && let Some((x, y)) = self.sketch_screen(hover)
         {
-            let degrees = angle.to_degrees().rem_euclid(360.0);
+            let degrees = (angle * (180.0 / core::f64::consts::PI)).rem_euclid(360.0);
             let text = format!("{:.1} mm, {}°", a.distance(b).0, trimmed(degrees));
             annotations.push(preview("pending-lock-readout", x + 40.0, y + 22.0, &text));
         }
@@ -165,7 +166,7 @@ impl Session {
             return curvyo_render_core::DrawList::default();
         };
         let overrun = GUIDE_OVERRUN_PX / self.view().scale();
-        let (c, s) = (angle.cos(), angle.sin());
+        let (c, s) = (libm::cos(angle), libm::sin(angle));
         let point = |p: Position, by: f64| {
             placement.apply_point(Point::new(p.x.0 + by * c, p.y.0 + by * s))
         };

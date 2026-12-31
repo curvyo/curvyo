@@ -82,9 +82,9 @@ impl Session {
                 let (from, to) = (drag.fixture.matrix, edit.matrix);
                 move_readout_text(Vec2::new(to.e - from.e, to.f - from.f), false)
             }
-            (FixtureHandle::Rotate(_), _) => {
-                format_degrees(edit.matrix.b.atan2(edit.matrix.a).to_degrees())
-            }
+            (FixtureHandle::Rotate(_), _) => format_degrees(
+                libm::atan2(edit.matrix.b, edit.matrix.a) * (180.0 / core::f64::consts::PI),
+            ),
             (FixtureHandle::Thickness, Shape::Stop { thickness, .. }) => {
                 format!("t {:.1} mm", thickness.as_mm())
             }

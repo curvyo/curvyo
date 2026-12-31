@@ -42,7 +42,7 @@ fn polygon(cx: f64, cy: f64, r: f64, n: usize) -> ItemOutline {
             .map(|k| {
                 let a = TAU * k as f64 / n as f64;
                 (
-                    Point::new(cx + r * a.cos(), cy + r * a.sin()),
+                    Point::new(cx + r * libm::cos(a), cy + r * libm::sin(a)),
                     Vec2::ZERO,
                     Vec2::ZERO,
                 )

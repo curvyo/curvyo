@@ -39,7 +39,7 @@ fn frame(corner: OriginCorner) -> Frame {
 }
 
 fn similarity(deg: f64, s: f64, tx: f64, ty: f64) -> Affine {
-    let (sin, cos) = deg.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(deg * (core::f64::consts::PI / 180.0));
     Affine::new(s * cos, s * sin, -s * sin, s * cos, tx, ty)
 }
 

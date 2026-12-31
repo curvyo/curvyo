@@ -2,6 +2,7 @@
 //! 17, 20, 21, 23; `adrs.md` decision 5): the default position, the straight placement on
 //! Release, the position handle's drag with the side switch and the Ctrl snap, the arrow nudge
 //! and the degree readout on an ellipse carrier.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Affine, EllipseCarrier, Length, OnPathValues, PathSide, Point, TextSnapshot, Vec2,
@@ -210,7 +211,10 @@ pub fn snap_stops(
         for step in [15.0_f64, 22.5] {
             let mut degrees = 0.0_f64;
             while degrees < 360.0 - 1e-9 {
-                stops.push(measure.nearest(ellipse_point(ellipse, degrees.to_radians())));
+                stops.push(measure.nearest(ellipse_point(
+                    ellipse,
+                    degrees * (core::f64::consts::PI / 180.0),
+                )));
                 degrees += step;
             }
         }
@@ -237,8 +241,8 @@ pub fn snap_stops(
 /// x-axis, the convention of `0072`).
 #[must_use]
 pub fn ellipse_point(ellipse: &EllipseCarrier, angle: f64) -> Point {
-    let local = Vec2::new(ellipse.rx * angle.cos(), ellipse.ry * angle.sin());
-    let (sin, cos) = ellipse.rotation.sin_cos();
+    let local = Vec2::new(ellipse.rx * libm::cos(angle), ellipse.ry * libm::sin(angle));
+    let (sin, cos) = libm::sincos(ellipse.rotation);
     ellipse.centre.translated(Vec2::new(
         local.x.mul_add(cos, -local.y * sin),
         local.x.mul_add(sin, local.y * cos),
@@ -249,13 +253,10 @@ pub fn ellipse_point(ellipse: &EllipseCarrier, angle: f64) -> Point {
 #[must_use]
 pub fn ellipse_degrees(ellipse: &EllipseCarrier, point: Point) -> f64 {
     let v = ellipse.centre.vector_to(point);
-    let (sin, cos) = ellipse.rotation.sin_cos();
+    let (sin, cos) = libm::sincos(ellipse.rotation);
     let local = Vec2::new(v.x.mul_add(cos, v.y * sin), v.y.mul_add(cos, -v.x * sin));
     let (rx, ry) = (ellipse.rx.max(1e-12), ellipse.ry.max(1e-12));
-    (local.y / ry)
-        .atan2(local.x / rx)
-        .to_degrees()
-        .rem_euclid(360.0)
+    (libm::atan2(local.y / ry, local.x / rx) * (180.0 / core::f64::consts::PI)).rem_euclid(360.0)
 }
 
 /// The arc length of the point at `degrees` on `ellipse` (a typed Position in degrees, the
@@ -266,7 +267,10 @@ pub fn position_at_degrees(
     ellipse: &EllipseCarrier,
     degrees: f64,
 ) -> Length {
-    measure.nearest(ellipse_point(ellipse, degrees.to_radians()))
+    measure.nearest(ellipse_point(
+        ellipse,
+        degrees * (core::f64::consts::PI / 180.0),
+    ))
 }
 
 /// The values after an arrow nudge (criterion 21, UX notes §0.7): Left and Right move Position by
@@ -370,7 +374,7 @@ mod tests {
             rotation: 0.4,
         };
         for degrees in [0.0, 45.0, 90.0, 200.0] {
-            let p = ellipse_point(&ellipse, f64::to_radians(degrees));
+            let p = ellipse_point(&ellipse, degrees * (core::f64::consts::PI / 180.0));
             assert!((ellipse_degrees(&ellipse, p) - degrees).abs() < 1e-9);
         }
     }

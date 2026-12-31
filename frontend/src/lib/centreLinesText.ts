@@ -4,6 +4,8 @@
  * notice after Apply. Rust sends codes and counts; the sentences are written here, once.
  */
 
+import { logTrackPosition, logTrackValue } from "./sliderCurve.ts";
+
 /** The button's label and menu item. */
 export const CENTRE_LINES_LABEL = "Find centre lines…";
 
@@ -159,14 +161,14 @@ function onGrid(value: number, step: number): number {
 
 /** The position 0 to 1 of `value` on the field's track (1 beyond its end). */
 export function centreFieldPosition(field: CentreFieldSpec, value: number): number {
-  const p = field.log ? Math.log(value / field.min) / Math.log(field.max / field.min) : (value - field.min) / (field.max - field.min);
+  const p = field.log ? logTrackPosition(field.min, field.max, value) : (value - field.min) / (field.max - field.min);
   return Math.min(1, Math.max(0, p));
 }
 
 /** The value at position `p` (0 to 1) of the track, on the grid's step. */
 export function centreFieldValueAt(field: CentreFieldSpec, p: number, grid: "normal" | "coarse" | "fine"): number {
   const q = Math.min(1, Math.max(0, p));
-  const raw = field.log ? field.min * (field.max / field.min) ** q : field.min + q * (field.max - field.min);
+  const raw = field.log ? logTrackValue(field.min, field.max, q) : field.min + q * (field.max - field.min);
   const step = grid === "fine" ? field.fineStep : grid === "coarse" ? field.bigStep : field.step;
   return Math.min(field.max, Math.max(field.min, onGrid(raw, step)));
 }

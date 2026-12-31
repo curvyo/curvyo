@@ -446,7 +446,7 @@ impl Session {
             m.a * f64::from(dx) + m.c * f64::from(dy),
             m.b * f64::from(dx) + m.d * f64::from(dy),
         );
-        let degrees = y.atan2(x).to_degrees().rem_euclid(180.0);
+        let degrees = (libm::atan2(y, x) * (180.0 / core::f64::consts::PI)).rem_euclid(180.0);
         Some(format!("resize:{degrees:.1}"))
     }
 }

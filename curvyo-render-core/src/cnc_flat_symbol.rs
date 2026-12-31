@@ -11,7 +11,7 @@ fn ring(r: f64) -> Vec<(f64, f64)> {
     (0..=32)
         .map(|k| {
             let a = f64::from(k) * std::f64::consts::TAU / 32.0;
-            (8.0 + r * a.cos(), 8.0 + r * a.sin())
+            (8.0 + r * libm::cos(a), 8.0 + r * libm::sin(a))
         })
         .collect()
 }

@@ -201,7 +201,7 @@ fn criteria_16_22_typed_values_place_at_a_press_anywhere() {
     click(&mut s, Point::new(300.0, 300.0));
     let (shape, rotation) = only_shape(&s);
     assert_rect(shape, (90.0, 60.0, 40.0, 20.0));
-    assert!((rotation - 90_f64.to_radians()).abs() < TOL);
+    assert!((rotation - 90_f64 * (core::f64::consts::PI / 180.0)).abs() < TOL);
     assert_eq!(s.document.own_steps().len(), 1);
 }
 

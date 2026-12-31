@@ -72,7 +72,7 @@ pub struct CutMeter {
 }
 
 fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
-    (b[0] - a[0]).hypot(b[1] - a[1])
+    libm::hypot(b[0] - a[0], b[1] - a[1])
 }
 
 /// The numbers after an HPGL or GP-GL mnemonic, separated by commas or spaces.
@@ -247,8 +247,8 @@ fn has_z(line: &str) -> bool {
 /// The arc from `from` to `to` around `centre`, clockwise or not, in the plane's units.
 fn arc_length(from: [f64; 2], to: [f64; 2], centre: [f64; 2], clockwise: bool) -> f64 {
     let radius = distance(centre, from);
-    let start = (from[1] - centre[1]).atan2(from[0] - centre[0]);
-    let end = (to[1] - centre[1]).atan2(to[0] - centre[0]);
+    let start = libm::atan2(from[1] - centre[1], from[0] - centre[0]);
+    let end = libm::atan2(to[1] - centre[1], to[0] - centre[0]);
     let mut sweep = if clockwise { start - end } else { end - start };
     sweep = sweep.rem_euclid(TAU);
     if sweep <= f64::EPSILON {

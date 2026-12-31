@@ -229,7 +229,7 @@ fn a_fitted_unit_is_centred_in_the_slot_and_turns_with_its_board() {
     );
     let m = slot_fit_matrix(Point::new(30.0, 20.0), fit, Point::new(0.0, 0.0), board);
     let along = m.apply_vector(Vec2::new(1.0, 0.0));
-    assert!((along.y.atan2(along.x) - std::f64::consts::FRAC_PI_6).abs() < 1e-9);
+    assert!((libm::atan2(along.y, along.x) - std::f64::consts::FRAC_PI_6).abs() < 1e-9);
     assert!((along.length() - 0.5).abs() < 1e-9);
 }
 

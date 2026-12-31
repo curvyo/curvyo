@@ -107,6 +107,7 @@ fn a_file_with_a_detached_part_is_format_65_and_opens_exactly_as_stored() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn a_build_that_stops_at_64_refuses_the_file_by_its_version() {
     // The reader of 64 compares `format_version` with its own 64 (ADR 0033 §7): a file of 65 is
     // newer, so it is refused whole and never opened with the part keys read as dangling ones.

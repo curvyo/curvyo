@@ -246,8 +246,8 @@ fn acceptance_s4h2_tester_c11_figure_eight_and_envelope_hole() {
     let mut s = open(&d);
     let star: Vec<(f64, f64)> = (0..5)
         .map(|k| {
-            let a = (-90.0 + 144.0 * f64::from(k)).to_radians();
-            (50. + 30. * a.cos(), 50. + 30. * a.sin())
+            let a = (-90.0 + 144.0 * f64::from(k)) * (core::f64::consts::PI / 180.0);
+            (50. + 30. * libm::cos(a), 50. + 30. * libm::sin(a))
         })
         .collect();
     lasso(&mut s, &star);

@@ -1,6 +1,7 @@
 //! The pure rules of the Measure tool (`specs/0070-measure-and-dimension` criteria 1, 3, 5 and
 //! 6): the kind from the picks and the pointer, the angle of two segment picks, the angle sector,
 //! the Radius/Diameter switch, the readout lines and which selection can be dimensioned at once.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Angle, CIRCLE_TOLERANCE, CurveSlot, DimensionKind, DimensionValue, DisplayUnit, Length,
@@ -113,7 +114,10 @@ pub fn readout_lines(a: Point, b: Point, unit: DisplayUnit) -> [String; 2] {
         unit,
         VECTOR_DECIMALS,
     );
-    let angle = signed(d.y.atan2(d.x).to_degrees(), VECTOR_DECIMALS);
+    let angle = signed(
+        libm::atan2(d.y, d.x) * (180.0 / core::f64::consts::PI),
+        VECTOR_DECIMALS,
+    );
     let per = unit.mm_per_unit();
     [
         format!("{length}, {angle}°"),

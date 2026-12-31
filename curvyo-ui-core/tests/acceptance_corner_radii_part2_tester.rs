@@ -187,7 +187,10 @@ impl Rig {
     fn rotate(&mut self, degrees: f64) {
         let o = self.object();
         let centre = pt(self.origin.0 + self.w / 2.0, self.origin.1 + self.h / 2.0);
-        let rotated = o.rotated(centre, Angle::from_radians(degrees.to_radians()));
+        let rotated = o.rotated(
+            centre,
+            Angle::from_radians(degrees * (core::f64::consts::PI / 180.0)),
+        );
         self.document.rotate_object(&rotated).unwrap();
     }
 
@@ -360,7 +363,7 @@ fn knobs_are_drawn_where_the_specification_formula_puts_them() {
             let (lx, ly) = expected_knob_local(w, h, scale, eff, i);
             let mut want = pt(rig.origin.0 + lx, rig.origin.1 + ly);
             if rotation != 0.0 {
-                let (sn, cs) = rotation.to_radians().sin_cos();
+                let (sn, cs) = libm::sincos(rotation * (core::f64::consts::PI / 180.0));
                 let (dx, dy) = (want.x - centre.x, want.y - centre.y);
                 want = pt(centre.x + dx * cs - dy * sn, centre.y + dx * sn + dy * cs);
             }
@@ -423,7 +426,7 @@ fn no_two_drawn_glyphs_are_closer_than_four_pixels_for_independent_radii() {
                 for b in (a + 1)..drawn.len() {
                     let (ha, pa) = drawn[a];
                     let (hb, pb) = drawn[b];
-                    let dist_px = (pa.x - pb.x).hypot(pa.y - pb.y) * scale;
+                    let dist_px = libm::hypot(pa.x - pb.x, pa.y - pb.y) * scale;
                     let gap = dist_px - glyph_radius_px(ha).unwrap() - glyph_radius_px(hb).unwrap();
                     worst = worst.min(gap);
                     assert!(
@@ -445,7 +448,7 @@ fn the_diagonal_cap_has_the_fixed_cases_of_the_specification() {
     let rig = Rig::new(s, s, [0.6 * s, 0.0, 0.6 * s, 0.0], scale);
     let tl = rig.knob(Corner::Tl);
     let br = rig.knob(Corner::Br);
-    let d = (tl.x - br.x).hypot(tl.y - br.y) * scale;
+    let d = libm::hypot(tl.x - br.x, tl.y - br.y) * scale;
     assert!(d >= 14.0 * SQRT_2 - 1e-6, "diagonal knobs {d:.3} px apart");
     let own = (rig.knob(Corner::Tl).x - rig.origin.0) * scale;
     // rho = 1 on a square: (s - 14)/2 px from each side.

@@ -1,6 +1,7 @@
 //! The overlay of a path box as strokes (ADR 0083 §11, UX notes `0149` §3): a cross at every
 //! corner, a striped band on every bent stretch, a tick at the seam and the piece numbers on
 //! discs, each a stripe and disc in page mm.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::Point;
 use curvyo_extension_core::{Mark, Marks};
@@ -124,7 +125,7 @@ fn cubic_at(p: [Point; 4], t: f64) -> (Point, (f64, f64)) {
             + 3.0 * t * t * (f(p[3]) - f(p[2]))
     };
     let (dx, dy) = (d(|q| q.x), d(|q| q.y));
-    let length = dx.hypot(dy).max(1e-12);
+    let length = libm::hypot(dx, dy).max(1e-12);
     (
         Point::new(at(|q| q.x), at(|q| q.y)),
         (dx / length, dy / length),
@@ -145,7 +146,7 @@ fn stripes(
         let p = [from, cubic.c1, cubic.c2, cubic.to];
         let hull: f64 = p
             .windows(2)
-            .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+            .map(|w| libm::hypot(w[1].x - w[0].x, w[1].y - w[0].y))
             .sum();
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let steps = ((hull / (STRIPE_EVERY_PX * pixel)).ceil() as usize).max(1);
@@ -192,7 +193,7 @@ fn badge(number: u32, at: Point, pixel: f64, out: &mut Overlay) {
 fn collides(placed: &[Point], at: Point, pixel: f64) -> bool {
     placed
         .iter()
-        .any(|p| (p.x - at.x).hypot(p.y - at.y) < (DISC_PX + 2.0) * pixel)
+        .any(|p| libm::hypot(p.x - at.x, p.y - at.y) < (DISC_PX + 2.0) * pixel)
 }
 
 fn corner(
@@ -446,7 +447,7 @@ mod tests {
         assert_eq!(ordinary.len(), 2);
         for (a, b, _) in &ordinary {
             assert!(
-                (a.x - b.x).hypot(a.y - b.y) > 1.0,
+                libm::hypot(a.x - b.x, a.y - b.y) > 1.0,
                 "an arm of 8 px at 0.5 mm per px is 4 mm"
             );
         }

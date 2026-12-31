@@ -338,10 +338,8 @@ impl Reader<'_, '_, '_> {
             return straight;
         }
         let own = attr(target, "transform")
-            .and_then(|t| t.parse::<svgtypes::Transform>().ok())
-            .map_or(Affine::IDENTITY, |t| {
-                Affine::new([t.a, t.b, t.c, t.d, t.e, t.f])
-            });
+            .and_then(crate::transform::parse)
+            .unwrap_or(Affine::IDENTITY);
         let mut points = self.points;
         let Ok(kind) = leaf_kind(target, own, &ctx.units, &mut points) else {
             return straight;
@@ -420,10 +418,8 @@ impl Reader<'_, '_, '_> {
             return None;
         }
         let own = attr(shape, "transform")
-            .and_then(|t| t.parse::<svgtypes::Transform>().ok())
-            .map_or(Affine::IDENTITY, |t| {
-                Affine::new([t.a, t.b, t.c, t.d, t.e, t.f])
-            });
+            .and_then(crate::transform::parse)
+            .unwrap_or(Affine::IDENTITY);
         let mut points = usize::MAX;
         let kind = leaf_kind(shape, own, units, &mut points).ok()?;
         Some(kind.outline_mm()?.bounding_box())

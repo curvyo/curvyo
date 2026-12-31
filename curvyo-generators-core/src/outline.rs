@@ -167,7 +167,7 @@ mod tests {
             "4 arcs of 45 degrees plus the closing line"
         );
         for cubic in &path.segments[..4] {
-            let d = (cubic.to.x - centre.x).hypot(cubic.to.y - centre.y);
+            let d = libm::hypot(cubic.to.x - centre.x, cubic.to.y - centre.y);
             assert!((d - 100.0).abs() < 1e-9);
         }
     }

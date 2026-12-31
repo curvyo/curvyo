@@ -386,7 +386,7 @@ impl Session {
         }
         let mut list = chunk_triangles(&cache.chunks, &fresh);
         if let Some((tip, pen)) = self.pencil_rope() {
-            let apart = (tip.x - pen.x).hypot(tip.y - pen.y) * view.scale();
+            let apart = libm::hypot(tip.x - pen.x, tip.y - pen.y) * view.scale();
             if apart > ROPE_SHOWN_PX {
                 list.extend(curvyo_render_core::build_pencil_rope(tip, pen, view));
             }

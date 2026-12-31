@@ -34,7 +34,7 @@ fn walked(corners: &[(f64, f64)], step: f64) -> Vec<Point> {
     let mut out = Vec::new();
     for i in 0..corners.len() {
         let (a, b) = (corners[i], corners[(i + 1) % corners.len()]);
-        let length = (b.0 - a.0).hypot(b.1 - a.1);
+        let length = libm::hypot(b.0 - a.0, b.1 - a.1);
         let n = (length / step).ceil().max(1.0) as usize;
         for k in 0..n {
             let t = k as f64 / n as f64;
@@ -46,7 +46,7 @@ fn walked(corners: &[(f64, f64)], step: f64) -> Vec<Point> {
 }
 
 fn turned(p: (f64, f64), degrees: f64) -> (f64, f64) {
-    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(degrees * (core::f64::consts::PI / 180.0));
     (100.0 + p.0 * cos - p.1 * sin, 100.0 + p.0 * sin + p.1 * cos)
 }
 
@@ -61,8 +61,8 @@ fn rect(w: f64, h: f64, degrees: f64) -> Vec<Point> {
 fn regular(n: usize, r: f64) -> Vec<Point> {
     let corners: Vec<(f64, f64)> = (0..n)
         .map(|k| {
-            let a = (-90.0 + 360.0 * k as f64 / n as f64).to_radians();
-            (100.0 + r * a.cos(), 100.0 + r * a.sin())
+            let a = (-90.0 + 360.0 * k as f64 / n as f64) * (core::f64::consts::PI / 180.0);
+            (100.0 + r * libm::cos(a), 100.0 + r * libm::sin(a))
         })
         .collect();
     walked(&corners, 1.0)
@@ -71,8 +71,8 @@ fn regular(n: usize, r: f64) -> Vec<Point> {
 fn ellipse(ratio: f64, degrees: f64) -> Vec<Point> {
     (0..=180)
         .map(|k| {
-            let a = (2.0 * f64::from(k)).to_radians();
-            let (x, y) = turned((40.0 * a.cos(), 40.0 / ratio * a.sin()), degrees);
+            let a = (2.0 * f64::from(k)) * (core::f64::consts::PI / 180.0);
+            let (x, y) = turned((40.0 * libm::cos(a), 40.0 / ratio * libm::sin(a)), degrees);
             Point::new(x, y)
         })
         .collect()
@@ -100,7 +100,7 @@ fn the_tester_strokes_never_become_a_wrong_kind() {
 #[test]
 fn a_parallelogram_skewed_by_ten_degrees_or_more_is_no_rectangle() {
     for skew in [10.0_f64, 14.0, 20.0, 30.0] {
-        let shift = 60.0 * skew.to_radians().tan();
+        let shift = 60.0 * libm::tan(skew * (core::f64::consts::PI / 180.0));
         let stroke = walked(
             &[
                 (20.0, 80.0),
@@ -135,7 +135,7 @@ fn a_rectangle_near_the_axis_snap_is_axis_aligned_or_turned_never_neither() {
             panic!("100 x 60 at {degrees}: {shape:?}");
         };
         let off = (degrees - 90.0 * (degrees / 90.0_f64).round()).abs();
-        let turn = rotation.as_radians().to_degrees();
+        let turn = rotation.as_radians() * (180.0 / core::f64::consts::PI);
         let folded = (turn - 90.0 * (turn / 90.0).round()).abs();
         if (off - 5.0).abs() < 1e-6 {
             continue;

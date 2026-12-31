@@ -90,11 +90,15 @@ fn pen_drawing() -> (Vec<u8>, Vec<Part>) {
     stroke(&|x, y| (x - y).abs() / 2_f64.sqrt(), 1.5, 60);
     stroke(&|x, y| (x + y - 400.0).abs() / 2_f64.sqrt(), 1.0, 80);
     stroke(
-        &|x, y| ((x - 200.0).hypot(y - 200.0) - 120.0).abs(),
+        &|x, y| (libm::hypot(x - 200.0, y - 200.0) - 120.0).abs(),
         1.5,
         50,
     );
-    stroke(&|x, y| ((x - 120.0).hypot(y - 280.0) - 40.0).abs(), 1.0, 90);
+    stroke(
+        &|x, y| (libm::hypot(x - 120.0, y - 280.0) - 40.0).abs(),
+        1.0,
+        90,
+    );
     let mut seed = 7;
     let mut grey = Vec::with_capacity(n * n);
     let mut parts = Vec::with_capacity(n * n);
@@ -103,8 +107,9 @@ fn pen_drawing() -> (Vec<u8>, Vec<Part>) {
             let at = y * n + x;
             let paper = 235 - i32::try_from((x + y) * 30 / (2 * n)).unwrap();
             #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-            let blotch = (3.0 * ((x as f64 / 7.0).sin() + (y as f64 / 9.0 + x as f64 / 23.0).cos()))
-                .round() as i32;
+            let blotch = (3.0
+                * (libm::sin(x as f64 / 7.0) + libm::cos(y as f64 / 9.0 + x as f64 / 23.0)))
+            .round() as i32;
             let g = (paper + blotch).min(ink[at]) + grain(&mut seed, 6);
             grey.push(byte(g));
             parts.push(if distance[at] <= -0.5 {
@@ -136,7 +141,7 @@ fn shaded_photo() -> (Vec<u8>, Vec<bool>) {
                 ((fy - 260.0) / 30.0).clamp(0.0, 1.0) * ((390.0 - fy) / 30.0).clamp(0.0, 1.0);
             let shade = 165.0 + 25.0 * fx / 400.0;
             let paper = 215.0 + (shade - 215.0) * band;
-            let r = (fx - 200.0).hypot(fy - 140.0);
+            let r = libm::hypot(fx - 200.0, fy - 140.0);
             let disc = ((110.0 - r) / 25.0).clamp(0.0, 1.0);
             let subject = 60.0 + 80.0 * (r / 110.0).min(1.0);
             let g = paper + (subject - paper) * disc;
@@ -206,7 +211,7 @@ fn black_and_white_keeps_shaded_paper_white_at_full_strength() {
         let subject = burned(&out, |i| {
             let (x, y) = (i % SIDE as usize, i / SIDE as usize);
             #[allow(clippy::cast_precision_loss)]
-            let r = (x as f64 - 200.0).hypot(y as f64 - 140.0);
+            let r = libm::hypot(x as f64 - 200.0, y as f64 - 140.0);
             r < 60.0
         });
         println!("black and white s{strength}: shaded paper {paper:.1} %, subject {subject:.1} %");

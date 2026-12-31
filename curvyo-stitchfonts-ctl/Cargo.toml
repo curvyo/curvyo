@@ -37,6 +37,7 @@ write-fonts.workspace = true
 # The stitch preview (EM67): MIT OR Apache-2.0, already locked.
 png = { version = "0.18", default-features = false }
 kurbo.workspace = true
+libm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

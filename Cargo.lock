@@ -1119,6 +1119,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.30",
+ "wasm-bindgen-test",
 ]
 
 [[package]]
@@ -1144,6 +1145,7 @@ dependencies = [
 name = "curvyo-connector-core"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "machine-formats-core",
  "serde",
  "serde_json",
@@ -1184,6 +1186,7 @@ dependencies = [
  "curvyo-crypto-core",
  "curvyo-dnssd-io",
  "curvyo-sync-core",
+ "libm",
  "nusb",
  "rand_core 0.6.4",
  "rcgen",
@@ -1251,6 +1254,7 @@ dependencies = [
  "curvyo-extension-core",
  "curvyo-geometry-core",
  "curvyo-library-core",
+ "libm",
  "machine-formats-core",
  "serde",
  "serde_json",
@@ -1273,6 +1277,7 @@ version = "0.1.0"
 dependencies = [
  "curvyo-sketch-core",
  "kurbo",
+ "libm",
  "loro",
  "proptest",
  "rustix",
@@ -1281,6 +1286,7 @@ dependencies = [
  "sha2 0.11.3",
  "thiserror 2.0.30",
  "toml 1.2.3+spec-1.1.0",
+ "wasm-bindgen-test",
  "zip",
 ]
 
@@ -1312,6 +1318,7 @@ dependencies = [
  "curvyo-ui-core",
  "image",
  "kurbo",
+ "libm",
  "loro",
  "machine-formats-core",
  "moxcms 0.9.3",
@@ -1325,6 +1332,7 @@ dependencies = [
  "vectrace",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "wasm-bindgen-test",
  "web-sys",
  "wgpu",
  "zeroize",
@@ -1342,6 +1350,7 @@ dependencies = [
  "curvyo-library-core",
  "curvyo-text-core",
  "kurbo",
+ "libm",
  "machine-formats-core",
  "serde",
  "serde_json",
@@ -1380,6 +1389,7 @@ dependencies = [
  "libm",
  "proptest",
  "rustix",
+ "sha2 0.11.3",
  "spade",
  "spiro-inner",
  "thiserror 2.0.30",
@@ -1417,6 +1427,7 @@ version = "0.1.0"
 dependencies = [
  "i_overlay",
  "kurbo",
+ "libm",
 ]
 
 [[package]]
@@ -1459,6 +1470,7 @@ dependencies = [
  "curvyo-document-core",
  "curvyo-geometry-core",
  "kurbo",
+ "libm",
  "lyon",
 ]
 
@@ -1468,6 +1480,7 @@ version = "0.1.0"
 dependencies = [
  "acs-solver",
  "kurbo",
+ "libm",
  "serde",
  "serde_json",
  "thiserror 2.0.30",
@@ -1484,6 +1497,7 @@ dependencies = [
  "curvyo-library-core",
  "curvyo-text-core",
  "kurbo",
+ "libm",
  "png",
  "serde",
  "serde_json",
@@ -1523,6 +1537,7 @@ name = "curvyo-svg-core"
 version = "0.1.0"
 dependencies = [
  "kurbo",
+ "libm",
  "proptest",
  "roxmltree 0.21.3",
  "simplecss",
@@ -1576,10 +1591,12 @@ dependencies = [
 name = "curvyo-text-core"
 version = "0.1.0"
 dependencies = [
+ "curvyo-document-core",
  "curvyo-library-core",
  "curvyo-svg-core",
  "harfrust",
  "kurbo",
+ "libm",
  "proptest",
  "roxmltree 0.21.3",
  "rustix",
@@ -1613,6 +1630,7 @@ dependencies = [
  "curvyo-text-core",
  "image",
  "kurbo",
+ "libm",
  "moxcms 0.9.3",
  "proptest",
  "serde",
@@ -3657,11 +3675,10 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 [[package]]
 name = "kurbo"
 version = "0.13.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b60dfc32f652b926df6192e55525b16d186c69d47876c3ead4da5cc9f8450e2"
+source = "git+https://github.com/curvyo/kurbo?tag=curvyo-0.13.1-libm.2#a015093e4e4cbb1dc353ce5a72c5a39821115e74"
 dependencies = [
  "arrayvec",
- "euclid",
+ "libm",
  "polycool",
  "smallvec",
 ]
@@ -3803,8 +3820,7 @@ dependencies = [
 [[package]]
 name = "loro"
 version = "1.21.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fc29f5e42ed7ebd21f3a713f32775554afe1ee415a285bf4c9ded3a2f43cfe6e"
+source = "git+https://github.com/curvyo/loro?tag=curvyo-1.21.4-order.1#38f0a747169e47ecbd3ca039712a4c87aa3aef52"
 dependencies = [
  "bytes",
  "enum-as-inner 0.6.1",
@@ -3819,8 +3835,7 @@ dependencies = [
 [[package]]
 name = "loro-common"
 version = "1.21.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4c44d1b16fcb7e7df748b2a8ae213bb630e7bac0e0351b1145624b2b2157e1d4"
+source = "git+https://github.com/curvyo/loro?tag=curvyo-1.21.4-order.1#38f0a747169e47ecbd3ca039712a4c87aa3aef52"
 dependencies = [
  "arbitrary",
  "enum-as-inner 0.6.1",
@@ -3838,8 +3853,7 @@ dependencies = [
 [[package]]
 name = "loro-delta"
 version = "1.21.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f6e24741119033574387c2412a50fe5ce044254407ac888dd97854858f77d67b"
+source = "git+https://github.com/curvyo/loro?tag=curvyo-1.21.4-order.1#38f0a747169e47ecbd3ca039712a4c87aa3aef52"
 dependencies = [
  "arrayvec",
  "enum-as-inner 0.5.1",
@@ -3850,8 +3864,7 @@ dependencies = [
 [[package]]
 name = "loro-internal"
 version = "1.21.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4c2e9a728e68d3492d5813314ebaa6439046171882f88641d2e44426e9ad5b39"
+source = "git+https://github.com/curvyo/loro?tag=curvyo-1.21.4-order.1#38f0a747169e47ecbd3ca039712a4c87aa3aef52"
 dependencies = [
  "append-only-bytes",
  "arref",
@@ -3894,8 +3907,7 @@ dependencies = [
 [[package]]
 name = "loro-kv-store"
 version = "1.21.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "502bd63506de6c4469b43a61ca8b93d62fe369fd329bbbeec0bde728bdc37cab"
+source = "git+https://github.com/curvyo/loro?tag=curvyo-1.21.4-order.1#38f0a747169e47ecbd3ca039712a4c87aa3aef52"
 dependencies = [
  "bytes",
  "ensure-cov",
@@ -3911,8 +3923,7 @@ dependencies = [
 [[package]]
 name = "loro-rle"
 version = "1.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "76400c3eea6bb39b013406acce964a8db39311534e308286c8d8721baba8ee20"
+source = "git+https://github.com/curvyo/loro?tag=curvyo-1.21.4-order.1#38f0a747169e47ecbd3ca039712a4c87aa3aef52"
 dependencies = [
  "append-only-bytes",
  "num",
@@ -3928,8 +3939,7 @@ checksum = "3f3d053a135388e6b1df14e8af1212af5064746e9b87a06a345a7a779ee9695a"
 [[package]]
 name = "loro_fractional_index"
 version = "1.18.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ab66fa924d1686474de690d7842dc27a19aed96fd35308d3d6d4355c27d3f4d3"
+source = "git+https://github.com/curvyo/loro?tag=curvyo-1.21.4-order.1#38f0a747169e47ecbd3ca039712a4c87aa3aef52"
 dependencies = [
  "once_cell",
  "rand 0.8.8",
@@ -4000,8 +4010,7 @@ dependencies = [
 [[package]]
 name = "lz4_flex"
 version = "0.11.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "373f5eceeeab7925e0c1098212f2fbc4d416adec9d35051a6ab251e824c1854a"
+source = "git+https://github.com/curvyo/loro?tag=curvyo-1.21.4-order.1#38f0a747169e47ecbd3ca039712a4c87aa3aef52"
 
 [[package]]
 name = "mach2"
@@ -4023,9 +4032,10 @@ dependencies = [
 
 [[package]]
 name = "machine-formats-core"
-version = "0.1.0"
-source = "git+https://github.com/curvyo/machine-formats?tag=v0.1.0#94bd52fb32699ba106c81c6b2c8208d575c5c4bc"
+version = "0.1.1"
+source = "git+https://github.com/curvyo/machine-formats?tag=v0.1.1#76ce035bda008d769a4f52bd06d5ba679f0551ad"
 dependencies = [
+ "libm",
  "serde",
  "thiserror 2.0.30",
 ]
@@ -5027,10 +5037,10 @@ dependencies = [
 [[package]]
 name = "polycool"
 version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50596ddc09eb5ad5f75cacd40209568e66df71baf86e1499a0e99c4cff12a5a6"
+source = "git+https://github.com/curvyo/kurbo?tag=curvyo-0.13.1-libm.2#a015093e4e4cbb1dc353ce5a72c5a39821115e74"
 dependencies = [
  "arrayvec",
+ "libm",
 ]
 
 [[package]]
@@ -8939,7 +8949,6 @@ dependencies = [
  "typed-path",
  "windows-sys 0.101.0",
  "zeroize",
- "zopfli",
 ]
 
 [[package]]
@@ -8962,18 +8971,6 @@ checksum = "be8eafa6d56f6eb4297814ce6df32f8a08a4f48a045e6afcc64704ef7c5cb291"
 dependencies = [
  "libc",
  "windows-sys 0.101.0",
-]
-
-[[package]]
-name = "zopfli"
-version = "0.8.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f05cd8797d63865425ff89b5c4a48804f35ba0ce8d125800027ad6017d2b5249"
-dependencies = [
- "bumpalo",
- "crc32fast",
- "log",
- "simd-adler32",
 ]
 
 [[package]]

@@ -162,14 +162,14 @@ pub fn write(bytes: &[u8], text: &str, seed: u64) -> Vec<Vec<[f64; 3]>> {
     let mut out: Vec<Vec<[f64; 3]>> = Vec::new();
     let mut t = 0.0;
     for line in &laid.lines {
-        let slant = rng.between(-10.0, 15.0).to_radians().tan();
+        let slant = libm::tan(rng.between(-10.0, 15.0) * (core::f64::consts::PI / 180.0));
         let phase = rng.between(0.0, std::f64::consts::TAU);
         let base_y = 20.0 + line.baseline.0;
         let (mut last_x, mut new_x) = (line.start.0, line.start.0);
         for glyph in &line.glyphs {
             new_x += (glyph.origin.x - last_x) * rng.between(0.8, 1.2);
             last_x = glyph.origin.x;
-            let wander = 0.1 * h * (new_x / (8.0 * h) * std::f64::consts::TAU + phase).sin();
+            let wander = 0.1 * h * libm::sin(new_x / (8.0 * h) * std::f64::consts::TAU + phase);
             let outline = face.outline(glyph.glyph);
             let mut runs = runs_of(&outline.path, laid.mm_per_em);
             if runs.is_empty() {
@@ -232,7 +232,7 @@ fn resample(run: &[(f64, f64)]) -> Vec<(f64, f64)> {
     let mut carried = 0.0;
     for w in run.windows(2) {
         let (a, b) = (w[0], w[1]);
-        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        let len = libm::hypot(b.0 - a.0, b.1 - a.1);
         let mut at = SAMPLE_STEP_MM - carried;
         while at < len {
             let k = at / len;

@@ -7,6 +7,7 @@
 //! where the path also turns by [`STOP_TURN_DEGREES`] over the corner reach; a dip without a turn
 //! is a hesitation, no corner. The first and last [`END_MS`] and corner reach of the ring are not
 //! judged: the pen starts from rest and rests at the end (Hold).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::Point;
 
@@ -79,7 +80,7 @@ fn cumulative(tips: &[Point]) -> Vec<f64> {
     let mut along = 0.0;
     for (i, tip) in tips.iter().enumerate() {
         if i > 0 {
-            along += (tip.x - tips[i - 1].x).hypot(tip.y - tips[i - 1].y);
+            along += libm::hypot(tip.x - tips[i - 1].x, tip.y - tips[i - 1].y);
         }
         out.push(along);
     }
@@ -161,14 +162,11 @@ fn turn_at(tips: &[Point], runs: &[f64], run: f64, reach: f64) -> f64 {
     );
     let (ax, ay) = (here.x - back.x, here.y - back.y);
     let (bx, by) = (ahead.x - here.x, ahead.y - here.y);
-    let (la, lb) = (ax.hypot(ay), bx.hypot(by));
+    let (la, lb) = (libm::hypot(ax, ay), libm::hypot(bx, by));
     if la <= 0.0 || lb <= 0.0 {
         return 0.0;
     }
-    ((ax * bx + ay * by) / (la * lb))
-        .clamp(-1.0, 1.0)
-        .acos()
-        .to_degrees()
+    libm::acos(((ax * bx + ay * by) / (la * lb)).clamp(-1.0, 1.0)) * (180.0 / core::f64::consts::PI)
 }
 
 /// The dips of `speed` over the judged grid steps `from..to`: the step of the lowest speed of each
@@ -257,7 +255,8 @@ pub(super) fn evidence(
     };
     // A circle as long as the ring turns by twice the half angle of a chord of the reach.
     let radius = ring_length / std::f64::consts::TAU;
-    let circle = 2.0 * (reach / (2.0 * radius)).min(1.0).asin().to_degrees();
+    let circle =
+        2.0 * (libm::asin((reach / (2.0 * radius)).min(1.0)) * (180.0 / core::f64::consts::PI));
     let soft = turning(
         (SOFT_RATIO, SOFT_RELEASE_RATIO),
         circle + SOFT_TURN_MARGIN_DEGREES,
@@ -280,13 +279,13 @@ impl Along {
     fn of(ring: &[Point]) -> Self {
         let runs = cumulative(ring);
         let (first, last) = (ring[0], ring[ring.len() - 1]);
-        let perimeter = runs[runs.len() - 1] + (last.x - first.x).hypot(last.y - first.y);
+        let perimeter = runs[runs.len() - 1] + libm::hypot(last.x - first.x, last.y - first.y);
         Self { runs, perimeter }
     }
 
     /// Where along `ring` the tip nearest `point` lies.
     fn at(&self, ring: &[Point], point: Point) -> f64 {
-        let distance = |i: usize| (ring[i].x - point.x).hypot(ring[i].y - point.y);
+        let distance = |i: usize| libm::hypot(ring[i].x - point.x, ring[i].y - point.y);
         let nearest = (0..ring.len())
             .min_by(|&i, &j| distance(i).total_cmp(&distance(j)))
             .unwrap_or(0);

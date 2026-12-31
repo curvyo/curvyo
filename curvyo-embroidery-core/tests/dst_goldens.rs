@@ -302,7 +302,7 @@ fn guided(strategy: &str) -> Vec<PlanOperation> {
     let arc: Vec<(f64, f64)> = (0..=60)
         .map(|k| {
             let a = -std::f64::consts::FRAC_PI_2 - sweep / 2.0 + sweep * f64::from(k) / 60.0;
-            (95.0 + r * a.cos(), 185.0 + r * a.sin())
+            (95.0 + r * libm::cos(a), 185.0 + r * libm::sin(a))
         })
         .collect();
     let mut ops = vec![op(
@@ -411,7 +411,7 @@ fn ring24(x: f64, y: f64, r: f64) -> ItemOutline {
     let points: Vec<(f64, f64)> = (0..24)
         .map(|k| {
             let a = f64::from(k) * std::f64::consts::TAU / 24.0;
-            (x + r * a.cos(), y + r * a.sin())
+            (x + r * libm::cos(a), y + r * libm::sin(a))
         })
         .collect();
     line(&points, true)
@@ -473,7 +473,7 @@ fn fill_pattern() -> Vec<PlanOperation> {
     let circle: Vec<kurbo::Point> = (0..=48)
         .map(|k| {
             let a = std::f64::consts::TAU * f64::from(k) / 48.0;
-            kurbo::Point::new(5.0 + 5.0 * a.cos(), 5.0 + 5.0 * a.sin())
+            kurbo::Point::new(5.0 + 5.0 * libm::cos(a), 5.0 + 5.0 * libm::sin(a))
         })
         .collect();
     let mut ops = vec![

@@ -388,7 +388,7 @@ fn c20_typed_rotate_moves_the_start_along_the_circle() {
     session.selection.select_single(t);
     let angle_of = |session: &Session| {
         let p = session.text_path_handles().unwrap().handles[0].position;
-        (p.y - 100.0).atan2(p.x - 100.0).to_degrees()
+        libm::atan2(p.y - 100.0, p.x - 100.0) * (180.0 / core::f64::consts::PI)
     };
     let before = angle_of(&session);
     let _ = session.key_down(KeyInput {

@@ -228,7 +228,7 @@ impl ExportKind {
             if deg == 0.0 {
                 Affine::IDENTITY
             } else {
-                Affine::rotate_about(deg.to_radians(), centre)
+                Affine::rotate_about(deg * (core::f64::consts::PI / 180.0), centre)
             }
         };
         match self {

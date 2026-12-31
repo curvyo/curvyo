@@ -262,7 +262,10 @@ mod tests {
                 #[allow(clippy::cast_precision_loss)]
                 let a = std::f64::consts::TAU * i as f64 / n as f64;
                 #[allow(clippy::cast_possible_truncation)]
-                PointUm::new((r * a.cos()).round() as i64, (r * a.sin()).round() as i64)
+                PointUm::new(
+                    (r * libm::cos(a)).round() as i64,
+                    (r * libm::sin(a)).round() as i64,
+                )
             })
             .collect();
         Measured::new(points, true)

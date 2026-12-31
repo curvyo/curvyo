@@ -320,7 +320,7 @@ fn ac3_the_star_inner_ratio_drag_keeps_the_outer_radius_and_is_limited() {
     let handle = EditHandle::Param(ParamHandle::InnerRadius);
     let start = rig.handle(handle);
     let theta = std::f64::consts::PI / 5.0;
-    let outward = Vec2::new(theta.cos(), theta.sin());
+    let outward = Vec2::new(libm::cos(theta), libm::sin(theta));
     rig.press(start);
     rig.release(start.translated(outward.scaled(4.0)));
     assert!((rig.ratio() - 0.6).abs() < 1e-9);

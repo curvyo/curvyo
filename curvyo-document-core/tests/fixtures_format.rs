@@ -106,7 +106,7 @@ fn golden_document() -> Document {
     slot(&d, second, "rect", 75.0);
     let turned = Affine::translation(Vec2::new(300.0, 120.0)).compose(Affine::rotation_about(
         Point::new(0.0, 0.0),
-        Angle::from_radians(30.0_f64.to_radians()),
+        Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
     ));
     d.set_fixture_matrix(second, turned, FixtureTurn::Rotate)
         .unwrap();
@@ -186,6 +186,7 @@ fn members(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn rezip(files: &BTreeMap<String, Vec<u8>>) -> Vec<u8> {
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, content) in files {
@@ -325,7 +326,7 @@ fn the_round_trip_golden_reads_back_every_value_state_slot_and_place() {
     assert_eq!(read[1].slots.len(), 2);
     assert_eq!(read[1].slots[1].params["shape"], "circle");
     let turn = read[2].matrix.unwrap().to_array();
-    assert!((turn[1] - 30.0_f64.to_radians().sin()).abs() < 1e-12);
+    assert!((turn[1] - libm::sin(30.0_f64 * (core::f64::consts::PI / 180.0))).abs() < 1e-12);
     assert_eq!(turn[4..], [300.0, 120.0]);
     assert!(read.iter().all(|f| f.damaged == 0));
 }

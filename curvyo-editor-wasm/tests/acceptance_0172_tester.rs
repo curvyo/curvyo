@@ -522,8 +522,13 @@ fn noisy_closed(peer: u64, n: usize, r: f64, amp: f64) -> Vec<NewAnchor> {
     (0..n)
         .map(|i| {
             let a = TAU * i as f64 / n as f64;
-            let rr = r + amp * (7.0 * a).sin() + amp * 0.5 * (13.0 * a + 1.0).cos();
-            corner(peer, i as u64, 300.0 + rr * a.cos(), 300.0 + rr * a.sin())
+            let rr = r + amp * libm::sin(7.0 * a) + amp * 0.5 * libm::cos(13.0 * a + 1.0);
+            corner(
+                peer,
+                i as u64,
+                300.0 + rr * libm::cos(a),
+                300.0 + rr * libm::sin(a),
+            )
         })
         .collect()
 }
@@ -591,7 +596,7 @@ fn ac34_to_44_simplify_apply_is_one_step_cancel_writes_nothing_and_stays_in_tole
     for a in &original {
         let best = new
             .iter()
-            .map(|q| (q.0 - a.point.x).hypot(q.1 - a.point.y))
+            .map(|q| libm::hypot(q.0 - a.point.x, q.1 - a.point.y))
             .fold(f64::INFINITY, f64::min);
         assert!(
             best <= 0.2 + 1e-3,
@@ -923,7 +928,7 @@ fn ac65_ac73_slider_back_and_forth_is_stable_and_apply_is_one_commit() {
         .iter()
         .map(|a| {
             new.iter()
-                .map(|q| (q.0 - a.point.x).hypot(q.1 - a.point.y))
+                .map(|q| libm::hypot(q.0 - a.point.x, q.1 - a.point.y))
                 .fold(f64::INFINITY, f64::min)
         })
         .fold(0.0, f64::max);
@@ -939,7 +944,7 @@ fn ac66_corners_stay_until_every_other_node_is_gone_then_go_and_are_counted() {
     let tips: Vec<(f64, f64)> = (0..5)
         .map(|i| {
             let a = TAU * f64::from(i) / 5.0 + 0.3;
-            (300.0 + 100.0 * a.cos(), 300.0 + 100.0 * a.sin())
+            (300.0 + 100.0 * libm::cos(a), 300.0 + 100.0 * libm::sin(a))
         })
         .collect();
     let mut anchors = Vec::new();
@@ -1000,8 +1005,8 @@ fn ac79_twelve_corner_polygon_depends_on_the_corner_field() {
             corner(
                 1,
                 u64::try_from(i).unwrap(),
-                300.0 + 100.0 * a.cos(),
-                300.0 + 100.0 * a.sin(),
+                300.0 + 100.0 * libm::cos(a),
+                300.0 + 100.0 * libm::sin(a),
             )
         })
         .collect();

@@ -384,7 +384,7 @@ mod tests {
         (0..6)
             .map(|k| {
                 let t = f64::from(k) * std::f64::consts::FRAC_PI_3;
-                Point::new(10.0 * t.cos(), 10.0 * t.sin())
+                Point::new(10.0 * libm::cos(t), 10.0 * libm::sin(t))
             })
             .collect()
     }

@@ -24,11 +24,11 @@ struct Seg {
 }
 
 fn len(s: &Seg) -> f64 {
-    (s.b.0 - s.a.0).hypot(s.b.1 - s.a.1)
+    libm::hypot(s.b.0 - s.a.0, s.b.1 - s.a.1)
 }
 
 fn dist(p: (f64, f64), q: (f64, f64)) -> f64 {
-    (p.0 - q.0).hypot(p.1 - q.1)
+    libm::hypot(p.0 - q.0, p.1 - q.1)
 }
 
 /// The moves of a GRBL file: G1 with S above 0 under the laser on burns, every other move travels.

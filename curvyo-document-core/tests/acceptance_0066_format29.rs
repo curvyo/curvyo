@@ -61,6 +61,7 @@ fn members(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
         })
         .collect()
 }
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn repack(parts: &[(String, Vec<u8>)]) -> Vec<u8> {
     let mut out = std::io::Cursor::new(Vec::new());
     {

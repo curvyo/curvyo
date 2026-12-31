@@ -113,20 +113,20 @@ fn offset(path: &[PointUm], closed: bool, b: f64) -> Vec<PointUm> {
 fn turn_arc(node: PointUm, incoming: (f64, f64), outgoing: (f64, f64), b: f64) -> Vec<(f64, f64)> {
     let cross = incoming.0 * outgoing.1 - incoming.1 * outgoing.0;
     let dot = incoming.0 * outgoing.0 + incoming.1 * outgoing.1;
-    let turn = cross.atan2(dot);
-    if turn.abs().to_degrees() <= TURN_ABOVE_DEG {
+    let turn = libm::atan2(cross, dot);
+    if turn.abs() * (180.0 / core::f64::consts::PI) <= TURN_ABOVE_DEG {
         return Vec::new();
     }
-    let step = 2.0 * (1.0 - ARC_CHORD_UM / b).clamp(-1.0, 1.0).acos();
+    let step = 2.0 * libm::acos((1.0 - ARC_CHORD_UM / b).clamp(-1.0, 1.0));
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     // invariant: a turn of at most pi over a step of at least 2 acos(1 - 10 / 2000)
     let count = (turn.abs() / step).ceil().max(1.0) as u32;
-    let start = incoming.1.atan2(incoming.0);
+    let start = libm::atan2(incoming.1, incoming.0);
     let (cx, cy) = (as_f64(node.x), as_f64(node.y));
     (1..=count)
         .map(|i| {
             let angle = start + turn * f64::from(i) / f64::from(count);
-            (cx + b * angle.cos(), cy + b * angle.sin())
+            (cx + b * libm::cos(angle), cy + b * libm::sin(angle))
         })
         .collect()
 }

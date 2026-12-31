@@ -1,3 +1,4 @@
+import "./support/wasm.ts"; // the log curves live in Rust (src/lib/sliderCurve.ts)
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 

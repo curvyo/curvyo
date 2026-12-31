@@ -383,7 +383,7 @@ fn c47_own_rotation_on_the_path() {
     let text = put(&d, t, c, OnPathValues::at(Length::from_mm(0.0)), true);
     let turned = |text_deg: f64, own_deg: f64| {
         let mut t = text.clone();
-        t.layout.rotation = Angle::from_radians(text_deg.to_radians());
+        t.layout.rotation = Angle::from_radians(text_deg * (core::f64::consts::PI / 180.0));
         t.chars = TextChars::new([(
             1,
             CharValues {

@@ -6,7 +6,7 @@ use kurbo::{BezPath, ParamCurveNearest, Point};
 /// A deterministic jitter in `-amplitude..amplitude` (a hand's tremor), from an index.
 fn jitter(i: usize, amplitude: f64) -> f64 {
     #[allow(clippy::cast_precision_loss)]
-    let x = ((i as f64) * 12.9898).sin() * 43_758.545_3;
+    let x = libm::sin((i as f64) * 12.9898) * 43_758.545_3;
     (x - x.floor() - 0.5) * 2.0 * amplitude
 }
 
@@ -18,7 +18,7 @@ pub(super) fn s_curve(
     tremor: f64,
     widths: (f64, f64),
 ) -> Vec<StrokeSample> {
-    let raw = |t: f64| Point::new(t * 100.0, 20.0 * (std::f64::consts::TAU * t).sin());
+    let raw = |t: f64| Point::new(t * 100.0, 20.0 * libm::sin(std::f64::consts::TAU * t));
     let fine: Vec<Point> = (0..=10_000).map(|k| raw(f64::from(k) / 10_000.0)).collect();
     let total: f64 = fine.windows(2).map(|w| (w[1] - w[0]).hypot()).sum();
     let scale = length / total;

@@ -1,6 +1,6 @@
 //! `fuse_cut_out` and `fuse_stencil` against `specs/0156-fused-lettering` criteria 7 to 10, 12,
 //! 13, 15 to 18 and 22 to 27.
-
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 #![allow(
     clippy::many_single_char_names,
     clippy::manual_midpoint,
@@ -101,7 +101,7 @@ fn perimeter(outlines: &[Vec<Point>]) -> f64 {
             (0..o.len())
                 .map(|i| {
                     let (a, b) = (o[i], o[(i + 1) % o.len()]);
-                    ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt()
+                    ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)).sqrt()
                 })
                 .sum::<f64>()
         })
@@ -306,8 +306,11 @@ fn the_connector_blends_without_a_sharp_corner() {
             continue;
         }
         let (u, v) = ((b.x - a.x, b.y - a.y), (c.x - b.x, c.y - b.y));
-        let cos = (u.0 * v.0 + u.1 * v.1) / ((u.0.hypot(u.1)) * (v.0.hypot(v.1)));
-        assert!(cos >= 15.0_f64.to_radians().cos() - 1e-9, "turn at {b:?}");
+        let cos = (u.0 * v.0 + u.1 * v.1) / ((libm::hypot(u.0, u.1)) * (libm::hypot(v.0, v.1)));
+        assert!(
+            cos >= libm::cos(15.0_f64 * (core::f64::consts::PI / 180.0)) - 1e-9,
+            "turn at {b:?}"
+        );
     }
 }
 

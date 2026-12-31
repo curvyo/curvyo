@@ -66,7 +66,7 @@ pub fn fit_stroke(
 
 #[cfg(test)]
 fn distance(a: DocPoint, b: DocPoint) -> f64 {
-    (a.x - b.x).hypot(a.y - b.y)
+    libm::hypot(a.x - b.x, a.y - b.y)
 }
 
 #[cfg(test)]

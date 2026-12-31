@@ -41,7 +41,7 @@ fn point_segment(p: Point, a: Point, b: Point) -> f64 {
     } else {
         0.0
     };
-    (p.x - (a.x + t * dx)).hypot(p.y - (a.y + t * dy))
+    libm::hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
 }
 
 /// The sign of the turn `a`, `b`, `c`.
@@ -256,7 +256,7 @@ impl StockRegion {
             .flatten()
             .copied()
             .min_by(|p, q| {
-                let d = |v: &Point| (v.x - corner.x).hypot(v.y - corner.y);
+                let d = |v: &Point| libm::hypot(v.x - corner.x, v.y - corner.y);
                 d(p).total_cmp(&d(q))
             })
             .unwrap_or(corner)
@@ -275,7 +275,7 @@ mod tests {
         length: f64,
         degrees: f64,
     ) -> StockRegion {
-        let (sin, cos) = degrees.to_radians().sin_cos();
+        let (sin, cos) = libm::sincos(degrees * (core::f64::consts::PI / 180.0));
         let at = |u: f64, v: f64| Point::new(x + u * cos - v * sin, y + u * sin + v * cos);
         let (w, h) = (width, length);
         StockRegion::from_rings(vec![vec![at(0.0, 0.0), at(w, 0.0), at(w, h), at(0.0, h)]]).unwrap()

@@ -89,7 +89,7 @@ fn turn(document: &Document, id: NodeId, degrees: f64) {
     let (min, max) = object_outline_bounds(&object);
     let turned = object.rotated(
         pt(f64::midpoint(min.x, max.x), f64::midpoint(min.y, max.y)),
-        Angle::from_radians(degrees.to_radians()),
+        Angle::from_radians(degrees * (core::f64::consts::PI / 180.0)),
     );
     document.rotate_object(&turned).unwrap();
 }
@@ -161,7 +161,7 @@ fn a_rectangle_keeps_its_radius_at_the_physical_corner() {
     turn(&document, id, 30.0);
     flip(&document, &[id], H);
     let rotation = document.object(id).unwrap().rotation().as_radians();
-    assert!((rotation + 30.0_f64.to_radians()).abs() < 1e-12);
+    assert!((rotation + 30.0_f64 * (core::f64::consts::PI / 180.0)).abs() < 1e-12);
 }
 
 /// Criterion 22 example: the triangle flipped about the centre of its box, x = 26.25.

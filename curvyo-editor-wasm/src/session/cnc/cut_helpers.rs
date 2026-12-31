@@ -16,14 +16,14 @@ pub(super) fn offset_rings(outlines: &[ItemOutline], offset: f64) -> Vec<Vec<Poi
 
 /// A disc of radius `r` about `at` as a polygon within [`BAND_TOLERANCE_MM`] of the circle.
 pub(super) fn disc(at: Point, r: f64) -> Vec<Point> {
-    let step = 2.0 * (1.0 - (BAND_TOLERANCE_MM / r).min(1.0)).acos();
+    let step = 2.0 * libm::acos(1.0 - (BAND_TOLERANCE_MM / r).min(1.0));
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     // invariant: at least 8 and at most a few thousand sides for a diameter of at most 25 mm
     let n = (std::f64::consts::TAU / step.max(1e-3)).ceil().max(8.0) as u32;
     (0..n)
         .map(|k| {
             let a = f64::from(k) * std::f64::consts::TAU / f64::from(n);
-            Point::new(at.x + r * a.cos(), at.y + r * a.sin())
+            Point::new(at.x + r * libm::cos(a), at.y + r * libm::sin(a))
         })
         .collect()
 }

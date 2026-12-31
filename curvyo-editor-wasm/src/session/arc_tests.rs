@@ -62,8 +62,8 @@ fn dragging_an_arc_handle_makes_an_open_arc() {
         panic!("an arc");
     };
     assert_eq!(arc.kind, ArcKind::Arc);
-    assert!((arc.start().as_radians().to_degrees() - 45.0).abs() < 1e-9);
-    assert!((arc.end().as_radians().to_degrees() - 270.0).abs() < 1e-9);
+    assert!((arc.start().as_radians() * (180.0 / core::f64::consts::PI) - 45.0).abs() < 1e-9);
+    assert!((arc.end().as_radians() * (180.0 / core::f64::consts::PI) - 270.0).abs() < 1e-9);
     assert_eq!(
         session.take_transform_announcement(),
         "Arc start 45.0\u{b0}, end 270.0\u{b0}, arc"
@@ -145,8 +145,8 @@ fn arc_degrees(session: &Session, id: NodeId) -> (f64, f64, ArcKind) {
         panic!("an arc");
     };
     (
-        arc.start().as_radians().to_degrees(),
-        arc.end().as_radians().to_degrees(),
+        arc.start().as_radians() * (180.0 / core::f64::consts::PI),
+        arc.end().as_radians() * (180.0 / core::f64::consts::PI),
         arc.kind,
     )
 }
@@ -161,8 +161,8 @@ fn a_move_keeps_and_a_flip_mirrors_the_arc() {
     session.set_selected_arc_kind(ArcKind::Pie);
     // A drag of the outline (no handle there) moves the arc.
     let on_arc = pt(
-        200.0 + 100.0 * 80_f64.to_radians().cos(),
-        200.0 + 100.0 * 80_f64.to_radians().sin(),
+        200.0 + 100.0 * libm::cos(80_f64 * (core::f64::consts::PI / 180.0)),
+        200.0 + 100.0 * libm::sin(80_f64 * (core::f64::consts::PI / 180.0)),
     );
     session.pointer_down(on_arc, false);
     session.pointer_hover(

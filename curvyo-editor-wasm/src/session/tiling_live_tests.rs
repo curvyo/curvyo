@@ -147,9 +147,12 @@ fn press_and_turn(s: &mut Session, pivot: Point, deg: f64) -> Point {
     let handle = handle_of(s, EditHandle::Rotate(ResizeDirection::Ne));
     let turned = |d: f64| {
         let v = Vec2::new(handle.x - pivot.x, handle.y - pivot.y);
-        let end = v.y.atan2(v.x) + d.to_radians();
-        let dist = v.x.hypot(v.y);
-        Point::new(pivot.x + dist * end.cos(), pivot.y + dist * end.sin())
+        let end = libm::atan2(v.y, v.x) + d * (core::f64::consts::PI / 180.0);
+        let dist = libm::hypot(v.x, v.y);
+        Point::new(
+            pivot.x + dist * libm::cos(end),
+            pivot.y + dist * libm::sin(end),
+        )
     };
     hold(s, handle);
     s.pointer_down(handle, false);

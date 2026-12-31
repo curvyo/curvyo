@@ -242,7 +242,7 @@ fn fill_fit(
         map: fit.map,
         pairs: pairs.len(),
         moved_mm: [moved.x, moved.y],
-        turned_deg: -fit.angle.as_radians().to_degrees(),
+        turned_deg: -(fit.angle.as_radians() * (180.0 / core::f64::consts::PI)),
         scale_pct,
         largest_mm: fit.largest.as_mm(),
         rms_mm: fit.rms.as_mm(),
@@ -281,7 +281,8 @@ fn same_place(numbers: &[u8], pairs: &[PointPair]) -> Option<(u8, u8)> {
     (0..pairs.len()).find_map(|i| {
         (i + 1..pairs.len()).find_map(|j| {
             let (p, q) = (pairs[i].to, pairs[j].to);
-            ((p.x - q.x).hypot(p.y - q.y) < MIN_SPREAD.as_mm()).then(|| (numbers[i], numbers[j]))
+            (libm::hypot(p.x - q.x, p.y - q.y) < MIN_SPREAD.as_mm())
+                .then(|| (numbers[i], numbers[j]))
         })
     })
 }
@@ -294,7 +295,7 @@ fn same_placement(input: &SheetInput<'_>, fit: Affine) -> bool {
         .all(|&(x, y)| {
             let corner = Point::new(x, y);
             let (now, fitted) = (input.matrix.apply_point(corner), fit.apply_point(corner));
-            (now.x - fitted.x).hypot(now.y - fitted.y) <= SAME_PLACEMENT_MM
+            libm::hypot(now.x - fitted.x, now.y - fitted.y) <= SAME_PLACEMENT_MM
         })
 }
 

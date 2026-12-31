@@ -37,10 +37,10 @@ fn function(name: &str, args: &[f64]) -> Option<Affine> {
         ("translate", [x, y]) => Affine::translate((*x, *y)),
         ("scale", [s]) => Affine::scale(*s),
         ("scale", [x, y]) => Affine::scale_non_uniform(*x, *y),
-        ("rotate", [a]) => Affine::rotate(a.to_radians()),
-        ("rotate", [a, x, y]) => Affine::rotate_about(a.to_radians(), Point::new(*x, *y)),
-        ("skewX", [a]) => Affine::skew(a.to_radians().tan(), 0.0),
-        ("skewY", [a]) => Affine::skew(0.0, a.to_radians().tan()),
+        ("rotate", [a]) => Affine::rotate(crate::turn::radians(*a)),
+        ("rotate", [a, x, y]) => Affine::rotate_about(crate::turn::radians(*a), Point::new(*x, *y)),
+        ("skewX", [a]) => Affine::skew(crate::turn::skew_factor(*a), 0.0),
+        ("skewY", [a]) => Affine::skew(0.0, crate::turn::skew_factor(*a)),
         _ => return None,
     })
 }

@@ -104,6 +104,7 @@ export class PairMatcher {
     let best = -1;
     let bestDistance = this.maxDistancePx;
     other.forEach((entry, index) => {
+      // oxlint-disable-next-line no-restricted-properties -- probe statistics shown, nothing is stored
       const distance = Math.hypot(entry.x - item.x, entry.y - item.y);
       if (distance < bestDistance || (best < 0 && distance <= this.maxDistancePx)) {
         best = index;

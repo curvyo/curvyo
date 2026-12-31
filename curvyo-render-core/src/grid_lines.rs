@@ -40,7 +40,7 @@ pub fn grid_ink(background: DocumentBackground) -> RgbaColor {
         if c <= 0.039_28 {
             c / 12.92
         } else {
-            ((c + 0.055) / 1.055).powf(2.4)
+            libm::pow((c + 0.055) / 1.055, 2.4)
         }
     };
     let c = background.color;
@@ -126,7 +126,7 @@ pub fn build_grid_lines(
             b.y = y;
         }
         let (dx, dy) = (b.x - a.x, b.y - a.y);
-        let length = dx.hypot(dy);
+        let length = libm::hypot(dx, dy);
         if length <= 0.0 {
             continue;
         }

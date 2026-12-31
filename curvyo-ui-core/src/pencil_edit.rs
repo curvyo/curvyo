@@ -1,6 +1,7 @@
 //! What a Pencil stroke does to the edit target, the plain path selected on purpose
 //! (`specs/0158-pen-display` slice 3 criteria 14 to 21; ADR 0095 amendment S4 to S6): where a
 //! stroke starts on it, and the resolved growth or stretch edit its lift writes.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 mod redraw;
 mod widths;
@@ -102,7 +103,7 @@ fn triples(path: &PathSnapshot) -> Vec<OutlineTriple> {
 }
 
 fn distance(a: Point, b: Point) -> f64 {
-    (a.x - b.x).hypot(a.y - b.y)
+    libm::hypot(a.x - b.x, a.y - b.y)
 }
 
 /// Where a stroke whose first contact point is `first` starts on `path`: the nearer end node of
@@ -218,7 +219,7 @@ pub fn smooth_join(path: &PathSnapshot, end: PathEnd, direction: Vec2) -> Option
         return None;
     }
     let cos = (own.x * direction.x + own.y * direction.y) / (lo * ld);
-    (cos > SMOOTH_JOIN_DEGREES.to_radians().cos()).then_some(own)
+    (cos > libm::cos(SMOOTH_JOIN_DEGREES * (core::f64::consts::PI / 180.0))).then_some(own)
 }
 
 /// Whether a continuing stroke from `end` that ends at `last`, `run` mm long, closes the path

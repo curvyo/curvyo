@@ -81,7 +81,7 @@ fn flat_length(
         sides.0.allows(f, false)
             && sides.1.allows(f, true)
             && turn.signum() == tangent_turn.signum()
-            && turn.abs() >= corner_degrees.to_radians() - 1e-9
+            && turn.abs() >= corner_degrees * (core::f64::consts::PI / 180.0) - 1e-9
             && (turn.abs() - tangent_turn.abs()).abs() <= MAX_SKEW + 1e-9
     };
     if ok(wanted) {
@@ -266,7 +266,7 @@ mod tests {
         }
         for (cut, original) in built.corners.iter().zip(&tangent) {
             assert_eq!(cut.turn.signum(), original.signum(), "keeps its sign");
-            assert!(cut.turn.abs() >= 25.0_f64.to_radians());
+            assert!(cut.turn.abs() >= 25.0_f64 * (core::f64::consts::PI / 180.0));
             assert!(
                 (cut.turn.abs() - original.abs()).abs() <= MAX_SKEW + 1e-9,
                 "within 10 degrees of the tangent turn"

@@ -39,7 +39,7 @@ fn tips(f: impl Fn(f64) -> Point) -> Vec<Point> {
         .map(|i| {
             let t = i as f64 / (TIPS - 1) as f64;
             let p = f(t);
-            let w = 0.4 * (TAU * 7.3 * t).sin();
+            let w = 0.4 * libm::sin(TAU * 7.3 * t);
             Point::new(p.x + w, p.y - w)
         })
         .collect()
@@ -78,13 +78,13 @@ fn criterion_11_a_stroke_of_2000_tips_costs_at_most_20_ms() {
         .map(|k| {
             let a = -PI / 2.0 + PI * f64::from(k) / 5.0;
             let r = if k % 2 == 0 { 60.0 } else { 25.0 };
-            (100.0 + r * a.cos(), 100.0 + r * a.sin())
+            (100.0 + r * libm::cos(a), 100.0 + r * libm::sin(a))
         })
         .collect();
     let octagon: Vec<(f64, f64)> = (0..8)
         .map(|k| {
             let a = -PI / 2.0 + TAU * f64::from(k) / 8.0;
-            (100.0 + 60.0 * a.cos(), 100.0 + 60.0 * a.sin())
+            (100.0 + 60.0 * libm::cos(a), 100.0 + 60.0 * libm::sin(a))
         })
         .collect();
     let cases: Vec<(&str, Vec<Point>)> = vec![
@@ -92,8 +92,8 @@ fn criterion_11_a_stroke_of_2000_tips_costs_at_most_20_ms() {
             "circle",
             tips(|t| {
                 Point::new(
-                    100.0 + 60.0 * (TAU * t).cos(),
-                    100.0 + 60.0 * (TAU * t).sin(),
+                    100.0 + 60.0 * libm::cos(TAU * t),
+                    100.0 + 60.0 * libm::sin(TAU * t),
                 )
             }),
         ),
@@ -101,8 +101,8 @@ fn criterion_11_a_stroke_of_2000_tips_costs_at_most_20_ms() {
             "ellipse",
             tips(|t| {
                 Point::new(
-                    100.0 + 80.0 * (TAU * t).cos(),
-                    100.0 + 40.0 * (TAU * t).sin(),
+                    100.0 + 80.0 * libm::cos(TAU * t),
+                    100.0 + 40.0 * libm::sin(TAU * t),
                 )
             }),
         ),
@@ -123,8 +123,8 @@ fn criterion_11_a_stroke_of_2000_tips_costs_at_most_20_ms() {
             tips(|t| {
                 let a = TAU * 3.0 * t;
                 Point::new(
-                    100.0 + (5.0 + 60.0 * t) * a.cos(),
-                    100.0 + (5.0 + 60.0 * t) * a.sin(),
+                    100.0 + (5.0 + 60.0 * t) * libm::cos(a),
+                    100.0 + (5.0 + 60.0 * t) * libm::sin(a),
                 )
             }),
         ),

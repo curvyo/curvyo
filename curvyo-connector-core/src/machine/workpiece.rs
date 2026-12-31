@@ -317,7 +317,7 @@ impl Machine {
         [seen.min[0], seen.max[0]]
             .into_iter()
             .flat_map(|x| [seen.min[1], seen.max[1]].map(|y| [x, y]))
-            .map(|c| (c[0] + run[0].0 - mid[0]).hypot(c[1] + run[1].0 - mid[1]))
+            .map(|c| libm::hypot(c[0] + run[0].0 - mid[0], c[1] + run[1].0 - mid[1]))
             .fold(0.0, f64::max)
     }
 
@@ -343,7 +343,7 @@ impl Machine {
         let rigid = Rigid::from_points_reaching([first, second], confirmed, radius)
             .map_err(turn::PointsError::text)?;
         let length =
-            |p: [[Millimetres; 2]; 2]| (p[1][0].0 - p[0][0].0).hypot(p[1][1].0 - p[0][1].0);
+            |p: [[Millimetres; 2]; 2]| libm::hypot(p[1][0].0 - p[0][0].0, p[1][1].0 - p[0][1].0);
         let mid = |p: [[Millimetres; 2]; 2], i: usize| f64::midpoint(p[0][i].0, p[1][i].0);
         log.pair = Some(PairLog {
             source,

@@ -1,5 +1,6 @@
 //! The minimum-area box of drawn points and the rectangle fitted from it (ADR 0095 amendment
 //! H1, criteria 5, 7, 8).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, Length, Point};
 
@@ -47,7 +48,7 @@ fn extent_along(points: &[Point], (cos, sin): (f64, f64)) -> (f64, f64, f64, f64
 
 /// The box from local extents along `rotation`.
 fn box_of((u0, u1, v0, v1): (f64, f64, f64, f64), rotation: f64) -> StrokeBox {
-    let (sin, cos) = rotation.sin_cos();
+    let (sin, cos) = libm::sincos(rotation);
     let (u, v) = (f64::midpoint(u0, u1), f64::midpoint(v0, v1));
     StrokeBox {
         centre: Point::new(u * cos - v * sin, u * sin + v * cos),
@@ -73,12 +74,12 @@ pub fn minimum_area_box(points: &[Point]) -> Option<StrokeBox> {
             continue;
         }
         // The edge direction folded into (−45°, 45°]: a box is the same every quarter turn.
-        let mut angle = (b.y - a.y).atan2(b.x - a.x);
+        let mut angle = libm::atan2(b.y - a.y, b.x - a.x);
         angle -= (angle / quarter).round() * quarter;
         if angle <= -quarter / 2.0 {
             angle += quarter;
         }
-        let e = extent_along(&hull, (angle.cos(), angle.sin()));
+        let e = extent_along(&hull, (libm::cos(angle), libm::sin(angle)));
         let area = (e.1 - e.0) * (e.3 - e.2);
         if best.is_none_or(|(least, _)| area < least - 1e-12) {
             best = Some((area, angle));
@@ -86,7 +87,7 @@ pub fn minimum_area_box(points: &[Point]) -> Option<StrokeBox> {
     }
     let (_, angle) = best?;
     Some(box_of(
-        extent_along(&hull, (angle.cos(), angle.sin())),
+        extent_along(&hull, (libm::cos(angle), libm::sin(angle))),
         angle,
     ))
 }
@@ -95,7 +96,7 @@ pub fn minimum_area_box(points: &[Point]) -> Option<StrokeBox> {
 /// push the rectangle out to its peaks.
 fn sides_at_means(ring: &[Point], frame: &StrokeBox) -> StrokeBox {
     let rotation = frame.rotation.as_radians();
-    let (sin, cos) = rotation.sin_cos();
+    let (sin, cos) = libm::sincos(rotation);
     let local = |p: &Point| (p.x * cos + p.y * sin, -p.x * sin + p.y * cos);
     let (cu, cv) = local(&frame.centre);
     let (hw, hh) = (frame.width.as_mm() / 2.0, frame.height.as_mm() / 2.0);
@@ -133,7 +134,7 @@ fn sides_at_means(ring: &[Point], frame: &StrokeBox) -> StrokeBox {
 
 /// The corners of the rectangle `w` × `h` turned by `rotation` about `centre`, in order.
 fn rect_corners(centre: Point, (w, h): (f64, f64), rotation: f64) -> [Point; 4] {
-    let (sin, cos) = rotation.sin_cos();
+    let (sin, cos) = libm::sincos(rotation);
     let corner = |su: f64, sv: f64| {
         let (u, v) = (su * w / 2.0, sv * h / 2.0);
         Point::new(centre.x + u * cos - v * sin, centre.y + u * sin + v * cos)
@@ -165,7 +166,7 @@ fn fitted_direction(points: &[Point]) -> Option<f64> {
         syy += y * y;
         sxy += x * y;
     }
-    Some(0.5 * (2.0 * sxy).atan2(sxx - syy))
+    Some(0.5 * libm::atan2(2.0 * sxy, sxx - syy))
 }
 
 /// Whether the sides of `ring` fitted between the four `corners` (each by its tips farther than
@@ -177,7 +178,7 @@ fn right_angled(ring: &[Point], corners: &[Point; 4], reach: f64) -> bool {
             .map(|i| (i, segment_distance(point, corners[i], corners[(i + 1) % 4])))
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map_or(0, |(i, _)| i);
-        let clear = |c: Point| (point.x - c.x).hypot(point.y - c.y) > reach / 2.0;
+        let clear = |c: Point| libm::hypot(point.x - c.x, point.y - c.y) > reach / 2.0;
         if clear(corners[side]) && clear(corners[(side + 1) % 4]) {
             sides[side].push(point);
         }
@@ -189,7 +190,7 @@ fn right_angled(ring: &[Point], corners: &[Point; 4], reach: f64) -> bool {
     else {
         return false;
     };
-    let tolerance = RECT_CORNER_DEGREES.to_radians();
+    let tolerance = RECT_CORNER_DEGREES * (core::f64::consts::PI / 180.0);
     (0..4).all(|i| {
         let d = (directions[(i + 1) % 4] - directions[i]).rem_euclid(std::f64::consts::PI);
         (d - std::f64::consts::FRAC_PI_2).abs() <= tolerance

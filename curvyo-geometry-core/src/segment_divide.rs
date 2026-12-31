@@ -46,10 +46,10 @@ fn point_of(point: KurboPoint) -> Point {
 /// Whether both handles lie on the chord line within [`STRAIGHT_MM`].
 fn is_straight(start: Point, out: Vec2, into: Vec2, end: Point) -> bool {
     let chord = start.vector_to(end);
-    let length = chord.x.hypot(chord.y);
+    let length = libm::hypot(chord.x, chord.y);
     let off = |v: Vec2| {
         if length < STRAIGHT_MM {
-            v.x.hypot(v.y)
+            libm::hypot(v.x, v.y)
         } else {
             (chord.x * v.y - chord.y * v.x).abs() / length
         }
@@ -215,7 +215,7 @@ mod tests {
         }
         for node in &divided.nodes {
             assert_eq!(node.kind, AnchorKind::Asymmetric);
-            let radius = node.point.x.hypot(node.point.y);
+            let radius = libm::hypot(node.point.x, node.point.y);
             assert!((radius - 50.0).abs() < 0.03, "{radius}");
         }
     }

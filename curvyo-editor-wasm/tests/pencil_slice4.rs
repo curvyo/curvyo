@@ -84,7 +84,7 @@ fn wave(n: usize, length: f64) -> Vec<Point> {
     (0..n)
         .map(|i| {
             let t = i as f64 / (n - 1) as f64;
-            Point::new(20.0 + t * length, 80.0 + 6.0 * (t * 9.0).sin())
+            Point::new(20.0 + t * length, 80.0 + 6.0 * libm::sin(t * 9.0))
         })
         .collect()
 }
@@ -287,8 +287,8 @@ fn c5_every_brush_draws_from_the_same_centre_line() {
         assert_eq!(other.len(), centres[0].len());
         for (a, b) in other.iter().zip(&centres[0]) {
             assert!(a.0.vector_to(b.0).length() <= 0.001);
-            assert!((a.1.x - b.1.x).hypot(a.1.y - b.1.y) <= 0.001);
-            assert!((a.2.x - b.2.x).hypot(a.2.y - b.2.y) <= 0.001);
+            assert!(libm::hypot(a.1.x - b.1.x, a.1.y - b.1.y) <= 0.001);
+            assert!(libm::hypot(a.2.x - b.2.x, a.2.y - b.2.y) <= 0.001);
         }
     }
 }
@@ -323,7 +323,7 @@ fn c7_a_loop_closes_a_hole_and_gives_one_compound_path() {
     let points: Vec<Point> = (0..=420)
         .map(|i| {
             let a = f64::from(i) / 400.0 * std::f64::consts::TAU;
-            Point::new(100.0 + 20.0 * a.cos(), 100.0 + 20.0 * a.sin())
+            Point::new(100.0 + 20.0 * libm::cos(a), 100.0 + 20.0 * libm::sin(a))
         })
         .collect();
     session.pen_samples(&through(&session, &points));
@@ -598,22 +598,25 @@ const SHAPES: [Shape; 5] = [
     ("wave", |f, len| {
         Point::new(
             20.0 + len * f,
-            80.0 + 8.0 * (f * len * std::f64::consts::TAU / 40.0).sin(),
+            80.0 + 8.0 * libm::sin(f * len * std::f64::consts::TAU / 40.0),
         )
     }),
     ("spiral", |f, len| {
         let (t, r) = (f * len / 100.0 * std::f64::consts::TAU, 4.0 + 12.0 * f);
-        Point::new(80.0 + r * t.cos(), 80.0 + r * t.sin())
+        Point::new(80.0 + r * libm::cos(t), 80.0 + r * libm::sin(t))
     }),
     ("tester wave", |f, len| {
         Point::new(
             20.0 + len * f,
-            100.0 + 12.0 * (std::f64::consts::TAU * len * f / 80.0).sin(),
+            100.0 + 12.0 * libm::sin(std::f64::consts::TAU * len * f / 80.0),
         )
     }),
     ("tester loop", |f, len| {
         let t = std::f64::consts::TAU * (len / 60.0) * f;
-        Point::new(20.0 + len * f - 14.4 * t.sin(), 100.0 - 14.4 * t.cos())
+        Point::new(
+            20.0 + len * f - 14.4 * libm::sin(t),
+            100.0 - 14.4 * libm::cos(t),
+        )
     }),
     ("tester zigzag", |f, len| {
         let u = (len * f / 15.0).rem_euclid(2.0);
@@ -645,7 +648,7 @@ fn c7_a_committed_outline_never_crosses_itself() {
                         .map(|i| {
                             let f = i as f64 / count as f64;
                             if pressure {
-                                0.5 + 0.4 * (TAU * 3.0 * f).sin()
+                                0.5 + 0.4 * libm::sin(TAU * 3.0 * f)
                             } else {
                                 NONE
                             }

@@ -44,7 +44,7 @@ fn scene(with_rects: bool) -> (Document, Vec<Point>) {
                 let a = f64::from(n) / 50.0 * std::f64::consts::TAU;
                 NewAnchor::corner(
                     AnchorId::new(1, u64::from(i) * 50 + u64::from(n)),
-                    pt(cx + 8.0 * a.cos(), cy + 8.0 * a.sin()),
+                    pt(cx + 8.0 * libm::cos(a), cy + 8.0 * libm::sin(a)),
                 )
             })
             .collect();
@@ -219,7 +219,7 @@ fn report_the_frames_of_10000_selected_objects() {
                 let a = f64::from(n) / 20.0 * std::f64::consts::TAU;
                 NewAnchor::corner(
                     AnchorId::new(1, u64::from(i) * 20 + u64::from(n)),
-                    pt(cx + 10.0 * a.cos(), cy + 10.0 * a.sin()),
+                    pt(cx + 10.0 * libm::cos(a), cy + 10.0 * libm::sin(a)),
                 )
             })
             .collect();

@@ -40,13 +40,13 @@ pub fn handle_positions(
             let focus = graph.point(focus)?;
             let dx = focus.x.0 - center.x.0;
             let dy = focus.y.0 - center.y.0;
-            let distance = dx.hypot(dy);
+            let distance = libm::hypot(dx, dy);
             let (ux, uy) = if distance > 1e-9 {
                 (dx / distance, dy / distance)
             } else {
                 (1.0, 0.0)
             };
-            let major = distance.hypot(minor_radius.0);
+            let major = libm::hypot(distance, minor_radius.0);
             result.insert(
                 SketchHandle::MajorAxis,
                 Position::mm(center.x.0 + ux * major, center.y.0 + uy * major),

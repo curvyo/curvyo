@@ -343,7 +343,7 @@ mod tests {
         let id = doc.create_ellipse(frame());
         let arc = EllipseArc::new(
             Angle::from_radians(0.0),
-            Angle::from_radians(200_f64.to_radians()),
+            Angle::from_radians(200_f64 * (core::f64::consts::PI / 180.0)),
             ArcKind::Arc,
         );
         doc.set_ellipse_arcs(&[(id, arc)]).unwrap();

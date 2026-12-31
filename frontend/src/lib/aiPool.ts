@@ -10,10 +10,12 @@
 export const MAX_POOL = 8;
 
 /** The memory the extra workers of a pool may take together (ADR 0078 §4). */
+// power-operator-ok: a byte count, an exact power of two
 export const POOL_MEMORY = 2 ** 30;
 
 /** The peak memory of one AI worker during a tile, without its input picture: 62 to 73 MB
  * measured in Chromium (ADR 0078, note 2026-11-21). */
+// power-operator-ok: a byte count, an exact power of two
 export const WORKER_MEMORY = 64 * 2 ** 20;
 
 /** The shortest time between two progress reports (at most 10 a second, criterion 7). */

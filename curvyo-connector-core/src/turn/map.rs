@@ -97,7 +97,7 @@ impl Turn {
     /// The angle in degrees, counter-clockwise in the machine's frame; for the bar and the log only.
     #[must_use]
     pub fn degrees(self) -> f64 {
-        self.sin.atan2(self.cos).to_degrees()
+        libm::atan2(self.sin, self.cos) * (180.0 / core::f64::consts::PI)
     }
 }
 
@@ -150,7 +150,7 @@ fn xy(p: [Millimetres; 2]) -> [f64; 2] {
 }
 
 fn length(v: [f64; 2]) -> f64 {
-    v[0].hypot(v[1])
+    libm::hypot(v[0], v[1])
 }
 
 impl Rigid {
@@ -215,7 +215,7 @@ impl Rigid {
             Turn::IDENTITY
         } else {
             // Renormalised: the quotients above are unit only up to rounding.
-            let norm = cos.hypot(sin);
+            let norm = libm::hypot(cos, sin);
             // The pair is unit up to rounding; a degenerate one is no usable pair of points.
             Turn::new(cos / norm, sin / norm).ok_or(PointsError::TooClose)?
         };

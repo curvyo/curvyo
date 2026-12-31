@@ -36,7 +36,7 @@ impl Session {
             let measured = curvyo_sketch_core::measure(&snapshot.solution, &relation).ok()?;
             return Some((
                 if action == "angle" {
-                    measured.value().to_degrees()
+                    measured.value() * (180.0 / core::f64::consts::PI)
                 } else {
                     measured.value()
                 },
@@ -59,7 +59,10 @@ impl Session {
             // A slot spine gives its length and direction before the width (AC39).
             SketchTool::Slot if self.sketch_live_picks().len() < 2 => Some((
                 a.distance(hover).0,
-                Some((hover.y.0 - a.y.0).atan2(hover.x.0 - a.x.0).to_degrees()),
+                Some(
+                    libm::atan2(hover.y.0 - a.y.0, hover.x.0 - a.x.0)
+                        * (180.0 / core::f64::consts::PI),
+                ),
             )),
             SketchTool::Ellipse | SketchTool::Slot => {
                 let b = self.sketch.picks.get(1).copied().unwrap_or(hover);
@@ -109,7 +112,7 @@ impl Session {
         }
         (
             a.distance(end).0,
-            Some((end.y.0 - a.y.0).atan2(end.x.0 - a.x.0).to_degrees()),
+            Some(libm::atan2(end.y.0 - a.y.0, end.x.0 - a.x.0) * (180.0 / core::f64::consts::PI)),
         )
     }
 }

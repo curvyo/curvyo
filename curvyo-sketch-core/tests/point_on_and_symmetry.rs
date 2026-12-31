@@ -126,9 +126,9 @@ fn a_point_on_a_circle_arc_or_ellipse_lies_on_the_full_curve() {
         let (dx, dy) = (p.x.0 - 10.0, p.y.0 - 10.0);
         let error = if name == "ellipse" {
             // Major radius 5 from focus distance 4 and minor radius 3, axis along X.
-            (dx / 5.0).hypot(dy / 3.0) - 1.0
+            libm::hypot(dx / 5.0, dy / 3.0) - 1.0
         } else {
-            dx.hypot(dy) - 5.0
+            libm::hypot(dx, dy) - 5.0
         };
         assert!(error.abs() < 1e-6, "{name}: {p:?}");
         assert!(

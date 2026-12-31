@@ -6,6 +6,7 @@
 //! RGB; any other colour makes it absent for every reader, so a stale link never revives. A write
 //! of the paint's colour removes the register in the same commit.
 
+use crate::plain_map::plain_map;
 use std::collections::HashMap;
 
 use loro::{LoroMap, LoroValue};
@@ -107,7 +108,7 @@ impl ThreadLink {
         if let Some(name) = &self.name {
             put("name", name);
         }
-        LoroValue::Map(map.into())
+        plain_map(map)
     }
 
     /// The link a stored value holds; a value that breaks the rules reads as no link.

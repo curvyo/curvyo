@@ -41,8 +41,9 @@
 #                        ADR.
 #   dependency-edges  — ADR 0011 §4/§6 (note of 2026-11-03): the `curvyo-*` dependencies of
 #                        `crypto-core` (none), `sync-core` (`crypto-core` only) and
-#                        `sync-server` (`crypto-core`, `dnssd-io` and `sync-core` only), from `cargo
-#                        metadata`, ubuntu only.
+#                        `sync-server` (`crypto-core`, `dnssd-io` and `sync-core` only), and, ADR
+#                        vtqk amendment 3, `svg-core` (none) and `text-core` (`svg-core` only), from
+#                        `cargo metadata`, ubuntu only.
 #   performance-budgets — nightly only (customer 2026-11-28). The performance budgets in a
 #                        release build, ubuntu only: the boolean
 #                        kernel and the commands of 0035, 0036, 0048, the linked clones of
@@ -448,14 +449,15 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install the pinned Rust toolchain
         run: rustup show
-      - name: "Assert the curvyo dependencies of crypto-core, account-core, sync-core, sync-server and connector-io"
+      - name: "Assert the curvyo dependencies of crypto-core, account-core, sync-core, sync-server, connector-io, svg-core and text-core"
         run: |
           set -euo pipefail
           meta=$(cargo metadata --no-deps --format-version=1)
           status=0
           for spec in "curvyo-crypto-core=" "curvyo-account-core=" "curvyo-sync-core=curvyo-crypto-core" \
                       "curvyo-sync-server=curvyo-account-core,curvyo-crypto-core,curvyo-dnssd-io,curvyo-sync-core" \
-                      "curvyo-connector-io=curvyo-connector-core,curvyo-crypto-core,curvyo-dnssd-io,curvyo-sync-core"; do
+                      "curvyo-connector-io=curvyo-connector-core,curvyo-crypto-core,curvyo-dnssd-io,curvyo-sync-core" \
+                      "curvyo-svg-core=" "curvyo-text-core=curvyo-svg-core"; do
             crate=${spec%%=*}
             want=${spec#*=}
             got=$(echo "$meta" | jq -r --arg c "$crate" '.packages[] | select(.name == $c)
@@ -742,9 +744,15 @@ jobs:
   # Criterion 43 of specs/0016-boolean-operations: the golden results of the boolean kernel are
   # compared in the build that ships to the browser, run in Node by wasm-bindgen-test-runner
   # (part of wasm-bindgen-cli, which must match the wasm-bindgen crate in Cargo.lock).
+  # The nightly run repeats it on the Windows and macOS legs (specs/s3ax criterion 17, ADR vtqk
+  # decision 12): the wasm result must be the same bytes whichever system the Node engine runs on.
   boolean-wasm-golden:
-    name: boolean golden results (wasm32)
-    runs-on: ubuntu-latest
+    name: boolean golden results (wasm32, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -759,6 +767,7 @@ jobs:
           node-version: "26"
 
       - name: Install wasm-bindgen CLI matching Cargo.lock
+        shell: bash
         run: |
           set -euo pipefail
           version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | grep '^version' | head -1 | sed -E 's/version = "(.*)"/\1/')
@@ -766,18 +775,38 @@ jobs:
           cargo install wasm-bindgen-cli --version "$version" --locked
 
       - name: Run the golden comparison on wasm32-unknown-unknown
+        shell: bash
         env:
           CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER: wasm-bindgen-test-runner
         run: |
-          cargo test --target wasm32-unknown-unknown -p curvyo-geometry-core --test boolean_golden_wasm --test offset_golden --test weld_golden --test stroke_to_path_golden --test pattern_golden --test centre_lines_golden --test lasso_envelope_golden
-          cargo test --release --target wasm32-unknown-unknown -p curvyo-geometry-core --test centre_lines_wasm_cpu -- --nocapture
+          cargo test --target wasm32-unknown-unknown -p curvyo-geometry-core --test boolean_golden_wasm --test offset_golden --test weld_golden --test stroke_to_path_golden --test pattern_golden --test centre_lines_golden --test lasso_envelope_golden --test kurbo_bits_golden
+          # The CPU-time limit is set for the Ubuntu runner; the other systems run the byte goldens only.
+          if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
+            cargo test --release --target wasm32-unknown-unknown -p curvyo-geometry-core --test centre_lines_wasm_cpu -- --nocapture
+          fi
           cargo test --target wasm32-unknown-unknown -p curvyo-ui-core --test tiling_golden
+          # specs/s3ax criterion 18: the CMYK picker's bytes; the wasm build is where the result is stored.
+          cargo test --target wasm32-unknown-unknown -p curvyo-ui-core --test colour_cmyk_golden
+          # specs/s3ax criterion 19: every member of a saved project but the two pictures, document.loro included.
+          cargo test --target wasm32-unknown-unknown -p curvyo-document-core --test container_members_golden
+          # specs/s3ax criteria 8 and 9: document.loro and 84 exports of one scripted Loro history (the curvyo/loro fork), the same SHA-256s.
+          cargo test --target wasm32-unknown-unknown -p curvyo-document-core --test loro_bytes_golden
+          # specs/s3ax criteria 4, 8 and 9: a trace with a text region, bit for bit (vectrace on libm).
+          cargo test --target wasm32-unknown-unknown -p curvyo-ui-core --test trace_exact_golden
+          # specs/s3ax criteria 4, 8 and 9: the G-code of a Bore as chords (Generic, Duet, Mach3), the wasm build writes CNC jobs.
+          cargo test --target wasm32-unknown-unknown -p curvyo-cnc-core --test chords_golden
+          # specs/s3ax criteria 8 and 9: the SVG export's bytes (rotated arcs, curves, text outlines, every option, struct-use-03-t); the browser writes the file.
+          cargo test --target wasm32-unknown-unknown -p curvyo-editor-wasm --test svg_export_wasm_golden
           # specs/0170-qr-studio slice 4: the scan conditions' bitmaps are the same bytes in wasm.
           cargo test --target wasm32-unknown-unknown -p curvyo-codes-core --test scan_golden
           # specs/0170-qr-studio slice 5: the payloads, versions and extent of a series are the same bytes in wasm.
           cargo test --target wasm32-unknown-unknown -p curvyo-codes-core --test batch_golden
           cargo test --target wasm32-unknown-unknown -p curvyo-image-core --test adjust_goldens
+          # specs/s3ax criterion 17: the decoded pixels, the adjustment chain and the re-encoded PNG.
+          cargo test --target wasm32-unknown-unknown -p curvyo-image-core --test pixel_hashes
           cargo test --target wasm32-unknown-unknown -p curvyo-laser-core --test adjust_goldens
+          # specs/s3ax criterion 20: the raster bitmaps (every dither, halftone, line screen) and the GRBL files.
+          cargo test --target wasm32-unknown-unknown -p curvyo-laser-core --test raster_goldens
           # specs/0160-embroidery adrs.md EM9: the DST goldens (the port's tatami rows among them).
           cargo test --target wasm32-unknown-unknown -p curvyo-embroidery-core --test dst_goldens --test format_goldens
           # The formats crate's own embroidery goldens run in its repository's CI (curvyo/machine-formats,

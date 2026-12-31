@@ -24,7 +24,7 @@ fn smooth(before: &PathSeg, after: &PathSeg) -> bool {
     if a == Vec2::ZERO || b == Vec2::ZERO {
         return true;
     }
-    let turn = libm::atan2(a.cross(b).abs(), a.dot(b)).to_degrees();
+    let turn = libm::atan2(a.cross(b).abs(), a.dot(b)) * (180.0 / core::f64::consts::PI);
     turn <= FIT_CORNER_DEGREES
 }
 
@@ -101,10 +101,13 @@ mod tests {
 
     #[test]
     fn a_straight_pass_is_no_corner_and_a_turn_of_two_degrees_is() {
-        let turn = 2.0_f64.to_radians();
+        let turn = 2.0_f64 * (core::f64::consts::PI / 180.0);
         let bent = [
             line((0.0, 0.0), (10.0, 0.0)),
-            line((10.0, 0.0), (10.0 + 10.0 * turn.cos(), 10.0 * turn.sin())),
+            line(
+                (10.0, 0.0),
+                (10.0 + 10.0 * libm::cos(turn), 10.0 * libm::sin(turn)),
+            ),
         ];
         assert_eq!(corner_points(&bent, &lengths(&bent), false), [10.0]);
         let straight = [

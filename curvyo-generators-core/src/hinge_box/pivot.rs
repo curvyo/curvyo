@@ -62,7 +62,7 @@ impl Pivot {
     /// ear's ring is a thickness wide.
     pub(crate) fn free(t: f64, hole: f64) -> Self {
         // The angle only feeds the Pin's stop, which this pivot drops.
-        let mut pivot = Self::with_hole(t, 120.0_f64.to_radians(), hole);
+        let mut pivot = Self::with_hole(t, 120.0_f64 * (core::f64::consts::PI / 180.0), hole);
         pivot.tail = pivot.back_reach();
         pivot.behind = pivot.tail + t / 2.0;
         pivot.outer = pivot.hole + t;

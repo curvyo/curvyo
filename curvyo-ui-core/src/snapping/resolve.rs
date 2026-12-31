@@ -1,4 +1,5 @@
 //! Raw-geometry hysteresis resolution for indexed snap targets.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 use super::{
     AxisProbe, HeldSnap, MarkerLine, Point, SnapMarker, SnapProbe, SnapResult, SnapSettings,
     SnapState, SnapTargets, TargetAxis, Vec2,
@@ -108,11 +109,14 @@ fn point_wins(
     held_line: bool,
 ) -> bool {
     let (px, py, held) = point;
-    let distance =
-        (px.coordinate - probe.x[px.probe].value).hypot(py.coordinate - probe.y[py.probe].value);
-    let other = x
-        .map_or(0.0, |h| (h.coordinate - probe.x[h.probe].value).abs())
-        .hypot(y.map_or(0.0, |h| (h.coordinate - probe.y[h.probe].value).abs()));
+    let distance = libm::hypot(
+        px.coordinate - probe.x[px.probe].value,
+        py.coordinate - probe.y[py.probe].value,
+    );
+    let other = libm::hypot(
+        x.map_or(0.0, |h| (h.coordinate - probe.x[h.probe].value).abs()),
+        y.map_or(0.0, |h| (h.coordinate - probe.y[h.probe].value).abs()),
+    );
     let kind = [x, y]
         .into_iter()
         .flatten()
@@ -200,7 +204,7 @@ fn resolve_point(
         let point = target
             .curve
             .map_or(target.point, |curve| curve.project(raw));
-        let distance = (raw.x - point.x).hypot(raw.y - point.y);
+        let distance = libm::hypot(raw.x - point.x, raw.y - point.y);
         if distance <= settings.release + EPS_MM {
             return Some((
                 HeldSnap {
@@ -225,7 +229,7 @@ fn resolve_point(
                     continue;
                 }
                 let point = t.curve.map_or(t.point, |curve| curve.project(raw));
-                let distance = (raw.x - point.x).hypot(raw.y - point.y);
+                let distance = libm::hypot(raw.x - point.x, raw.y - point.y);
                 if distance > settings.capture + EPS_MM {
                     continue;
                 }

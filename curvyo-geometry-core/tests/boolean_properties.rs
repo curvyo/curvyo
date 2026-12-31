@@ -132,7 +132,7 @@ fn outline_length(operand: &Operand) -> f64 {
             (0..anchors.len())
                 .map(|i| {
                     let (a, b) = (anchors[i].0, anchors[(i + 1) % anchors.len()].0);
-                    (b.x - a.x).hypot(b.y - a.y)
+                    libm::hypot(b.x - a.x, b.y - a.y)
                 })
                 .sum::<f64>()
         })

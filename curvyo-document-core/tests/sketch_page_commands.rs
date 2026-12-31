@@ -336,7 +336,10 @@ fn golden_document() -> Document {
     let Some(ObjectSnapshot::Clone(clone)) = d.object(on_laser) else {
         panic!("not a clone");
     };
-    let turn = Affine::rotation_about(centre(&laser), Angle::from_radians(12.0_f64.to_radians()));
+    let turn = Affine::rotation_about(
+        centre(&laser),
+        Angle::from_radians(12.0_f64 * (core::f64::consts::PI / 180.0)),
+    );
     d.transform_objects(&[ObjectSnapshot::Clone(clone.mapped_by(turn))], false)
         .unwrap();
     let other = d.add_page_of(&PageKind::Sketch).unwrap();

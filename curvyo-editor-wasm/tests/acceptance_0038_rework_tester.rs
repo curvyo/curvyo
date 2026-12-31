@@ -257,7 +257,7 @@ fn ac9_four_handles_twelve_px_out_and_object_drag_does_not_move() {
     for c in corners {
         let nearest = handles
             .iter()
-            .map(|h| ((h.x - c.x).hypot(h.y - c.y)) * scale)
+            .map(|h| (libm::hypot(h.x - c.x, h.y - c.y)) * scale)
             .fold(f64::MAX, f64::min);
         assert!(
             (11.9..=17.1).contains(&nearest),
@@ -1095,10 +1095,10 @@ fn ac40_ac41_rounded_rectangle_rotated_keeps_rotation() {
                 curvyo_document_core::CornerRadii::uniform(Length::from_mm(5.0)),
             )])
             .unwrap();
-            let o = d
-                .object(id)
-                .unwrap()
-                .rotated(pt(50.0, 25.0), Angle::from_radians(30f64.to_radians()));
+            let o = d.object(id).unwrap().rotated(
+                pt(50.0, 25.0),
+                Angle::from_radians(30f64 * (core::f64::consts::PI / 180.0)),
+            );
             d.rotate_object(&o).unwrap();
             id
         },
@@ -1129,7 +1129,7 @@ fn ac40_ac41_rounded_rectangle_rotated_keeps_rotation() {
     );
     assert!(r.iter().all(|x| (x - 7.0).abs() < 1e-6), "{r:?}");
     assert!(
-        (rot - 30f64.to_radians()).abs() < 1e-9,
+        (rot - 30f64 * (core::f64::consts::PI / 180.0)).abs() < 1e-9,
         "rotation kept: {rot}"
     );
 }
@@ -1221,7 +1221,7 @@ fn ac40_hexagon_miter_stays_a_hexagon_round_becomes_a_path() {
         panic!("{:?}", p.shape)
     };
     assert_eq!(point_count.get(), 6);
-    let want = 10.0 + 2.0 / 30f64.to_radians().cos();
+    let want = 10.0 + 2.0 / libm::cos(30f64 * (core::f64::consts::PI / 180.0));
     assert!(
         (frame.radius.as_mm() - want).abs() < 1e-3,
         "{} vs {want}",
@@ -1254,7 +1254,7 @@ fn ac40_hexagon_miter_stays_a_hexagon_round_becomes_a_path() {
         let Shape::Polygon { frame, .. } = p.shape else {
             panic!("{join:?}: {:?}", p.shape)
         };
-        let want = 10.0 - 1.0 / 30f64.to_radians().cos();
+        let want = 10.0 - 1.0 / libm::cos(30f64 * (core::f64::consts::PI / 180.0));
         assert!(
             objs.len() == 2 && (frame.radius.as_mm() - want).abs() < 1e-3
                 || (frame.radius.as_mm() - 10.0).abs() < 1e-9

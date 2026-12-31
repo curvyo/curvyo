@@ -225,7 +225,7 @@ fn ac7_a_circle_gives_two_smooth_circles() {
             9.0
         };
         for p in sampled(outline, 32) {
-            let r = p.x.hypot(p.y);
+            let r = libm::hypot(p.x, p.y);
             assert!((r - radius).abs() <= 0.01, "{r} vs {radius}");
         }
     }
@@ -360,7 +360,10 @@ fn ac12_nodes_are_spaced_and_smooth_where_tangents_agree() {
                 let n = outline.len();
                 for i in 0..n {
                     let (a, b) = (outline[i].point, outline[(i + 1) % n].point);
-                    assert!((a.x - b.x).hypot(a.y - b.y) >= 0.001, "{join:?} {cap:?}");
+                    assert!(
+                        libm::hypot(a.x - b.x, a.y - b.y) >= 0.001,
+                        "{join:?} {cap:?}"
+                    );
                 }
             }
         }

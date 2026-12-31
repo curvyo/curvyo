@@ -35,13 +35,13 @@ fn paths_on(d: &Document, page: &Page, m: NodeId, first: u64) -> Vec<NodeId> {
         .map(|n| {
             let angle = std::f64::consts::TAU * n as f64 / 12.0;
             NewAnchor {
-                handle_out: Vec2::new(-angle.sin(), angle.cos()),
-                handle_in: Vec2::new(angle.sin(), -angle.cos()),
+                handle_out: Vec2::new(-libm::sin(angle), libm::cos(angle)),
+                handle_in: Vec2::new(libm::sin(angle), -libm::cos(angle)),
                 ..NewAnchor::corner(
                     AnchorId::new(1, first + n),
                     Point::new(
-                        o.x + 30.0 + 10.0 * angle.cos(),
-                        o.y + 30.0 + 10.0 * angle.sin(),
+                        o.x + 30.0 + 10.0 * libm::cos(angle),
+                        o.y + 30.0 + 10.0 * libm::sin(angle),
                     ),
                 )
             }

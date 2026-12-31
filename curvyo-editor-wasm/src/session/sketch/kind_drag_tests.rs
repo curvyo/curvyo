@@ -373,5 +373,8 @@ fn arc_mid(sketch: &Sketch, arc: &EntityId) -> Position {
     };
     let c = sketch.point(center).unwrap();
     let mid = f64::midpoint(start_angle.0, end_angle.0);
-    Position::mm(c.x.0 + radius.0 * mid.cos(), c.y.0 + radius.0 * mid.sin())
+    Position::mm(
+        c.x.0 + radius.0 * libm::cos(mid),
+        c.y.0 + radius.0 * libm::sin(mid),
+    )
 }

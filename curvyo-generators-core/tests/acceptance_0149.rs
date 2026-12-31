@@ -65,7 +65,7 @@ fn star() -> Vec<Pt> {
         .map(|i| {
             let radius = if i % 2 == 0 { 60.0 } else { 24.0 };
             let angle = std::f64::consts::PI / 2.0 + f64::from(i) * std::f64::consts::PI / 5.0;
-            (radius * angle.cos(), radius * angle.sin())
+            (radius * libm::cos(angle), radius * libm::sin(angle))
         })
         .collect()
 }
@@ -75,27 +75,27 @@ fn twenty_gon() -> Vec<Pt> {
     (0..20)
         .map(|i| {
             let angle = f64::from(i) * std::f64::consts::TAU / 20.0;
-            (50.0 * angle.cos(), 50.0 * angle.sin())
+            (50.0 * libm::cos(angle), 50.0 * libm::sin(angle))
         })
         .collect()
 }
 
 /// A 20 degree spike: an isosceles triangle with its apex at the origin (interior angle 20).
 fn spike() -> Vec<Pt> {
-    let ang = 20.0_f64.to_radians();
+    let ang = 20.0_f64 * (core::f64::consts::PI / 180.0);
     vec![
         (0.0, 0.0),
         (100.0, 0.0),
-        (100.0 * ang.cos(), 100.0 * ang.sin()),
+        (100.0 * libm::cos(ang), 100.0 * libm::sin(ang)),
     ]
 }
 
 /// A rhombus with two 20 degree corners (opposite), so two sharp corners.
 fn two_spikes() -> Vec<Pt> {
-    let ang = 20.0_f64.to_radians();
+    let ang = 20.0_f64 * (core::f64::consts::PI / 180.0);
     let (l, a) = (100.0, ang);
     let b = (l, 0.0);
-    let d = (l * a.cos(), l * a.sin());
+    let d = (l * libm::cos(a), l * libm::sin(a));
     vec![(0.0, 0.0), b, (b.0 + d.0, b.1 + d.1), d]
 }
 
@@ -287,7 +287,7 @@ fn miter_offset(points: &[Pt], t: f64) -> Vec<Pt> {
             let a = points[i];
             let b = points[(i + 1) % n];
             let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-            let len = dx.hypot(dy);
+            let len = libm::hypot(dx, dy);
             let normal = (sign * dy / len, -sign * dx / len);
             ((a.0 + normal.0 * t, a.1 + normal.1 * t), (dx, dy))
         })
@@ -888,14 +888,14 @@ fn line_cubic(from: Pt, to: Pt) -> Cubic {
 /// An ellipse of semi-axes `rx` and `ry` about the origin, as `segments` cubics (CCW, from (rx, 0)).
 fn ellipse_cubics(rx: f64, ry: f64, segments: usize) -> ClosedPath {
     let theta = 2.0 * PI / segments as f64;
-    let k = 4.0 / 3.0 * (theta / 4.0).tan();
+    let k = 4.0 / 3.0 * libm::tan(theta / 4.0);
     let point = |i: usize| {
         let a = (i % segments) as f64 * theta;
-        (rx * a.cos(), ry * a.sin())
+        (rx * libm::cos(a), ry * libm::sin(a))
     };
     let tangent = |i: usize| {
         let a = (i % segments) as f64 * theta;
-        (-rx * a.sin(), ry * a.cos())
+        (-rx * libm::sin(a), ry * libm::cos(a))
     };
     let curves = (0..segments)
         .map(|i| {
@@ -922,7 +922,7 @@ fn kinked_circle() -> ClosedPath {
         path.segments[0].c1.x - start.x,
         path.segments[0].c1.y - start.y,
     );
-    let (s, c) = 20.0_f64.to_radians().sin_cos();
+    let (s, c) = libm::sincos(20.0_f64 * (core::f64::consts::PI / 180.0));
     path.segments[0].c1 = Point::new(start.x + vx * c - vy * s, start.y + vx * s + vy * c);
     path
 }
@@ -1009,7 +1009,7 @@ fn distance_to_polyline(p: Pt, poly: &[Pt]) -> f64 {
             } else {
                 (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0)
             };
-            (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+            libm::hypot(p.0 - a.0 - t * dx, p.1 - a.1 - t * dy)
         })
         .fold(f64::MAX, f64::min)
 }
@@ -1175,7 +1175,7 @@ fn expected_strip_length(w: f64, d: f64, r: f64, t_w: f64, t_p: f64, windows: us
         return neutral;
     }
     let l = 2.0 * t_p + 2.0 * t_w;
-    let theta = 2.0 * (l / (2.0 * r)).asin();
+    let theta = 2.0 * libm::asin(l / (2.0 * r));
     let per_window = r * theta - l;
     neutral - f64::from(u32::try_from(windows).unwrap()) * per_window
 }

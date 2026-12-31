@@ -230,8 +230,8 @@ pub fn ellipse_outline(frame: EllipseFrame) -> Vec<OutlineAnchor> {
 /// [`star_outline`]'s outer/inner vertex rings.
 fn vertex(center: Point, radius: f64, angle_radians: f64) -> Point {
     center.translated(Vec2::new(
-        radius * angle_radians.cos(),
-        radius * angle_radians.sin(),
+        radius * libm::cos(angle_radians),
+        radius * libm::sin(angle_radians),
     ))
 }
 
@@ -553,20 +553,20 @@ mod tests {
         let c2 = b.point.translated(b.handle_in);
         let t = 0.5_f64;
         let mt = 1.0 - t;
-        let bx = mt.powi(3) * a.point.x
-            + 3.0 * mt.powi(2) * t * c1.x
-            + 3.0 * mt * t.powi(2) * c2.x
-            + t.powi(3) * b.point.x;
-        let by = mt.powi(3) * a.point.y
-            + 3.0 * mt.powi(2) * t * c1.y
-            + 3.0 * mt * t.powi(2) * c2.y
-            + t.powi(3) * b.point.y;
+        let bx = (mt * mt * mt) * a.point.x
+            + 3.0 * (mt * mt) * t * c1.x
+            + 3.0 * mt * (t * t) * c2.x
+            + (t * t * t) * b.point.x;
+        let by = (mt * mt * mt) * a.point.y
+            + 3.0 * (mt * mt) * t * c1.y
+            + 3.0 * mt * (t * t) * c2.y
+            + (t * t * t) * b.point.y;
         // True ellipse point at the 45-degree parameter between East and
         // South.
         let theta = std::f64::consts::FRAC_PI_4;
-        let true_x = 10.0 * theta.cos();
-        let true_y = 6.0 * theta.sin();
-        let deviation = ((bx - true_x).powi(2) + (by - true_y).powi(2)).sqrt();
+        let true_x = 10.0 * libm::cos(theta);
+        let true_y = 6.0 * libm::sin(theta);
+        let deviation = ((bx - true_x) * (bx - true_x) + (by - true_y) * (by - true_y)).sqrt();
         assert!(deviation / 10.0 < 0.001, "deviation {deviation} too large");
     }
 

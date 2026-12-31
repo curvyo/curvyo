@@ -181,7 +181,7 @@ mod tests {
         let inside = |p: Point| contains_point_in_outlines(&region, p);
         let step = |from: Point, to: Point, by: f64| {
             let (dx, dy) = (to.x - from.x, to.y - from.y);
-            let length = dx.hypot(dy);
+            let length = libm::hypot(dx, dy);
             Point::new(from.x + dx / length * by, from.y + dy / length * by)
         };
         for (start, second, before_end, end) in ends {

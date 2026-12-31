@@ -80,8 +80,8 @@ fn size_mm(image: &ImageSnapshot) -> (f64, f64) {
     let x = image.placement.apply_point(Point::new(1.0, 0.0));
     let y = image.placement.apply_point(Point::new(0.0, 1.0));
     (
-        ((x.x - o.x).powi(2) + (x.y - o.y).powi(2)).sqrt(),
-        ((y.x - o.x).powi(2) + (y.y - o.y).powi(2)).sqrt(),
+        ((x.x - o.x) * (x.x - o.x) + (x.y - o.y) * (x.y - o.y)).sqrt(),
+        ((y.x - o.x) * (y.x - o.x) + (y.y - o.y) * (y.y - o.y)).sqrt(),
     )
 }
 

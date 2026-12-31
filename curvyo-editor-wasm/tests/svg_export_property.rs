@@ -489,9 +489,13 @@ fn add_sketch(doc: &Document, sketch: &RandomSketch) {
         point(
             &mut g,
             "as".into(),
-            (x + r * start.cos(), y + r * start.sin()),
+            (x + r * libm::cos(start), y + r * libm::sin(start)),
         );
-        point(&mut g, "ae".into(), (x + r * end.cos(), y + r * end.sin()));
+        point(
+            &mut g,
+            "ae".into(),
+            (x + r * libm::cos(end), y + r * libm::sin(end)),
+        );
         g.entities.insert(
             "arc".into(),
             sk::Entity::Arc {

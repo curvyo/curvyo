@@ -213,8 +213,8 @@ mod tests {
         // Vertex 1 at 60°: tangent (-sin60, cos60).
         let a1 = anchors[1];
         let h = a1.handle_out;
-        assert!((h.x + 3.0 * 60_f64.to_radians().sin()).abs() < 1e-9);
-        assert!((h.y - 3.0 * 60_f64.to_radians().cos()).abs() < 1e-9);
+        assert!((h.x + 3.0 * libm::sin(60_f64 * (core::f64::consts::PI / 180.0))).abs() < 1e-9);
+        assert!((h.y - 3.0 * libm::cos(60_f64 * (core::f64::consts::PI / 180.0))).abs() < 1e-9);
         assert!(anchors.iter().all(|a| a.kind == AnchorKind::Symmetric));
     }
 

@@ -146,6 +146,7 @@ fn member(container: &[u8], name: &str) -> Vec<u8> {
     bytes
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container(format_version: u32, loro_bytes: &[u8], json: &[u8]) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": format_version,
@@ -821,7 +822,7 @@ fn ac35_rotate_moves_every_outline_and_snapshot_rotated_matches_the_commit() {
     let d = Document::new(1);
     let r = compound(&d);
     let pivot = pt(20.0, 20.0);
-    let angle = Angle::from_radians(37.0_f64.to_radians());
+    let angle = Angle::from_radians(37.0_f64 * (core::f64::consts::PI / 180.0));
     let want = d.object(r).unwrap().rotated(pivot, angle);
     d.rotate_object(&want).unwrap();
     let got = path_of(&d, r);
@@ -834,7 +835,7 @@ fn ac35_rotate_moves_every_outline_and_snapshot_rotated_matches_the_commit() {
     }
     // Independent check of the arithmetic on a hole corner.
     let orig = plate()[1].0[0].point;
-    let (s, c) = angle.as_radians().sin_cos();
+    let (s, c) = libm::sincos(angle.as_radians());
     let (dx, dy) = (orig.x - pivot.x, orig.y - pivot.y);
     let want_pt = pt(pivot.x + dx * c - dy * s, pivot.y + dx * s + dy * c);
     let h = got.extra_subpaths[0].anchors[0].point;
@@ -1226,7 +1227,7 @@ fn many(outlines: usize, per: usize) -> Vec<(Vec<NewAnchor>, bool)> {
                     let t = std::f64::consts::TAU * k as f64 / per as f64;
                     NewAnchor::corner(
                         AnchorId::new(90, (o * per + k) as u64),
-                        pt(ox + t.cos(), oy + t.sin()),
+                        pt(ox + libm::cos(t), oy + libm::sin(t)),
                     )
                 })
                 .collect();

@@ -7,6 +7,7 @@
 //! descender-only letters (a lone "j") and floating strokes out. H is the capital height above
 //! that baseline: the median of the strokes' tops that reach the tall band, so that neither a
 //! descender nor a single flourish sets it.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, Point};
 
@@ -52,13 +53,13 @@ impl Baseline {
     #[must_use]
     pub fn along(&self) -> (f64, f64) {
         let a = self.angle.as_radians();
-        (a.cos(), a.sin())
+        (libm::cos(a), libm::sin(a))
     }
 
     /// The baseline's y at document x `x`.
     #[must_use]
     pub fn y_at(&self, x: f64) -> f64 {
-        self.origin.y + (x - self.origin.x) * self.angle.as_radians().tan()
+        self.origin.y + (x - self.origin.x) * libm::tan(self.angle.as_radians())
     }
 }
 
@@ -350,8 +351,8 @@ pub(super) fn fit(strokes: &[Vec<Point>], mains: &[usize], m: f64) -> Fit {
         let mut ys: Vec<f64> = chosen.iter().map(|p| p.1).collect();
         (median(&mut ys).unwrap_or(0.0), 0.0)
     });
-    let angle = slope.atan();
-    let (sin, cos) = angle.sin_cos();
+    let angle = libm::atan(slope);
+    let (sin, cos) = libm::sincos(angle);
     let base = cos * intercept;
     let mut tops: Vec<f64> = mains
         .iter()
@@ -431,7 +432,7 @@ pub(super) fn theil_sen(points: &[(f64, f64)]) -> (f64, f64) {
             }
         }
     }
-    let limit = MAX_SLOPE_DEGREES.to_radians().tan();
+    let limit = libm::tan(MAX_SLOPE_DEGREES * (core::f64::consts::PI / 180.0));
     let slope = median(&mut slopes).unwrap_or(0.0).clamp(-limit, limit);
     let mut intercepts: Vec<f64> = points.iter().map(|p| p.1 - slope * p.0).collect();
     (median(&mut intercepts).unwrap_or(0.0), slope)

@@ -1,5 +1,6 @@
 //! The orbit camera of the CNC 3D view (`specs/0161-cnc-output` criterion 117, `adrs.md` CN47,
 //! `ux-notes.md` 25.3): a perspective camera that orbits, zooms and pans about a work area.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 /// A point or direction in work millimetres: X right, Y away from the front, Z up.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -134,9 +135,9 @@ impl OrbitView {
     /// its height and its width at `aspect`.
     fn start_distance(area: (f64, f64), aspect: f64) -> f64 {
         let radius = 0.5 * (area.0 * area.0 + area.1 * area.1).sqrt() * (1.0 + MARGIN);
-        let half_v = (FOV_DEG.to_radians() / 2.0).tan();
-        let half = half_v.atan().min((half_v * aspect.min(1.0)).atan());
-        radius / half.sin()
+        let half_v = libm::tan((FOV_DEG * (core::f64::consts::PI / 180.0)) / 2.0);
+        let half = libm::atan(half_v).min(libm::atan(half_v * aspect.min(1.0)));
+        radius / libm::sin(half)
     }
 
     /// Back to the start view fitted to a view of `aspect` (Reset view, Home).
@@ -183,15 +184,22 @@ impl OrbitView {
     /// The eye.
     #[must_use]
     pub fn eye(&self) -> Vec3 {
-        let (az, el) = (self.azimuth.to_radians(), self.elevation.to_radians());
-        let back = Vec3::new(az.sin() * el.cos(), -az.cos() * el.cos(), el.sin());
+        let (az, el) = (
+            self.azimuth * (core::f64::consts::PI / 180.0),
+            self.elevation * (core::f64::consts::PI / 180.0),
+        );
+        let back = Vec3::new(
+            libm::sin(az) * libm::cos(el),
+            -libm::cos(az) * libm::cos(el),
+            libm::sin(el),
+        );
         self.target.add(back.scale(self.distance))
     }
 
     /// The camera's right, up and forward directions.
     fn basis(&self) -> (Vec3, Vec3, Vec3) {
-        let az = self.azimuth.to_radians();
-        let right = Vec3::new(az.cos(), az.sin(), 0.0);
+        let az = self.azimuth * (core::f64::consts::PI / 180.0);
+        let right = Vec3::new(libm::cos(az), libm::sin(az), 0.0);
         let forward = self.target.sub(self.eye()).unit();
         let up = right.cross(forward).unit();
         (right, up, forward)
@@ -201,7 +209,9 @@ impl OrbitView {
     /// point under the pointer at the target's depth follows it.
     pub fn pan_px(&mut self, dx: f64, dy: f64, height: f64) {
         let (right, up, _) = self.basis();
-        let mm_per_px = 2.0 * self.distance * (FOV_DEG.to_radians() / 2.0).tan() / height.max(1.0);
+        let mm_per_px =
+            2.0 * self.distance * libm::tan((FOV_DEG * (core::f64::consts::PI / 180.0)) / 2.0)
+                / height.max(1.0);
         let shift = right.scale(-dx * mm_per_px).add(up.scale(dy * mm_per_px));
         self.target = self.target.add(shift);
     }
@@ -223,7 +233,7 @@ impl OrbitView {
     #[must_use]
     pub fn ray_hit_plane(&self, (x, y): (f64, f64), (width, height): (f64, f64)) -> Option<Vec3> {
         let (right, up, forward) = self.basis();
-        let t = (FOV_DEG.to_radians() / 2.0).tan();
+        let t = libm::tan((FOV_DEG * (core::f64::consts::PI / 180.0)) / 2.0);
         let aspect = width.max(1.0) / height.max(1.0);
         let nx = (2.0 * x / width.max(1.0) - 1.0) * t * aspect;
         let ny = (1.0 - 2.0 * y / height.max(1.0)) * t;
@@ -262,7 +272,7 @@ impl OrbitView {
         let (right, up, forward) = self.basis();
         let eye = self.eye();
         let (near, far) = self.depth_range();
-        let f = 1.0 / (FOV_DEG.to_radians() / 2.0).tan();
+        let f = 1.0 / libm::tan((FOV_DEG * (core::f64::consts::PI / 180.0)) / 2.0);
         let a = aspect.max(1e-6);
         // Rows of the view matrix: right, up, -forward (a right-handed camera looking along -z).
         let view_rows = [
@@ -305,7 +315,8 @@ impl OrbitView {
     /// Screen px per mm at the target's depth in a view `height` px tall (the rapids' dashes).
     #[must_use]
     pub fn px_per_mm(&self, height: f64) -> f64 {
-        height / (2.0 * self.distance * (FOV_DEG.to_radians() / 2.0).tan())
+        height
+            / (2.0 * self.distance * libm::tan((FOV_DEG * (core::f64::consts::PI / 180.0)) / 2.0))
     }
 }
 
@@ -432,7 +443,7 @@ mod tests {
         // The label moves with the board.
         assert!(
             seen.windows(2)
-                .all(|w| (w[0].0 - w[1].0).hypot(w[0].1 - w[1].1) > 10.0)
+                .all(|w| libm::hypot(w[0].0 - w[1].0, w[0].1 - w[1].1) > 10.0)
         );
         // Reset returns to the box's start view, not the work area's.
         v.reset(1.0);

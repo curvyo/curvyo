@@ -89,8 +89,8 @@ impl Session {
         };
         let angle = value(angle, Dimension::Angle).map_err(|error| refuse(self, 1, error))?;
         let end = Position::mm(
-            start.x.0 + length * angle.cos(),
-            start.y.0 + length * angle.sin(),
+            start.x.0 + length * libm::cos(angle),
+            start.y.0 + length * libm::sin(angle),
         );
         self.sketch.picks = vec![start, end];
         self.sketch.press = None;

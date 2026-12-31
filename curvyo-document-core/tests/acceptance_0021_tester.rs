@@ -84,7 +84,7 @@ fn star(n: u32, ratio: f64, r: f64, curve: f64) -> Shape {
 }
 
 fn dist(a: Point, b: Point) -> f64 {
-    (a.x - b.x).hypot(a.y - b.y)
+    libm::hypot(a.x - b.x, a.y - b.y)
 }
 
 fn add(p: Point, v: Vec2) -> Point {
@@ -169,7 +169,7 @@ fn arc_deviation(f: EllipseFrame, o: &PrimitiveOutline, skip_straight: bool) -> 
     let mut worst: f64 = 0.0;
     for p in sample(o, 24) {
         let (u, v) = ((p.x - f.center.x) / rx, (p.y - f.center.y) / ry);
-        let r = u.hypot(v);
+        let r = libm::hypot(u, v);
         if skip_straight && r < 0.999 - 0.0 {
             // a pie's straight edges are inside the unit disc; they are checked elsewhere
             continue;
@@ -452,7 +452,7 @@ fn straight_box_w(_n: u32) -> f64 {
 // ---------------------------------------------------------------------------------------
 
 fn d_of(k: f64) -> f64 {
-    0.5 * (1.0 + (22.5 * DEG * k).tan())
+    0.5 * (1.0 + libm::tan(22.5 * DEG * k))
 }
 
 #[test]
@@ -531,7 +531,7 @@ fn c18_fixed_points_and_the_tangent_angle() {
             let chord = Vec2::new(q.point.x - p.point.x, q.point.y - p.point.y);
             let h = p.handle_out;
             let cosang = (chord.x * h.x + chord.y * h.y) / (chord.length() * h.length());
-            let got = cosang.clamp(-1.0, 1.0).acos() / DEG;
+            let got = libm::acos(cosang.clamp(-1.0, 1.0)) / DEG;
             assert!((got - 45.0 * k.abs()).abs() < 1e-6, "k={k}: tangent {got}");
         }
     }
@@ -543,14 +543,17 @@ fn c29_control_point_formula() {
     for k in [-1.0, -0.6, 0.2, 0.55, 1.0] {
         let o = outline_of(&ellipse(f, None, k));
         let alpha = (135.0 - 45.0 * k) * DEG;
-        let l = (2f64.sqrt() / 3.0) / (22.5 * DEG * f64::abs(k)).cos().powi(2);
+        let l = (2f64.sqrt() / 3.0) / {
+            let v = libm::cos(22.5 * DEG * f64::abs(k));
+            v * v
+        };
         // the E node is the one with x = 1
         let e = o
             .anchors
             .iter()
             .find(|a| (a.point.x - 1.0).abs() < 1e-9)
             .unwrap();
-        let want = Vec2::new(l * alpha.cos(), l * alpha.sin());
+        let want = Vec2::new(l * libm::cos(alpha), l * libm::sin(alpha));
         let ok = [e.handle_in, e.handle_out].iter().any(|h| {
             (h.x - want.x).abs() < 1e-6
                 && ((h.y - want.y).abs() < 1e-6 || (h.y + want.y).abs() < 1e-6)
@@ -682,7 +685,8 @@ fn c37_polygon_side_middle_distances() {
     for n in [5u32, 7, 12, 100] {
         for k in [-1.0, -0.4, 0.3, 0.8] {
             let phi = PI / f64::from(n);
-            let want = 20.0 * (phi.cos() + phi.sin() * (k * 90.0 * DEG / f64::from(n)).tan());
+            let want =
+                20.0 * (libm::cos(phi) + libm::sin(phi) * libm::tan(k * 90.0 * DEG / f64::from(n)));
             for d in at(n, k) {
                 assert!((d - want).abs() < 1e-6, "n={n} k={k}: {d} vs {want}");
             }
@@ -853,9 +857,12 @@ fn c48_c49_conversion_nodes_and_kinds() {
     let n = 6u32;
     let k = 0.5;
     let o = outline_of(&polygon(n, 20.0, k));
-    let c = 2.0 * 20.0 * (PI / f64::from(n)).sin();
+    let c = 2.0 * 20.0 * libm::sin(PI / f64::from(n));
     let theta = k * PI / f64::from(n);
-    let l = (c / 3.0) / (theta / 2.0).cos().powi(2);
+    let l = (c / 3.0) / {
+        let v = libm::cos(theta / 2.0);
+        v * v
+    };
     for a in &o.anchors {
         assert!(
             (a.handle_out.length() - l).abs() < 1e-6,
@@ -916,8 +923,8 @@ fn axes(rx: f64, ry: f64, rot_deg: f64) -> EllipseAxes {
 
 /// The document point of an ellipse at parameter t (centre at the origin).
 fn pt_at(a: EllipseAxes, t: f64) -> (f64, f64) {
-    let (x, y) = (a.rx * t.cos(), a.ry * t.sin());
-    let (s, c) = a.rotation.sin_cos();
+    let (x, y) = (a.rx * libm::cos(t), a.ry * libm::sin(t));
+    let (s, c) = libm::sincos(a.rotation);
     (c * x - s * y, s * x + c * y)
 }
 
@@ -1082,8 +1089,8 @@ fn c56_stretch_and_inverse_restore_the_angles() {
 #[test]
 fn c56_group_stretch_with_rotation_of_the_map_and_uniform_scale() {
     // rotation in the map + stretch: M = R(25) diag(2, 0.5) R(-10)
-    let (s25, c25) = (25.0 * DEG).sin_cos();
-    let (s10, c10) = (10.0 * DEG).sin_cos();
+    let (s25, c25) = libm::sincos(25.0 * DEG);
+    let (s10, c10) = libm::sincos(10.0 * DEG);
     let r25 = [[c25, -s25], [s25, c25]];
     let r10 = [[c10, s10], [-s10, c10]];
     let d = [[2.0, 0.0], [0.0, 0.5]];
@@ -1382,6 +1389,7 @@ fn stored_keys(d: &Document) -> String {
     out
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn craft(d: &Document, f: impl Fn(&loro::LoroMap)) -> Vec<u8> {
     use std::io::{Cursor, Write};
     use zip::write::SimpleFileOptions;
@@ -1700,15 +1708,15 @@ fn c13_c60_drawing_outline_stays_within_kernel_tolerance_of_the_true_arc() {
     }
     // curved side: the drawn outline is the true circular arc of the side
     let o = curvyo_document_core::drawing_outline_of(&polygon(6, 20.0, 0.5));
-    let c = 2.0 * 20.0 * (PI / 6.0).sin();
+    let c = 2.0 * 20.0 * libm::sin(PI / 6.0);
     let theta = 0.5 * PI / 6.0;
-    let rad = c / (2.0 * theta.sin());
+    let rad = c / (2.0 * libm::sin(theta));
     // each sample lies on one of the six side circles
     let verts: Vec<Point> = (0..6)
         .map(|i| {
             Point::new(
-                100.0 + 20.0 * (f64::from(i) * PI / 3.0).cos(),
-                100.0 + 20.0 * (f64::from(i) * PI / 3.0).sin(),
+                100.0 + 20.0 * libm::cos(f64::from(i) * PI / 3.0),
+                100.0 + 20.0 * libm::sin(f64::from(i) * PI / 3.0),
             )
         })
         .collect();
@@ -1718,8 +1726,8 @@ fn c13_c60_drawing_outline_stays_within_kernel_tolerance_of_the_true_arc() {
             let mid = Point::new((v.x + w.x) / 2.0, (v.y + w.y) / 2.0);
             let out = Vec2::new(mid.x - 100.0, mid.y - 100.0).normalized_to(1.0);
             let center = Point::new(
-                mid.x - out.x * rad * theta.cos(),
-                mid.y - out.y * rad * theta.cos(),
+                mid.x - out.x * rad * libm::cos(theta),
+                mid.y - out.y * rad * libm::cos(theta),
             );
             (dist(p, center) - rad).abs() < 0.01
         });

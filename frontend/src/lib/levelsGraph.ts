@@ -1,5 +1,7 @@
 /** The geometry of the Levels histogram (`specs/0135` criterion 16, `ux-notes.md` §3.8). */
 
+import { levelsGamma, levelsMid } from "./sliderCurve.ts";
+
 export const LEVELS_WIDTH = 228;
 export const LEVELS_BARS_HEIGHT = 64;
 export const LEVELS_MARKS_HEIGHT = 12;
@@ -10,7 +12,7 @@ export const LEVELS_MARKS_HEIGHT = 12;
 export function levelsMarks(black: number, white: number, gamma: number): [number, number, number] {
   const b = black / 100;
   const w = white / 100;
-  const mid = b + (w - b) * Math.pow(0.5, Math.max(gamma, 0.01));
+  const mid = b + (w - b) * levelsMid(Math.max(gamma, 0.01));
   return [b, mid, w];
 }
 
@@ -45,7 +47,7 @@ export function levelsValueAt(which: 0 | 1 | 2, at: number, black: number, white
   const span = (white - black) / 100;
   const t = span > 0 ? (at - black / 100) / span : 0.5;
   const clamped = Math.min(0.999, Math.max(0.001, t));
-  const gamma = Math.log(clamped) / Math.log(0.5);
+  const gamma = levelsGamma(clamped);
   return Math.round(Math.min(4, Math.max(0.1, gamma)) * 100) / 100;
 }
 

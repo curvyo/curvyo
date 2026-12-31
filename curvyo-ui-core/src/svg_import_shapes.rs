@@ -2,6 +2,7 @@
 //! path data into outlines with node kinds, and a rectangle, ellipse, Inkscape star or arc kept as a
 //! primitive where its transform allows (the rules of `0056` criteria 18 to 22), else its exact
 //! outline as a path.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     AnchorKind, Angle, CornerRadii, Curve, DrawingAnchor, DrawingOutline, EllipseFrame, InnerRatio,
@@ -101,11 +102,11 @@ pub(crate) enum Fit {
 #[allow(clippy::many_single_char_names)] // the SVG names of the matrix entries
 pub(crate) fn fit(m: Affine) -> Fit {
     let [a, b, c, d, _, _] = m.as_coeffs();
-    let (sx, sy) = (a.hypot(b), c.hypot(d));
+    let (sx, sy) = (libm::hypot(a, b), libm::hypot(c, d));
     let scale = sx.max(sy);
     let orthogonal = a.mul_add(c, b * d).abs() <= MATRIX_TOLERANCE * scale * scale;
     if orthogonal && (sx - sy).abs() <= MATRIX_TOLERANCE * scale {
-        return Fit::Similar(sx, b.atan2(a));
+        return Fit::Similar(sx, libm::atan2(b, a));
     }
     if b.abs() <= MATRIX_TOLERANCE * scale && c.abs() <= MATRIX_TOLERANCE * scale {
         return Fit::Aligned(a.abs(), d.abs(), false);
@@ -207,12 +208,12 @@ fn star_geometry(star: &StarData, drawn: &BezPath, m: Affine) -> Option<LeafGeom
         Some((r2, arg2)) if r2 > star.r1 => (r2, arg2),
         _ => (star.r1, star.arg1),
     };
-    let vertex = star.center + kurbo::Vec2::from_angle(tip_arg) * tip_r;
+    let vertex = star.center + kurbo::Vec2::new(libm::cos(tip_arg), libm::sin(tip_arg)) * tip_r;
     let (c, v) = (m * star.center, m * vertex);
     let frame = StarFrame {
         center: Point::new(c.x, c.y),
         radius: Length::from_mm(tip_r * scale),
-        angle: Angle::from_radians((v.y - c.y).atan2(v.x - c.x)),
+        angle: Angle::from_radians(libm::atan2(v.y - c.y, v.x - c.x)),
     };
     // A value beyond the field's range is evaluated limited, so it could not draw the file's `d`.
     let rounded = Rounded::new(star.rounded).filter(|r| r.get().abs() <= Rounded::RANGE)?;
@@ -290,8 +291,8 @@ fn rounding(x: f64, digits: i32) -> f64 {
     }
     // invariant: the decimal exponent of a finite, non-zero f64 lies within ±400.
     #[allow(clippy::cast_possible_truncation)]
-    let exponent = x.abs().log10().floor() as i32;
-    0.5 * 10f64.powi(exponent - digits + 1)
+    let exponent = libm::log10(x.abs()).floor() as i32;
+    0.5 * libm::pow(10.0, f64::from(exponent - digits + 1))
 }
 
 /// How far, in the star's own units, rounding the written numbers can move the star's outline

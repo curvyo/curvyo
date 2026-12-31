@@ -55,7 +55,7 @@ fn reach(a: &[Vertex], b: &[Vertex]) -> f64 {
     a.iter()
         .map(|p| {
             b.iter()
-                .map(|q| (p.position.x - q.position.x).hypot(p.position.y - q.position.y))
+                .map(|q| libm::hypot(p.position.x - q.position.x, p.position.y - q.position.y))
                 .fold(f64::INFINITY, f64::min)
         })
         .fold(0.0, f64::max)
@@ -83,7 +83,7 @@ fn dense(triangles: &[Vertex]) -> Vec<Vertex> {
     for t in triangles.as_chunks::<3>().0 {
         for (p, q) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
             let (dx, dy) = (q.position.x - p.position.x, q.position.y - p.position.y);
-            let n = dx.hypot(dy).ceil().max(1.0) as u32;
+            let n = libm::hypot(dx, dy).ceil().max(1.0) as u32;
             for i in 0..n {
                 let f = f64::from(i) / f64::from(n);
                 let mut v = p;
@@ -289,7 +289,7 @@ fn walk(path: &[Point]) -> Vec<Point> {
     let mut out = vec![path[0]];
     for pair in path.windows(2) {
         let (a, b) = (pair[0], pair[1]);
-        let n = ((b.x - a.x).hypot(b.y - a.y) / STEP).ceil().max(1.0) as u32;
+        let n = (libm::hypot(b.x - a.x, b.y - a.y) / STEP).ceil().max(1.0) as u32;
         for i in 1..=n {
             let t = f64::from(i) / f64::from(n);
             out.push(Point::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
@@ -302,8 +302,9 @@ fn circle(c: Point, r: f64, from_deg: f64, to_deg: f64) -> Vec<Point> {
     let steps = 360;
     (0..=steps)
         .map(|i| {
-            let a = (from_deg + (to_deg - from_deg) * f64::from(i) / f64::from(steps)).to_radians();
-            Point::new(c.x + r * a.cos(), c.y + r * a.sin())
+            let a = (from_deg + (to_deg - from_deg) * f64::from(i) / f64::from(steps))
+                * (core::f64::consts::PI / 180.0);
+            Point::new(c.x + r * libm::cos(a), c.y + r * libm::sin(a))
         })
         .collect()
 }
@@ -335,7 +336,9 @@ fn sweep_pen(s: &mut Session, placed: &[Point], path: &[Point]) -> Jump {
         let special = matches!(
             s.pen_target(),
             Some(curvyo_ui_core::PenTarget::Close { .. })
-        ) || placed.iter().any(|q| (q.x - p.x).hypot(q.y - p.y) < 1.0);
+        ) || placed
+            .iter()
+            .any(|q| libm::hypot(q.x - p.x, q.y - p.y) < 1.0);
         if special {
             last = None;
             continue;
@@ -647,11 +650,11 @@ fn node_drag(
         let moved = distance(&last, &frame);
         // Within 2 mm of the neighbour (`select_at`) the segment between them nearly vanishes
         // and the curve has no direction to keep there.
-        let clear = (p.x - select_at.x).hypot(p.y - select_at.y) > 2.0;
+        let clear = libm::hypot(p.x - select_at.x, p.y - select_at.y) > 2.0;
         let over = worst.over + usize::from(clear && moved > JUMP_LIMIT);
         let near = dense(&frame)
             .iter()
-            .map(|v| (v.position.x - p.x).hypot(v.position.y - p.y))
+            .map(|v| libm::hypot(v.position.x - p.x, v.position.y - p.y))
             .fold(f64::INFINITY, f64::min);
         stalls += usize::from(near > 1.0);
         over_spec += usize::from(moved > 4.0 * STEP + 2.0);

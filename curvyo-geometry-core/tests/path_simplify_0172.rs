@@ -36,7 +36,7 @@ fn circle(r: f64, count: usize) -> Vec<OutlineTriple> {
     (0..count)
         .map(|i| {
             let a = std::f64::consts::TAU * i as f64 / count as f64;
-            corner(r * a.cos(), r * a.sin())
+            corner(r * libm::cos(a), r * libm::sin(a))
         })
         .collect()
 }
@@ -58,7 +58,7 @@ fn one_way(a: &[Point], b: &[Point]) -> f64 {
         } else {
             0.0
         };
-        (p.x - q.x - t * dx).hypot(p.y - q.y - t * dy)
+        libm::hypot(p.x - q.x - t * dx, p.y - q.y - t * dy)
     };
     a.iter()
         .map(|&p| {
@@ -137,7 +137,7 @@ fn a_star_keeps_its_five_corners_in_place() {
     let tips: Vec<Point> = (0..5)
         .map(|i| {
             let a = std::f64::consts::TAU * f64::from(i) / 5.0;
-            Point::new(40.0 * a.cos(), 40.0 * a.sin())
+            Point::new(40.0 * libm::cos(a), 40.0 * libm::sin(a))
         })
         .collect();
     for i in 0..5 {
@@ -180,7 +180,7 @@ fn the_budget_does_not_change_the_result() {
         closed(circle(50.0, 200)),
         SimplifyOutline {
             anchors: (0..300)
-                .map(|i| corner(f64::from(i), (f64::from(i) * 0.2).sin()))
+                .map(|i| corner(f64::from(i), libm::sin(f64::from(i) * 0.2)))
                 .collect(),
             closed: false,
         },
@@ -194,7 +194,7 @@ fn the_budget_does_not_change_the_result() {
 #[test]
 fn a_wavy_open_path_stays_within_the_tolerance_and_keeps_its_ends() {
     let old: Vec<OutlineTriple> = (0..400)
-        .map(|i| corner(f64::from(i) * 0.25, 8.0 * (f64::from(i) * 0.05).sin()))
+        .map(|i| corner(f64::from(i) * 0.25, 8.0 * libm::sin(f64::from(i) * 0.05)))
         .collect();
     let out = simplify_outlines(
         &[SimplifyOutline {
@@ -250,8 +250,8 @@ fn an_unchanged_outline_names_its_reason() {
         let anchors: Vec<OutlineTriple> = (0..count)
             .map(|i| {
                 let t = std::f64::consts::TAU * i as f64 / count as f64;
-                let r = 30.0 * (1.0 + amp * (lobes * t).sin()) + rnd() * 0.3;
-                corner(r * t.cos(), r * t.sin())
+                let r = 30.0 * (1.0 + amp * libm::sin(lobes * t)) + rnd() * 0.3;
+                corner(r * libm::cos(t), r * libm::sin(t))
             })
             .collect();
         let (result, reasons) = run(closed(anchors), 0.5);

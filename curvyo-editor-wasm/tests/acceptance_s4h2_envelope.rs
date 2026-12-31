@@ -86,7 +86,7 @@ fn spiral() -> Vec<Point> {
             let t = f64::from(i) / 600.0;
             let a = 3.0 * std::f64::consts::TAU * t;
             let r = 10.0 + 30.0 * t;
-            pt(r * a.cos(), r * a.sin())
+            pt(r * libm::cos(a), r * libm::sin(a))
         })
         .collect();
     line.push(pt(10.0, 0.5));
@@ -97,7 +97,7 @@ fn circle(r: f64, steps: u32) -> Vec<Point> {
     (0..steps)
         .map(|i| {
             let a = std::f64::consts::TAU * f64::from(i) / f64::from(steps);
-            pt(r * a.cos(), r * a.sin())
+            pt(r * libm::cos(a), r * libm::sin(a))
         })
         .collect()
 }

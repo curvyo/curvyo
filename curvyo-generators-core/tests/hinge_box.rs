@@ -297,7 +297,7 @@ fn band_case(entries: &[(&str, ParamValue)]) {
     let angle = ParamValue::from_stored(&g.params["hinge_angle"])
         .and_then(|v| v.degrees())
         .unwrap()
-        .to_radians();
+        * (core::f64::consts::PI / 180.0);
     let radius = match value_mm(&g, "hinge_radius") {
         0.0 => g
             .automatic

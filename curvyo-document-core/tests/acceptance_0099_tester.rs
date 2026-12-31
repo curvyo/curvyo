@@ -413,15 +413,15 @@ fn ac7_clones_on_a_drawing_and_a_laser_page_follow_a_driving_dimension_change() 
         on_laser,
         scale.compose(Affine::rotation_about(
             pivot,
-            Angle::from_radians(12.0_f64.to_radians()),
+            Angle::from_radians(12.0_f64 * (core::f64::consts::PI / 180.0)),
         )),
     );
     let _ = first;
     let a0 = line_vector(&outline_of(&d, on_drawing));
     let b0 = line_vector(&outline_of(&d, on_laser));
-    assert!((a0.x.hypot(a0.y) - 60.0).abs() < CURVE_TOL);
+    assert!((libm::hypot(a0.x, a0.y) - 60.0).abs() < CURVE_TOL);
     assert!(
-        (b0.x.hypot(b0.y) - 30.0).abs() < CURVE_TOL,
+        (libm::hypot(b0.x, b0.y) - 30.0).abs() < CURVE_TOL,
         "scaled by 50 %"
     );
     d.apply_sketch_delta(owner, &set_width(100.0)).unwrap();
@@ -429,7 +429,7 @@ fn ac7_clones_on_a_drawing_and_a_laser_page_follow_a_driving_dimension_change() 
     let b1 = line_vector(&outline_of(&d, on_laser));
     // 20 mm times the scale, along the clone's (rotated) axis.
     for (before, after, scale) in [(a0, a1, 1.0), (b0, b1, 0.5)] {
-        let len0 = before.x.hypot(before.y);
+        let len0 = libm::hypot(before.x, before.y);
         let ux = before.x / len0;
         let uy = before.y / len0;
         let dx = after.x - before.x;
@@ -442,7 +442,9 @@ fn ac7_clones_on_a_drawing_and_a_laser_page_follow_a_driving_dimension_change() 
         );
     }
     // The laser clone's axis is rotated by 12 degrees against the drawing clone's.
-    let angle = (b0.y.atan2(b0.x) - a0.y.atan2(a0.x)).to_degrees().abs();
+    let angle = ((libm::atan2(b0.y, b0.x) - libm::atan2(a0.y, a0.x))
+        * (180.0 / core::f64::consts::PI))
+        .abs();
     assert!((angle - 12.0).abs() < 1e-6, "{angle}");
 }
 
@@ -535,7 +537,7 @@ fn ac15_convert_makes_the_page_a_drawing_page_in_one_step_and_clones_follow_the_
         c2,
         Affine::rotation_about(
             Point::new(0.0, 0.0),
-            Angle::from_radians(30.0_f64.to_radians()),
+            Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
         ),
     );
     let over = rect(&d, sp.origin.x + 2.0, sp.origin.y + 2.0, 8.0, 8.0);
@@ -672,7 +674,7 @@ fn ac17_delete_turns_every_clone_into_paths_and_undo_restores_them_as_clones() {
         c,
         Affine::rotation_about(
             Point::new(p2.origin.x + 50.0, p2.origin.y + 50.0),
-            Angle::from_radians(12.0_f64.to_radians()),
+            Angle::from_radians(12.0_f64 * (core::f64::consts::PI / 180.0)),
         ),
     );
     let pasteboard = d
@@ -757,7 +759,10 @@ fn ac17_delete_keeps_the_parameters_of_a_driven_sketch_through_undo() {
     assert_eq!(d.sketch(owner).unwrap().graph, graph);
     d.apply_sketch_delta(owner, &set_width(100.0)).unwrap();
     let v = line_vector(&outline_of(&d, owner));
-    assert!((v.x.hypot(v.y) - 80.0).abs() < CURVE_TOL, "still driven");
+    assert!(
+        (libm::hypot(v.x, v.y) - 80.0).abs() < CURVE_TOL,
+        "still driven"
+    );
 }
 
 #[test]
@@ -919,7 +924,10 @@ fn criterion_19_project() -> (Document, Vec<NodeId>) {
     transform_clone(
         &d,
         on_laser,
-        Affine::rotation_about(pivot, Angle::from_radians(12.0_f64.to_radians())),
+        Affine::rotation_about(
+            pivot,
+            Angle::from_radians(12.0_f64 * (core::f64::consts::PI / 180.0)),
+        ),
     );
     let over = rect(&d, sp.origin.x + 4.0, sp.origin.y + 4.0, 10.0, 10.0);
     let sp2 = d.add_page_of(&PageKind::Sketch).unwrap();
@@ -1004,7 +1012,7 @@ fn ac19_the_golden_holds_the_criterion_project_and_round_trips() {
     assert!(clones.iter().all(|c| c.chain.own_placement));
     let rotated = clones.iter().any(|c| {
         let m = c.chain.matrix;
-        (m.b.atan2(m.a).to_degrees().abs() - 12.0).abs() < 1e-6
+        ((libm::atan2(m.b, m.a) * (180.0 / core::f64::consts::PI)).abs() - 12.0).abs() < 1e-6
     });
     assert!(rotated, "the laser clone is rotated by 12 degrees");
     let inside = |p: &Page, o: &ObjectSnapshot| match o {

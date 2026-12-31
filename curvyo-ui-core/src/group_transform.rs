@@ -5,6 +5,7 @@
 //! preview and on release (`adrs.md` decision 1), so the two cannot disagree.
 //! It is a function of one object and one map, so a later group object can call
 //! it with its own frame (`adrs.md`, forward note).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Angle, Corner, Curve, Document, EllipseAxes, EllipseFrame, Length, ObjectEditError,
@@ -614,7 +615,7 @@ mod tests {
         let object = document.object(id).expect("exists");
         let rotated = object.rotated(
             Point::new(0.0, 0.0),
-            Angle::from_radians(degrees.to_radians()),
+            Angle::from_radians(degrees * (core::f64::consts::PI / 180.0)),
         );
         document.rotate_object(&rotated).expect("rotates");
         document.object(id).expect("exists")

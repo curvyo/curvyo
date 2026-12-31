@@ -2,6 +2,7 @@
 //! (`specs/0008-object-transform-refinements/specification.md`, acceptance
 //! criteria 33-36, 47): the stops are the union of multiples of 15° and of
 //! 22.5°, repeated through every quadrant, nearest stop wins.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::Angle;
 
@@ -33,13 +34,13 @@ pub fn snap_angle(raw: Angle) -> Angle {
     }
     let sign = if radians < 0.0 { -1.0 } else { 1.0 };
     let magnitude = radians.abs();
-    let period = PERIOD_DEG.to_radians();
+    let period = PERIOD_DEG * (core::f64::consts::PI / 180.0);
     let whole_periods = (magnitude / period).floor();
     let within = magnitude - whole_periods * period;
 
-    let mut best = STOPS_IN_PERIOD_DEG[0].to_radians();
+    let mut best = STOPS_IN_PERIOD_DEG[0] * (core::f64::consts::PI / 180.0);
     for stop in STOPS_IN_PERIOD_DEG {
-        let stop = stop.to_radians();
+        let stop = stop * (core::f64::consts::PI / 180.0);
         // Strictly nearer replaces; an equal distance keeps the earlier
         // (smaller) stop, which is the one nearer the start angle.
         if (within - stop).abs() < (within - best).abs() - TIE_EPSILON_RAD {
@@ -53,7 +54,7 @@ pub fn snap_angle(raw: Angle) -> Angle {
 /// (criterion 47): a raw angle of 80° or 89° snaps to 75°.
 #[must_use]
 pub fn snap_skew_angle(raw: Angle) -> Angle {
-    let cap = MAX_SKEW_SNAP_DEG.to_radians();
+    let cap = MAX_SKEW_SNAP_DEG * (core::f64::consts::PI / 180.0);
     Angle::from_radians(snap_angle(raw).as_radians().clamp(-cap, cap))
 }
 
@@ -62,9 +63,11 @@ mod tests {
     use super::*;
 
     fn snapped_deg(raw_deg: f64) -> f64 {
-        snap_angle(Angle::from_radians(raw_deg.to_radians()))
-            .as_radians()
-            .to_degrees()
+        snap_angle(Angle::from_radians(
+            raw_deg * (core::f64::consts::PI / 180.0),
+        ))
+        .as_radians()
+            * (180.0 / core::f64::consts::PI)
     }
 
     fn assert_deg(actual: f64, expected: f64, context: &str) {
@@ -175,9 +178,11 @@ mod tests {
     #[test]
     fn skew_snap_is_capped_at_seventy_five_degrees() {
         let skew = |raw_deg: f64| {
-            snap_skew_angle(Angle::from_radians(raw_deg.to_radians()))
-                .as_radians()
-                .to_degrees()
+            snap_skew_angle(Angle::from_radians(
+                raw_deg * (core::f64::consts::PI / 180.0),
+            ))
+            .as_radians()
+                * (180.0 / core::f64::consts::PI)
         };
         assert_deg(skew(80.0), 75.0, "80");
         assert_deg(skew(89.0), 75.0, "89");

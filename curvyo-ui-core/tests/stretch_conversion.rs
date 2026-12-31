@@ -79,7 +79,10 @@ impl Rig {
             f64::midpoint(object_bounds(&object).0.x, object_bounds(&object).1.x),
             f64::midpoint(object_bounds(&object).0.y, object_bounds(&object).1.y),
         );
-        let rotated = object.rotated(centre, Angle::from_radians(degrees.to_radians()));
+        let rotated = object.rotated(
+            centre,
+            Angle::from_radians(degrees * (core::f64::consts::PI / 180.0)),
+        );
         self.document.rotate_object(&rotated).unwrap();
     }
 

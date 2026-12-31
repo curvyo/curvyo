@@ -4,6 +4,7 @@
 //! crossing, each further one the narrowest at least a quarter of the island's perimeter along
 //! its boundary from every earlier one. The sheet beyond the outer contour is the surrounding
 //! sheet or, for a piece inside another's hole, that island, which is bridged in turn (chains).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use crate::boolean_grid::Path64;
 use crate::fuse::measure::{
@@ -189,7 +190,7 @@ mod tests {
             .map(|k| {
                 #[allow(clippy::cast_precision_loss)]
                 let a = std::f64::consts::TAU * k as f64 / n as f64;
-                (r * a.sin(), -r * a.cos())
+                (r * libm::sin(a), -r * libm::cos(a))
             })
             .collect();
         polygon(&points)

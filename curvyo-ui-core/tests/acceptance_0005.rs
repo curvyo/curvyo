@@ -59,7 +59,7 @@ fn close(a: f64, b: f64) -> bool {
 }
 
 fn rot(p: Point, c: Point, a: f64) -> Point {
-    let (s, co) = a.sin_cos();
+    let (s, co) = libm::sincos(a);
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     pt(c.x + dx * co - dy * s, c.y + dx * s + dy * co)
 }
@@ -356,11 +356,11 @@ proptest! {
         // The top side rotate handle sits `offset` from the (rotated) top-edge handle along local up.
         let top = b.iter().find(|(k, _)| *k == EditHandle::Resize(ResizeDirection::N)).unwrap().1;
         let rotate = b.iter().find(|(k, _)| *k == EditHandle::Rotate(ResizeDirection::N)).unwrap().1;
-        let dist = (top.x - rotate.x).hypot(top.y - rotate.y);
+        let dist = libm::hypot(top.x - rotate.x, top.y - rotate.y);
         prop_assert!((dist - offset).abs() < 1e-6, "offset {dist} vs {offset}");
         // direction = local up = (sin a, -cos a)
         let (dx, dy) = ((rotate.x - top.x) / dist, (rotate.y - top.y) / dist);
-        prop_assert!((dx - angle.sin()).abs() < 1e-6 && (dy + angle.cos()).abs() < 1e-6);
+        prop_assert!((dx - libm::sin(angle)).abs() < 1e-6 && (dy + libm::cos(angle)).abs() < 1e-6);
     }
 }
 
@@ -407,7 +407,7 @@ fn rotate_and_top_edge_hit_areas_at_the_documented_radii_do_not_overlap() {
 
 #[test]
 fn resize_cursor_angle_is_base_plus_rotation_mod_180() {
-    let rotation = Angle::from_radians(30.0_f64.to_radians());
+    let rotation = Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0));
     let cases = [
         (ResizeDirection::E, 30.0),
         (ResizeDirection::W, 30.0),
@@ -733,7 +733,7 @@ fn stroke_factor_with_a_negative_or_nan_input_never_panics_or_goes_negative() {
 // ---------------------------------------------------------------------
 
 fn on_circle(c: Point, r: f64, a: f64) -> Point {
-    pt(c.x + r * a.cos(), c.y + r * a.sin())
+    pt(c.x + r * libm::cos(a), c.y + r * libm::sin(a))
 }
 
 proptest! {
@@ -759,12 +759,12 @@ proptest! {
         let c = pt(0.0, 0.0);
         let free = rotate_delta_angle(c, on_circle(c, r, a0), on_circle(c, r, a0 + sweep), false).as_radians();
         let snapped = rotate_delta_angle(c, on_circle(c, r, a0), on_circle(c, r, a0 + sweep), true).as_radians();
-        let in_period = snapped.to_degrees().abs().rem_euclid(45.0);
+        let in_period = (snapped * (180.0 / core::f64::consts::PI)).abs().rem_euclid(45.0);
         let is_stop = [0.0, 15.0, 22.5, 30.0, 45.0].iter().any(|s| (in_period - s).abs() < 1e-6);
-        prop_assert!(is_stop, "not a stop: {} deg", snapped.to_degrees());
+        prop_assert!(is_stop, "not a stop: {} deg", snapped * (180.0 / core::f64::consts::PI));
         let mut d = (snapped - free).abs();
         if d > PI { d = 2.0 * PI - d; }
-        prop_assert!(d <= 7.5_f64.to_radians() + 1e-9, "snap moved {} deg", d.to_degrees());
+        prop_assert!(d <= 7.5_f64 * (core::f64::consts::PI / 180.0) + 1e-9, "snap moved {} deg", d * (180.0 / core::f64::consts::PI));
     }
 }
 
@@ -773,9 +773,14 @@ fn ctrl_snap_boundaries_between_adjacent_stops() {
     let c = pt(0.0, 0.0);
     let from = pt(10.0, 0.0);
     let delta = |deg: f64| {
-        rotate_delta_angle(c, from, on_circle(c, 10.0, deg.to_radians()), true)
-            .as_radians()
-            .to_degrees()
+        rotate_delta_angle(
+            c,
+            from,
+            on_circle(c, 10.0, deg * (core::f64::consts::PI / 180.0)),
+            true,
+        )
+        .as_radians()
+            * (180.0 / core::f64::consts::PI)
     };
     for (raw, want) in [
         (7.49, 0.0),

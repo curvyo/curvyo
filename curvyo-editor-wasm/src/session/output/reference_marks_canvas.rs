@@ -95,7 +95,7 @@ impl Session {
             let (dx, dy) = ((x - c[0]).abs(), (y - c[1]).abs());
             match drawn.disc {
                 // A mill's spot is grabbed within 8 px of its disc, also at its diagonals.
-                Some(radius) => dx.hypot(dy) <= radius + GRAB_PX,
+                Some(radius) => libm::hypot(dx, dy) <= radius + GRAB_PX,
                 None => {
                     (dy <= GRAB_PX && dx <= drawn.half + GRAB_PX)
                         || (dx <= GRAB_PX && dy <= drawn.half + GRAB_PX)

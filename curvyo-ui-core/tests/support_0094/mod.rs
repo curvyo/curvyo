@@ -23,7 +23,7 @@ pub enum Ink {
 pub fn m1_ink(u: f64, v: f64) -> Ink {
     if (u - 900.0).abs() <= 50.0 && (v - 100.0).abs() <= 50.0 {
         Ink::Grey
-    } else if (u - 250.0).powi(2) + (v - 500.0).powi(2) <= 150.0 * 150.0 {
+    } else if (u - 250.0) * (u - 250.0) + (v - 500.0) * (v - 500.0) <= 150.0 * 150.0 {
         Ink::Disc
     } else if (u - 750.0).abs() <= 150.0 && (v - 500.0).abs() <= 150.0 {
         Ink::Square

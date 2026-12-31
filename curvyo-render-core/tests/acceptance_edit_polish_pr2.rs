@@ -58,7 +58,7 @@ type Quad = [Point; 4];
 /// Corners (in screen pixels) of an `w` x `h` box centred at `(cx, cy)` and
 /// turned by `deg` degrees, in order around the perimeter.
 fn box_px(cx: f64, cy: f64, w: f64, h: f64, deg: f64) -> [(f64, f64); 4] {
-    let (s, c) = deg.to_radians().sin_cos();
+    let (s, c) = libm::sincos(deg * (core::f64::consts::PI / 180.0));
     let local = [
         (-w / 2.0, -h / 2.0),
         (w / 2.0, -h / 2.0),
@@ -134,7 +134,7 @@ fn all_colours(list: &DrawList) -> Vec<RgbaColor> {
 /// `|perpendicular| <= band` and `t in [-slack, L + slack]` merged into
 /// intervals along the edge, as (start, end) from the corner `p0`.
 fn dashes_along(tris: &[Tri], p0: (f64, f64), p1: (f64, f64), band: f64) -> Vec<(f64, f64)> {
-    let l = (p1.0 - p0.0).hypot(p1.1 - p0.1);
+    let l = libm::hypot(p1.0 - p0.0, p1.1 - p0.1);
     let u = ((p1.0 - p0.0) / l, (p1.1 - p0.1) / l);
     let n = (-u.1, u.0);
     let mut iv: Vec<(f64, f64)> = Vec::new();
@@ -286,7 +286,7 @@ fn ac63_ac64_pattern_on_every_edge_length_10_to_400_px_rotated_box() {
         assert_ne!(tris.len(), 0);
         for e in 0..4 {
             let (p0, p1) = (b[e], b[(e + 1) % 4]);
-            let l = (p1.0 - p0.0).hypot(p1.1 - p0.1);
+            let l = libm::hypot(p1.0 - p0.0, p1.1 - p0.1);
             let d = dashes_along(&tris, p0, p1, 0.75);
             if let Err(msg) = check_pattern(l, &d, &format!("w={w} h={h} deg={deg} edge {e}")) {
                 failures.push(msg);
@@ -423,7 +423,7 @@ fn ac63_the_dashes_are_one_pixel_wide_full_accent_for_a_rotated_box() {
     let tris = device_tris(&list, view, 1.0, ACCENT);
     // perpendicular extent of the top edge's triangles is 1 px
     let (p0, p1) = (b[0], b[1]);
-    let l = (p1.0 - p0.0).hypot(p1.1 - p0.1);
+    let l = libm::hypot(p1.0 - p0.0, p1.1 - p0.1);
     let u = ((p1.0 - p0.0) / l, (p1.1 - p0.1) / l);
     let n = (-u.1, u.0);
     let (mut lo, mut hi) = (f64::MAX, f64::MIN);

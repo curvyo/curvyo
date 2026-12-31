@@ -4,6 +4,7 @@
 //! The place is relative to what is measured (ADR 0027 §2): an offset across the line and a
 //! fraction along it, the leader direction of a radius, the arc radius and the fraction of an
 //! angle, so a linked dimension follows its geometry.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Angle, DimensionKind, DimensionPlace, DimensionSnapshot, Length, Point, Vec2, angle_rays,
@@ -87,14 +88,16 @@ pub fn label_point(kind: DimensionKind, points: &[Point], place: DimensionPlace)
         (DimensionKind::Radius | DimensionKind::Diameter, [center, rim, ..]) => {
             let radius = center.vector_to(*rim).length();
             let leader = place.leader.as_radians();
-            Some(center.translated(Vec2::new(leader.cos(), leader.sin()).scaled(radius + offset)))
+            Some(center.translated(
+                Vec2::new(libm::cos(leader), libm::sin(leader)).scaled(radius + offset),
+            ))
         }
         (DimensionKind::Angle, [vertex, first, second, ..]) => {
             let (r1, r2) = angle_rays(*vertex, *first, *second, place.sector)?;
-            let start = r1.y.atan2(r1.x);
-            let sweep = (r1.x * r2.y - r1.y * r2.x).atan2(dot(r1, r2));
+            let start = libm::atan2(r1.y, r1.x);
+            let sweep = libm::atan2(r1.x * r2.y - r1.y * r2.x, dot(r1, r2));
             let at = start + sweep * place.along;
-            Some(vertex.translated(Vec2::new(at.cos(), at.sin()).scaled(offset.abs())))
+            Some(vertex.translated(Vec2::new(libm::cos(at), libm::sin(at)).scaled(offset.abs())))
         }
         (_, [a, b, ..]) => {
             let (origin, along, normal, span) = distance_frame(kind, *a, *b);
@@ -121,15 +124,15 @@ pub fn place_at(
     match (kind, points) {
         (DimensionKind::Radius | DimensionKind::Diameter, [center, rim, ..]) => {
             let to = center.vector_to(label);
-            moved.leader = Angle::from_radians(to.y.atan2(to.x));
+            moved.leader = Angle::from_radians(libm::atan2(to.y, to.x));
             moved.offset = Length::from_mm(to.length() - center.vector_to(*rim).length());
         }
         (DimensionKind::Angle, [vertex, first, second, ..]) => {
             if let Some((r1, r2)) = angle_rays(*vertex, *first, *second, place.sector) {
                 let to = vertex.vector_to(label);
-                let start = r1.y.atan2(r1.x);
-                let sweep = (r1.x * r2.y - r1.y * r2.x).atan2(dot(r1, r2));
-                let mut turn = to.y.atan2(to.x) - start;
+                let start = libm::atan2(r1.y, r1.x);
+                let sweep = libm::atan2(r1.x * r2.y - r1.y * r2.x, dot(r1, r2));
+                let mut turn = libm::atan2(to.y, to.x) - start;
                 while turn - sweep / 2.0 > std::f64::consts::PI {
                     turn -= std::f64::consts::TAU;
                 }

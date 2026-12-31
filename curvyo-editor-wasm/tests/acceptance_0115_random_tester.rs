@@ -107,7 +107,7 @@ fn controls(rng: &mut Lcg) -> (String, Vec<Point>) {
                 (0..n)
                     .map(|_| {
                         let t = 100.0 * rng.next();
-                        Point::new(50.0 + t * a.cos(), 50.0 + t * a.sin())
+                        Point::new(50.0 + t * libm::cos(a), 50.0 + t * libm::sin(a))
                     })
                     .collect(),
             )
@@ -157,8 +157,8 @@ fn draw(
             let r = if k == hovers { 0.0 } else { 20.0 * rng.next() };
             let a = std::f64::consts::TAU * rng.next();
             let q = Point::new(
-                prev.x + (p.x - prev.x) * t + r * a.cos(),
-                prev.y + (p.y - prev.y) * t + r * a.sin(),
+                prev.x + (p.x - prev.x) * t + r * libm::cos(a),
+                prev.y + (p.y - prev.y) * t + r * libm::sin(a),
             );
             let (frame, spent) = cpu_time::cpu_time_of(|| {
                 s.pointer_hover(q, false, false);

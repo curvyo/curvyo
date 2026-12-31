@@ -141,6 +141,7 @@ fn forged(d: &Document, node: NodeId, key: &str, value: LoroValue) -> Result<Doc
     l.commit();
     reopen(5, &l.export(loro::ExportMode::Snapshot).unwrap())
 }
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn reopen(peer: u64, loro_bytes: &[u8]) -> Result<Document, OpenError> {
     use std::io::{Read, Write};
     let packed = pack(&Document::new(1), "0.1.0").unwrap();
@@ -164,6 +165,7 @@ fn reopen(peer: u64, loro_bytes: &[u8]) -> Result<Document, OpenError> {
     }
     unpack(peer, &buf)
 }
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn rezip_manifest(bytes: &[u8], version: u32) -> Vec<u8> {
     use std::io::{Read, Write};
     let mut zin = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
@@ -241,7 +243,7 @@ fn transform(d: &Document, ids: &[NodeId], g: Affine) {
     d.transform_objects(&results, false).unwrap();
 }
 fn rot(deg: f64, cx: f64, cy: f64) -> Affine {
-    let (s, c) = deg.to_radians().sin_cos();
+    let (s, c) = libm::sincos(deg * (core::f64::consts::PI / 180.0));
     Affine::new(c, s, -s, c, cx - c * cx + s * cy, cy - s * cx - c * cy)
 }
 fn red_blue_root(d: &Document) -> NodeId {
@@ -352,7 +354,7 @@ fn ac3_every_kind_of_transform_holds_the_clone_incl_thin_and_rotated_outlines() 
                 let o = rect(&d, 1.0, 2.0, w, h);
                 let c = mk(&d, o);
                 let m = if rotated_clone {
-                    let (s, co) = 0.5f64.sin_cos();
+                    let (s, co) = libm::sincos(0.5f64);
                     [co, s, -s, co, 40.0, 10.0]
                 } else {
                     [1.0, 0.0, 0.0, 1.0, 30.0, 0.0]
@@ -496,7 +498,7 @@ fn ac6_selection_with_original_and_clone_alone() {
     // Rotation of both together keeps the relation (own placement or not).
     let rel = |d: &Document| {
         let (a, b) = (out(d, o), out(d, c));
-        (b[0].0 - a[0].0).hypot(b[0].1 - a[0].1)
+        libm::hypot(b[0].0 - a[0].0, b[0].1 - a[0].1)
     };
     let r0 = rel(&d);
     transform(&d, &[o, c], rot(40.0, 0.0, 0.0));

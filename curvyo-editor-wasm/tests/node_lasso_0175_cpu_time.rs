@@ -55,7 +55,10 @@ fn a_lasso_refresh_over_five_thousand_nodes_stays_under_the_budget() {
     let mut total = Duration::ZERO;
     for step in 0..200 {
         let angle = f64::from(step) / 200.0 * std::f64::consts::TAU;
-        let at = Point::new(250.0 + 260.0 * angle.cos(), 245.0 + 250.0 * angle.sin());
+        let at = Point::new(
+            250.0 + 260.0 * libm::cos(angle),
+            245.0 + 250.0 * libm::sin(angle),
+        );
         let started = CpuInstant::now();
         session.pointer_hover(at, false, false);
         let took = started.elapsed();

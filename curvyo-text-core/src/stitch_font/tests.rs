@@ -8,6 +8,7 @@ use kurbo::{Point, Shape};
 
 use super::*;
 use crate::{FaceKind, FaceStore};
+use curvyo_document_core::zip_entry::folder_zip;
 
 pub(crate) const FIXTURE: &[u8] =
     include_bytes!("../../tests/fixtures/stitch_font/curvyo_stitch_test.zip");
@@ -187,7 +188,7 @@ fn variant(licence: Option<&str>, licence_file: bool) -> Vec<u8> {
     if !licence_file {
         files.retain(|(name, _)| name != "LICENSE");
     }
-    stitch_folder_zip("Abril", &files).unwrap()
+    folder_zip("Abril", &files).unwrap()
 }
 
 fn info_licence(bytes: Vec<u8>) -> Option<String> {
@@ -217,4 +218,25 @@ fn c161_the_info_states_the_raw_licence_and_glyph_count() {
             .licence
             .is_none()
     );
+}
+
+/// The host byte ("version made by") of every central-directory entry of `zip`.
+fn zip_host_bytes(zip: &[u8]) -> Vec<u8> {
+    zip.windows(4)
+        .enumerate()
+        .filter(|(_, w)| *w == b"PK\x01\x02")
+        .map(|(i, _)| zip[i + 5])
+        .collect()
+}
+
+/// The zip crate writes host `Dos` on Windows unless told otherwise, so the archive's bytes (and
+/// its `stitch_sha256`) would differ from Linux's: the host byte is fixed to Unix (3).
+#[test]
+fn a_folder_zip_names_unix_as_its_host_on_every_system() {
+    let files = vec![
+        ("font.json".to_owned(), b"{}".to_vec()),
+        ("ltr.svg".to_owned(), b"<svg/>".to_vec()),
+    ];
+    let zip = folder_zip("demo", &files).unwrap();
+    assert_eq!(zip_host_bytes(&zip), vec![3, 3]);
 }

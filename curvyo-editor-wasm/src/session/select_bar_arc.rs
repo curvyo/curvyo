@@ -66,7 +66,7 @@ impl Session {
         };
         self.commit_arc_or_curve(ParamValue::ArcAngle(
             end,
-            Angle::from_radians(degrees.to_radians()),
+            Angle::from_radians(degrees * (core::f64::consts::PI / 180.0)),
         ))
     }
 
@@ -178,7 +178,10 @@ impl Session {
         self.select.preview_bar_value(
             &objects,
             &self.selection,
-            ParamValue::ArcAngle(end, Angle::from_radians(degrees.to_radians())),
+            ParamValue::ArcAngle(
+                end,
+                Angle::from_radians(degrees * (core::f64::consts::PI / 180.0)),
+            ),
         );
     }
 

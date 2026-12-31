@@ -161,9 +161,11 @@ impl Session {
             && let Some((_, a)) = first
         {
             let d = a.vector_to(pointer);
-            let snapped = curvyo_ui_core::snap_angle(Angle::from_radians(d.y.atan2(d.x)));
+            let snapped = curvyo_ui_core::snap_angle(Angle::from_radians(libm::atan2(d.y, d.x)));
             let r = snapped.as_radians();
-            return free_pick(a.translated(Vec2::new(r.cos(), r.sin()).scaled(d.length())));
+            return free_pick(
+                a.translated(Vec2::new(libm::cos(r), libm::sin(r)).scaled(d.length())),
+            );
         }
         match self.measure_pick_at(pointer) {
             pick @ MeasurePick::Point { .. } => pick,
@@ -254,7 +256,7 @@ impl Session {
                     speak(DimensionKind::Aligned, mm(d.length())),
                     speak(
                         DimensionKind::Angle,
-                        DimensionValue::Angle(Angle::from_radians(d.y.atan2(d.x)))
+                        DimensionValue::Angle(Angle::from_radians(libm::atan2(d.y, d.x)))
                     )
                 )
             }

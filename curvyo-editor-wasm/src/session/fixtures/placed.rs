@@ -384,7 +384,7 @@ pub(super) fn circle(centre: Point, r: f64) -> Vec<(Point, Point)> {
     let points: Vec<(f64, f64)> = (0..48)
         .map(|k| {
             let a = std::f64::consts::TAU * f64::from(k) / 48.0;
-            (centre.x + r * a.cos(), centre.y + r * a.sin())
+            (centre.x + r * libm::cos(a), centre.y + r * libm::sin(a))
         })
         .collect();
     closed(&points)

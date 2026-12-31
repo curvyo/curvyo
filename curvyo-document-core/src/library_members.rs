@@ -6,7 +6,6 @@
 
 use std::io::{Cursor, Read, Seek, Write as _};
 
-use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::library_summary::{LIBRARY_MEMBER, MAX_LIBRARY_BYTES};
@@ -215,10 +214,8 @@ fn join(
         writer.raw_copy_file(member).map_err(|_| NotAContainer)?;
     }
     // A PNG is compressed already.
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     let mut write = |name: &str, png: &[u8]| {
-        writer
-            .start_file(name, options)
+        crate::zip_entry::start_entry(&mut writer, name, CompressionMethod::Stored)
             .and_then(|()| writer.write_all(png).map_err(Into::into))
             .map_err(|_| NotAContainer)
     };
@@ -240,6 +237,8 @@ fn join(
 
 #[cfg(test)]
 mod tests {
+    use zip::write::SimpleFileOptions;
+
     use super::*;
 
     fn names(bytes: &[u8]) -> Vec<String> {
@@ -251,6 +250,7 @@ mod tests {
         names
     }
 
+    #[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
     fn container(members: &[(&str, &[u8])]) -> Vec<u8> {
         let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
         for (name, bytes) in members {

@@ -1,6 +1,7 @@
 //! What one frame of the CNC 3D preview panel hands the GPU (`specs/aavx-cnc-3d-preview-panel`
 //! criteria 2, 6 to 9, 11, `adrs.md` PV1 to PV3, CN47): the map's changed tiles, the board's
 //! walls, the toolpath lines with the selected operations highlighted and the tool.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -153,10 +154,8 @@ fn job_lines(job: &CncJob, lit: &[usize], (width, height): (f64, f64)) -> Arc<[L
         let mut along = 0.0;
         let mut from = at;
         for to in chords(at, m, ARC_TOLERANCE_MM) {
-            let length = ((to.x() - from.x()).powi(2)
-                + (to.y() - from.y()).powi(2)
-                + (to.z() - from.z()).powi(2))
-            .sqrt();
+            let (dx, dy, dz) = (to.x() - from.x(), to.y() - from.y(), to.z() - from.z());
+            let length = (dx * dx + dy * dy + dz * dz).sqrt();
             let (a, b, c) = if rapid {
                 (along, along + length, lane)
             } else {

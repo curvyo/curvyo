@@ -1,6 +1,7 @@
 //! The frame of an image object as the Select tool reads it (`specs/0058-bitmap-import`
 //! criteria 31 and 32): the mapped unit square is hit anywhere inside, transparent pixels
 //! included, and boxed like a rectangle turned by the frame's angle.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, ImageSnapshot, Point, Vec2};
 use curvyo_geometry_core::OutlineTriple;
@@ -44,7 +45,7 @@ pub(crate) fn frame_outline(image: &ImageSnapshot) -> Vec<(Vec<OutlineTriple>, b
 /// corner, so the box sits on the picture as it does on a turned rectangle.
 pub(crate) fn frame_oriented(image: &ImageSnapshot) -> OrientedBox {
     let corners = image.corners();
-    let angle = Angle::from_radians(image.placement.b.atan2(image.placement.a));
+    let angle = Angle::from_radians(libm::atan2(image.placement.b, image.placement.a));
     let pivot = corners[0];
     let back = Angle::from_radians(-angle.as_radians());
     let (min, max) = corners.iter().map(|p| p.rotated_around(pivot, back)).fold(

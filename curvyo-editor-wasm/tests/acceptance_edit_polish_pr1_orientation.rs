@@ -100,7 +100,7 @@ fn first_vertex(p: &PrimitiveSnapshot) -> Point {
 fn geom_angle(p: &PrimitiveSnapshot) -> f64 {
     let c = frame_of(p).center;
     let v = first_vertex(p);
-    (v.y - c.y).atan2(v.x - c.x).to_degrees()
+    libm::atan2(v.y - c.y, v.x - c.x) * (180.0 / core::f64::consts::PI)
 }
 
 fn key(k: &str) -> KeyInput<'_> {
@@ -141,9 +141,12 @@ fn type_angle(s: &mut Session, text: &str) -> EntryOutcome {
 
 fn swept_to(handle: Point, pivot: Point, deg: f64) -> Point {
     let v = (handle.x - pivot.x, handle.y - pivot.y);
-    let end = v.1.atan2(v.0) + deg.to_radians();
-    let dist = v.0.hypot(v.1);
-    pt(pivot.x + dist * end.cos(), pivot.y + dist * end.sin())
+    let end = libm::atan2(v.1, v.0) + deg * (core::f64::consts::PI / 180.0);
+    let dist = libm::hypot(v.0, v.1);
+    pt(
+        pivot.x + dist * libm::cos(end),
+        pivot.y + dist * libm::sin(end),
+    )
 }
 
 /// Rotates the selected object by dragging its top-right corner rotate
@@ -199,8 +202,8 @@ fn nearest_stop(deg: f64) -> Option<f64> {
 const A: (f64, f64) = (100.0, 50.0);
 
 fn drag_point(deg: f64, r: f64) -> Point {
-    let t = deg.to_radians();
-    pt(A.0 + r * t.cos(), A.1 + r * t.sin())
+    let t = deg * (core::f64::consts::PI / 180.0);
+    pt(A.0 + r * libm::cos(t), A.1 + r * libm::sin(t))
 }
 
 // ---------------------------------------------------------------------
@@ -381,7 +384,7 @@ fn ac04_worked_example_a_100_50_b_110_48_ctrl() {
     let mut s = make_session(PolyStarMode::Polygon, 5, 0.5);
     create(&mut s, pt(100.0, 50.0), pt(110.0, 48.0), false, false);
     let p = prim_of(&s, 0);
-    let raw = (-2.0_f64).atan2(10.0).to_degrees();
+    let raw = libm::atan2(-2.0_f64, 10.0) * (180.0 / core::f64::consts::PI);
     assert!(adiff(geom_angle(&p), raw).abs() < 1e-6);
     assert!((first_vertex(&p).x - 110.0).abs() < 1e-7);
 }
@@ -456,7 +459,7 @@ fn ac05_ctrl_is_read_from_the_release_event_and_preview_follows_modifier_changes
     s.pointer_down(pt(100.0, 50.0), false);
     s.pointer_hover(pt(110.0, 48.0), false, true);
     s.pointer_up(pt(110.0, 48.0), false, false);
-    let raw = (-2.0_f64).atan2(10.0).to_degrees();
+    let raw = libm::atan2(-2.0_f64, 10.0) * (180.0 / core::f64::consts::PI);
     assert!(
         adiff(geom_angle(&prim_of(&s, 0)), raw).abs() < 1e-6,
         "release without Ctrl is raw"
@@ -558,8 +561,8 @@ fn ac06_readout_strings() {
             PolyStarMode::Polygon,
             true,
             (
-                A.0 + 9.5 * 112.0_f64.to_radians().cos(),
-                A.1 + 9.5 * 112.0_f64.to_radians().sin(),
+                A.0 + 9.5 * libm::cos(112.0_f64 * (core::f64::consts::PI / 180.0)),
+                A.1 + 9.5 * libm::sin(112.0_f64 * (core::f64::consts::PI / 180.0)),
             ),
             "r 9.5 mm, 112.5°",
         ),
@@ -666,13 +669,18 @@ fn ac07_rotating_turns_the_selection_box_with_the_shape() {
     assert_eq!(s.key_down(key("r")), KeyOutcome::EntryOpened);
     let v1 = s.transform_entry().unwrap();
     s.cancel_transform_entry();
-    let a0 = (v0.handle.y - v0.center.y).atan2(v0.handle.x - v0.center.x);
-    let a1 = (v1.handle.y - v1.center.y).atan2(v1.handle.x - v1.center.x);
+    let a0 = libm::atan2(v0.handle.y - v0.center.y, v0.handle.x - v0.center.x);
+    let a1 = libm::atan2(v1.handle.y - v1.center.y, v1.handle.x - v1.center.x);
     assert!(
-        adiff(a1.to_degrees(), a0.to_degrees() + 30.0).abs() < 1e-6,
+        adiff(
+            a1 * (180.0 / core::f64::consts::PI),
+            a0 * (180.0 / core::f64::consts::PI) + 30.0
+        )
+        .abs()
+            < 1e-6,
         "box handle turned by 30: {} -> {}",
-        a0.to_degrees(),
-        a1.to_degrees()
+        a0 * (180.0 / core::f64::consts::PI),
+        a1 * (180.0 / core::f64::consts::PI)
     );
 }
 
@@ -917,8 +925,11 @@ fn ac08_rectangle_ctrl_rotate_keeps_the_relative_rule() {
     });
     let o = d.object(id).unwrap();
     let c = pt(20.0, 10.0);
-    d.rotate_object(&o.rotated(c, Angle::from_radians(10.0_f64.to_radians())))
-        .unwrap();
+    d.rotate_object(&o.rotated(
+        c,
+        Angle::from_radians(10.0_f64 * (core::f64::consts::PI / 180.0)),
+    ))
+    .unwrap();
     let mut s = Session::open(2, &pack(&d, "0.1.0").unwrap()).unwrap();
     s.set_tool(Tool::Select);
     // select by the outline, then rotate through the chip's handle
@@ -934,7 +945,7 @@ fn ac08_rectangle_ctrl_rotate_keeps_the_relative_rule() {
     s.pointer_up(mid, false, false);
     assert_eq!(s.selected_object_count(), 1);
     rotate_drag(&mut s, 19.0, true);
-    let rot = prim_of(&s, 0).rotation.as_radians().to_degrees();
+    let rot = prim_of(&s, 0).rotation.as_radians() * (180.0 / core::f64::consts::PI);
     assert!(
         adiff(rot, 32.5).abs() < 1e-6,
         "rect keeps the relative snap: {rot}"
@@ -982,7 +993,7 @@ fn old_style_doc() -> Document {
     let frame = |cx: f64, cy: f64, deg: f64| StarFrame {
         center: pt(cx, cy),
         radius: Length::from_mm(20.0),
-        angle: Angle::from_radians(deg.to_radians()),
+        angle: Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
     };
     let poly = d.create_polygon(frame(50.0, 50.0, 78.7), PointCount::new(5).unwrap());
     let star = d.create_star(
@@ -1007,8 +1018,11 @@ fn old_style_doc() -> Document {
             ObjectSnapshot::Primitive(p) => frame_of(p).center,
             ObjectSnapshot::Path(_) => unreachable!(),
         };
-        d.rotate_object(&o.rotated(c, Angle::from_radians(f64::to_radians(deg))))
-            .unwrap();
+        d.rotate_object(&o.rotated(
+            c,
+            Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
+        ))
+        .unwrap();
     }
     d
 }
@@ -1050,8 +1064,10 @@ fn ac02_old_files_keep_their_look_and_show_frame_angle_plus_rotation() {
             }
             polystars_seen += 1;
             let f = frame_of(&p);
-            let want =
-                wrap(f.angle.as_radians().to_degrees() + p.rotation.as_radians().to_degrees());
+            let want = wrap(
+                f.angle.as_radians() * (180.0 / core::f64::consts::PI)
+                    + p.rotation.as_radians() * (180.0 / core::f64::consts::PI),
+            );
             // geometry says the same thing as frame.angle + rotation
             assert!(
                 adiff(geom_angle(&p), want).abs() < 1e-6,
@@ -1065,8 +1081,8 @@ fn ac02_old_files_keep_their_look_and_show_frame_angle_plus_rotation() {
             assert!(
                 adiff(got, want).abs() <= 0.051,
                 "{name}[{i}]: shown {got}, frame {} + rotation {} = {want}",
-                f.angle.as_radians().to_degrees(),
-                p.rotation.as_radians().to_degrees()
+                f.angle.as_radians() * (180.0 / core::f64::consts::PI),
+                p.rotation.as_radians() * (180.0 / core::f64::consts::PI)
             );
         }
         // selecting, reading the angle and closing the chip wrote nothing
@@ -1129,7 +1145,9 @@ fn ac02_new_files_use_the_same_stored_representation_as_before() {
         0.0,
         "rotation register stays 0 for a created shape"
     );
-    assert!((frame_of(&p).angle.as_radians().to_degrees() + 37.0).abs() < 1e-6);
+    assert!(
+        (frame_of(&p).angle.as_radians() * (180.0 / core::f64::consts::PI) + 37.0).abs() < 1e-6
+    );
     let bytes = s.pack("0.1.0").unwrap();
     let manifest = {
         let mut z = zip_reader(&bytes);
@@ -1186,7 +1204,7 @@ fn rotate_drag_shift(s: &mut Session, deg: f64, ctrl: bool) {
     let (h, c) = (v.handle, v.center);
     s.cancel_transform_entry();
     let k = s.view().scale();
-    let dist = (h.x - c.x).hypot(h.y - c.y);
+    let dist = libm::hypot(h.x - c.x, h.y - c.y);
     let corner_dist = dist - 32.0 / k;
     let ux = (h.x - c.x) / dist;
     let uy = (h.y - c.y) / dist;
@@ -1273,7 +1291,10 @@ fn ac03_tiny_and_huge_create_drags_keep_the_angle_rule() {
             create(
                 &mut s,
                 pt(0.0, 0.0),
-                pt(r * deg.to_radians().cos(), r * deg.to_radians().sin()),
+                pt(
+                    r * libm::cos(deg * (core::f64::consts::PI / 180.0)),
+                    r * libm::sin(deg * (core::f64::consts::PI / 180.0)),
+                ),
                 false,
                 false,
             );

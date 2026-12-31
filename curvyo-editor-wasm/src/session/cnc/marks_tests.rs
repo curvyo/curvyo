@@ -220,7 +220,7 @@ fn the_sent_job_carries_the_marks_in_its_map() {
             "{want:?} {got:?}"
         );
     }
-    assert!((a[0].0 - b[0].0).hypot(a[1].0 - b[1].0) >= 10.0);
+    assert!(libm::hypot(a[0].0 - b[0].0, a[1].0 - b[1].0) >= 10.0);
 }
 
 #[test]

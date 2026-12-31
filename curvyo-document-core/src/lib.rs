@@ -100,6 +100,7 @@ mod page_moves;
 mod pages;
 mod placement_commands;
 mod placement_objects;
+mod plain_map;
 mod project_colours;
 mod summary_export;
 mod thread_link;
@@ -271,6 +272,7 @@ mod test_grid_codec;
 mod test_grid_commands;
 mod test_grid_object;
 mod test_grid_rows;
+pub mod zip_entry;
 pub use laser_output_commands::{
     ADD_PAGE_POINT_COMMIT_LABEL, DELETE_PAGE_POINT_COMMIT_LABEL, EXPORT_JOB_COMMIT_LABEL,
     MOVE_REFERENCE_MARK_COMMIT_LABEL, REFERENCE_MARKS_OFF_COMMIT_LABEL,

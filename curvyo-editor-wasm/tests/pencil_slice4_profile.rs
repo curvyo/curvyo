@@ -82,7 +82,7 @@ fn wave(n: usize, length: f64) -> Vec<Point> {
     (0..n)
         .map(|i| {
             let t = i as f64 / (n - 1) as f64;
-            Point::new(20.0 + t * length, 80.0 + 6.0 * (t * 9.0).sin())
+            Point::new(20.0 + t * length, 80.0 + 6.0 * libm::sin(t * 9.0))
         })
         .collect()
 }

@@ -8,6 +8,8 @@
 import type { GridName } from "@/hooks/useStylePanel";
 import type { StepField } from "./adjustmentsView.ts";
 import type { ImageFieldName } from "./operationSettingsView.ts";
+import { pow10 } from "./powersOfTen.ts";
+import { logTrackPosition, logTrackValue } from "./sliderCurve.ts";
 
 /** An Adjustments number's bar. */
 export interface AdjustTrack {
@@ -36,7 +38,7 @@ const LOG_KEYS = new Set(["radius_um", "width_um", "gamma_centi", "width_px"]);
 
 /** The bar of step field `field` of a row of `kind`, from the range the session gives. */
 export function stepFieldTrack(kind: string, field: StepField): AdjustTrack {
-  const step = 10 ** -field.decimals;
+  const step = pow10(-field.decimals);
   const log = LOG_KEYS.has(field.key) && field.min > 0 && field.max > field.min && kind !== "crop";
   return {
     min: field.min,
@@ -69,7 +71,7 @@ const rounded = (track: AdjustTrack, value: number) => Number(value.toFixed(trac
 export function adjustBar(track: AdjustTrack, value: number): number {
   if (!(track.max > track.min) || !Number.isFinite(value)) return 0;
   const v = clamp(track, value);
-  if (track.log) return Math.log(v / track.min) / Math.log(track.max / track.min);
+  if (track.log) return logTrackPosition(track.min, track.max, v);
   return (v - track.min) / (track.max - track.min);
 }
 
@@ -83,7 +85,7 @@ export function adjustZero(track: AdjustTrack): number | null {
 export function adjustValueAt(track: AdjustTrack, p: number, grid: GridName): number {
   const at = Math.min(1, Math.max(0, Number.isFinite(p) ? p : 0));
   const raw = track.log
-    ? track.min * (track.max / track.min) ** at
+    ? logTrackValue(track.min, track.max, at)
     : track.min + at * (track.max - track.min);
   const unit = grid === "coarse" ? track.large : track.step;
   return rounded(track, clamp(track, Math.round(raw / unit) * unit));

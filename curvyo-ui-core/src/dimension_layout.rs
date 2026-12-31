@@ -3,6 +3,7 @@
 //! Input and output are document points; every size below is in screen pixels and is turned into
 //! millimetres with the view scale, so the marks keep their size at every zoom (UX notes revision 2,
 //! section 7, "Dimension anatomy").
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 use curvyo_document_core::{Length, Point, Vec2, ViewTransform};
 
 #[path = "dimension_layout_text.rs"]
@@ -396,7 +397,7 @@ fn angle_marks(
 ) -> DimensionMarks {
     let mut e1 = unit(first, Vec2::new(1.0, 0.0));
     let mut e2 = unit(second, Vec2::new(0.0, -1.0));
-    let mut sweep = (e1.x * e2.y - e1.y * e2.x).atan2(dot(e1, e2));
+    let mut sweep = libm::atan2(e1.x * e2.y - e1.y * e2.x, dot(e1, e2));
     if sweep < 0.0 {
         std::mem::swap(&mut e1, &mut e2);
         sweep = -sweep;
@@ -404,8 +405,14 @@ fn angle_marks(
     let radius = label.map_or(ANGLE_RADIUS_PX * px, |l| {
         vertex.vector_to(l).length().max(ANGLE_RADIUS_PX * px / 2.0)
     });
-    let start = e1.y.atan2(e1.x);
-    let point_at = |angle: f64| at(vertex, Vec2::new(angle.cos(), angle.sin()), radius);
+    let start = libm::atan2(e1.y, e1.x);
+    let point_at = |angle: f64| {
+        at(
+            vertex,
+            Vec2::new(libm::cos(angle), libm::sin(angle)),
+            radius,
+        )
+    };
     // invariant: a sweep in [0, PI] gives at most 32 segments of at most 0.1 rad.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let steps = ((sweep / 0.1).ceil() as usize).clamp(2, 32);
@@ -418,13 +425,13 @@ fn angle_marks(
         })
         .collect();
     let end = start + sweep;
-    let tangent_start = Vec2::new(-start.sin(), start.cos());
-    let tangent_end = Vec2::new(end.sin(), -end.cos());
+    let tangent_start = Vec2::new(-libm::sin(start), libm::cos(start));
+    let tangent_end = Vec2::new(libm::sin(end), -libm::cos(end));
     let middle = start + sweep / 2.0;
     let text = label.unwrap_or_else(|| {
         at(
             vertex,
-            Vec2::new(middle.cos(), middle.sin()),
+            Vec2::new(libm::cos(middle), libm::sin(middle)),
             radius + ANGLE_TEXT_PX * px,
         )
     });

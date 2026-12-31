@@ -104,6 +104,7 @@ fn raw_peer(d: &Document, id: NodeId) -> (LoroDoc, LoroText) {
 }
 
 /// Opens the raw peer's state as a file of the current format, as a reopened or merged document.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn reopen(peer: &LoroDoc) -> Document {
     let manifest = serde_json::json!({
         "format_version": CURRENT_FORMAT_VERSION,

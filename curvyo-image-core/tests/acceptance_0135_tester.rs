@@ -21,7 +21,6 @@
     clippy::too_many_lines,
     missing_docs
 )]
-
 use curvyo_image_core::{
     AdjustRun, Adjusted, Analysis, GreyPlane, Histogram, PixelStep, SubPx, WorkingImage,
     gauss_blur, levels_table, noise_tenths, run_steps,
@@ -141,7 +140,7 @@ fn gauss_ref(p: &GreyPlane, sigma: f64) -> Vec<f64> {
     }
     let r = (3.0 * sigma).ceil() as i64;
     let k: Vec<f64> = (-r..=r)
-        .map(|i| (-(i * i) as f64 / (2.0 * sigma * sigma)).exp())
+        .map(|i| libm::exp(-(i * i) as f64 / (2.0 * sigma * sigma)))
         .collect();
     let ks: f64 = k.iter().sum();
     let mut tmp = vec![0.0; w * h];
@@ -181,7 +180,7 @@ fn levels_ref(black_pct: u8, white_pct: u8, gamma_centi: u16) -> [u8; 256] {
         } else {
             ((num * 2 + den) / (2 * den)).clamp(0, 255)
         };
-        let v = (255.0 * (x as f64 / 255.0).powf(1.0 / gamma)).round();
+        let v = (255.0 * libm::pow(x as f64 / 255.0, 1.0 / gamma)).round();
         t[g as usize] = v as u8;
     }
     t
@@ -217,9 +216,9 @@ fn bilateral_ref(p: &GreyPlane, strength: f64, detail: f64) -> Vec<u8> {
             for j in -2..=2i64 {
                 for i in -2..=2i64 {
                     let v = at(&src, w, h, x + i, y + j);
-                    let spatial = (-((i * i + j * j) as f64) / (2.0 * 1.5 * 1.5)).exp();
+                    let spatial = libm::exp(-((i * i + j * j) as f64) / (2.0 * 1.5 * 1.5));
                     let d = v - c;
-                    let range = (-(d * d) / (2.0 * sr * sr)).exp();
+                    let range = libm::exp(-(d * d) / (2.0 * sr * sr));
                     ws += spatial * range;
                     vs += spatial * range * v;
                 }

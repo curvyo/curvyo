@@ -460,7 +460,10 @@ fn ac7_a_turned_and_scaled_group_clone_follows_every_member_edit_but_not_a_group
     let c = f.d.place_linked_clones(&[f.g], to_laser(&f)).unwrap()[0];
     // Turn it by 30 degrees and scale by 50 % about the laser page centre.
     let centre = Point::new(f.laser.origin.x + 200.0, f.laser.origin.y + 150.0);
-    let turn = Affine::rotation_about(centre, Angle::from_radians((30.0_f64).to_radians()));
+    let turn = Affine::rotation_about(
+        centre,
+        Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
+    );
     let scale = Affine::translation(Vec2::new(centre.x, centre.y))
         .compose(Affine::scale(0.5, 0.5))
         .compose(Affine::translation(Vec2::new(-centre.x, -centre.y)));
@@ -1097,10 +1100,13 @@ fn ac17_a_turned_and_scaled_placed_page_writes_only_its_link() {
         f64::midpoint(corners[0].x, corners[2].x),
         f64::midpoint(corners[0].y, corners[2].y),
     );
-    let t = Affine::rotation_about(c, Angle::from_radians((90.0_f64).to_radians()))
-        .compose(Affine::translation(Vec2::new(c.x, c.y)))
-        .compose(Affine::scale(0.5, 0.5))
-        .compose(Affine::translation(Vec2::new(-c.x, -c.y)));
+    let t = Affine::rotation_about(
+        c,
+        Angle::from_radians(90.0_f64 * (core::f64::consts::PI / 180.0)),
+    )
+    .compose(Affine::translation(Vec2::new(c.x, c.y)))
+    .compose(Affine::scale(0.5, 0.5))
+    .compose(Affine::translation(Vec2::new(-c.x, -c.y)));
     let steps = p.d.own_steps().len();
     p.d.transform_placements(&[(id, t)], "rotate_objects")
         .unwrap();
@@ -1203,7 +1209,10 @@ fn ac18_a_turned_page_whose_turned_frame_misses_the_laser_page_is_off_it() {
     );
     let target = Point::new(laser.origin.x - off, laser.origin.y - off);
     let t = Affine::translation(Vec2::new(target.x - c.x, target.y - c.y)).compose(
-        Affine::rotation_about(c, Angle::from_radians((45.0_f64).to_radians())),
+        Affine::rotation_about(
+            c,
+            Angle::from_radians(45.0_f64 * (core::f64::consts::PI / 180.0)),
+        ),
     );
     let moved: Vec<Point> = corners.iter().map(|&q| t.apply_point(q)).collect();
     // Sanity: the bounds overlap the laser frame, the diamond does not reach the corner.
@@ -1326,6 +1335,7 @@ fn manifest_version(bytes: &[u8]) -> u64 {
         .unwrap()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn with_manifest_version(bytes: &[u8], version: u64) -> Vec<u8> {
     use std::io::Write;
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();

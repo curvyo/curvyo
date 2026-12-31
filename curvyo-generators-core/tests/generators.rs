@@ -172,7 +172,7 @@ fn spokes_leave_rounded_windows_between_hub_and_rim() {
     let root = 60.0 - 3.75;
     for window in &paths[1..6] {
         for (x, y) in points(window) {
-            let r = x.hypot(y);
+            let r = libm::hypot(x, y);
             assert!(
                 r >= hub - 1e-6 && r <= root - rim + 1e-6,
                 "{r} outside the web"
@@ -189,7 +189,7 @@ fn a_200_tooth_gear_is_closed_and_every_tooth_is_drawn() {
     let outer = &generated.parts[0].paths[0];
     let rmax = points(outer)
         .iter()
-        .map(|(x, y)| x.hypot(*y))
+        .map(|(x, y)| libm::hypot(*x, *y))
         .fold(0.0, f64::max);
     assert!((rmax - 101.0).abs() < 1e-6, "tip radius {rmax}");
 }

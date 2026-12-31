@@ -5,6 +5,7 @@
 use std::io::{Cursor, Read, Write};
 
 /// `bytes` without the `assets/` members.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 pub fn without_embedded_fonts(bytes: &[u8]) -> Vec<u8> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));

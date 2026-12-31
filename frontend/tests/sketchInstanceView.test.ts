@@ -1,6 +1,7 @@
 // Run with `npm test`. The decoder and the row adapter of `src/lib/sketchInstanceView.ts` against
 // `specs/0099-sketch-pages` (criterion 24, UX notes 12.2).
 
+import "./support/wasm.ts"; // the log curves live in Rust (src/lib/sliderCurve.ts)
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

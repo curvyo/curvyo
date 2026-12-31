@@ -8,6 +8,7 @@
 //! "the facade has no editing logic of its own" rule) — `Session` just
 //! calls [`build_primitive_conversions`] and passes the result straight
 //! to `Document::convert_to_paths`.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     AnchorSnapshot, Angle, Curve, Document, EllipseFrame, NewAnchor, NodeId, ObjectSnapshot,
@@ -218,7 +219,7 @@ mod tests {
     fn turned(document: &Document, id: NodeId, degrees: f64) -> ObjectSnapshot {
         let rotated = document.object(id).expect("exists").rotated(
             Point::new(0.0, 0.0),
-            Angle::from_radians(degrees.to_radians()),
+            Angle::from_radians(degrees * (core::f64::consts::PI / 180.0)),
         );
         document.rotate_object(&rotated).expect("rotates");
         document.object(id).expect("exists")

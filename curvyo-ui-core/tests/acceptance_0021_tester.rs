@@ -131,11 +131,11 @@ fn find(k: &[(ParamHandle, Point)], h: ParamHandle) -> Option<Point> {
 }
 
 fn dist(a: Point, b: Point) -> f64 {
-    (a.x - b.x).hypot(a.y - b.y)
+    libm::hypot(a.x - b.x, a.y - b.y)
 }
 
 fn polar_deg(p: Point, c: Point) -> f64 {
-    (p.y - c.y).atan2(p.x - c.x).to_degrees().rem_euclid(360.0)
+    (libm::atan2(p.y - c.y, p.x - c.x) * (180.0 / core::f64::consts::PI)).rem_euclid(360.0)
 }
 
 // ---- 1, 22, 40, 31, 52: which knobs exist ------------------------------------------
@@ -191,7 +191,7 @@ fn c1_c53_knobs_follow_the_arc_angles_and_the_rotation() {
             let local = at.rotated_around(c, ang(-rot));
             let (u, v) = ((local.x - 100.0) / 40.0, (local.y - 100.0) / 25.0);
             assert!(
-                (u.hypot(v) - 1.0).abs() < 0.01,
+                (libm::hypot(u, v) - 1.0).abs() < 0.01,
                 "{h:?} rot {rot} is on the outline"
             );
             assert!(
@@ -274,7 +274,7 @@ fn c22_curve_knob_position_follows_criterion_19_and_rotation() {
         for k in [1.0, 0.5, 0.0, -0.5, -1.0] {
             let o = obj(ell(20.0, 20.0, None, k), rot);
             let at = find(&knobs(&o), ParamHandle::Curve).unwrap();
-            let d = 0.5 * (1.0 + (22.5 * DEG * k).tan());
+            let d = 0.5 * (1.0 + libm::tan(22.5 * DEG * k));
             // upper right of the unrotated ellipse: x positive, y negative (screen)
             let want = Point::new(100.0 + 20.0 * d, 100.0 - 20.0 * d).rotated_around(c, ang(rot));
             // may be displaced by the 14 px rule; if not displaced it must be exact
@@ -336,13 +336,11 @@ fn c7_ctrl_snaps_to_15_and_22_5_stops() {
     let s = ell(20.0, 20.0, None, 1.0);
     let at = |deg: f64| {
         let q = Point::new(
-            100.0 + 30.0 * (deg * DEG).cos(),
-            100.0 + 30.0 * (deg * DEG).sin(),
+            100.0 + 30.0 * libm::cos(deg * DEG),
+            100.0 + 30.0 * libm::sin(deg * DEG),
         );
-        arc_angle_from_pointer(&s, q, true)
-            .unwrap()
-            .as_radians()
-            .to_degrees()
+        (arc_angle_from_pointer(&s, q, true).unwrap().as_radians()
+            * (180.0 / core::f64::consts::PI))
             .rem_euclid(360.0)
     };
     // stops: multiples of 15 and of 22.5 (0, 15, 22.5, 30, 45, 60, 67.5, 75, 90, ...)
@@ -366,13 +364,11 @@ fn c7_ctrl_snaps_to_15_and_22_5_stops() {
     }
     // without ctrl: free
     let q = Point::new(
-        100.0 + 30.0 * (13.0 * DEG).cos(),
-        100.0 + 30.0 * (13.0 * DEG).sin(),
+        100.0 + 30.0 * libm::cos(13.0 * DEG),
+        100.0 + 30.0 * libm::sin(13.0 * DEG),
     );
-    let free = arc_angle_from_pointer(&s, q, false)
-        .unwrap()
-        .as_radians()
-        .to_degrees();
+    let free = arc_angle_from_pointer(&s, q, false).unwrap().as_radians()
+        * (180.0 / core::f64::consts::PI);
     assert!((free - 13.0).abs() < 1e-9);
 }
 
@@ -471,7 +467,8 @@ fn c23_curve_pointer_is_the_exact_inverse_of_the_handle_position() {
     let s = ell(20.0, 10.0, None, 0.5);
     for &(u, v) in &[(0.6, 0.5), (0.3, 0.3), (0.9, 0.9)] {
         let p = Point::new(100.0 + 20.0 * u, 100.0 - 10.0 * v);
-        let want = ((u + v - 1.0).atan().to_degrees() / 22.5).clamp(-1.0, 1.0);
+        let want =
+            ((libm::atan(u + v - 1.0) * (180.0 / core::f64::consts::PI)) / 22.5).clamp(-1.0, 1.0);
         let got = curve_from_pointer(&s, p, false).unwrap();
         let snapped = [1.0, 0.0, -1.0]
             .iter()

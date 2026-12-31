@@ -64,6 +64,7 @@ fn round_trip(d: &Document) -> Document {
 
 /// Rewrites a saved file so its format is `to`: the manifest text and the root map of the
 /// snapshot both carry the version, as the reader checks them.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn with_format(bytes: &[u8], to: i64) -> Vec<u8> {
     let mut zin = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -190,7 +191,7 @@ fn ac31_golden_v40_reads_every_value_and_round_trips_unchanged() {
         .expect("the turned holder");
     let a = turned.matrix.unwrap();
     assert!(
-        (a.a - 30f64.to_radians().cos()).abs() < 1e-6,
+        (a.a - libm::cos(30f64 * (core::f64::consts::PI / 180.0))).abs() < 1e-6,
         "turned by 30 degrees"
     );
 

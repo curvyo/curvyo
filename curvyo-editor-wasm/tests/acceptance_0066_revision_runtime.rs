@@ -340,7 +340,7 @@ fn tangent_witness(g: &sk::Sketch) {
     near(end.distance(sk::Position::mm(10.0, 0.0)).0, 0.0);
     near(joint.distance(sk::Position::mm(0.0, 0.0)).0, 5.0);
     near(joint.distance(end).0, 5.0);
-    let d = end.x.0.hypot(end.y.0);
+    let d = libm::hypot(end.x.0, end.y.0);
     let h = (25.0 - d * d / 4.0).max(0.0).sqrt();
     assert!(joint.y.0 >= -1e-6);
     near(

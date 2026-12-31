@@ -33,7 +33,7 @@ fn png() -> Arc<[u8]> {
 
 /// A picture 40 x 20 mm at (100, 50), rotated by 30 degrees.
 fn placement() -> Affine {
-    let (s, c) = 30f64.to_radians().sin_cos();
+    let (s, c) = libm::sincos(30f64 * (core::f64::consts::PI / 180.0));
     Affine::new(40.0 * c, 40.0 * s, -20.0 * s, 20.0 * c, 100.0, 50.0)
 }
 
@@ -143,8 +143,8 @@ fn c5_a_crop_narrows_the_frame_to_the_cropped_part_at_the_same_scale() {
     }
     // Width and height of the object shrink to 50 % x 60 % of 40 x 20 mm.
     let c = s.corners();
-    let w = ((c[1].x - c[0].x).powi(2) + (c[1].y - c[0].y).powi(2)).sqrt();
-    let h = ((c[3].x - c[0].x).powi(2) + (c[3].y - c[0].y).powi(2)).sqrt();
+    let w = ((c[1].x - c[0].x) * (c[1].x - c[0].x) + (c[1].y - c[0].y) * (c[1].y - c[0].y)).sqrt();
+    let h = ((c[3].x - c[0].x) * (c[3].x - c[0].x) + (c[3].y - c[0].y) * (c[3].y - c[0].y)).sqrt();
     assert!(
         (w - 20.0).abs() < 1e-9 && (h - 12.0).abs() < 1e-9,
         "{w} x {h}"

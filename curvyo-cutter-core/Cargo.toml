@@ -20,6 +20,8 @@ curvyo-extension-core = { path = "../curvyo-extension-core", version = "0.1.0" }
 curvyo-document-core = { path = "../curvyo-document-core", version = "0.1.0" }
 curvyo-geometry-core = { path = "../curvyo-geometry-core", version = "0.1.0" }
 curvyo-library-core = { path = "../curvyo-library-core", version = "0.1.0" }
+# `libm` for every float function (ADR vtqk): the same bits on every target.
+libm.workspace = true
 machine-formats-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true

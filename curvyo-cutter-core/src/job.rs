@@ -439,7 +439,7 @@ mod tests {
             let p = p.to_mm();
             let d = samples
                 .iter()
-                .map(|s| ((s.0 - p.x).powi(2) + (s.1 - p.y).powi(2)).sqrt())
+                .map(|s| ((s.0 - p.x) * (s.0 - p.x) + (s.1 - p.y) * (s.1 - p.y)).sqrt())
                 .fold(f64::MAX, f64::min);
             assert!(d <= 0.01, "criterion 15: {d}");
         }

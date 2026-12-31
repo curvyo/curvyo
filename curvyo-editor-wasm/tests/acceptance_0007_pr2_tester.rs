@@ -387,7 +387,7 @@ fn ac23_the_nonzero_interior_of_a_self_intersecting_path_includes_its_centre() {
     let pts: Vec<(f64, f64)> = (0..5)
         .map(|i| {
             let a = f64::from(i) * 4.0 * std::f64::consts::PI / 5.0 - std::f64::consts::FRAC_PI_2;
-            (100.0 + 80.0 * a.cos(), 100.0 + 80.0 * a.sin())
+            (100.0 + 80.0 * libm::cos(a), 100.0 + 80.0 * libm::sin(a))
         })
         .collect();
     let p = path(&d, &pts, true);
@@ -414,8 +414,8 @@ fn ac23_the_true_shape_is_hit_not_its_bounding_box() {
     let st = star(&d, 100.0, 100.0, 80.0, 0.4);
     fill(&d, st);
     let mut s = open(&d);
-    let a = (-54.0_f64).to_radians();
-    let notch = pt(100.0 + 62.0 * a.cos(), 100.0 + 62.0 * a.sin());
+    let a = (-54.0_f64) * (core::f64::consts::PI / 180.0);
+    let notch = pt(100.0 + 62.0 * libm::cos(a), 100.0 + 62.0 * libm::sin(a));
     pick(&mut s, notch);
     assert_eq!(selected(&s), "none", "between the arms");
     pick(&mut s, pt(100.0, 100.0));

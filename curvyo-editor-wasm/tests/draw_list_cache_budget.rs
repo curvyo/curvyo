@@ -52,7 +52,10 @@ fn session_with(count: usize) -> Session {
                     anchor += 1;
                     NewAnchor::corner(
                         AnchorId::new(1, anchor),
-                        pt(x + 5.0 + 5.0 * angle.cos(), y + 5.0 + 5.0 * angle.sin()),
+                        pt(
+                            x + 5.0 + 5.0 * libm::cos(angle),
+                            y + 5.0 + 5.0 * libm::sin(angle),
+                        ),
                     )
                 })
                 .collect();

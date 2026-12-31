@@ -274,7 +274,7 @@ fn path_of(session: &Session, points: &[(f64, f64)], first: u64) -> NodeId {
 fn c18_a_rotated_clip_group_and_a_clone_as_clip_and_content_match_the_intersection() {
     // Criterion 18's fixtures: a turned clip group, a linked clone as the clip, as the content.
     let turn = |x: f64, y: f64| {
-        let (s, c) = 30f64.to_radians().sin_cos();
+        let (s, c) = libm::sincos(30f64 * (core::f64::consts::PI / 180.0));
         (x * c - y * s + 100.0, x * s + y * c + 100.0)
     };
     let mut session = Session::new(1);
@@ -480,11 +480,11 @@ fn a_rotate_turns_the_hidden_content_whole_about_the_visible_centre() {
     let pivot = Point::new(50.0, 20.0);
     let turned = |degrees: f64| {
         let v = pivot.vector_to(handle);
-        let angle = v.y.atan2(v.x) + degrees.to_radians();
-        let distance = v.x.hypot(v.y);
+        let angle = libm::atan2(v.y, v.x) + degrees * (core::f64::consts::PI / 180.0);
+        let distance = libm::hypot(v.x, v.y);
         Point::new(
-            pivot.x + distance * angle.cos(),
-            pivot.y + distance * angle.sin(),
+            pivot.x + distance * libm::cos(angle),
+            pivot.y + distance * libm::sin(angle),
         )
     };
     handle_drag(&mut session, handle, &[turned(40.0), turned(90.0)]);

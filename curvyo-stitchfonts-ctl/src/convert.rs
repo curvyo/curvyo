@@ -5,9 +5,7 @@
 use std::collections::BTreeMap;
 
 use curvyo_library_core::{FontCatalogueEntry, MAX_CATALOGUE_FONT_BYTES, is_catalogue_path};
-use curvyo_text_core::{
-    FaceStore, STITCH_OUTLINE_MARKER, StitchFontTables, stitch_folder_zip, stitch_font_tables,
-};
+use curvyo_text_core::{FaceStore, STITCH_OUTLINE_MARKER, StitchFontTables, stitch_font_tables};
 use serde::Serialize;
 
 use crate::entry::{FontFacts, FontFiles, catalogue_entry, font_toml};
@@ -179,7 +177,8 @@ fn folder_outcome(
         if !is_catalogue_path(&format!("fonts/{}", folder.id)) {
             return Err(Reason::BadName);
         }
-        let zip = stitch_folder_zip(&folder.id, &folder.files).ok_or(Reason::BadName)?;
+        let zip = curvyo_document_core::zip_entry::folder_zip(&folder.id, &folder.files)
+            .ok_or(Reason::BadName)?;
         let tables = stitch_font_tables(&zip).map_err(|_| Reason::NotAFont)?;
         table_row.licence = tables.licence.clone().unwrap_or_default();
         let licences = gate(&tables, row)?;

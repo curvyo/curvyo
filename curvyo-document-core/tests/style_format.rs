@@ -44,6 +44,7 @@ fn member(container: &[u8], name: &str) -> Vec<u8> {
     bytes
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container(format_version: u32, loro_bytes: &[u8], json: &[u8]) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": format_version,

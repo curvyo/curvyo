@@ -114,7 +114,7 @@ pub(crate) fn build_box(view: ViewTransform, input: &ReferenceBoxInput) -> DrawL
         let half = width / 2.0;
         for &i in &edges {
             let (from, to) = (screen.corners[i], screen.corners[(i + 1) % 4]);
-            let length = (to.0 - from.0).hypot(to.1 - from.1);
+            let length = libm::hypot(to.0 - from.0, to.1 - from.1);
             if length <= f64::EPSILON {
                 continue;
             }

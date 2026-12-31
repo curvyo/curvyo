@@ -128,11 +128,12 @@ fn lowest(moves: &[Move], ops: &[JobOperation], x: f64, y: f64) -> f64 {
         let to = [m.to.x(), m.to.y(), m.to.z()];
         let shape = ToolShape::of(&ops[m.operation].tool);
         let r = shape.radius();
-        let steps = if (at[2] - to[2]).abs() < 1e-9 || (at[0] - to[0]).hypot(at[1] - to[1]) < 1e-9 {
-            0
-        } else {
-            200
-        };
+        let steps =
+            if (at[2] - to[2]).abs() < 1e-9 || libm::hypot(at[0] - to[0], at[1] - to[1]) < 1e-9 {
+                0
+            } else {
+                200
+            };
         let mut reach = |a: [f64; 3], b: [f64; 3]| {
             let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
             let len2 = dx * dx + dy * dy;
@@ -141,7 +142,7 @@ fn lowest(moves: &[Move], ops: &[JobOperation], x: f64, y: f64) -> f64 {
             } else {
                 (((x - a[0]) * dx + (y - a[1]) * dy) / len2).clamp(0.0, 1.0)
             };
-            let d = (x - a[0] - t * dx).hypot(y - a[1] - t * dy);
+            let d = libm::hypot(x - a[0] - t * dx, y - a[1] - t * dy);
             if d <= r {
                 let z = a[2].min(b[2]);
                 low = low.min(z + shape.profile(d).unwrap());

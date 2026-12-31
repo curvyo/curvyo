@@ -131,7 +131,7 @@ fn seed_contact(s: &Sketch, id: &EntityId, target: Position) -> Result<Position,
         let center = s.point(center)?;
         let dx = target.x.0 - center.x.0;
         let dy = target.y.0 - center.y.0;
-        let length = dx.hypot(dy);
+        let length = libm::hypot(dx, dy);
         if length <= 1e-12 {
             return Err(SketchError::Invalid(
                 "ambiguous concentric tangency seed".into(),
@@ -147,10 +147,10 @@ fn seed_contact(s: &Sketch, id: &EntityId, target: Position) -> Result<Position,
         (target.x.0 - center.x.0) * axis.0 + (target.y.0 - center.y.0) * axis.1,
         -(target.x.0 - center.x.0) * axis.1 + (target.y.0 - center.y.0) * axis.0,
     );
-    let mut theta = (local.1 / minor).atan2(local.0 / major);
+    let mut theta = libm::atan2(local.1 / minor, local.0 / major);
     // A bounded Newton seed improves convergence; it never declares satisfaction.
     for _ in 0..12 {
-        let (sin, cos) = theta.sin_cos();
+        let (sin, cos) = libm::sincos(theta);
         let dx = major * cos - local.0;
         let dy = minor * sin - local.1;
         let gradient = -dx * major * sin + dy * minor * cos;
@@ -163,8 +163,8 @@ fn seed_contact(s: &Sketch, id: &EntityId, target: Position) -> Result<Position,
         theta -= (gradient / curvature).clamp(-0.5, 0.5);
     }
     Ok(Position::mm(
-        center.x.0 + axis.0 * major * theta.cos() - axis.1 * minor * theta.sin(),
-        center.y.0 + axis.1 * major * theta.cos() + axis.0 * minor * theta.sin(),
+        center.x.0 + axis.0 * major * libm::cos(theta) - axis.1 * minor * libm::sin(theta),
+        center.y.0 + axis.1 * major * libm::cos(theta) + axis.0 * minor * libm::sin(theta),
     ))
 }
 fn frame(s: &Sketch, id: &EntityId) -> Result<(Position, (f64, f64), f64, f64), SketchError> {
@@ -186,7 +186,12 @@ fn frame(s: &Sketch, id: &EntityId) -> Result<(Position, (f64, f64), f64, f64), 
                     (focus.y.0 - center.y.0) / distance,
                 )
             };
-            Ok((center, axis, minor_radius.0.hypot(distance), minor_radius.0))
+            Ok((
+                center,
+                axis,
+                libm::hypot(minor_radius.0, distance),
+                minor_radius.0,
+            ))
         }
         _ => Err(SketchError::Invalid("expected ellipse".into())),
     }
@@ -202,7 +207,7 @@ pub(crate) fn normal(
             let (a, b) = s.line(id)?;
             let dx = b.x.0 - a.x.0;
             let dy = b.y.0 - a.y.0;
-            let norm = dx.hypot(dy);
+            let norm = libm::hypot(dx, dy);
             if norm <= 1e-12 {
                 return Err(SketchError::Solver("undefined line normal".into()));
             }
@@ -215,7 +220,7 @@ pub(crate) fn normal(
             let c = s.point(center)?;
             let dx = point.x.0 - c.x.0;
             let dy = point.y.0 - c.y.0;
-            (dx.hypot(dy) - radius.0, (dx, dy))
+            (libm::hypot(dx, dy) - radius.0, (dx, dy))
         }
         Some(Entity::Ellipse { .. }) => {
             let (center, axis, major, minor) = frame(s, id)?;
@@ -227,7 +232,7 @@ pub(crate) fn normal(
             let nx = x / (major * major);
             let ny = y / (minor * minor);
             (
-                implicit / (2.0 * nx.hypot(ny)),
+                implicit / (2.0 * libm::hypot(nx, ny)),
                 (nx * axis.0 - ny * axis.1, nx * axis.1 + ny * axis.0),
             )
         }
@@ -237,7 +242,7 @@ pub(crate) fn normal(
             ));
         }
     };
-    let length = normal.0.hypot(normal.1);
+    let length = libm::hypot(normal.0, normal.1);
     if !error.is_finite() || length <= 1e-12 {
         return Err(SketchError::Solver("undefined contact normal".into()));
     }

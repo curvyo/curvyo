@@ -41,7 +41,7 @@ fn picture(paper_right: bool, colour: bool) -> Vec<u8> {
     for y in 0..SIDE {
         for x in 0..SIDE {
             let (cx, cy) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
-            let disc = (cx - 250.0).hypot(cy - 500.0) <= 150.0;
+            let disc = libm::hypot(cx - 250.0, cy - 500.0) <= 150.0;
             let square = (600..900).contains(&x) && (350..650).contains(&y);
             let bar = (480..520).contains(&y);
             let grey = (850..950).contains(&x) && (50..150).contains(&y);
@@ -529,7 +529,8 @@ fn text_picture() -> Vec<u8> {
             let (x, y) = (f64::from(i % 200) + 0.5, f64::from(i / 200) + 0.5);
             let bar = (20.0..120.0).contains(&x)
                 && ((36.0..44.0).contains(&y) || (136.0..144.0).contains(&y));
-            let disc = (x - 160.0).hypot(y - 50.0) <= 20.0 || (x - 160.0).hypot(y - 150.0) <= 20.0;
+            let disc = libm::hypot(x - 160.0, y - 50.0) <= 20.0
+                || libm::hypot(x - 160.0, y - 150.0) <= 20.0;
             let v = if bar || disc { 0 } else { 255 };
             [v, v, v, 255]
         })

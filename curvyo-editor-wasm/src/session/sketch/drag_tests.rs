@@ -383,8 +383,8 @@ fn fixed_origin_constrained_drag_ignores_stationary_node_attraction() {
             .point(point)
             .unwrap()
             .distance(Position::mm(
-                20.5 * 500.0_f64.sqrt() / 20.5_f64.hypot(10.5),
-                10.5 * 500.0_f64.sqrt() / 20.5_f64.hypot(10.5)
+                20.5 * 500.0_f64.sqrt() / libm::hypot(20.5_f64, 10.5),
+                10.5 * 500.0_f64.sqrt() / libm::hypot(20.5_f64, 10.5)
             ))
             .0
             < 1e-6

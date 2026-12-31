@@ -74,11 +74,14 @@ fn ring(document: &Document, first_anchor: u64, centre: Point) {
     let anchors: Vec<_> = (0..NODES_PER_PATH)
         .map(|n| {
             let angle = std::f64::consts::TAU * n as f64 / NODES_PER_PATH as f64;
-            let r = RADIUS * (1.0 + 0.1 * (angle * 7.0).sin());
-            let handle = Vec2::new(-angle.sin() * 0.05, angle.cos() * 0.05);
+            let r = RADIUS * (1.0 + 0.1 * libm::sin(angle * 7.0));
+            let handle = Vec2::new(-libm::sin(angle) * 0.05, libm::cos(angle) * 0.05);
             curvyo_document_core::NewAnchor {
                 id: AnchorId::new(1, first_anchor + n),
-                point: Point::new(centre.x + r * angle.cos(), centre.y + r * angle.sin()),
+                point: Point::new(
+                    centre.x + r * libm::cos(angle),
+                    centre.y + r * libm::sin(angle),
+                ),
                 handle_in: Vec2::new(-handle.x, -handle.y),
                 handle_out: handle,
                 kind: AnchorKind::Asymmetric,

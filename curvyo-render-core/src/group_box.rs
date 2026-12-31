@@ -47,7 +47,7 @@ pub struct GroupDecorationInput {
 /// entirely outside the viewport (criterion 4).
 fn member_is_drawn(member: &ScreenBox, canvas_px: (f64, f64)) -> bool {
     let c = member.corners;
-    let side = |a: Screen, b: Screen| (b.0 - a.0).hypot(b.1 - a.1);
+    let side = |a: Screen, b: Screen| libm::hypot(b.0 - a.0, b.1 - a.1);
     let (along, across) = (side(c[0], c[1]), side(c[1], c[2]));
     if along < theme::MEMBER_BOX_MIN_SIDE_PX && across < theme::MEMBER_BOX_MIN_SIDE_PX {
         return false;
@@ -73,7 +73,7 @@ fn group_edges(group: &ScreenBox, kind: GroupBoxKind) -> Vec<(Screen, Screen)> {
     match kind {
         GroupBoxKind::Box => (0..4).map(edge).collect(),
         GroupBoxKind::Line => {
-            let length = |(a, b): (Screen, Screen)| (b.0 - a.0).hypot(b.1 - a.1);
+            let length = |(a, b): (Screen, Screen)| libm::hypot(b.0 - a.0, b.1 - a.1);
             (0..4)
                 .map(edge)
                 .max_by(|a, b| length(*a).total_cmp(&length(*b)))

@@ -162,7 +162,7 @@ mod tests {
         let line: Vec<Point> = (0..=400)
             .map(|k| {
                 let a = sweep * f64::from(k) / 400.0;
-                Point::new(r * a.sin(), r - r * a.cos())
+                Point::new(r * libm::sin(a), r - r * libm::cos(a))
             })
             .collect();
         let s = EmbroiderySettings::default();

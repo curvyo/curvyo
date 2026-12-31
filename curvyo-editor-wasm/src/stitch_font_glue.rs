@@ -22,12 +22,12 @@ pub fn stitch_font_check(bytes: &[u8]) -> String {
     .to_string()
 }
 
-/// The zip of a dropped folder `folder` holding `files`: the text engine's one way of zipping
+/// The zip of a dropped folder `folder` holding `files`: document-core's one way of zipping
 /// an Ink/Stitch font folder (UX notes 27.3); `None` for a name that is not a plain relative
 /// path.
 #[must_use]
 pub fn stitch_folder_zip(folder: &str, files: &[(String, Vec<u8>)]) -> Option<Vec<u8>> {
-    curvyo_text_core::stitch_folder_zip(folder, files)
+    curvyo_document_core::zip_entry::folder_zip(folder, files)
 }
 
 #[cfg(test)]

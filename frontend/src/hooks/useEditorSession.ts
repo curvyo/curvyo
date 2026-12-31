@@ -3129,6 +3129,7 @@ export function useEditorSession(
       if (markPress) {
         markPressRef.current = null;
         const slop = markPress.touch ? MARK_TOUCH_SLOP_PX : MARK_SLOP_PX;
+        // oxlint-disable-next-line no-restricted-properties -- a pointer distance against a pixel threshold, nothing is stored
         if (Math.hypot(x - markPress.x, y - markPress.y) < slop) {
           markClickRef.current?.(markPress.mark);
         }

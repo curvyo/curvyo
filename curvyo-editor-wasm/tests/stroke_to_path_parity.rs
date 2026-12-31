@@ -88,7 +88,7 @@ fn wavy(nodes: usize) -> Vec<(Point, Vec2, Vec2)> {
     let points: Vec<Point> = (0..nodes)
         .map(|i| {
             let x = i as f64;
-            Point::new(x, 3.0 * (x / 7.0).sin())
+            Point::new(x, 3.0 * libm::sin(x / 7.0))
         })
         .collect();
     (0..nodes)

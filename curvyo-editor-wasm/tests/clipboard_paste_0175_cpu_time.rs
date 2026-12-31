@@ -44,7 +44,7 @@ fn session_with_paths() -> Session {
                 next += 1;
                 NewAnchor::corner(
                     AnchorId::new(1, next),
-                    Point::new(ox + 5.0 + 4.0 * a.cos(), oy + 5.0 + 4.0 * a.sin()),
+                    Point::new(ox + 5.0 + 4.0 * libm::cos(a), oy + 5.0 + 4.0 * libm::sin(a)),
                 )
             })
             .collect();

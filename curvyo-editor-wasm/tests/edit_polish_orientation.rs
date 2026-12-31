@@ -27,10 +27,10 @@ fn pt(x: f64, y: f64) -> Point {
 }
 
 fn polar(center: Point, radius: f64, degrees: f64) -> Point {
-    let radians = degrees.to_radians();
+    let radians = degrees * (core::f64::consts::PI / 180.0);
     pt(
-        center.x + radius * radians.cos(),
-        center.y + radius * radians.sin(),
+        center.x + radius * libm::cos(radians),
+        center.y + radius * libm::sin(radians),
     )
 }
 
@@ -54,7 +54,7 @@ fn frame_of(shape: Shape) -> StarFrame {
 }
 
 fn orientation_deg(session: &Session) -> f64 {
-    object(session).orientation().as_radians().to_degrees()
+    object(session).orientation().as_radians() * (180.0 / core::f64::consts::PI)
 }
 
 /// A create-drag from `from` to `to` with the given Ctrl state held from the
@@ -80,7 +80,7 @@ fn polygon_session(count: u32) -> Session {
 /// (`specs/0012-polygon-star-box-refit/`).
 fn ne_rotate(c: Point, r: f64, shown_degrees: f64) -> Point {
     let out = r + CORNER_OFFSET_PX / SCALE;
-    let (sin, cos) = shown_degrees.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(shown_degrees * (core::f64::consts::PI / 180.0));
     pt(c.x + out * cos + out * sin, c.y + out * sin - out * cos)
 }
 
@@ -234,7 +234,7 @@ fn ctrl_rotate_snaps_the_shown_angle() {
         create_drag(&mut session, center, polar(center, 10.0, created), false);
         let handle = ne_rotate(center, 10.0, created);
         let from = center.vector_to(handle);
-        let start = from.y.atan2(from.x).to_degrees();
+        let start = libm::atan2(from.y, from.x) * (180.0 / core::f64::consts::PI);
         let radius = from.length();
         // Far from the pivot so that a small sweep clears the 3 px dead zone.
         let _ = radius;
@@ -324,7 +324,7 @@ fn rotating_changes_the_shown_angle_by_the_delta() {
     let handle = ne_rotate(center, 10.0, 170.0);
     let from = center.vector_to(handle);
     let radius = from.length();
-    let start = from.y.atan2(from.x).to_degrees();
+    let start = libm::atan2(from.y, from.x) * (180.0 / core::f64::consts::PI);
     drag(
         &mut session,
         handle,
@@ -334,8 +334,11 @@ fn rotating_changes_the_shown_angle_by_the_delta() {
     assert!((orientation_deg(&session) + 160.0).abs() < 1e-6);
     // The rotation register moved by the delta, the frame angle did not.
     let p = primitive(&session);
-    assert!((p.rotation.as_radians().to_degrees() - 30.0).abs() < 1e-6);
-    assert!((frame_of(p.shape).angle.as_radians().to_degrees() - 170.0).abs() < 1e-9);
+    assert!((p.rotation.as_radians() * (180.0 / core::f64::consts::PI) - 30.0).abs() < 1e-6);
+    assert!(
+        (frame_of(p.shape).angle.as_radians() * (180.0 / core::f64::consts::PI) - 170.0).abs()
+            < 1e-9
+    );
 }
 
 /// Criterion 2: a project saved before the change opens with every polygon
@@ -347,7 +350,7 @@ fn an_old_project_opens_unchanged_and_shows_the_orientation() {
     let frame = |angle: f64, x: f64| StarFrame {
         center: pt(x, 50.0),
         radius: Length::from_mm(10.0),
-        angle: Angle::from_radians(angle.to_radians()),
+        angle: Angle::from_radians(angle * (core::f64::consts::PI / 180.0)),
     };
     // A star at frame angle 78.7, rotation 0; a polygon at 10 and 30.
     let star = document.create_star(
@@ -356,10 +359,10 @@ fn an_old_project_opens_unchanged_and_shows_the_orientation() {
         InnerRatio::new(0.5).unwrap(),
     );
     let polygon = document.create_polygon(frame(10.0, 150.0), PointCount::new(6).unwrap());
-    let turned = document
-        .object(polygon)
-        .unwrap()
-        .rotated(pt(150.0, 50.0), Angle::from_radians(30.0_f64.to_radians()));
+    let turned = document.object(polygon).unwrap().rotated(
+        pt(150.0, 50.0),
+        Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
+    );
     document.rotate_object(&turned).unwrap();
     let before = [
         document.object(star).unwrap(),
@@ -372,8 +375,14 @@ fn an_old_project_opens_unchanged_and_shows_the_orientation() {
     let reopened = unpack(99, &session.pack("0.1.0").unwrap()).unwrap();
     assert_eq!(reopened.object(star).unwrap(), before[0]);
     assert_eq!(reopened.object(polygon).unwrap(), before[1]);
-    assert!((before[0].orientation().as_radians().to_degrees() - 78.7).abs() < 1e-9);
-    assert!((before[1].orientation().as_radians().to_degrees() - 40.0).abs() < 1e-9);
+    assert!(
+        (before[0].orientation().as_radians() * (180.0 / core::f64::consts::PI) - 78.7).abs()
+            < 1e-9
+    );
+    assert!(
+        (before[1].orientation().as_radians() * (180.0 / core::f64::consts::PI) - 40.0).abs()
+            < 1e-9
+    );
 
     // The Select tool shows it: a polygon whose frame angle alone is 40
     // opens its angle entry on 40, and so does the star's 78.7.

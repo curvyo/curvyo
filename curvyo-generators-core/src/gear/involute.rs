@@ -248,7 +248,7 @@ mod tests {
     fn distance_to_flank(profile: &Profile, p: Point, t0: f64, t1: f64) -> f64 {
         let dist = |t: f64| {
             let q = profile.flank_point(t, -profile.offset, false);
-            (q.x - p.x).hypot(q.y - p.y)
+            libm::hypot(q.x - p.x, q.y - p.y)
         };
         let n = 2000;
         let mut best = (f64::MAX, t0);
@@ -285,7 +285,7 @@ mod tests {
             let profile = Profile::new(Teeth {
                 module,
                 count,
-                pressure: pressure.to_radians(),
+                pressure: (pressure * (core::f64::consts::PI / 180.0)),
             });
             let (t0, t1) = (
                 profile.roll(profile.start_radius),
@@ -314,7 +314,7 @@ mod tests {
         let profile = Profile::new(Teeth {
             module: 2.0,
             count: 24,
-            pressure: 20.0_f64.to_radians(),
+            pressure: (20.0_f64 * (core::f64::consts::PI / 180.0)),
         });
         let p = profile.exact_right_flank(profile.pitch_radius);
         let angle = libm::atan2(p.y, p.x);
@@ -322,6 +322,6 @@ mod tests {
             (angle + std::f64::consts::PI / 48.0).abs() < 1e-9,
             "{angle}"
         );
-        assert!((p.x.hypot(p.y) - 24.0).abs() < 1e-9);
+        assert!((libm::hypot(p.x, p.y) - 24.0).abs() < 1e-9);
     }
 }

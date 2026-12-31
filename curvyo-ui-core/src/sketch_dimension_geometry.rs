@@ -1,4 +1,5 @@
 //! The geometry each sketch dimension measures, in document coordinates.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 use crate::DimensionGeometry;
 use curvyo_document_core::{Affine, Point, Vec2};
 use curvyo_sketch_core::{Entity, EntityId, Relation, Sketch};
@@ -25,7 +26,11 @@ fn round(solution: &Sketch, id: &EntityId, placement: Affine) -> Option<(Point, 
             }
             // Three quarters along the arc: its middle carries the arc's symbols.
             let leader = start_angle.0 + sweep * 0.75;
-            (center, radius.0, Vec2::new(leader.cos(), leader.sin()))
+            (
+                center,
+                radius.0,
+                Vec2::new(libm::cos(leader), libm::sin(leader)),
+            )
         }
         _ => return None,
     };
@@ -115,7 +120,7 @@ fn semi_axis(
         Vec2::new(1.0, 0.0)
     };
     let (direction, radius) = match axis {
-        curvyo_sketch_core::EllipseAxis::Major => (major, focal.hypot(minor_radius.0)),
+        curvyo_sketch_core::EllipseAxis::Major => (major, libm::hypot(focal, minor_radius.0)),
         curvyo_sketch_core::EllipseAxis::Minor => (Vec2::new(-major.y, major.x), minor_radius.0),
     };
     let local = Point::new(c.x.0, c.y.0);

@@ -7,7 +7,7 @@ mod common;
 
 use common::{SANS, SERIF, face, store_with};
 use curvyo_text_core::{LayoutOptions, Mm, TextLayout, layout};
-use kurbo::{Affine, BezPath, ParamCurve, ParamCurveNearest, PathEl, PathSeg, Point, Shape};
+use kurbo::{BezPath, ParamCurve, ParamCurveNearest, PathEl, PathSeg, Point, Shape};
 
 const TOLERANCE_MM: f64 = 0.01;
 
@@ -161,7 +161,7 @@ fn ac18_lines_stay_lines_and_curves_hold_the_tolerance() {
 fn ac19_taper_before_rotation() {
     let (store, key) = store_with(SANS);
     let face = face(&store, &key);
-    let angle = 30.0_f64.to_radians();
+    let angle = 30.0_f64 * (std::f64::consts::PI / 180.0);
     let laid = layout(face, "H", Mm(20.0), &tapered(0.2)).unwrap();
     let both = layout(
         face,
@@ -175,7 +175,7 @@ fn ac19_taper_before_rotation() {
     .unwrap();
     let glyph = laid.lines[0].glyphs[0];
     let pivot = Point::new(glyph.centre_x.0, glyph.centre_y.0);
-    let expected = Affine::rotate_about(angle, pivot) * &laid.glyph_paths(face)[0];
+    let expected = rotate_about(angle, pivot) * &laid.glyph_paths(face)[0];
     let got = &both.glyph_paths(face)[0];
     for (a, b) in expected.elements().iter().zip(got.elements()) {
         let (PathEl::LineTo(a) | PathEl::MoveTo(a), PathEl::LineTo(b) | PathEl::MoveTo(b)) = (a, b)
@@ -201,4 +201,12 @@ fn ac19_the_circle_values() {
         assert!((scale(outside, y) - (r + y) / (r + h / 2.0)).abs() < 1e-12);
         assert!((scale(inside, y) - (r - y) / (r - h / 2.0)).abs() < 1e-12);
     }
+}
+
+/// A turn about `pivot` from `libm` (kurbo's own rotation uses the platform's sine and cosine).
+fn rotate_about(angle: f64, pivot: kurbo::Point) -> kurbo::Affine {
+    let (s, c) = libm::sincos(angle);
+    kurbo::Affine::translate(pivot.to_vec2())
+        * kurbo::Affine::new([c, s, -s, c, 0.0, 0.0])
+        * kurbo::Affine::translate(-pivot.to_vec2())
 }

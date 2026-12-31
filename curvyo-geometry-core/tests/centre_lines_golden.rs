@@ -10,7 +10,6 @@
 //!
 //! Regenerate (reviewed in the PR): `CURVYO_BLESS=1 cargo test -p curvyo-geometry-core --test
 //! centre_lines_golden`.
-
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 use std::fmt::Write as _;

@@ -145,7 +145,7 @@ fn the_spiral_fill_has_no_gap_and_no_double_patch() {
             let t = f64::from(i) / 600.0;
             let a = 3.0 * std::f64::consts::TAU * t;
             let r = 10.0 + 30.0 * t;
-            pt(1000.0 + r * a.cos(), 500.0 + r * a.sin())
+            pt(1000.0 + r * libm::cos(a), 500.0 + r * libm::sin(a))
         })
         .collect();
     session.pointer_hover(spiral[0], false, false);

@@ -72,7 +72,7 @@ fn rotated(shape: Shape, deg: f64, style: Style) -> DrawingNode {
     DrawingNode::Primitive {
         registers: DrawingRegisters::default(),
         shape,
-        rotation: Angle::from_radians(deg.to_radians()),
+        rotation: Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
         style,
     }
 }
@@ -81,7 +81,7 @@ fn star_frame(x: f64, y: f64, r: f64, deg: f64) -> StarFrame {
     StarFrame {
         center: Point::new(x, y),
         radius: Length::from_mm(r),
-        angle: Angle::from_radians(deg.to_radians()),
+        angle: Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
     }
 }
 
@@ -268,7 +268,8 @@ fn everything() -> Vec<DrawingNode> {
                     registers: DrawingRegisters::default(),
                     original: 1,
                     matrix: Affine::from_array(
-                        (kurbo::Affine::rotate(30_f64.to_radians()) * kurbo::Affine::FLIP_X)
+                        (kurbo::Affine::rotate(30_f64 * (core::f64::consts::PI / 180.0))
+                            * kurbo::Affine::FLIP_X)
                             .as_coeffs(),
                     ),
                 },
@@ -806,8 +807,8 @@ fn arb_primitive() -> impl Strategy<Value = DrawingNode> {
                         ry: Length::from_mm(r * ratio),
                     },
                     arc: EllipseArc::new(
-                        Angle::from_radians(angle.to_radians()),
-                        Angle::from_radians(rot.to_radians()),
+                        Angle::from_radians(angle * (core::f64::consts::PI / 180.0)),
+                        Angle::from_radians(rot * (core::f64::consts::PI / 180.0)),
                         ArcKind::Chord,
                     ),
                     curve: Curve::ELLIPSE_DEFAULT,

@@ -11,6 +11,7 @@ export const RECHECK_MAX_MS = 60_000;
 
 /** The wait after `failures` checks in a row that got no answer: doubles, capped. */
 export function backoffMs(failures: number): number {
+  // power-operator-ok: a back-off delay in ms, nothing is stored
   return Math.min(RECHECK_MAX_MS, RECHECK_MIN_MS * 2 ** Math.min(Math.max(failures, 0), 16));
 }
 

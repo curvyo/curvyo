@@ -56,8 +56,8 @@ fn arc_of(node: &DrawingNode) -> (ArcKind, f64, f64) {
     };
     (
         arc.kind,
-        arc.start().as_radians().to_degrees(),
-        arc.end().as_radians().to_degrees(),
+        arc.start().as_radians() * (180.0 / core::f64::consts::PI),
+        arc.end().as_radians() * (180.0 / core::f64::consts::PI),
     )
 }
 
@@ -231,7 +231,11 @@ fn ac114_transforms_of_an_arc() {
     let DrawingNode::Primitive { rotation, .. } = &rotated else {
         panic!()
     };
-    assert!(near(rotation.as_radians().to_degrees(), 30.0, 1e-9));
+    assert!(near(
+        rotation.as_radians() * (180.0 / core::f64::consts::PI),
+        30.0,
+        1e-9
+    ));
     assert!(near(start, 0.0, 1e-9) && near(end, 90.0, 1e-4));
 
     let mirrored = transformed_pie("translate(200 0) scale(-1 1)");
@@ -268,10 +272,10 @@ fn star(sides: u32, r1: f64, r2: f64, arg1: f64, arg2: f64, flat: bool, extra: &
     let mut d = String::from("M");
     for k in 0..sides {
         let turn = TAU * f64::from(k) / f64::from(sides);
-        let (s, c) = (arg1 + turn).sin_cos();
+        let (s, c) = libm::sincos(arg1 + turn);
         write!(d, " {:.6},{:.6}", cx + r1 * c, cy + r1 * s).unwrap();
         if !flat {
-            let (s, c) = (arg2 + turn).sin_cos();
+            let (s, c) = libm::sincos(arg2 + turn);
             write!(d, " {:.6},{:.6}", cx + r2 * c, cy + r2 * s).unwrap();
         }
     }
@@ -415,7 +419,7 @@ fn written(x: f64, digits: i32) -> String {
         return "0".to_owned();
     }
     #[allow(clippy::cast_possible_truncation)]
-    let magnitude = x.abs().log10().floor() as i32;
+    let magnitude = libm::log10(x.abs()).floor() as i32;
     let decimals = usize::try_from((digits - 1 - magnitude).max(0)).unwrap();
     let text = format!("{x:.decimals$}");
     if text.contains('.') {
@@ -443,11 +447,11 @@ fn tool_star(
     let mut path = String::new();
     for k in 0..5 {
         let turn = TAU * f64::from(k) / 5.0;
-        let (sin, cos) = (arg1 + turn).sin_cos();
+        let (sin, cos) = libm::sincos(arg1 + turn);
         let x = cx + r1 * cos + if k == 0 { shift } else { 0.0 };
         let command = if k == 0 { "M" } else { "L" };
         write!(path, "{command} {},{} ", w(x), w(cy + r1 * sin)).unwrap();
-        let (sin, cos) = (arg2 + turn).sin_cos();
+        let (sin, cos) = libm::sincos(arg2 + turn);
         write!(path, "L {},{} ", w(cx + r2 * cos), w(cy + r2 * sin)).unwrap();
     }
     path.push('z');

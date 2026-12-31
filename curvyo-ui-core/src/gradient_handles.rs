@@ -2,6 +2,7 @@
 //! (`specs/0124-gradient-fill` criteria 6 and 7, UX notes §6): the end or centre and radius
 //! handles, a dot per inner stop, the line between them, the screen-size rule that hides them,
 //! and the shape handles they cover.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{BoxPoint, GradientBox, GradientFill, GradientGeometry, Point, Vec2};
 
@@ -154,7 +155,7 @@ impl GradientLayout {
     /// radius at least 12 px (Radial) on screen (UX notes §6.1, P12).
     #[must_use]
     pub fn shown_at(&self, px_per_mm: f64) -> bool {
-        let length = (self.to.x - self.from.x).hypot(self.to.y - self.from.y) * px_per_mm;
+        let length = libm::hypot(self.to.x - self.from.x, self.to.y - self.from.y) * px_per_mm;
         let least = if self.second_axis.is_some() {
             GRADIENT_MIN_RADIUS_PX
         } else {
@@ -167,7 +168,7 @@ impl GradientLayout {
     /// inner stop within 10 px. Ends win over a stop dot that lies on them.
     #[must_use]
     pub fn hit(&self, point: Point, px_per_mm: f64) -> Option<GradientHandle> {
-        let distance = |p: Point| (p.x - point.x).hypot(p.y - point.y) * px_per_mm;
+        let distance = |p: Point| libm::hypot(p.x - point.x, p.y - point.y) * px_per_mm;
         let nearest = |ends: bool, radius: f64| {
             self.handles
                 .iter()
@@ -189,7 +190,7 @@ impl GradientLayout {
         }
         let t = self.offset_along(point)?;
         let on = lerp(self.from, self.to, t);
-        let gap = (on.x - point.x).hypot(on.y - point.y) * px_per_mm;
+        let gap = libm::hypot(on.x - point.x, on.y - point.y) * px_per_mm;
         (gap <= GRADIENT_LINE_HIT_PX && t > 0.0 && t < 1.0).then_some(t)
     }
 
@@ -213,9 +214,9 @@ impl GradientLayout {
         shape_handles
             .iter()
             .filter(|(_, at)| {
-                self.handles
-                    .iter()
-                    .any(|(_, g)| (g.x - at.x).hypot(g.y - at.y) * px_per_mm <= GRADIENT_YIELD_PX)
+                self.handles.iter().any(|(_, g)| {
+                    libm::hypot(g.x - at.x, g.y - at.y) * px_per_mm <= GRADIENT_YIELD_PX
+                })
             })
             .fold(YieldedHandles::NONE, |set, (handle, _)| set.with(*handle))
     }

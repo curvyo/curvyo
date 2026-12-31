@@ -67,7 +67,7 @@ fn ensure_connected(graph: &mut Graph) {
                 for &b in &components[j] {
                     let (pa, pb) = (graph.point(a), graph.point(b));
                     #[allow(clippy::cast_precision_loss)] // pixel coordinates
-                    let d = ((pa.0 - pb.0) as f64).hypot((pa.1 - pb.1) as f64);
+                    let d = libm::hypot((pa.0 - pb.0) as f64, (pa.1 - pb.1) as f64);
                     if d < best.0 {
                         best = (d, a, b);
                     }

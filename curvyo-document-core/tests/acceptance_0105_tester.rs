@@ -41,6 +41,7 @@ fn member(bytes: &[u8], name: &str) -> Option<Vec<u8>> {
 }
 
 /// `base` with the extra members `extra` added (or replaced).
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn with_members(base: &[u8], extra: &[(&str, &[u8])]) -> Vec<u8> {
     let mut archive = zip::ZipArchive::new(Cursor::new(base)).unwrap();
     let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));

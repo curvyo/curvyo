@@ -46,7 +46,7 @@ fn check_curve(c: &[SpiroControl], closed: bool, spans: &[SpiroCubic]) -> Result
         .flat_map(|q| [q.point.x.abs(), q.point.y.abs()])
         .fold(1.0, f64::max);
     let eps = 1e-6 * scale;
-    let close = |a: Point, b: Point| (a.x - b.x).hypot(a.y - b.y) <= eps;
+    let close = |a: Point, b: Point| libm::hypot(a.x - b.x, a.y - b.y) <= eps;
     if spans.is_empty() {
         return Err("no spans".into());
     }
@@ -118,7 +118,11 @@ fn points() -> impl Strategy<Value = Vec<(f64, f64)>> {
         prop::collection::vec(-100.0f64..100.0, 2..=20),
         -3.2f64..3.2,
     )
-        .prop_map(|(ts, a)| ts.into_iter().map(|t| (t * a.cos(), t * a.sin())).collect());
+        .prop_map(|(ts, a)| {
+            ts.into_iter()
+                .map(|t| (t * libm::cos(a), t * libm::sin(a)))
+                .collect()
+        });
     let huge = (
         prop::collection::vec((-100.0f64..100.0, -100.0f64..100.0), 2..=20),
         prop::sample::select(vec![1e4, 1e6, 1e8]),

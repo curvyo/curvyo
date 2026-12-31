@@ -1,6 +1,6 @@
 //! Tests of the similarity fit (ADR 0081 Verification; `specs/0121-print-and-cut` criteria 11,
 //! 12, 15).
-
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 #![allow(clippy::many_single_char_names, clippy::needless_range_loop)]
 
 use super::*;
@@ -20,7 +20,7 @@ fn sheet_marks() -> [Point; 4] {
 }
 
 fn similarity(degrees: f64, scale: f64, dx: f64, dy: f64) -> Affine {
-    let (s, c) = degrees.to_radians().sin_cos();
+    let (s, c) = libm::sincos(degrees * (core::f64::consts::PI / 180.0));
     Affine::new(scale * c, scale * s, -scale * s, scale * c, dx, dy)
 }
 
@@ -51,7 +51,7 @@ fn three_and_four_pairs_recover_a_known_map_without_noise() {
         assert!(fit.rms.as_mm() < EXACT_MM);
         assert!(fit.map.approx_eq(map, 1e-9));
         assert!((fit.scale - 1.001).abs() < 1e-12);
-        assert!((fit.angle.as_radians() - 1.8_f64.to_radians()).abs() < 1e-12);
+        assert!((fit.angle.as_radians() - 1.8_f64 * (core::f64::consts::PI / 180.0)).abs() < 1e-12);
         assert_eq!(fit.residuals.len(), n);
     }
 }
@@ -92,7 +92,7 @@ fn reference_residuals(pairs: &[PointPair]) -> Vec<f64> {
         .map(|p| {
             let u = s[0] * p.from.x - s[1] * p.from.y + s[2];
             let v = s[1] * p.from.x + s[0] * p.from.y + s[3];
-            (u - p.to.x).hypot(v - p.to.y)
+            libm::hypot(u - p.to.x, v - p.to.y)
         })
         .collect()
 }

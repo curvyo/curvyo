@@ -93,7 +93,7 @@ fn perimeter(outlines: &[Vec<Point>]) -> f64 {
     outlines
         .iter()
         .flat_map(|o| segments(o))
-        .map(|(a, b)| (b.x - a.x).hypot(b.y - a.y))
+        .map(|(a, b)| libm::hypot(b.x - a.x, b.y - a.y))
         .sum()
 }
 

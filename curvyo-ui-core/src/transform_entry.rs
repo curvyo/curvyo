@@ -5,6 +5,7 @@
 //! produces, so a typed value and a dragged value never disagree
 //! (`adrs.md`, "one resolving function per gesture"). The DOM chip only
 //! holds the text, the caret and the focus; every rule lives here.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, Document, ObjectSnapshot, PathSnapshot, Point, Vec2};
 
@@ -238,9 +239,11 @@ impl TransformEntry {
             fields: vec![EntryField {
                 label: "",
                 accessible_name: "Angle",
-                prefill: format_degrees(object.orientation().as_radians().to_degrees())
-                    .trim_end_matches('°')
-                    .to_string(),
+                prefill: format_degrees(
+                    object.orientation().as_radians() * (180.0 / core::f64::consts::PI),
+                )
+                .trim_end_matches('°')
+                .to_string(),
                 editable: true,
                 axis: FieldAxis::Angle,
             }],
@@ -405,7 +408,9 @@ impl TransformEntry {
     /// millimetres).
     fn start_value(&self, axis: FieldAxis) -> f64 {
         match axis {
-            FieldAxis::Angle => self.start.orientation().as_radians().to_degrees(),
+            FieldAxis::Angle => {
+                self.start.orientation().as_radians() * (180.0 / core::f64::consts::PI)
+            }
             FieldAxis::Width => self.start_box.width(),
             FieldAxis::Height => self.start_box.height(),
             FieldAxis::Radius => 0.0,
@@ -423,7 +428,7 @@ impl TransformEntry {
         let is_angle = field.axis == FieldAxis::Angle;
         let value = parse_entry_number(text, is_angle).ok_or(InvalidReason::NotANumber)?;
         if is_angle {
-            let change = (value - self.start_value(field.axis)).to_radians();
+            let change = (value - self.start_value(field.axis)) * (core::f64::consts::PI / 180.0);
             // A full turn is the same rotation.
             let wrapped = Angle::from_radians(change).normalized().as_radians();
             return Ok((wrapped.abs() > ANGLE_EQUAL_EPSILON_RAD).then_some(value));
@@ -583,7 +588,8 @@ impl TransformEntry {
                 let Some(degrees) = target(FieldAxis::Angle) else {
                     return self.start.clone();
                 };
-                let change = degrees.to_radians() - self.start.orientation().as_radians();
+                let change = degrees * (core::f64::consts::PI / 180.0)
+                    - self.start.orientation().as_radians();
                 rotate_by(
                     &self.start,
                     self.pivot,
@@ -664,7 +670,7 @@ mod tests {
         let frame = StarFrame {
             center: Point::new(100.0, 50.0),
             radius: Length::from_mm(10.0),
-            angle: Angle::from_radians(frame_angle_deg.to_radians()),
+            angle: Angle::from_radians(frame_angle_deg * (core::f64::consts::PI / 180.0)),
         };
         let count = PointCount::new(5).expect("count");
         let id = if star {
@@ -673,10 +679,10 @@ mod tests {
             document.create_polygon(frame, count)
         };
         if rotation_deg != 0.0 {
-            let turned = document
-                .object(id)
-                .expect("exists")
-                .rotated(frame.center, Angle::from_radians(rotation_deg.to_radians()));
+            let turned = document.object(id).expect("exists").rotated(
+                frame.center,
+                Angle::from_radians(rotation_deg * (core::f64::consts::PI / 180.0)),
+            );
             document.rotate_object(&turned).expect("rotates");
         }
         let object = document.object(id).expect("exists");
@@ -726,15 +732,15 @@ mod tests {
                         "{frame_angle}/{rotation} typed {typed}"
                     );
                     let after = document.object(object.id()).expect("exists");
-                    let shown = after.orientation().as_radians().to_degrees();
+                    let shown = after.orientation().as_radians() * (180.0 / core::f64::consts::PI);
                     assert!(
                         (shown - expected).abs() < 1e-9,
                         "{frame_angle}/{rotation} typed {typed}: shown {shown}"
                     );
                     let vertex = first_vertex(&after);
                     let want = Point::new(
-                        100.0 + 10.0 * expected.to_radians().cos(),
-                        50.0 + 10.0 * expected.to_radians().sin(),
+                        100.0 + 10.0 * libm::cos(expected * (core::f64::consts::PI / 180.0)),
+                        50.0 + 10.0 * libm::sin(expected * (core::f64::consts::PI / 180.0)),
                     );
                     assert!(
                         (vertex.x - want.x).abs() < 1e-9 && (vertex.y - want.y).abs() < 1e-9,
@@ -775,7 +781,7 @@ mod tests {
         ));
         let turned = document.object(id).expect("exists").rotated(
             Point::new(10.0, 5.0),
-            Angle::from_radians(30.0_f64.to_radians()),
+            Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
         );
         document.rotate_object(&turned).expect("rotates");
         let object = document.object(id).expect("exists");

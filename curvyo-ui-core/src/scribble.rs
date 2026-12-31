@@ -5,6 +5,7 @@
 //! [`SCRIBBLE_TURN_DEGREES`] between two consecutive stretches of at least
 //! [`SCRIBBLE_STRETCH_MM`]; the legs are the runs of tips between reversals. The caller adds
 //! the "not a sure shape" test and the hit test per leg.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{NodeId, Point};
 use curvyo_geometry_core::minimum_area_box;
@@ -48,13 +49,13 @@ fn simplified(points: &[Point], tolerance: f64) -> Vec<usize> {
     while let Some((a, b)) = spans.pop() {
         let (pa, pb) = (points[a], points[b]);
         let (dx, dy) = (pb.x - pa.x, pb.y - pa.y);
-        let length = dx.hypot(dy);
+        let length = libm::hypot(dx, dy);
         let mut worst = (0.0, a);
         for (i, p) in points.iter().enumerate().take(b).skip(a + 1) {
             let d = if length > 0.0 {
                 ((p.x - pa.x) * dy - (p.y - pa.y) * dx).abs() / length
             } else {
-                (p.x - pa.x).hypot(p.y - pa.y)
+                libm::hypot(p.x - pa.x, p.y - pa.y)
             };
             if d > worst.0 {
                 worst = (d, i);
@@ -70,14 +71,14 @@ fn simplified(points: &[Point], tolerance: f64) -> Vec<usize> {
 }
 
 fn distance(a: Point, b: Point) -> f64 {
-    (b.x - a.x).hypot(b.y - a.y)
+    libm::hypot(b.x - a.x, b.y - a.y)
 }
 
 /// The legs of `tips` and whether it zigzags as a scribble does.
 #[must_use]
 pub fn scribble_legs(tips: &[Point]) -> ScribbleLegs {
     let kept = simplified(tips, SCRIBBLE_SIMPLIFY_MM);
-    let limit = SCRIBBLE_TURN_DEGREES.to_radians();
+    let limit = SCRIBBLE_TURN_DEGREES * (core::f64::consts::PI / 180.0);
     let mut cuts = vec![0];
     for w in kept.windows(3) {
         let (a, b, c) = (tips[w[0]], tips[w[1]], tips[w[2]]);
@@ -87,7 +88,7 @@ pub fn scribble_legs(tips: &[Point]) -> ScribbleLegs {
         }
         let (ux, uy) = ((b.x - a.x) / l1, (b.y - a.y) / l1);
         let (vx, vy) = ((c.x - b.x) / l2, (c.y - b.y) / l2);
-        if (ux * vx + uy * vy).clamp(-1.0, 1.0).acos() > limit {
+        if libm::acos((ux * vx + uy * vy).clamp(-1.0, 1.0)) > limit {
             cuts.push(w[1]);
         }
     }
@@ -166,7 +167,7 @@ mod tests {
         let circle: Vec<Point> = (0..=400)
             .map(|i| {
                 let a = std::f64::consts::TAU * 3.0 * f64::from(i) / 400.0;
-                Point::new(30.0 * a.cos(), 30.0 * a.sin())
+                Point::new(30.0 * libm::cos(a), 30.0 * libm::sin(a))
             })
             .collect();
         assert!(!scribble_legs(&circle).zigzags, "three rounds of a circle");
@@ -174,12 +175,15 @@ mod tests {
             .map(|i| {
                 let t = f64::from(i) / 600.0;
                 let a = std::f64::consts::TAU * 3.0 * t;
-                Point::new((3.0 + 30.0 * t) * a.cos(), (3.0 + 30.0 * t) * a.sin())
+                Point::new(
+                    (3.0 + 30.0 * t) * libm::cos(a),
+                    (3.0 + 30.0 * t) * libm::sin(a),
+                )
             })
             .collect();
         assert!(!scribble_legs(&spiral).zigzags);
         let wave: Vec<Point> = (0..=300)
-            .map(|i| Point::new(f64::from(i) * 0.4, 5.0 * (f64::from(i) * 0.1).sin()))
+            .map(|i| Point::new(f64::from(i) * 0.4, 5.0 * libm::sin(f64::from(i) * 0.1)))
             .collect();
         assert!(!scribble_legs(&wave).zigzags);
         assert!(

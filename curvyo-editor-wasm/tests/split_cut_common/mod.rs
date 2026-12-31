@@ -65,7 +65,7 @@ pub fn circle(cx: f64, cy: f64, r: f64, reverse: bool) -> Vec<NewAnchor> {
 /// The same circle with its four nodes turned by `degrees` about its centre.
 pub fn rotated_circle(cx: f64, cy: f64, r: f64, degrees: f64, reverse: bool) -> Vec<NewAnchor> {
     let k = 0.552_284_749_830_793_4 * r;
-    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(degrees * (core::f64::consts::PI / 180.0));
     let rot = |x: f64, y: f64| (x * cos - y * sin, x * sin + y * cos);
     let base = [
         ((r, 0.0), (0.0, -k), (0.0, k)),
@@ -301,7 +301,9 @@ pub fn flatten(a: &[NewAnchor], closed: bool, per_segment: usize) -> Vec<Xy> {
 
 pub fn poly_length(poly: &[Xy]) -> f64 {
     poly.windows(2)
-        .map(|w| ((w[1].0 - w[0].0).powi(2) + (w[1].1 - w[0].1).powi(2)).sqrt())
+        .map(|w| {
+            ((w[1].0 - w[0].0) * (w[1].0 - w[0].0) + (w[1].1 - w[0].1) * (w[1].1 - w[0].1)).sqrt()
+        })
         .sum()
 }
 
@@ -314,12 +316,13 @@ pub fn dist_point_segment(p: Xy, a: Xy, b: Xy) -> f64 {
         (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0)
     };
     let (cx, cy) = (a.0 + t * dx, a.1 + t * dy);
-    ((p.0 - cx).powi(2) + (p.1 - cy).powi(2)).sqrt()
+    ((p.0 - cx) * (p.0 - cx) + (p.1 - cy) * (p.1 - cy)).sqrt()
 }
 
 pub fn dist_to_poly(p: Xy, poly: &[Xy]) -> f64 {
     if poly.len() == 1 {
-        return ((p.0 - poly[0].0).powi(2) + (p.1 - poly[0].1).powi(2)).sqrt();
+        return ((p.0 - poly[0].0) * (p.0 - poly[0].0) + (p.1 - poly[0].1) * (p.1 - poly[0].1))
+            .sqrt();
     }
     poly.windows(2)
         .map(|w| dist_point_segment(p, w[0], w[1]))
@@ -327,7 +330,7 @@ pub fn dist_to_poly(p: Xy, poly: &[Xy]) -> f64 {
 }
 
 pub fn dist(a: Xy, b: Xy) -> f64 {
-    ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt()
+    ((a.0 - b.0) * (a.0 - b.0) + (a.1 - b.1) * (a.1 - b.1)).sqrt()
 }
 
 pub fn endpoints(p: &PathSnapshot) -> (Xy, Xy) {

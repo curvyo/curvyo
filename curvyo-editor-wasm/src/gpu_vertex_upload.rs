@@ -86,7 +86,7 @@ impl VertexUpload {
         origin: Point,
     ) -> Option<UploadedVertices> {
         let (anchor, written) = self.cached.as_ref()?;
-        let shift = (anchor.x - origin.x).hypot(anchor.y - origin.y) * view.scale();
+        let shift = libm::hypot(anchor.x - origin.x, anchor.y - origin.y) * view.scale();
         if shift > MAX_ANCHOR_SHIFT_PX {
             return None;
         }

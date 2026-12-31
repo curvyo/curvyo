@@ -93,7 +93,7 @@ fn two_points_take_the_aligned_horizontal_and_vertical_distance() {
     assert_eq!(points.len(), 2);
     let (dx, dy) = (P2.0 - P1.0, P2.1 - P1.1);
     for (tool, kind, value) in [
-        ("dimension", "distance", dx.hypot(dy)),
+        ("dimension", "distance", libm::hypot(dx, dy)),
         ("horizontal-distance", "horizontal-distance", dx),
         ("vertical-distance", "vertical-distance", dy),
     ] {

@@ -36,8 +36,8 @@ impl AngleInterval {
         if d <= epsilon {
             return Self::ALL;
         }
-        let centre = p.atan2();
-        let delta = (epsilon / d).asin();
+        let centre = libm::atan2(p.y, p.x);
+        let delta = libm::asin(epsilon / d);
         Self {
             a: centre - delta,
             b: centre + delta,
@@ -47,7 +47,7 @@ impl AngleInterval {
 
     /// The directions from the origin onto the segment `a`, `b`.
     fn from_segment(a: Vec2, b: Vec2) -> Option<Self> {
-        let (angle_a, angle_b) = (a.atan2(), b.atan2());
+        let (angle_a, angle_b) = (libm::atan2(a.y, a.x), libm::atan2(b.y, b.x));
         let diff = (angle_b - angle_a).rem_euclid(TAU);
         // Exact as upstream: only a segment through the origin is degenerate.
         #[allow(clippy::float_cmp)]
@@ -75,7 +75,7 @@ impl AngleInterval {
     }
 
     fn contains_point(self, p: Vec2) -> bool {
-        self.contains_angle(p.atan2())
+        self.contains_angle(libm::atan2(p.y, p.x))
     }
 
     fn intersect(self, other: Option<Self>) -> Option<Self> {
@@ -127,7 +127,7 @@ impl AngleInterval {
 fn cut_with_angle(origin: Point, angle: f64, a: Point, b: Point) -> Point {
     let p = a - origin;
     let d = b - a;
-    let c = Vec2::new(angle.cos(), angle.sin());
+    let c = Vec2::new(libm::cos(angle), libm::sin(angle));
     let t = (p.y * c.x - p.x * c.y) / (d.x * c.y - d.y * c.x);
     a + d * t.clamp(0.0, 1.0)
 }
@@ -331,8 +331,8 @@ mod tests {
     fn on_a_curve_the_points_lie_on_it_and_no_stitch_is_longer_than_the_length() {
         let curve: Vec<Point> = (0..=180)
             .map(|i| {
-                let a = f64::from(i).to_radians() / 2.0;
-                Point::new(40.0 * a.cos(), 40.0 * a.sin())
+                let a = f64::from(i) * (std::f64::consts::PI / 180.0) / 2.0;
+                Point::new(40.0 * libm::cos(a), 40.0 * libm::sin(a))
             })
             .collect();
         let stitches = running_stitch(&curve, mm(2.5), RUNNING_TOLERANCE);

@@ -1,4 +1,5 @@
 //! The turning angle of a node, and whether it is a corner at a given angle.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Point, Vec2};
 
@@ -10,7 +11,7 @@ pub const DEFAULT_CORNER_DEGREES: f64 = 35.0;
 
 /// The unit direction of `v`, `None` when it is too short to have one.
 fn unit(v: Vec2) -> Option<Vec2> {
-    let length = v.x.hypot(v.y);
+    let length = libm::hypot(v.x, v.y);
     (length > NO_DIRECTION_MM).then(|| Vec2::new(v.x / length, v.y / length))
 }
 
@@ -47,7 +48,7 @@ pub fn node_turn(
     };
     let cross = a.x * b.y - a.y * b.x;
     let dot = a.x * b.x + a.y * b.y;
-    libm::atan2(cross.abs(), dot).to_degrees()
+    libm::atan2(cross.abs(), dot) * (180.0 / core::f64::consts::PI)
 }
 
 /// Whether a node that turns by `turn` degrees is a corner at `corner` degrees: it turns by at
@@ -90,8 +91,8 @@ mod tests {
         assert!(!is_corner(34.9, 35.0));
         assert!(is_corner(35.0, 35.0));
         // Built from geometry: a node turning by 34.9 degrees.
-        let turn = 34.9_f64.to_radians();
-        let next = p(10.0 + turn.cos(), turn.sin());
+        let turn = 34.9_f64 * (core::f64::consts::PI / 180.0);
+        let next = p(10.0 + libm::cos(turn), libm::sin(turn));
         let t = node_turn(p(0.0, 0.0), p(10.0, 0.0), Vec2::ZERO, Vec2::ZERO, next);
         assert!(!is_corner(t, 35.0));
     }

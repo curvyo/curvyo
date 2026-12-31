@@ -30,7 +30,7 @@ fn non_commercial() -> Vec<u8> {
             ((*name).to_owned(), bytes)
         })
         .collect();
-    curvyo_text_core::stitch_folder_zip("Abril", &files).unwrap()
+    curvyo_document_core::zip_entry::folder_zip("Abril", &files).unwrap()
 }
 
 /// Criterion 161: a picked zip is read and kept whole, listed as one stitch face whose bytes

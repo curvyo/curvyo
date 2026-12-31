@@ -22,9 +22,9 @@ fn objects() -> Vec<ObjectSnapshot> {
                 let angle = std::f64::consts::TAU * f64::from(n) / 12.0;
                 let mut anchor = NewAnchor::corner(
                     AnchorId::new(1, first + u64::from(n)),
-                    Point::new(x + 10.0 * angle.cos(), 10.0 * angle.sin()),
+                    Point::new(x + 10.0 * libm::cos(angle), 10.0 * libm::sin(angle)),
                 );
-                anchor.handle_out = Vec2::new(-angle.sin(), angle.cos());
+                anchor.handle_out = Vec2::new(-libm::sin(angle), libm::cos(angle));
                 anchor
             })
             .collect();

@@ -58,8 +58,8 @@ fn stored_arc(meta: &LoroMap) -> Stored<Option<EllipseArc>> {
     }
     // Equal angles (a value no writer stores) read as the whole ellipse.
     Stored::Valid(EllipseArc::new(
-        Angle::from_radians(start.to_radians()),
-        Angle::from_radians(end.to_radians()),
+        Angle::from_radians(start * (core::f64::consts::PI / 180.0)),
+        Angle::from_radians(end * (core::f64::consts::PI / 180.0)),
         kind,
     ))
 }
@@ -235,8 +235,8 @@ fn delete_if_present(meta: &LoroMap, key: &str) -> bool {
 /// The stored form of `arc`'s angles, degrees.
 fn degrees(arc: EllipseArc) -> (f64, f64) {
     (
-        arc.start().as_radians().to_degrees(),
-        arc.end().as_radians().to_degrees(),
+        arc.start().as_radians() * (180.0 / core::f64::consts::PI),
+        arc.end().as_radians() * (180.0 / core::f64::consts::PI),
     )
 }
 
@@ -335,8 +335,8 @@ mod tests {
 
     fn arc(start: f64, end: f64, kind: ArcKind) -> EllipseArc {
         EllipseArc::new(
-            Angle::from_radians(start.to_radians()),
-            Angle::from_radians(end.to_radians()),
+            Angle::from_radians(start * (core::f64::consts::PI / 180.0)),
+            Angle::from_radians(end * (core::f64::consts::PI / 180.0)),
             kind,
         )
         .unwrap()
@@ -353,7 +353,7 @@ mod tests {
         assert!(!write_arc_if_changed(&m, Some(a)));
         let back = read_arc(&m).unwrap();
         assert_eq!(back.kind, ArcKind::Pie);
-        assert!((back.start().as_radians().to_degrees() - 30.0).abs() < 1e-9);
+        assert!((back.start().as_radians() * (180.0 / core::f64::consts::PI) - 30.0).abs() < 1e-9);
         assert!(ellipse_arc_and_curve_are_valid(&m));
         assert!(write_arc_if_changed(&m, None));
         assert!(m.get(KEY_ELLIPSE_ARC).is_none());

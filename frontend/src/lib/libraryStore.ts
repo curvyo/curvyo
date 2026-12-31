@@ -78,6 +78,7 @@ export async function openPreview(page: PreviewPage): Promise<void> {
   const ticket = ++opening;
   try {
     const bytes = await readLibraryDocument(page.source, page.path);
+    // power-operator-ok: the range of a random session id, nothing stored from it
     const reader = WasmLibrarySource.open(bytes, BigInt(Math.floor(Math.random() * 2 ** 48) + 1));
     if (ticket !== opening) {
       reader.free();
@@ -109,6 +110,7 @@ export function setPicks(picks: string[]): void {
 /** The reader of `page`, opened for an import from a row without the pane. */
 export async function readerFor(source: string, path: string[]): Promise<WasmLibrarySource> {
   const bytes = await readLibraryDocument(source, path);
+  // power-operator-ok: the range of a random session id, nothing stored from it
   return WasmLibrarySource.open(bytes, BigInt(Math.floor(Math.random() * 2 ** 48) + 1));
 }
 

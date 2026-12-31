@@ -579,7 +579,7 @@ fn a_full_round_box_is_an_exact_circle_with_tabs_in_flat_windows() {
     assert_eq!(g.clamps.len(), 0, "no notice at full round");
     // Six windows of 12 mm chords: the strip is the inner perimeter with chords plus pi t.
     let (r, l): (f64, f64) = (30.0, 12.0);
-    let window_arc = r * 2.0 * (l / (2.0 * r)).asin();
+    let window_arc = r * 2.0 * libm::asin(l / (2.0 * r));
     let expected = 2.0 * PI * r - 6.0 * window_arc + 6.0 * l + PI * T;
     let b = bounds(&strip(&g).paths[0]);
     assert!(

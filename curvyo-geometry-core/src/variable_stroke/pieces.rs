@@ -1,6 +1,7 @@
 //! Turns a chain of centre-line samples with half widths into positive polygons: one strip ring
 //! per run of steps whose two sides both advance, one ring per side of each folding run, a join
 //! at each corner and a cap at each open end (ADR 0053, amendment of 2026-11-10, item 2).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use kurbo::{Point, Vec2};
 
@@ -179,11 +180,7 @@ pub(super) fn dot(node: &Node, shape: Shape, out: &mut Polygons) {
 
 /// Whether the tangents at a junction differ enough to need a join.
 fn is_corner(a: Node, b: Node, sagitta: f64) -> bool {
-    let angle = a
-        .tangent
-        .cross(b.tangent)
-        .atan2(a.tangent.dot(b.tangent))
-        .abs();
+    let angle = libm::atan2(a.tangent.cross(b.tangent), a.tangent.dot(b.tangent)).abs();
     angle > CORNER_RADIANS || a.half.max(b.half) * angle > sagitta
 }
 
@@ -258,7 +255,7 @@ fn cap(node: &Node, outward: Vec2, shape: Shape, out: &mut Vec<Vec<Point>>) {
 /// A disc of `radius` around `centre`, flattened within `sagitta`, positive.
 fn disc(centre: Point, radius: f64, sagitta: f64) -> Vec<Point> {
     let ratio = (1.0 - sagitta / radius).clamp(-1.0, 1.0);
-    let steps = (std::f64::consts::PI / ratio.acos())
+    let steps = (std::f64::consts::PI / libm::acos(ratio))
         .ceil()
         .clamp(8.0, 4096.0);
     // invariant: clamped to 8..=4096 above, so the cast is exact.
@@ -267,7 +264,7 @@ fn disc(centre: Point, radius: f64, sagitta: f64) -> Vec<Point> {
     (0..count)
         .map(|i| {
             let angle = std::f64::consts::TAU * f64::from(i) / f64::from(count);
-            centre + Vec2::new(angle.cos(), angle.sin()) * radius
+            centre + Vec2::new(libm::cos(angle), libm::sin(angle)) * radius
         })
         .collect()
 }

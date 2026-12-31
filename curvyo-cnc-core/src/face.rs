@@ -278,7 +278,7 @@ pub fn face_item(
         return ItemLoops::Skipped(Skip::OpenPath);
     }
     // Work Y runs up and page Y down: the work direction (cos a, sin a) is (cos a, -sin a) here.
-    let a = angle.get().to_radians();
+    let a = angle.get() * (core::f64::consts::PI / 180.0);
     let (sin, cos) = (libm::sin(a), libm::cos(a));
     let (grown, contours) = grown_holes(outlines, radius_mm);
     let region = Region {

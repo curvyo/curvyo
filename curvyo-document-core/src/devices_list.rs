@@ -17,6 +17,7 @@
 //! `devices_list_fields`; a build that predates them shows that row as a device named
 //! "Recovery code" and drops them if it renames it (no build offers that rename).
 
+use crate::plain_map::plain_map;
 use std::collections::HashMap;
 
 use loro::{
@@ -314,7 +315,7 @@ impl DevicesList {
     ) -> Result<(), DevicesListError> {
         self.doc
             .get_map(map)
-            .insert(key, LoroValue::from(value))
+            .insert(key, plain_map(value))
             .map_err(|_| DevicesListError::Encode)?;
         self.doc.commit();
         Ok(())

@@ -55,12 +55,12 @@ fn curve(controls: &[SpiroControl], closed: bool) -> Curve {
         for i in 1..=n {
             let p = bez(c, f64::from(i) / f64::from(n));
             let q = *pts.last().unwrap();
-            len.push(len.last().unwrap() + (p.0 - q.0).hypot(p.1 - q.1));
+            len.push(len.last().unwrap() + libm::hypot(p.0 - q.0, p.1 - q.1));
             pts.push(p);
         }
         if controls
             .iter()
-            .any(|k| (k.point.x - c.end.x).hypot(k.point.y - c.end.y) < 1e-6)
+            .any(|k| libm::hypot(k.point.x - c.end.x, k.point.y - c.end.y) < 1e-6)
         {
             knots.push(*len.last().unwrap());
         }
@@ -85,9 +85,9 @@ impl Curve {
         let (a, b, c) = (self.at(s - h), self.at(s), self.at(s + h));
         let cross = (b.0 - a.0) * (c.1 - b.1) - (b.1 - a.1) * (c.0 - b.0);
         let (ab, bc, ca) = (
-            (b.0 - a.0).hypot(b.1 - a.1),
-            (c.0 - b.0).hypot(c.1 - b.1),
-            (a.0 - c.0).hypot(a.1 - c.1),
+            libm::hypot(b.0 - a.0, b.1 - a.1),
+            libm::hypot(c.0 - b.0, c.1 - b.1),
+            libm::hypot(a.0 - c.0, a.1 - c.1),
         );
         2.0 * cross / (ab * bc * ca)
     }
@@ -122,7 +122,7 @@ fn line_residual(samples: &[(f64, f64)]) -> f64 {
     let n = samples.len() as f64;
     let ms = samples.iter().map(|p| p.0).sum::<f64>() / n;
     let mk = samples.iter().map(|p| p.1).sum::<f64>() / n;
-    let sxx: f64 = samples.iter().map(|p| (p.0 - ms).powi(2)).sum();
+    let sxx: f64 = samples.iter().map(|p| (p.0 - ms) * (p.0 - ms)).sum();
     let sxy: f64 = samples.iter().map(|p| (p.0 - ms) * (p.1 - mk)).sum();
     let slope = if sxx > 0.0 { sxy / sxx } else { 0.0 };
     samples
@@ -145,7 +145,7 @@ fn circumcircle(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> ((f64, f64), f64
     let sq = |p: (f64, f64)| p.0 * p.0 + p.1 * p.1;
     let ux = (sq(a) * (b.1 - c.1) + sq(b) * (c.1 - a.1) + sq(c) * (a.1 - b.1)) / d;
     let uy = (sq(a) * (c.0 - b.0) + sq(b) * (a.0 - c.0) + sq(c) * (b.0 - a.0)) / d;
-    ((ux, uy), (a.0 - ux).hypot(a.1 - uy))
+    ((ux, uy), libm::hypot(a.0 - ux, a.1 - uy))
 }
 
 // ---------- three points, circles, lines ----------
@@ -162,7 +162,7 @@ fn three_points_give_their_circle() {
         for k in &cubics {
             for i in 0..=20 {
                 let p = bez(k, f64::from(i) / 20.0);
-                let off = ((p.0 - c.0).hypot(p.1 - c.1) - r).abs();
+                let off = (libm::hypot(p.0 - c.0, p.1 - c.1) - r).abs();
                 assert!(off < 1e-3, "{pts:?}: {p:?} is {off:.5} mm off the circle");
             }
         }
@@ -175,14 +175,14 @@ fn a_closed_regular_polygon_gives_its_circle() {
         let pts: Vec<_> = (0..n)
             .map(|i| {
                 let a = std::f64::consts::TAU * i as f64 / n as f64;
-                (50.0 + 20.0 * a.cos(), 40.0 + 20.0 * a.sin())
+                (50.0 + 20.0 * libm::cos(a), 40.0 + 20.0 * libm::sin(a))
             })
             .collect();
         let cubics = evaluate_spiro(&smooth(&pts), true, Tolerance::from_mm(TOL)).unwrap();
         for k in &cubics {
             for i in 0..=20 {
                 let p = bez(k, f64::from(i) / 20.0);
-                let off = ((p.0 - 50.0).hypot(p.1 - 40.0) - 20.0).abs();
+                let off = (libm::hypot(p.0 - 50.0, p.1 - 40.0) - 20.0).abs();
                 assert!(off < 1e-3, "{n}-gon: {p:?} is {off:.5} mm off");
             }
         }
@@ -323,7 +323,7 @@ fn reach(a: &[(f64, f64)], b: &[(f64, f64)]) -> f64 {
                     } else {
                         0.0
                     };
-                    (p.0 - q.0 - t * dx).hypot(p.1 - q.1 - t * dy)
+                    libm::hypot(p.0 - q.0 - t * dx, p.1 - q.1 - t * dy)
                 })
                 .fold(f64::INFINITY, f64::min)
         })
@@ -390,11 +390,11 @@ proptest! {
         // Controls closer than 2 mm are a different question (coincident points).
         for (i, a) in pts.iter().enumerate() {
             for b in &pts[i + 1..] {
-                prop_assume!((a.0 - b.0).hypot(a.1 - b.1) > 2.0);
+                prop_assume!(libm::hypot(a.0 - b.0, a.1 - b.1) > 2.0);
             }
         }
         let map = |p: (f64, f64)| {
-            let (s, c) = angle.sin_cos();
+            let (s, c) = libm::sincos(angle);
             (scale * (c * p.0 - s * p.1) + dx, scale * (s * p.0 + c * p.1) + dy)
         };
         let Some(base) = samples(&smooth(&pts), closed) else {
@@ -442,7 +442,7 @@ fn a_turned_solvable_curve_still_solves() {
             "{pts:?} solves as given"
         );
         for degrees in [30.0_f64, 45.0, 90.0, 180.0] {
-            let (s, c) = degrees.to_radians().sin_cos();
+            let (s, c) = libm::sincos(degrees * (core::f64::consts::PI / 180.0));
             let turned: Vec<_> = pts
                 .iter()
                 .map(|&(x, y)| (c * x - s * y, s * x + c * y))

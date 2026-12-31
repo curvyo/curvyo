@@ -51,7 +51,7 @@ impl JobMap {
                 let [a, b] = points;
                 let finite = points.iter().flatten().all(|v| v.0.is_finite());
                 finite
-                    && (a[0].0 - b[0].0).hypot(a[1].0 - b[1].0) >= MIN_SPREAD
+                    && libm::hypot(a[0].0 - b[0].0, a[1].0 - b[1].0) >= MIN_SPREAD
                     && first >= 1
                     && first <= last
                     && usize::try_from(last).is_ok_and(|l| l <= lines)

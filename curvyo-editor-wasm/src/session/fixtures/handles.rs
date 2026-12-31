@@ -48,7 +48,7 @@ pub(super) fn fixture_box(fixture: &PlacedFixture, page: &Page) -> OrientedBox {
     OrientedBox {
         min: Point::new(origin.x + min.x, origin.y + min.y),
         max: Point::new(origin.x + max.x, origin.y + max.y),
-        angle: Angle::from_radians(fixture.global.b.atan2(fixture.global.a)),
+        angle: Angle::from_radians(libm::atan2(fixture.global.b, fixture.global.a)),
         pivot: origin,
     }
 }

@@ -110,7 +110,7 @@ fn ac4_lines_lie_inside_the_page_rectangle_and_the_visible_rectangle_only() {
     for angle in [0.0, 30.0, 90.0, 137.0] {
         for scale in [GridScale::Linear, GridScale::Logarithmic] {
             let grid = PageGrid {
-                angle: Angle::from_radians(f64::to_radians(angle)),
+                angle: Angle::from_radians(angle * (core::f64::consts::PI / 180.0)),
                 scale,
                 origin: OriginCorner::BottomRight,
                 ..shown()
@@ -308,7 +308,10 @@ fn ac7_rotation_is_clockwise_around_the_grid_origin_with_unchanged_spacing() {
     // From a corner origin only the line family that runs into the page passes through the
     // origin: at +30° the lines of constant u, at -30° those of constant v.
     for (degrees, u_through_origin) in [(30.0_f64, true), (-30.0, false)] {
-        rotated_grid_lines_sit_on_the_rotated_axes(degrees.to_radians(), u_through_origin);
+        rotated_grid_lines_sit_on_the_rotated_axes(
+            degrees * (core::f64::consts::PI / 180.0),
+            u_through_origin,
+        );
     }
 }
 
@@ -325,13 +328,13 @@ fn rotated_grid_lines_sit_on_the_rotated_axes(a: f64, u_through_origin: bool) {
     let lines = grid_layout(&p, v, vis).lines;
     assert!(!lines.is_empty());
     // Clockwise on a y-down screen: the u axis is (cos a, sin a), the v axis (-sin a, cos a).
-    let u = (a.cos(), a.sin());
-    let vax = (-a.sin(), a.cos());
+    let u = (libm::cos(a), libm::sin(a));
+    let vax = (-libm::sin(a), libm::cos(a));
     let mut u_lines = Vec::new(); // lines of constant u (running along v)
     let mut v_lines = Vec::new();
     for l in lines.iter().filter(|l| l.alpha >= FULL) {
         let d = (l.end.x - l.start.x, l.end.y - l.start.y);
-        let len = d.0.hypot(d.1);
+        let len = libm::hypot(d.0, d.1);
         if len < 1e-6 {
             continue;
         }
@@ -391,19 +394,19 @@ fn ac8_log_lines_sit_at_log10_n_of_each_repeating_decade() {
     for decade in [-1.0_f64, 0.0] {
         let start = 100.0 + decade * 25.0;
         for n in 1..=10 {
-            let x = start + f64::from(n).log10() * 25.0;
+            let x = start + libm::log10(f64::from(n)) * 25.0;
             assert!(has(&xs, x), "decade {decade}: n = {n} line at {x} missing");
         }
         let decade_line = line_at(&lines, start).unwrap();
         assert!(decade_line.emphasis >= FULL, "decade line is major");
-        let inner = line_at(&lines, start + 2.0_f64.log10() * 25.0).unwrap();
+        let inner = line_at(&lines, start + libm::log10(2.0_f64) * 25.0).unwrap();
         assert!(inner.emphasis < decade_line.emphasis);
     }
     // Fixed mode adds no subdivision lines.
-    assert!(!has(&xs, 100.0 + 1.5_f64.log10() * 25.0));
+    assert!(!has(&xs, 100.0 + libm::log10(1.5_f64) * 25.0));
     // Repeat, not mirror: the decade left of the origin has its dense end on the right.
-    assert!(has(&xs, 75.0 + 9.0_f64.log10() * 25.0));
-    assert!(!has(&xs, 100.0 - 9.0_f64.log10() * 25.0));
+    assert!(has(&xs, 75.0 + libm::log10(9.0_f64) * 25.0));
+    assert!(!has(&xs, 100.0 - libm::log10(9.0_f64) * 25.0));
 }
 
 #[test]
@@ -414,15 +417,15 @@ fn ac8_adaptive_log_adds_the_next_subdivision_in_cells_wider_than_48_px() {
     // Cell n = 1..2 is 284 px wide: 1.1 .. 1.9 appear.
     for tenth in [1.1_f64, 1.5, 1.9] {
         assert!(
-            has(&xs, 100.0 + tenth.log10() * 25.0),
+            has(&xs, 100.0 + libm::log10(tenth) * 25.0),
             "n = {tenth} missing in a 284 px cell"
         );
     }
     // At 100 %, a decade is 94.5 px; cell 1..2 is 28 px (< 48): no tenths.
     let (v, vis) = view(1.0, Point::new(60.0, 0.0), 1920.0, 1080.0);
     let xs = vertical_xs(&grid_layout(&p, v, vis).lines, f32::MIN_POSITIVE);
-    assert!(!has(&xs, 100.0 + 1.5_f64.log10() * 25.0));
-    assert!(has(&xs, 100.0 + 2.0_f64.log10() * 25.0));
+    assert!(!has(&xs, 100.0 + libm::log10(1.5_f64) * 25.0));
+    assert!(has(&xs, 100.0 + libm::log10(2.0_f64) * 25.0));
 }
 
 // ---------------------------------------------------------------- criterion 17
@@ -464,10 +467,10 @@ fn ac17_the_grid_starts_at_the_origin_corner_and_log_decades_grow_into_the_page(
     let (v, vis) = view(10.0, Point::new(0.0, 240.0), 1000.0, 4000.0);
     let ys = horizontal_ys(&grid_layout(&p, v, vis).lines);
     for n in 1..=10 {
-        let y = 297.0 - f64::from(n).log10() * 25.0;
+        let y = 297.0 - libm::log10(f64::from(n)) * 25.0;
         assert!(has(&ys, y), "n = {n} line at {y} missing");
     }
-    assert!(!has(&ys, 297.0 - 25.0 + 3.0_f64.log10() * 25.0));
+    assert!(!has(&ys, 297.0 - 25.0 + libm::log10(3.0_f64) * 25.0));
 }
 
 // ------------------------------------------------- criteria 6, 8, 9 (bounds)
@@ -501,7 +504,7 @@ fn ac6_ac8_ac9_drawn_neighbours_are_never_closer_than_4_px() {
 #[test]
 fn ac9_line_count_is_bounded_by_the_screen_not_the_page_or_zoom() {
     let (w, h) = (3840.0, 2160.0);
-    let diagonal = f64::hypot(w, h);
+    let diagonal = libm::hypot(w, h);
     // Per family at most extent/4 px lines per level, levels form a geometric series (x2).
     let bound = (2.0 * 2.0 * diagonal / 4.0 * 1.25) as usize + 16;
     for angle in [0.0, 17.0, 45.0] {
@@ -512,7 +515,7 @@ fn ac9_line_count_is_bounded_by_the_screen_not_the_page_or_zoom() {
                         mode,
                         scale,
                         spacing: Length::from_mm(spacing),
-                        angle: Angle::from_radians(f64::to_radians(angle)),
+                        angle: Angle::from_radians(angle * (core::f64::consts::PI / 180.0)),
                         ..shown()
                     };
                     let huge = page(Point::new(-1e7, -1e7), 2e7, 2e7, grid);
@@ -672,7 +675,7 @@ fn ac12_overlapping_pages_the_page_on_top_decides() {
 
 #[test]
 fn ac13_rotated_grid_snaps_in_grid_coordinates() {
-    let a = 30.0_f64.to_radians();
+    let a = 30.0_f64 * (core::f64::consts::PI / 180.0);
     let grid = PageGrid {
         angle: Angle::from_radians(a),
         origin: OriginCorner::BottomRight,
@@ -680,7 +683,7 @@ fn ac13_rotated_grid_snaps_in_grid_coordinates() {
     };
     // The bottom-right corner, the grid origin, is at (100, 100); the u axis points into the page.
     let pages = [page(Point::new(-110.0, -197.0), 210.0, 297.0, grid)];
-    let target = Point::new(100.0 - 5.0 * a.cos(), 100.0 - 5.0 * a.sin());
+    let target = Point::new(100.0 - 5.0 * libm::cos(a), 100.0 - 5.0 * libm::sin(a));
     let p = Point::new(target.x + 0.4, target.y - 0.3);
     let q = snapped(&pages, p, 1.0, &settings(scale_of(1.0))).unwrap();
     assert!(
@@ -691,14 +694,14 @@ fn ac13_rotated_grid_snaps_in_grid_coordinates() {
 
 #[test]
 fn ac13_x_and_y_switches_refer_to_the_grid_axes() {
-    let a = 30.0_f64.to_radians();
+    let a = 30.0_f64 * (core::f64::consts::PI / 180.0);
     let grid = PageGrid {
         angle: Angle::from_radians(a),
         ..shown()
     };
     let pages = [a4(grid)];
-    let u = (a.cos(), a.sin());
-    let vax = (-a.sin(), a.cos());
+    let u = (libm::cos(a), libm::sin(a));
+    let vax = (-libm::sin(a), libm::cos(a));
     let base = settings(scale_of(1.0));
     // Grid coordinates (u, v) = (20.4, 30.3), well inside the page.
     let p = Point::new(20.4 * u.0 + 30.3 * vax.0, 20.4 * u.1 + 30.3 * vax.1);
@@ -730,8 +733,8 @@ fn ac14_log_grid_targets_are_the_drawn_log_lines() {
         ..shown()
     };
     let pages = [a4(grid)];
-    let x3 = 3.0_f64.log10() * 25.0;
-    let y7 = 25.0 + 7.0_f64.log10() * 25.0;
+    let x3 = libm::log10(3.0_f64) * 25.0;
+    let y7 = 25.0 + libm::log10(7.0_f64) * 25.0;
     let zoom = 10.0;
     let q = snapped(
         &pages,

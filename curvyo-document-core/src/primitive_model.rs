@@ -115,7 +115,7 @@ impl StarFrame {
         Self {
             center,
             radius: Length::from_mm(v.length()),
-            angle: Angle::from_radians(v.y.atan2(v.x)),
+            angle: Angle::from_radians(libm::atan2(v.y, v.x)),
         }
     }
 }
@@ -438,10 +438,10 @@ impl ObjectSnapshot {
             Self::Clone(snapshot) => snapshot.resolved.rotation,
             Self::Text(snapshot) => snapshot.rotation(),
             Self::Sketch(snapshot) => {
-                Angle::from_radians(snapshot.placement.b.atan2(snapshot.placement.a))
+                Angle::from_radians(libm::atan2(snapshot.placement.b, snapshot.placement.a))
             }
             Self::Image(snapshot) => {
-                Angle::from_radians(snapshot.placement.b.atan2(snapshot.placement.a))
+                Angle::from_radians(libm::atan2(snapshot.placement.b, snapshot.placement.a))
             }
             Self::Dimension(_) | Self::RegistrationMark(_) => Angle::from_radians(0.0),
         }
@@ -916,19 +916,19 @@ mod tests {
                 frame: StarFrame {
                     center: Point::new(0.0, 0.0),
                     radius: Length::from_mm(10.0),
-                    angle: Angle::from_radians(frame_angle.to_radians()),
+                    angle: Angle::from_radians(frame_angle * (core::f64::consts::PI / 180.0)),
                 },
                 point_count: PointCount::new(5).unwrap(),
                 curve: crate::Curve::POLYGON_DEFAULT,
                 rounded: crate::Rounded::ZERO,
             },
             style: Style::default(),
-            rotation: Angle::from_radians(rotation.to_radians()),
+            rotation: Angle::from_radians(rotation * (core::f64::consts::PI / 180.0)),
         })
     }
 
     fn orientation_deg(snapshot: &ObjectSnapshot) -> f64 {
-        snapshot.orientation().as_radians().to_degrees()
+        snapshot.orientation().as_radians() * (180.0 / core::f64::consts::PI)
     }
 
     /// `edit-interaction-polish` criterion 1 and decision 1: the orientation
@@ -992,9 +992,15 @@ mod tests {
     fn rotating_a_polygon_changes_the_orientation_by_the_delta() {
         let snapshot = polygon_snapshot(78.7, 0.0);
         let center = Point::new(0.0, 0.0);
-        let turned = snapshot.rotated(center, Angle::from_radians(30.0_f64.to_radians()));
+        let turned = snapshot.rotated(
+            center,
+            Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
+        );
         assert!((orientation_deg(&turned) - 108.7).abs() < 1e-9);
-        let wrapped = turned.rotated(center, Angle::from_radians(90.0_f64.to_radians()));
+        let wrapped = turned.rotated(
+            center,
+            Angle::from_radians(90.0_f64 * (core::f64::consts::PI / 180.0)),
+        );
         assert!((orientation_deg(&wrapped) + 161.3).abs() < 1e-9);
     }
 

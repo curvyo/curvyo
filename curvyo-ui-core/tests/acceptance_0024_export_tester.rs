@@ -139,7 +139,7 @@ fn prim(registers: DrawingRegisters, shape: Shape, deg: f64, style: Style) -> Dr
     DrawingNode::Primitive {
         registers,
         shape,
-        rotation: Angle::from_radians(deg.to_radians()),
+        rotation: Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
         style,
     }
 }
@@ -173,7 +173,7 @@ fn star_shape(
     let frame = StarFrame {
         center: Point::new(cx, cy),
         radius: Length::from_mm(r),
-        angle: Angle::from_radians(deg.to_radians()),
+        angle: Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
     };
     let curve = Curve::new(curve).unwrap();
     match ratio {
@@ -1183,7 +1183,7 @@ fn c59_clones_use_for_isometries_path_otherwise() {
     };
     let rot = Affine::rotation_about(
         Point::new(0.0, 0.0),
-        Angle::from_radians(30f64.to_radians()),
+        Angle::from_radians(30f64 * (core::f64::consts::PI / 180.0)),
     );
     let flip_rot = rot.compose(Affine::scale(-1.0, 1.0));
     let nodes = vec![layer(
@@ -2526,7 +2526,7 @@ fn c137_images_verbatim_bytes_frame_and_matrix_forms() {
     let asset: Arc<[u8]> = Arc::from(png.clone());
     let rot = Affine::rotation_about(
         Point::new(0.0, 0.0),
-        Angle::from_radians(30f64.to_radians()),
+        Angle::from_radians(30f64 * (core::f64::consts::PI / 180.0)),
     );
     let straight = Affine::new(20.0, 0.0, 0.0, 10.0, 10.0, 10.0);
     let rotated = Affine::new(20.0, 0.0, 0.0, 10.0, 0.0, 0.0)
@@ -2601,7 +2601,7 @@ fn c137_images_verbatim_bytes_frame_and_matrix_forms() {
 fn c139_pie_d_starts_at_the_centre() {
     let pie = EllipseArc::new(
         Angle::from_radians(0.0),
-        Angle::from_radians(90f64.to_radians()),
+        Angle::from_radians(90f64 * (core::f64::consts::PI / 180.0)),
         ArcKind::Pie,
     )
     .unwrap();
@@ -2628,13 +2628,13 @@ fn c139_pie_d_starts_at_the_centre() {
 fn c139_pie_example_and_arc_kinds() {
     let pie = EllipseArc::new(
         Angle::from_radians(0.0),
-        Angle::from_radians(90f64.to_radians()),
+        Angle::from_radians(90f64 * (core::f64::consts::PI / 180.0)),
         ArcKind::Pie,
     )
     .unwrap();
     let arc = EllipseArc::new(
         Angle::from_radians(0.0),
-        Angle::from_radians(90f64.to_radians()),
+        Angle::from_radians(90f64 * (core::f64::consts::PI / 180.0)),
         ArcKind::Arc,
     )
     .unwrap();
@@ -2704,7 +2704,8 @@ fn c139_pie_example_and_arc_kinds() {
         // Midpoint of the cubic at t = 0.5.
     }
     for (x, y) in on {
-        let e = ((x - 50.0) / 20.0).powi(2) + ((y - 150.0) / 10.0).powi(2);
+        let e =
+            ((x - 50.0) / 20.0) * ((x - 50.0) / 20.0) + ((y - 150.0) / 10.0) * ((y - 150.0) / 10.0);
         assert!(close(e, 1.0, 1e-5), "({x}, {y}) on the ellipse");
     }
     // Criterion 139: midpoints of each cubic within 1e-4 mm of the curve (radius 1000 mm).

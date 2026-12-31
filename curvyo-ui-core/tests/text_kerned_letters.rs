@@ -162,13 +162,13 @@ fn the_caret_before_a_raised_letter_spans_it() {
 fn the_caret_before_a_turned_letter_is_turned() {
     let mut own = stairs(TextWritingMode::Horizontal, 0.0, 30.0);
     let mut whole = stairs(TextWritingMode::Horizontal, 0.0, 0.0);
-    whole.layout.rotation = Angle::from_radians(30_f64.to_radians());
+    whole.layout.rotation = Angle::from_radians(30_f64 * (core::f64::consts::PI / 180.0));
     for text in [&mut own, &mut whole] {
         text.outline = lay_out(text, &sans(), false).map(std::sync::Arc::new);
         let laid = text_layout(text, &sans()).unwrap();
         let geometry = edit_geometry(&laid, text.placement, 2, &(2..2), None);
         let [a, b] = geometry.caret.unwrap();
-        let turn = (b.x - a.x).atan2(b.y - a.y).to_degrees().abs();
+        let turn = (libm::atan2(b.x - a.x, b.y - a.y) * (180.0 / core::f64::consts::PI)).abs();
         assert!((turn - 30.0).abs() < 1e-6, "{turn}");
     }
 }

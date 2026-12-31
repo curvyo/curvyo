@@ -8,6 +8,7 @@
 //! transform handles on top of any object's [`OrientedBox`]; the parameter
 //! (knob) handles are laid out in [`crate::param_handles`]. The resize and
 //! rotate arithmetic lives next door in [`crate::transform_math`].
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, Point, Tolerance};
 
@@ -500,7 +501,7 @@ pub fn resize_cursor_angle_degrees(direction: ResizeDirection, rotation: Angle) 
         ResizeDirection::S | ResizeDirection::N => 90.0,
         ResizeDirection::Sw | ResizeDirection::Ne => 135.0,
     };
-    (base + rotation.as_radians().to_degrees()).rem_euclid(180.0)
+    (base + rotation.as_radians() * (180.0 / core::f64::consts::PI)).rem_euclid(180.0)
 }
 
 /// The on-screen angle (degrees clockwise from horizontal, `[0, 180)`) of a
@@ -509,7 +510,7 @@ pub fn resize_cursor_angle_degrees(direction: ResizeDirection, rotation: Angle) 
 #[must_use]
 pub fn skew_cursor_angle_degrees(side: Side, rotation: Angle) -> f64 {
     let base = if side.skews_along_u() { 0.0 } else { 90.0 };
-    (base + rotation.as_radians().to_degrees()).rem_euclid(180.0)
+    (base + rotation.as_radians() * (180.0 / core::f64::consts::PI)).rem_euclid(180.0)
 }
 
 #[cfg(test)]
@@ -842,7 +843,7 @@ mod tests {
         let zero = Angle::from_radians(0.0);
         assert!((skew_cursor_angle_degrees(Side::Top, zero) - 0.0).abs() < 1e-9);
         assert!((skew_cursor_angle_degrees(Side::Left, zero) - 90.0).abs() < 1e-9);
-        let rotated = Angle::from_radians(30.0_f64.to_radians());
+        let rotated = Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0));
         assert!((skew_cursor_angle_degrees(Side::Bottom, rotated) - 30.0).abs() < 1e-9);
         assert!((skew_cursor_angle_degrees(Side::Right, rotated) - 120.0).abs() < 1e-9);
     }
@@ -857,7 +858,7 @@ mod tests {
         assert!((resize_cursor_angle_degrees(ResizeDirection::N, zero) - 90.0).abs() < 1e-9);
         assert!((resize_cursor_angle_degrees(ResizeDirection::Se, zero) - 45.0).abs() < 1e-9);
         assert!((resize_cursor_angle_degrees(ResizeDirection::Ne, zero) - 135.0).abs() < 1e-9);
-        let rotated = Angle::from_radians(45.0_f64.to_radians());
+        let rotated = Angle::from_radians(45.0_f64 * (core::f64::consts::PI / 180.0));
         assert!((resize_cursor_angle_degrees(ResizeDirection::N, rotated) - 135.0).abs() < 1e-9);
         assert!(
             (resize_cursor_angle_degrees(ResizeDirection::N, rotated)

@@ -441,6 +441,7 @@ fn member(bytes: &[u8], name: &str) -> Option<Vec<u8>> {
 }
 
 /// Rewrites one member of a container (or drops it when `with` is `None`).
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn with_member(bytes: &[u8], name: &str, with: Option<&[u8]>) -> Vec<u8> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));

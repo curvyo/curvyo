@@ -219,7 +219,7 @@ fn the_press_uses_the_four_pixel_tolerance_and_nodes_win_near_them() {
         let (document, _) = line_path([AnchorKind::Corner; 3]);
         let mut session = node_session(&document);
         let factor = percent / f64::from(i32::try_from(session.zoom_percent()).unwrap());
-        session.wheel(0.0, -400.0 * factor.log2(), 0.0, 0.0, false, true);
+        session.wheel(0.0, -400.0 * libm::log2(factor), 0.0, 0.0, false, true);
         let mid = 100.0;
         let near = px(&session, 3.5);
         let far = px(&session, 4.5);
@@ -234,7 +234,7 @@ fn the_press_uses_the_four_pixel_tolerance_and_nodes_win_near_them() {
         // A fresh session: 4.5 px away hits nothing.
         let (document, _) = line_path([AnchorKind::Corner; 3]);
         let mut session = node_session(&document);
-        session.wheel(0.0, -400.0 * factor.log2(), 0.0, 0.0, false, true);
+        session.wheel(0.0, -400.0 * libm::log2(factor), 0.0, 0.0, false, true);
         let before = labels(&session);
         bend(&mut session, pt(mid, far), pt(mid, far - twenty));
         assert_eq!(

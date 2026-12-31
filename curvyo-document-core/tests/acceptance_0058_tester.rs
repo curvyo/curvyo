@@ -67,6 +67,7 @@ fn asset_names(bytes: &[u8]) -> Vec<String> {
         .collect()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn rezip(members: &[(String, Vec<u8>)], deflate: bool) -> Vec<u8> {
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default()

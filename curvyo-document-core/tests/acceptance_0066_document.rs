@@ -292,6 +292,7 @@ fn d14_d15_rigid_conversion_preserves_geometry_identity_and_undo() {
     assert_eq!(d.sketch(id).unwrap().graph, before.graph);
     assert_eq!(d.sketch(id).unwrap().placement, map);
 }
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn crafted(d: &Document, edit: impl FnOnce(&loro::LoroMap)) -> Vec<u8> {
     use std::io::{Cursor, Write};
     let raw = loro::LoroDoc::new();
@@ -474,16 +475,19 @@ fn d12_d15_magnified_circle_and_ellipse_clones_meet_final_space_tolerance() {
             for sample in 0..=40 {
                 let t = f64::from(sample) / 40.0;
                 let u = 1.0 - t;
-                let x = u.powi(3) * start.point.x
+                let x = (u * u * u) * start.point.x
                     + 3.0 * u * u * t * (start.point.x + start.handle_out.x)
                     + 3.0 * u * t * t * (end.point.x + end.handle_in.x)
-                    + t.powi(3) * end.point.x;
-                let y = u.powi(3) * start.point.y
+                    + (t * t * t) * end.point.x;
+                let y = (u * u * u) * start.point.y
                     + 3.0 * u * u * t * (start.point.y + start.handle_out.y)
                     + 3.0 * u * t * t * (end.point.y + end.handle_in.y)
-                    + t.powi(3) * end.point.y;
-                let angle = (y / minor).atan2(x / major);
-                worst = worst.max((x - major * angle.cos()).hypot(y - minor * angle.sin()));
+                    + (t * t * t) * end.point.y;
+                let angle = libm::atan2(y / minor, x / major);
+                worst = worst.max(libm::hypot(
+                    x - major * libm::cos(angle),
+                    y - minor * libm::sin(angle),
+                ));
             }
         }
         assert!(
@@ -729,25 +733,25 @@ fn d15_converted_arc_ellipse_and_slot_keep_analytic_tolerance_and_closure() {
                 for sample in 0..=40 {
                     let t = f64::from(sample) / 40.0;
                     let u = 1.0 - t;
-                    let world_x = u.powi(3) * start.point.x
+                    let world_x = (u * u * u) * start.point.x
                         + 3.0 * u * u * t * (start.point.x + start.handle_out.x)
                         + 3.0 * u * t * t * (end.point.x + end.handle_in.x)
-                        + t.powi(3) * end.point.x;
-                    let world_y = u.powi(3) * start.point.y
+                        + (t * t * t) * end.point.x;
+                    let world_y = (u * u * u) * start.point.y
                         + 3.0 * u * u * t * (start.point.y + start.handle_out.y)
                         + 3.0 * u * t * t * (end.point.y + end.handle_in.y)
-                        + t.powi(3) * end.point.y;
+                        + (t * t * t) * end.point.y;
                     let x = world_y + 20.0;
                     let y = 30.0 - world_x;
                     let error = match kind {
-                        "arc" => (x.hypot(y) - 10.0).abs(),
+                        "arc" => (libm::hypot(x, y) - 10.0).abs(),
                         "ellipse" => {
-                            let angle = (y / 5.0).atan2(x / 10.0);
-                            (x - 10.0 * angle.cos()).hypot(y - 5.0 * angle.sin())
+                            let angle = libm::atan2(y / 5.0, x / 10.0);
+                            libm::hypot(x - 10.0 * libm::cos(angle), y - 5.0 * libm::sin(angle))
                         }
                         _ => {
                             let spine_x = x.clamp(0.0, 20.0);
-                            ((x - spine_x).hypot(y) - 3.0).abs()
+                            (libm::hypot(x - spine_x, y) - 3.0).abs()
                         }
                     };
                     assert!(error <= 0.01, "{kind}: deviation {error} at local{x},{y}");

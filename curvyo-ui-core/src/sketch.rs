@@ -193,8 +193,8 @@ fn distance_to_entity(
             let axis = focus_point - centre;
             kurbo::Ellipse::new(
                 centre,
-                (minor_radius.0.hypot(axis.hypot()), minor_radius.0),
-                axis.y.atan2(axis.x),
+                (libm::hypot(minor_radius.0, axis.hypot()), minor_radius.0),
+                libm::atan2(axis.y, axis.x),
             )
             .to_path((tolerance.0 * 0.01).max(1e-9))
         }

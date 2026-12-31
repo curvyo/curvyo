@@ -228,8 +228,11 @@ mod tests {
         let mut cache = SpiroCache::default();
         let mut controls = smooth(&[(10.0, 20.0), (30.0, 10.0), (50.0, 20.0), (65.0, 20.0)]);
         for degrees in (0..=720).step_by(3) {
-            let angle = f64::from(degrees).to_radians();
-            controls[3].point = Point::new(50.0 + 15.0 * angle.cos(), 20.0 + 15.0 * angle.sin());
+            let angle = f64::from(degrees) * (core::f64::consts::PI / 180.0);
+            controls[3].point = Point::new(
+                50.0 + 15.0 * libm::cos(angle),
+                20.0 + 15.0 * libm::sin(angle),
+            );
             let shown = cache.preview(&controls, false).unwrap();
             if degrees % 90 == 0 {
                 let id = document

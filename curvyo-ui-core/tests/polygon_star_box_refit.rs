@@ -22,7 +22,7 @@ fn pt(x: f64, y: f64) -> Point {
 }
 
 fn deg(d: f64) -> Angle {
-    Angle::from_radians(d.to_radians())
+    Angle::from_radians(d * (core::f64::consts::PI / 180.0))
 }
 
 fn id() -> NodeId {
@@ -253,8 +253,8 @@ fn golden_inner_vertex(
 ) -> Point {
     let theta = frame_angle + rotation + std::f64::consts::PI / f64::from(n);
     pt(
-        center.x + radius * ratio * theta.cos(),
-        center.y + radius * ratio * theta.sin(),
+        center.x + radius * ratio * libm::cos(theta),
+        center.y + radius * ratio * libm::sin(theta),
     )
 }
 
@@ -281,7 +281,14 @@ fn the_star_handle_is_where_main_put_it_for_old_files() {
     for (fa, rot) in [(10.0, 30.0), (78.7, 0.0), (0.0, 0.0), (-170.0, 25.0)] {
         let c = pt(50.0, 40.0);
         let object = star(c, 50.0, 5, 0.5, deg(fa), deg(rot));
-        let want = golden_inner_vertex(c, 50.0, 5, 0.5, fa.to_radians(), rot.to_radians());
+        let want = golden_inner_vertex(
+            c,
+            50.0,
+            5,
+            0.5,
+            fa * (core::f64::consts::PI / 180.0),
+            rot * (core::f64::consts::PI / 180.0),
+        );
         let got = handle_position(&object);
         assert!(
             near(got, want, 1e-9),
@@ -300,7 +307,7 @@ fn dragging_the_star_handle_changes_the_ratio_one_millimetre_per_millimetre() {
     for (fa, rot) in [(0.0, 0.0), (78.7, 0.0), (10.0, 30.0)] {
         let object = star(pt(50.0, 40.0), radius, n, 0.5, deg(fa), deg(rot));
         let theta = std::f64::consts::PI / f64::from(n);
-        let delta = Vec2::new(theta.cos(), theta.sin());
+        let delta = Vec2::new(libm::cos(theta), libm::sin(theta));
         let Some(ParamValue::Ratio(ratio)) =
             value_from_pointer(&object, ParamHandle::InnerRadius, delta, 1.0, false)
         else {

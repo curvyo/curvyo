@@ -63,7 +63,10 @@ fn root(document: &Document) -> NodeId {
             let angle = k as f64 / 100.0 * std::f64::consts::TAU;
             NewAnchor::corner(
                 AnchorId::new(1, k),
-                Point::new(20.0 + 10.0 * angle.cos(), 20.0 + 10.0 * angle.sin()),
+                Point::new(
+                    20.0 + 10.0 * libm::cos(angle),
+                    20.0 + 10.0 * libm::sin(angle),
+                ),
             )
         })
         .collect();
@@ -182,8 +185,8 @@ fn group_of_paths(document: &Document) -> (NodeId, Vec<NodeId>) {
                     NewAnchor::corner(
                         AnchorId::new(1, p * 1000 + k),
                         Point::new(
-                            (p as f64).mul_add(25.0, 10.0 * angle.cos()),
-                            20.0 + 10.0 * angle.sin(),
+                            (p as f64).mul_add(25.0, 10.0 * libm::cos(angle)),
+                            20.0 + 10.0 * libm::sin(angle),
                         ),
                     )
                 })

@@ -526,9 +526,9 @@ fn assert_stretched_ellipse(
     for q in flat(new) {
         let p = pt(m.ax + (q.x - m.ax) / m.sx, m.ay + (q.y - m.ay) / m.sy);
         let (dx, dy) = (p.x - c.x, p.y - c.y);
-        let (s, co) = (-theta).sin_cos();
+        let (s, co) = libm::sincos(-theta);
         let (u, v) = (dx * co - dy * s, dx * s + dy * co);
-        let r = (u / rx).powi(2) + (v / ry).powi(2);
+        let r = (u / rx) * (u / rx) + (v / ry) * (v / ry);
         assert!(
             (r.sqrt() - 1.0).abs() < 1.2e-3,
             "{what}: sample ({}, {}) is off the stretched ellipse (r = {})",
@@ -620,7 +620,7 @@ fn spec_example() -> (Document, NodeId, NodeId) {
     let r = 5.0;
     let st = star(
         &d,
-        50.0 + r * (18.0_f64).to_radians().cos(),
+        50.0 + r * libm::cos((18.0_f64) * (core::f64::consts::PI / 180.0)),
         55.0,
         r,
         -FRAC_PI_2,
@@ -670,7 +670,7 @@ fn kinds_scene() -> Document {
     all.push(id);
     let (cx, cy) = cell(6);
     let id = ellipse(&d, cx, cy, 8.0, 8.0);
-    rotate_about_centre(&d, id, 30.0_f64.to_radians());
+    rotate_about_centre(&d, id, 30.0_f64 * (core::f64::consts::PI / 180.0));
     all.push(id);
     let (cx, cy) = cell(7);
     all.push(polygon(&d, cx, cy, 9.0, 0.3, 6));
@@ -678,15 +678,15 @@ fn kinds_scene() -> Document {
     all.push(star(&d, cx, cy, 10.0, -FRAC_PI_2));
     let (cx, cy) = cell(9);
     let id = d.create_rect(rect_bounds(cx - 10.0, cy - 6.0, 20.0, 12.0));
-    rotate_about_centre(&d, id, 30.0_f64.to_radians());
+    rotate_about_centre(&d, id, 30.0_f64 * (core::f64::consts::PI / 180.0));
     all.push(id);
     let (cx, cy) = cell(10);
     let id = ellipse(&d, cx, cy, 10.0, 6.0);
-    rotate_about_centre(&d, id, 30.0_f64.to_radians());
+    rotate_about_centre(&d, id, 30.0_f64 * (core::f64::consts::PI / 180.0));
     all.push(id);
     let (cx, cy) = cell(11);
     let id = round_rect(&d, cx - 10.0, cy - 6.0, 20.0, 12.0, 3.0);
-    rotate_about_centre(&d, id, 30.0_f64.to_radians());
+    rotate_about_centre(&d, id, 30.0_f64 * (core::f64::consts::PI / 180.0));
     all.push(id);
     set_look(&d, &all);
     d
@@ -1114,7 +1114,7 @@ fn ac18_corner_drag_without_converting_objects_stretches_and_converts_nothing() 
     let _ = curved_path(&d, 1, 60.0, 60.0);
     let _ = d.create_rect(rect_bounds(80.0, 50.0, 20.0, 12.0));
     let c = ellipse(&d, 120.0, 56.0, 8.0, 8.0);
-    rotate_about_centre(&d, c, 30.0_f64.to_radians());
+    rotate_about_centre(&d, c, 30.0_f64 * (core::f64::consts::PI / 180.0));
     let mut s = open(&d);
     select_everything(&mut s);
     let g = GBox::of(&s);
@@ -1741,7 +1741,7 @@ fn ac38_hover_hints() {
     let _ = curved_path(&d, 1, 60.0, 60.0);
     let _ = d.create_rect(rect_bounds(80.0, 50.0, 20.0, 12.0));
     let c = ellipse(&d, 120.0, 56.0, 8.0, 8.0);
-    rotate_about_centre(&d, c, 30.0_f64.to_radians());
+    rotate_about_centre(&d, c, 30.0_f64 * (core::f64::consts::PI / 180.0));
     let mut s = open(&d);
     select_everything(&mut s);
     let g = GBox::of(&s);
@@ -1922,10 +1922,10 @@ struct OBox {
 
 impl OBox {
     fn u(&self) -> (f64, f64) {
-        (self.a.cos(), self.a.sin())
+        (libm::cos(self.a), libm::sin(self.a))
     }
     fn v(&self) -> (f64, f64) {
-        (-self.a.sin(), self.a.cos())
+        (-libm::sin(self.a), libm::cos(self.a))
     }
     fn mid(&self, nx: f64, ny: f64) -> Point {
         let (u, v) = (self.u(), self.v());
@@ -1962,7 +1962,7 @@ fn ac56_single_polygon_and_star_eight_handles_and_edge_stretch_converts() {
     for (name, make) in [("star", 0_u8), ("polygon", 1_u8)] {
         for (alpha, shift) in [
             (0.0_f64, false),
-            (30.0_f64.to_radians(), false),
+            (30.0_f64 * (core::f64::consts::PI / 180.0), false),
             (-0.9, true),
         ] {
             let d = Document::new(1);
@@ -2161,7 +2161,7 @@ fn ac56_single_star_typed_size_has_w_and_h_and_converts_on_a_stretch() {
 fn ac56_a_single_turned_rectangle_or_ellipse_keeps_its_kind() {
     let d = Document::new(1);
     let rc = d.create_rect(rect_bounds(60.0, 60.0, 30.0, 14.0));
-    rotate_about_centre(&d, rc, 30.0_f64.to_radians());
+    rotate_about_centre(&d, rc, 30.0_f64 * (core::f64::consts::PI / 180.0));
     let old = d.object(rc).unwrap();
     let mut s = open(&d);
     select_single(&mut s, &old);
@@ -2173,7 +2173,7 @@ fn ac56_a_single_turned_rectangle_or_ellipse_keeps_its_kind() {
     };
     let c = rect_centre(bounds);
     let th = p.rotation.as_radians();
-    let u = (th.cos(), th.sin());
+    let u = (libm::cos(th), libm::sin(th));
     let handle = pt(c.x + 15.0 * u.0, c.y + 15.0 * u.1);
     hold(&mut s, handle, false, false);
     assert_eq!(s.handle_hint(), "resize-edge");
@@ -2489,7 +2489,7 @@ fn a_nearly_round_rotated_ellipse_is_a_circle_a_clearly_oval_one_converts() {
         let d = Document::new(1);
         let _ = curved_path(&d, 1, 60.0, 60.0);
         let e = ellipse(&d, 110.0, 56.0, 8.0, ry);
-        rotate_about_centre(&d, e, 30.0_f64.to_radians());
+        rotate_about_centre(&d, e, 30.0_f64 * (core::f64::consts::PI / 180.0));
         let mut s = open(&d);
         select_everything(&mut s);
         let g = GBox::of(&s);
@@ -2528,7 +2528,7 @@ fn ac22_a_circle_turned_over_by_a_stretch_becomes_an_ellipse() {
     let d = Document::new(1);
     let _ = curved_path(&d, 1, 60.0, 60.0);
     let c = ellipse(&d, 110.0, 56.0, 8.0, 8.0);
-    rotate_about_centre(&d, c, 30.0_f64.to_radians());
+    rotate_about_centre(&d, c, 30.0_f64 * (core::f64::consts::PI / 180.0));
     let mut s = open(&d);
     select_everything(&mut s);
     let g = GBox::of(&s);
@@ -2583,7 +2583,7 @@ fn delete_during_a_converting_stretch_resurrects_nothing() {
 /// the centre (key S), and converts with N = 1.
 #[test]
 fn ac56_single_turned_polygon_typed_width_stretches_along_its_box_axis() {
-    let alpha = 30.0_f64.to_radians();
+    let alpha = 30.0_f64 * (core::f64::consts::PI / 180.0);
     let d = Document::new(1);
     let id = polygon(&d, 80.0, 80.0, 12.0, alpha, 5);
     let old = d.object(id).unwrap();
@@ -2606,7 +2606,7 @@ fn ac56_single_turned_polygon_typed_width_stretches_along_its_box_axis() {
     );
     let o = &objects(&s)[0];
     assert!(is_path(o));
-    let (u, c) = ((alpha.cos(), alpha.sin()), pt(80.0, 80.0));
+    let (u, c) = ((libm::cos(alpha), libm::sin(alpha)), pt(80.0, 80.0));
     let f = 1.5;
     let ObjectSnapshot::Primitive(po) = &old else {
         panic!()

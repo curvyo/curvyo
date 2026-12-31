@@ -162,6 +162,7 @@ pub mod library_token_text;
 pub mod library_tree;
 mod page_tree_rows;
 mod picture_summary;
+pub mod slider_curve;
 pub mod slot_drop_text;
 mod uniform_map;
 pub use page_tree_rows::{FixtureTreeRow, PageTree, PlacedPageRow};

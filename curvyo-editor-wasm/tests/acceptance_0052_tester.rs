@@ -46,7 +46,7 @@ fn rect(s: &Session, i: usize) -> (f64, f64, f64, f64, f64) {
             bounds.origin.y,
             bounds.width.as_mm(),
             bounds.height.as_mm(),
-            p.rotation.as_radians().to_degrees(),
+            p.rotation.as_radians() * (180.0 / core::f64::consts::PI),
         ),
         other => panic!("rectangle expected, got {other:?}"),
     }
@@ -61,7 +61,7 @@ fn ellipse(s: &Session, i: usize) -> (f64, f64, f64, f64, f64) {
             frame.center.y,
             frame.rx.as_mm(),
             frame.ry.as_mm(),
-            p.rotation.as_radians().to_degrees(),
+            p.rotation.as_radians() * (180.0 / core::f64::consts::PI),
         ),
         other => panic!("ellipse expected, got {other:?}"),
     }
@@ -75,7 +75,7 @@ fn star(s: &Session, i: usize) -> (f64, f64, f64, f64) {
             frame.center.x,
             frame.center.y,
             frame.radius.as_mm(),
-            frame.angle.as_radians().to_degrees(),
+            frame.angle.as_radians() * (180.0 / core::f64::consts::PI),
         ),
         other => panic!("polygon or star expected, got {other:?}"),
     }
@@ -478,7 +478,10 @@ fn ac16b_angle_turns_about_a() {
     let cy = bounds.origin.y + bounds.height.as_mm() / 2.0;
     assert!(near(cx, 110.0) && near(cy, 70.0), "{cx} {cy}");
     assert!(near(bounds.width.as_mm(), 40.0) && near(bounds.height.as_mm(), 20.0));
-    assert!(near(p.rotation.as_radians().to_degrees(), 90.0));
+    assert!(near(
+        p.rotation.as_radians() * (180.0 / core::f64::consts::PI),
+        90.0
+    ));
 }
 
 #[test]

@@ -169,6 +169,7 @@ mod tests {
     use super::*;
     use std::io::{Cursor, Write as _};
 
+    #[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
     fn container(members: &[(&str, &[u8])]) -> Vec<u8> {
         let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
         for (name, bytes) in members {

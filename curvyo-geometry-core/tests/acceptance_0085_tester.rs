@@ -62,11 +62,11 @@ enum Piece {
 impl Piece {
     fn contains(&self, p: P) -> bool {
         match self {
-            Self::Disk(c, r) => (p.0 - c.0).hypot(p.1 - c.1) <= *r,
+            Self::Disk(c, r) => libm::hypot(p.0 - c.0, p.1 - c.1) <= *r,
             Self::Sector(c, r, mid, half) => {
                 let q = sub(p, *c);
                 let d = len(q);
-                d <= *r && (d == 0.0 || (q.0 * mid.0 + q.1 * mid.1) >= d * half.cos())
+                d <= *r && (d == 0.0 || (q.0 * mid.0 + q.1 * mid.1) >= d * libm::cos(*half))
             }
             Self::Poly(points) => {
                 let n = points.len();
@@ -171,7 +171,7 @@ impl Piece {
         if let Some((c, r, mid, half)) = self.arc() {
             let q = sub(p, c);
             if (len(q) - r).abs() <= reach {
-                let at = q.1.atan2(q.0);
+                let at = libm::atan2(q.1, q.0);
                 let span = if len(q) < 1e-12 {
                     PI
                 } else {
@@ -180,7 +180,7 @@ impl Piece {
                 let k = (2.0 * span * r / BOUNDARY_STEP_MM).ceil() as usize;
                 for i in 0..=k {
                     let a = at - span + 2.0 * span * i as f64 / k as f64;
-                    let e = (a.cos(), a.sin());
+                    let e = (libm::cos(a), libm::sin(a));
                     let point = add(c, mul(e, r));
                     if angle_between(e, mid) <= half && len(sub(point, p)) <= reach {
                         out.push((point, e));
@@ -196,11 +196,14 @@ impl Piece {
 const BOUNDARY_STEP_MM: f64 = 0.0005;
 
 fn rotate(v: P, a: f64) -> P {
-    (v.0 * a.cos() - v.1 * a.sin(), v.0 * a.sin() + v.1 * a.cos())
+    (
+        v.0 * libm::cos(a) - v.1 * libm::sin(a),
+        v.0 * libm::sin(a) + v.1 * libm::cos(a),
+    )
 }
 
 fn angle_between(a: P, b: P) -> f64 {
-    cross(a, b).atan2(a.0 * b.0 + a.1 * b.1).abs()
+    libm::atan2(cross(a, b), a.0 * b.0 + a.1 * b.1).abs()
 }
 
 fn segment_distance(p: P, a: P, b: P) -> f64 {
@@ -224,7 +227,7 @@ fn mul(a: P, k: f64) -> P {
     (a.0 * k, a.1 * k)
 }
 fn len(a: P) -> f64 {
-    a.0.hypot(a.1)
+    libm::hypot(a.0, a.1)
 }
 fn unit(a: P) -> P {
     mul(a, 1.0 / len(a))
@@ -261,7 +264,7 @@ fn join_piece(v: P, d1: P, d2: P, h: f64, join: LineJoin, out: &mut Vec<Piece>) 
     let p1 = add(v, mul(left(d1), s * h));
     let p2 = add(v, mul(left(d2), s * h));
     // Interior angle theta between the segments; miter length / width = 1 / sin(theta / 2).
-    let phi = turn.atan2(dot).abs();
+    let phi = libm::atan2(turn, dot).abs();
     if join == LineJoin::Round {
         // SVG and canvas: the arc between the two outer corners, centred on the node (spec 0085
         // criterion 5, "the outer corners are quarter arcs ... the hole stays sharp"). It is the
@@ -277,10 +280,10 @@ fn join_piece(v: P, d1: P, d2: P, h: f64, join: LineJoin, out: &mut Vec<Piece>) 
         return;
     }
     let half_theta = (PI - phi) / 2.0;
-    let within = half_theta.sin() > 0.0 && 1.0 / half_theta.sin() <= 4.0;
+    let within = libm::sin(half_theta) > 0.0 && 1.0 / libm::sin(half_theta) <= 4.0;
     if join == LineJoin::Miter && within {
         let bisector = unit(add(left(d1), left(d2)));
-        let tip = add(v, mul(bisector, s * h / (phi / 2.0).cos()));
+        let tip = add(v, mul(bisector, s * h / libm::cos(phi / 2.0)));
         out.push(Piece::Poly(vec![v, p1, tip, p2]));
     } else {
         out.push(Piece::Poly(vec![v, p1, p2]));
@@ -460,7 +463,7 @@ fn smooth_anchor(a: &(Point, Vec2, Vec2)) -> bool {
     }
     let c = i.x * o.y - i.y * o.x;
     let d = i.x * o.x + i.y * o.y;
-    d < 0.0 && (c / (i.x.hypot(i.y) * o.x.hypot(o.y))).abs() < 1e-3
+    d < 0.0 && (c / (libm::hypot(i.x, i.y) * libm::hypot(o.x, o.y))).abs() < 1e-3
 }
 
 /// `0018` criterion 4 and 15: an arrow of `w` centred on `at`, tip along `dir`.
@@ -853,11 +856,11 @@ fn t06_miter_limit_four_just_inside_and_just_outside() {
         (29.5, true),
         (28.5, false),
     ] {
-        let a = degrees.to_radians();
+        let a = degrees * (core::f64::consts::PI / 180.0);
         let pts = [
             (0.0, 0.0),
             (40.0, 0.0),
-            (40.0 - 40.0 * a.cos(), 40.0 * a.sin()),
+            (40.0 - 40.0 * libm::cos(a), 40.0 * libm::sin(a)),
         ];
         for join in JOINS {
             let r = stroke(&[open(&pts)], &shape(2.0, join, LineCap::Butt));
@@ -865,7 +868,7 @@ fn t06_miter_limit_four_just_inside_and_just_outside() {
             assert_matches(&format!("{degrees} deg {join:?}"), &r, &refp, 0.01, 0.05);
             if join == LineJoin::Miter {
                 // The miter tip lies (w/2) / sin(theta/2) from the corner, beyond x = 40.
-                let tip = 1.0 / (a / 2.0).sin();
+                let tip = 1.0 / libm::sin(a / 2.0);
                 let reach = result_polygons(&r)
                     .iter()
                     .flatten()
@@ -1026,9 +1029,11 @@ fn criterion_12(name: &str, r: &OffsetOutlines) {
             } else {
                 (a.handle_out.x, a.handle_out.y)
             };
-            let angle = cross(unit(t_in), unit(t_out))
-                .atan2(unit(t_in).0 * unit(t_out).0 + unit(t_in).1 * unit(t_out).1);
-            let agree = angle.abs().to_degrees() < 0.1;
+            let angle = libm::atan2(
+                cross(unit(t_in), unit(t_out)),
+                unit(t_in).0 * unit(t_out).0 + unit(t_in).1 * unit(t_out).1,
+            );
+            let agree = angle.abs() * (180.0 / core::f64::consts::PI) < 0.1;
             let lines = a.handle_in == Vec2::ZERO
                 && a.handle_out == Vec2::ZERO
                 && prev.handle_out == Vec2::ZERO
@@ -1206,7 +1211,7 @@ fn t09_self_crossing_strokes_are_one_union() {
     let star: Vec<P> = (0..5)
         .map(|i| {
             let a = TAU * f64::from(i * 2) / 5.0 - PI / 2.0;
-            (20.0 * a.cos(), 20.0 * a.sin())
+            (20.0 * libm::cos(a), 20.0 * libm::sin(a))
         })
         .collect();
     for join in JOINS {
@@ -1346,7 +1351,7 @@ fn t10_spaced_mid_dots_are_spread_evenly() {
     // Each dot adds pi 1.5^2 minus its overlap with the 1 mm band.
     let band_overlap = {
         // integral over |y| <= 0.5 of 2 sqrt(2.25 - y^2)
-        let f = |y: f64| y * (2.25 - y * y).sqrt() + 2.25 * (y / 1.5).asin();
+        let f = |y: f64| y * (2.25 - y * y).sqrt() + 2.25 * libm::asin(y / 1.5);
         f(0.5) - f(-0.5)
     };
     let expected = 100.0 + 3.0 * (PI * 2.25 - band_overlap);

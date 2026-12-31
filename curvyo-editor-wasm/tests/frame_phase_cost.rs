@@ -165,7 +165,10 @@ const BUDGETS_20000: Budgets = Budgets([ms(32), ms(52), ms(28), ms(20)]);
 fn rest_pan_zoom_pan(session: &mut Session, label: &str, budgets: &Budgets) {
     let circle = |session: &mut Session, frame: u32| {
         let angle = f64::from(frame + 1) / 30.0;
-        session.pan_to(640.0 + 150.0 * angle.cos(), 400.0 + 150.0 * angle.sin());
+        session.pan_to(
+            640.0 + 150.0 * libm::cos(angle),
+            400.0 + 150.0 * libm::sin(angle),
+        );
     };
     // A first frame warms the caches the document read fills.
     let _ = session.frame_draw_list();

@@ -107,6 +107,7 @@ export function watchCanvasDrag(
       return;
     }
     last = { clientX: event.clientX, clientY: event.clientY };
+    // oxlint-disable-next-line no-restricted-properties -- a pointer distance against a pixel threshold, nothing is stored
     if (!ghost && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) <= THRESHOLD_PX) {
       return;
     }

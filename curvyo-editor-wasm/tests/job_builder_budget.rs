@@ -56,7 +56,7 @@ fn ring(cx: f64, cy: f64, r: f64, turn: f64) -> LeafOutline {
             .map(|k| {
                 let a = turn * f64::from(k) * std::f64::consts::TAU / 20.0;
                 (
-                    Point::new(cx + r * a.cos(), cy + r * a.sin()),
+                    Point::new(cx + r * libm::cos(a), cy + r * libm::sin(a)),
                     Vec2::ZERO,
                     Vec2::ZERO,
                 )

@@ -204,9 +204,9 @@ fn generate_with(path: ClosedPath, rest: &[(&str, ParamValue)]) -> Generated {
 /// A circle of radius `r` from `n` equal cubics.
 fn circle_of(r: f64, n: u32) -> ClosedPath {
     let step = std::f64::consts::TAU / f64::from(n);
-    let k = 4.0 / 3.0 * (step / 4.0).tan() * r;
-    let at = |a: f64| p(r * a.cos(), r * a.sin());
-    let tangent = |a: f64| (-a.sin(), a.cos());
+    let k = 4.0 / 3.0 * libm::tan(step / 4.0) * r;
+    let at = |a: f64| p(r * libm::cos(a), r * libm::sin(a));
+    let tangent = |a: f64| (-libm::sin(a), libm::cos(a));
     let segments = (0..n)
         .map(|i| {
             let (a, b) = (f64::from(i) * step, f64::from(i + 1) * step);

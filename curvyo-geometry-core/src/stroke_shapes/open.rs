@@ -1,5 +1,6 @@
 //! Lines and circular arcs fitted to an open drawn stroke (ADR 0095 amendment H1, criteria 3,
 //! 5).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, Length, Point};
 
@@ -13,7 +14,7 @@ use super::{
 /// (criterion 3), put on an axis within the snap about its midpoint.
 pub(super) fn line(tips: &[Point], length: f64) -> Option<DrawnShape> {
     let (from, to) = (tips[0], tips[tips.len() - 1]);
-    let chord = (to.x - from.x).hypot(to.y - from.y);
+    let chord = libm::hypot(to.x - from.x, to.y - from.y);
     if chord < LINE_MIN_MM || length > LINE_LENGTH_SHARE * chord {
         return None;
     }
@@ -21,13 +22,16 @@ pub(super) fn line(tips: &[Point], length: f64) -> Option<DrawnShape> {
     if tips.iter().any(|&p| segment_distance(p, from, to) > band) {
         return None;
     }
-    let direction = (to.y - from.y).atan2(to.x - from.x);
+    let direction = libm::atan2(to.y - from.y, to.x - from.x);
     if snap_index(direction, 0.0, std::f64::consts::FRAC_PI_2).is_none() {
         return Some(DrawnShape::Line { from, to });
     }
     let turned = snapped(direction, 0.0, std::f64::consts::FRAC_PI_2);
     let middle = Point::new(f64::midpoint(from.x, to.x), f64::midpoint(from.y, to.y));
-    let (dx, dy) = (chord / 2.0 * turned.cos(), chord / 2.0 * turned.sin());
+    let (dx, dy) = (
+        chord / 2.0 * libm::cos(turned),
+        chord / 2.0 * libm::sin(turned),
+    );
     Some(DrawnShape::Line {
         from: Point::new(middle.x - dx, middle.y - dy),
         to: Point::new(middle.x + dx, middle.y + dy),
@@ -45,28 +49,30 @@ pub(super) fn arc(tips: &[Point]) -> Option<DrawnShape> {
     let (w, h) = closing::extent(tips);
     let bands = Bands::of(w.max(h), FIT_SHARE);
     if !bands.hold(tips, |p| {
-        ((p.x - centre.x).hypot(p.y - centre.y) - radius).abs()
+        (libm::hypot(p.x - centre.x, p.y - centre.y) - radius).abs()
     }) {
         return None;
     }
-    let angle = |p: &Point| (p.y - centre.y).atan2(p.x - centre.x);
+    let angle = |p: &Point| libm::atan2(p.y - centre.y, p.x - centre.x);
     let (mut total, mut travel) = (0.0, 0.0);
     for pair in tips.windows(2) {
         let d = angle(&pair[1]) - angle(&pair[0]);
-        let d = d.sin().atan2(d.cos());
+        let d = libm::atan2(libm::sin(d), libm::cos(d));
         total += d;
         travel += d.abs();
     }
     let sweep = f64::abs(total);
     if travel > ARC_MONOTONE_SHARE * sweep
-        || !(ARC_DEGREES.0.to_radians()..=ARC_DEGREES.1.to_radians()).contains(&sweep)
+        || !((ARC_DEGREES.0 * (core::f64::consts::PI / 180.0))
+            ..=ARC_DEGREES.1 * (core::f64::consts::PI / 180.0))
+            .contains(&sweep)
     {
         return None;
     }
     // A bow no deeper than twice a line's band is a rough line, not an arc.
     let (first, last) = (tips[0], tips[tips.len() - 1]);
-    let chord = (last.x - first.x).hypot(last.y - first.y);
-    let bow = radius * (1.0 - (sweep / 2.0).cos());
+    let chord = libm::hypot(last.x - first.x, last.y - first.y);
+    let bow = radius * (1.0 - libm::cos(sweep / 2.0));
     if bow < ARC_MIN_BOW_BANDS * (LINE_BAND_SHARE * chord).max(BAND_FLOOR_MM) {
         return None;
     }

@@ -108,7 +108,7 @@ impl GrblController {
         let asked = run.cancelling.is_some();
         let short = !asked
             && run.target.zip(self.position).is_some_and(|(target, at)| {
-                (target[0] - at[0]).hypot(target[1] - at[1]) > GO_TO_REACHED_MM
+                libm::hypot(target[0] - at[0], target[1] - at[1]) > GO_TO_REACHED_MM
             });
         let failure = run
             .failure

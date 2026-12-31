@@ -413,7 +413,7 @@ fn no_transform_handle_is_hit_while_the_bar_is_open() {
 }
 
 fn degrees(value: curvyo_document_core::Angle) -> f64 {
-    value.as_radians().to_degrees()
+    value.as_radians() * (180.0 / core::f64::consts::PI)
 }
 
 /// The point at `angle` degrees (counterclockwise on screen) on the circle of `circle_bar`.
@@ -421,8 +421,11 @@ fn on_circle(session: &Session, angle: f64) -> Point {
     let centre = circle_centre(session);
     let radius = session.tiling_recipe().unwrap().circle.radius.as_mm();
     Point::new(
-        radius.mul_add(angle.to_radians().cos(), centre.x),
-        radius.mul_add(-angle.to_radians().sin(), centre.y),
+        radius.mul_add(libm::cos(angle * (core::f64::consts::PI / 180.0)), centre.x),
+        radius.mul_add(
+            -libm::sin(angle * (core::f64::consts::PI / 180.0)),
+            centre.y,
+        ),
     )
 }
 
@@ -431,7 +434,8 @@ fn the_start_handle_turns_the_arrangement_and_keeps_the_sweep() {
     let mut session = session_with_one_path();
     circle_bar(&mut session);
     let mut recipe = session.tiling_recipe().unwrap();
-    recipe.circle.sweep = curvyo_document_core::Angle::from_radians(120f64.to_radians());
+    recipe.circle.sweep =
+        curvyo_document_core::Angle::from_radians(120f64 * (core::f64::consts::PI / 180.0));
     assert!(session.tiling_set_recipe(recipe));
     session.pointer_down(on_circle(&session, 0.0), false);
     session.pointer_hover(on_circle(&session, 90.0), false, false);
@@ -461,7 +465,8 @@ fn the_sweep_handle_changes_the_sweep_and_snaps_to_the_full_turn() {
     let mut session = session_with_one_path();
     circle_bar(&mut session);
     let mut recipe = session.tiling_recipe().unwrap();
-    recipe.circle.sweep = curvyo_document_core::Angle::from_radians(120f64.to_radians());
+    recipe.circle.sweep =
+        curvyo_document_core::Angle::from_radians(120f64 * (core::f64::consts::PI / 180.0));
     assert!(session.tiling_set_recipe(recipe));
     session.pointer_down(on_circle(&session, 120.0), false);
     session.pointer_hover(on_circle(&session, 200.0), false, false);
@@ -480,7 +485,8 @@ fn the_sweep_handle_changes_the_sweep_and_snaps_to_the_full_turn() {
     );
     // A small sweep, Ctrl: the stops.
     let mut recipe = session.tiling_recipe().unwrap();
-    recipe.circle.sweep = curvyo_document_core::Angle::from_radians(60f64.to_radians());
+    recipe.circle.sweep =
+        curvyo_document_core::Angle::from_radians(60f64 * (core::f64::consts::PI / 180.0));
     assert!(session.tiling_set_recipe(recipe));
     session.pointer_down(on_circle(&session, 60.0), false);
     session.modifiers_changed(false, true, false);

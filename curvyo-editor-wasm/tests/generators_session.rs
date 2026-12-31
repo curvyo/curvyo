@@ -771,17 +771,17 @@ fn the_box_from_path_segment_picks_an_outline_and_refuses_the_rest_in_words() {
 /// overlay draws without panicking for the selected box and for the hovered outline.
 #[test]
 fn a_spike_is_built_with_a_warning_notice_and_the_overlay_draws() {
-    let tip = 11.0_f64.to_radians();
+    let tip = 11.0_f64 * (core::f64::consts::PI / 180.0);
     let mut s = polygon_session(
         &[
             (0.0, -100.0),
-            (100.0 * tip.tan(), 0.0),
-            (-100.0 * tip.tan(), 0.0),
+            (100.0 * libm::tan(tip), 0.0),
+            (-100.0 * libm::tan(tip), 0.0),
         ],
         true,
     );
     s.set_generator_kind("curvyo.generators/path-box");
-    assert!(s.place_generated(100.0 * tip.tan() / 2.0, -50.0));
+    assert!(s.place_generated(100.0 * libm::tan(tip) / 2.0, -50.0));
     s.set_tool(Tool::Select);
     let notice = s.take_generated_notice();
     assert!(notice.contains("very sharp"), "{notice}");

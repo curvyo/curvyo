@@ -38,7 +38,7 @@ fn circle(r: f64, count: usize) -> Vec<OutlineTriple> {
     (0..count)
         .map(|i| {
             let a = std::f64::consts::TAU * i as f64 / count as f64;
-            corner(r * a.cos(), r * a.sin())
+            corner(r * libm::cos(a), r * libm::sin(a))
         })
         .collect()
 }
@@ -48,7 +48,7 @@ fn pentagon(mids: usize) -> Vec<OutlineTriple> {
     let corners: Vec<(f64, f64)> = (0..5)
         .map(|i| {
             let a = std::f64::consts::TAU * f64::from(i) / 5.0;
-            (20.0 * a.cos(), 20.0 * a.sin())
+            (20.0 * libm::cos(a), 20.0 * libm::sin(a))
         })
         .collect();
     let mut out = Vec::new();
@@ -166,7 +166,7 @@ fn keep_corners_off_ranks_by_cost_only() {
     let mut anchors = circle(20.0, 40);
     // a 0.01 mm spike at node 10
     let (x, y) = (anchors[10].0.x, anchors[10].0.y);
-    let l = x.hypot(y);
+    let l = libm::hypot(x, y);
     anchors[10].0 = Point::new(x + 0.02 * x / l, y + 0.02 * y / l);
     // make the nodes next to it step back so the spike turns by well over 35 degrees
     let outline = ring(anchors, true);
@@ -221,7 +221,7 @@ fn three_and_four_node_paths() {
 #[test]
 fn fixed_nodes_stay_and_the_count_only_falls() {
     let open: Vec<OutlineTriple> = (0..60)
-        .map(|i| corner(f64::from(i), (f64::from(i) * 0.3).sin() * 4.0))
+        .map(|i| corner(f64::from(i), libm::sin(f64::from(i) * 0.3) * 4.0))
         .collect();
     let order = reduce_order(vec![ring(open.clone(), false)], keep(35.0));
     assert_eq!(order.len(), 58);
@@ -278,7 +278,7 @@ fn the_readout_bounds_the_hausdorff_distance() {
                 } else {
                     0.0
                 };
-                (p.x - q.x - t * dx).hypot(p.y - q.y - t * dy)
+                libm::hypot(p.x - q.x - t * dx, p.y - q.y - t * dy)
             })
             .fold(f64::INFINITY, f64::min)
     };
@@ -301,7 +301,7 @@ fn a_tight_spiral_never_crosses_itself() {
         .map(|i| {
             let a = f64::from(i) * 0.12;
             let r = 4.0 + a * 0.45;
-            corner(r * a.cos(), r * a.sin())
+            corner(r * libm::cos(a), r * libm::sin(a))
         })
         .collect();
     let order = reduce_order(vec![ring(spiral.clone(), false)], free(35.0));

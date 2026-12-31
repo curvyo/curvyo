@@ -37,7 +37,7 @@ impl Segment {
     #[must_use]
     pub fn length_mm(&self) -> f64 {
         let (dx, dy) = (self.to.x - self.from.x, self.to.y - self.from.y);
-        ((dx as f64).powi(2) + (dy as f64).powi(2)).sqrt() / 1000.0
+        ((dx as f64) * (dx as f64) + (dy as f64) * (dy as f64)).sqrt() / 1000.0
     }
 }
 

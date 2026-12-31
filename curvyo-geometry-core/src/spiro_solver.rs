@@ -1,4 +1,5 @@
 //! Solves the Spiro interpolation constraints of a curve's smooth runs.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 mod clothoid;
 mod constraints;
@@ -37,7 +38,7 @@ fn solve(controls: &[(f64, f64)], closed: bool) -> Result<Vec<[f64; 4]>, Failure
     };
     let apart = |i: usize| {
         let (a, b) = (points[i], points[(i + 1) % n]);
-        (b.0 - a.0).hypot(b.1 - a.1) > COINCIDENT
+        libm::hypot(b.0 - a.0, b.1 - a.1) > COINCIDENT
     };
     let kept: Vec<usize> = (0..segments).filter(|&i| apart(i)).collect();
     let mut run: Vec<_> = kept.iter().map(|&i| points[i]).collect();
@@ -63,7 +64,7 @@ fn unit_scale(controls: &[(f64, f64)]) -> Option<Vec<(f64, f64)>> {
         .fold((0.0, 0.0), |(sx, sy), &(x, y)| (sx + x / n, sy + y / n));
     let scale = (controls
         .iter()
-        .map(|&(x, y)| (x - cx).powi(2) + (y - cy).powi(2))
+        .map(|&(x, y)| ((x - cx) * (x - cx)) + (y - cy) * (y - cy))
         .sum::<f64>()
         / n)
         .sqrt();

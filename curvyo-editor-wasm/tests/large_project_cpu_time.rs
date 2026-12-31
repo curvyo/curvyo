@@ -81,12 +81,12 @@ fn project_with(filled: bool) -> Vec<u8> {
         let anchors: Vec<NewAnchor> = (0..NODES_PER_OUTLINE)
             .map(|n| {
                 let angle = std::f64::consts::TAU * n as f64 / NODES_PER_OUTLINE as f64;
-                let radius = 14.0 + 2.0 * (angle * 17.0).sin();
+                let radius = 14.0 + 2.0 * libm::sin(angle * 17.0);
                 let point = Point::new(
-                    centre.x + radius * angle.cos(),
-                    centre.y + radius * angle.sin(),
+                    centre.x + radius * libm::cos(angle),
+                    centre.y + radius * libm::sin(angle),
                 );
-                let handle = Vec2::new(-angle.sin() * 0.05, angle.cos() * 0.05);
+                let handle = Vec2::new(-libm::sin(angle) * 0.05, libm::cos(angle) * 0.05);
                 NewAnchor {
                     id: AnchorId::new(1, outline * NODES_PER_OUTLINE + n),
                     point,

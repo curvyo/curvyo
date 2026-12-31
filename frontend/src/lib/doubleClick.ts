@@ -32,6 +32,7 @@ export function isSecondPress(
     !alt &&
     last !== null &&
     now - last.time < DOUBLE_CLICK_MS &&
+    // oxlint-disable-next-line no-restricted-properties -- a pointer distance against a pixel threshold, nothing is stored
     Math.hypot(x - last.x, y - last.y) < DOUBLE_CLICK_PX
   );
 }
@@ -43,5 +44,6 @@ export function withheldPressIsDrag(
   x: number,
   y: number,
 ): boolean {
+  // oxlint-disable-next-line no-restricted-properties -- a pointer distance against a pixel threshold, nothing is stored
   return Math.hypot(x - press.x, y - press.y) >= (press.touch ? TOUCH_DRAG_PX : DRAG_PX);
 }

@@ -106,6 +106,7 @@ fn two_peers(setup: impl FnOnce(&Document) -> NodeId) -> (Document, Document, No
     (unpack(2, &bytes).unwrap(), unpack(3, &bytes).unwrap(), id)
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn merged(a: &Document, b: &Document) -> Document {
     let loro = LoroDoc::new();
     loro.import(&a.export_loro_snapshot().unwrap()).unwrap();

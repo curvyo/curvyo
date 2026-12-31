@@ -45,7 +45,7 @@ impl Seg {
     pub fn length_mm(&self) -> f64 {
         let dx = (self.to.0 - self.from.0) as f64 / 1000.0;
         let dy = (self.to.1 - self.from.1) as f64 / 1000.0;
-        dx.hypot(dy)
+        libm::hypot(dx, dy)
     }
 }
 

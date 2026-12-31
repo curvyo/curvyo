@@ -101,7 +101,7 @@ fn work_circle(cx: f64, cy: f64, r: f64) -> Vec<(f64, f64)> {
     (0..720)
         .map(|k| {
             let a = f64::from(k) * std::f64::consts::TAU / 720.0;
-            (cx + r * a.cos(), H - (cy + r * a.sin()))
+            (cx + r * libm::cos(a), H - (cy + r * libm::sin(a)))
         })
         .collect()
 }
@@ -150,14 +150,14 @@ fn peak_engagement(op: &JobOperation, material: &mut Fine, step: f64) -> f64 {
         let to = (m.to.x(), m.to.y(), m.to.z());
         let at_level = (from.2 - z).abs() < 1e-3 && (to.2 - z).abs() < 1e-3;
         if m.kind == MoveKind::Cut && at_level {
-            let len = (to.0 - from.0).hypot(to.1 - from.1);
+            let len = libm::hypot(to.0 - from.0, to.1 - from.1);
             // Steps of at least the walk's step (CN54's δ), as the engagement is defined.
             let n = (len / step + 1e-6).floor().max(1.0);
             let mut a = (from.0, from.1);
             for k in 1..=n as usize {
                 let t = k as f64 / n;
                 let b = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
-                let moved = (b.0 - a.0).hypot(b.1 - a.1);
+                let moved = libm::hypot(b.0 - a.0, b.1 - a.1);
                 let removed = material.take_step(a, b, r) as f64 * cell2;
                 // A move shorter than the step (a link's end) is measured over the step.
                 most = most.max(removed / (moved.max(step) * d));

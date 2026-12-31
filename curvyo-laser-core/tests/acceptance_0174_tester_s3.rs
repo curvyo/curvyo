@@ -58,7 +58,7 @@ fn measure(job: &Job) -> Analysis {
 }
 
 fn dist_mm(a: PointUm, b: PointUm) -> f64 {
-    ((a.x - b.x) as f64).hypot((a.y - b.y) as f64) / 1000.0
+    libm::hypot((a.x - b.x) as f64, (a.y - b.y) as f64) / 1000.0
 }
 
 /// The burn targets of the job in order, with their node.

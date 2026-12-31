@@ -257,7 +257,7 @@ fn expected_strip_length(w: f64, d: f64, r: f64, t_w: f64, t_p: f64, windows: us
         return neutral;
     }
     let l = 2.0 * t_p + 2.0 * t_w;
-    let theta = 2.0 * (l / (2.0 * r)).asin();
+    let theta = 2.0 * libm::asin(l / (2.0 * r));
     let per_window = r * theta - l;
     neutral - f64::from(u32::try_from(windows).unwrap()) * per_window
 }

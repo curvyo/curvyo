@@ -12,6 +12,7 @@
 //! read makes its part Inside with order 0, a region or settings key without its part key is left
 //! out (dangling), and unknown `trace_*` keys are kept.
 
+use crate::plain_map::plain_map;
 use std::collections::{BTreeMap, HashMap};
 
 use loro::{LoroMap, LoroValue, ValueOrContainer};
@@ -180,8 +181,7 @@ pub(crate) fn write_part(meta: &LoroMap, part: &str, order: i64, outside: bool) 
     .collect();
     // invariant: inserting a plain map value into an attached map cannot fail.
     #[allow(clippy::unwrap_used)]
-    meta.insert(&part_key(part), LoroValue::from(value))
-        .unwrap();
+    meta.insert(&part_key(part), plain_map(value)).unwrap();
 }
 
 /// Writes part `part`'s settings whole.
@@ -212,7 +212,7 @@ pub(crate) fn write_region(
     .collect();
     // invariant: see `write_part`.
     #[allow(clippy::unwrap_used)]
-    meta.insert(&region_key(part, id), LoroValue::from(value))
+    meta.insert(&region_key(part, id), plain_map(value))
         .unwrap();
 }
 

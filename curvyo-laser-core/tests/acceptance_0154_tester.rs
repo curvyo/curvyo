@@ -159,7 +159,7 @@ fn ac6_a_turned_holder_fit_is_a_turn_of_the_unit_with_the_bed() {
     let edge = |m: Affine| {
         let a = m.apply_point(Point::new(0.0, 0.0));
         let b = m.apply_point(Point::new(1.0, 0.0));
-        (b.y - a.y).atan2(b.x - a.x)
+        libm::atan2(b.y - a.y, b.x - a.x)
     };
     let mut delta = edge(on_bed) - edge(identity);
     while delta < 0.0 {

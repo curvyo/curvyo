@@ -1,6 +1,7 @@
 //! A sketch's solved geometry as plain objects for the SVG export (`specs/0024-svg-import-export`
 //! criterion 138): one object per drawn entity in sketch order, a circle or arc as the primitive
 //! the import gives back, construction geometry left out.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,7 +28,7 @@ impl Similarity {
     #[allow(clippy::many_single_char_names)] // the matrix entries of SVG
     fn of(m: Affine) -> Option<Self> {
         let [a, b, c, d, _, _] = m.as_coeffs();
-        let scale = a.hypot(b);
+        let scale = libm::hypot(a, b);
         let mirrored = m.determinant() < 0.0;
         let limit = SIMILAR_TOLERANCE * scale.max(1.0);
         let similar = if mirrored {
@@ -37,7 +38,7 @@ impl Similarity {
         };
         (similar && scale > 0.0).then(|| Self {
             scale,
-            turn: b.atan2(a),
+            turn: libm::atan2(b, a),
             mirrored,
         })
     }
@@ -135,8 +136,8 @@ fn round_shape(
         } => {
             let (c, f) = (graph.point(center).ok()?, graph.point(focus).ok()?);
             let (dx, dy) = (f.x.0 - c.x.0, f.y.0 - c.y.0);
-            let major = minor_radius.0.hypot(dx.hypot(dy));
-            let turn = Angle::from_radians(s.angle(dy.atan2(dx))).normalized();
+            let major = libm::hypot(minor_radius.0, libm::hypot(dx, dy));
+            let turn = Angle::from_radians(s.angle(libm::atan2(dy, dx))).normalized();
             Some((
                 ellipse(at(center)?, major * s.scale, minor_radius.0 * s.scale, None),
                 turn,

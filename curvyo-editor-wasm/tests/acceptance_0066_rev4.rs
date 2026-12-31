@@ -92,7 +92,7 @@ fn pos(g: &sk::Sketch, id: &sk::EntityId) -> Pt {
     (p.x.0, p.y.0)
 }
 fn near(a: Pt, b: Pt) -> bool {
-    (a.0 - b.0).hypot(a.1 - b.1) < 1e-3
+    libm::hypot(a.0 - b.0, a.1 - b.1) < 1e-3
 }
 fn ids(g: &sk::Sketch) -> Vec<String> {
     g.entities
@@ -722,7 +722,7 @@ fn ac44_axis_distances_for_points_line_origin_and_axes() {
         ("pp-v", "vertical-distance", "vertical-distance", 30.0),
         ("line-h", "horizontal-distance", "horizontal-distance", 60.0),
         ("line-v", "vertical-distance", "vertical-distance", 20.0),
-        ("line-aligned", "dimension", "", 60.0_f64.hypot(20.0)),
+        ("line-aligned", "dimension", "", libm::hypot(60.0_f64, 20.0)),
         (
             "origin-h",
             "horizontal-distance",
@@ -1069,7 +1069,7 @@ fn ac48_three_tools_on_the_same_two_points() {
     let mut sc = scene();
     let (p1, p2) = (sc.p1.clone(), sc.p2.clone());
     let want = [
-        ("dimension", 40.0_f64.hypot(30.0)),
+        ("dimension", libm::hypot(40.0_f64, 30.0)),
         ("horizontal-distance", 40.0),
         ("vertical-distance", 30.0),
     ];

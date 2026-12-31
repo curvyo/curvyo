@@ -7,6 +7,7 @@
 //! A line closer than 4 px to a neighbour is left out and fades in up to 12 px, so the number of
 //! lines is bounded by the screen. Decades closer than 4 px thin out by powers of two, nesting
 //! like linear levels.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{GridMode, PageGrid};
 
@@ -81,7 +82,7 @@ fn inner_lines(
     range: (f64, f64),
     out: &mut Vec<AxisLine>,
 ) {
-    let at = |n: f64| start + n.log10() * decade;
+    let at = |n: f64| start + libm::log10(n) * decade;
     for n in 1..10_u32 {
         let (a, b) = (f64::from(n), f64::from(n + 1));
         if n > 1 {

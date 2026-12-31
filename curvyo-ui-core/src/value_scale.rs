@@ -4,6 +4,7 @@
 //! slightly logarithmic: fine near zero, coarser towards the top. The host owns
 //! only the gesture (pointer, threshold, modifiers); it sends `p` or a step
 //! count and the grid, and Rust maps, rounds and previews.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Length, MarkerCount, Opacity, Style, StyleEdit};
 
@@ -120,9 +121,11 @@ impl ValueScale {
     fn curve(self, p: f64) -> f64 {
         match self {
             Self::StrokeWidth => {
-                WIDTH_DRAG_MAX_MM * (WIDTH_BASE.powf(p) - 1.0) / (WIDTH_BASE - 1.0)
+                WIDTH_DRAG_MAX_MM * (libm::pow(WIDTH_BASE, p) - 1.0) / (WIDTH_BASE - 1.0)
             }
-            Self::Opacity => OPACITY_MAX * (OPACITY_BASE.powf(p) - 1.0) / (OPACITY_BASE - 1.0),
+            Self::Opacity => {
+                OPACITY_MAX * (libm::pow(OPACITY_BASE, p) - 1.0) / (OPACITY_BASE - 1.0)
+            }
             Self::MarkerCount => COUNT_MIN + (COUNT_DRAG_MAX - COUNT_MIN) * p,
         }
     }
@@ -142,10 +145,12 @@ impl ValueScale {
         match self {
             Self::MarkerCount => (value - COUNT_MIN) / (COUNT_DRAG_MAX - COUNT_MIN),
             Self::StrokeWidth => {
-                (1.0 + value * (WIDTH_BASE - 1.0) / WIDTH_DRAG_MAX_MM).ln() / WIDTH_BASE.ln()
+                libm::log(1.0 + value * (WIDTH_BASE - 1.0) / WIDTH_DRAG_MAX_MM)
+                    / libm::log(WIDTH_BASE)
             }
             Self::Opacity => {
-                (1.0 + value * (OPACITY_BASE - 1.0) / OPACITY_MAX).ln() / OPACITY_BASE.ln()
+                libm::log(1.0 + value * (OPACITY_BASE - 1.0) / OPACITY_MAX)
+                    / libm::log(OPACITY_BASE)
             }
         }
     }
@@ -286,7 +291,7 @@ impl ValueScale {
                 }
                 // A positive width below 0.0005 mm: keep two significant digits.
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let digits = (2.0 - value.log10().floor()).clamp(0.0, 20.0) as usize;
+                let digits = (2.0 - libm::log10(value).floor()).clamp(0.0, 20.0) as usize;
                 let text = format!("{value:.digits$}");
                 text.trim_end_matches('0').to_string()
             }

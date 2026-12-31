@@ -214,7 +214,7 @@ fn c36_a_20_mm_square_pocket_meets_checks_a_to_c() {
             let p = Point::new(f64::from(i) * 0.1, f64::from(j) * 0.1);
             let dx = (R - p.x).max(p.x - (20.0 - R)).max(0.0);
             let dy = (R - p.y).max(p.y - (20.0 - R)).max(0.0);
-            if dx.hypot(dy) > R {
+            if libm::hypot(dx, dy) > R {
                 continue;
             }
             let near = segments

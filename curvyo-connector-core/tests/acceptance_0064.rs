@@ -1413,7 +1413,7 @@ fn p22_dependencies_are_limited_to_the_permitted_set() {
             in_deps = t == "[dependencies]";
             continue;
         }
-        if in_deps && !t.is_empty() {
+        if in_deps && !t.is_empty() && !t.starts_with('#') {
             let name = t.split(['.', ' ', '=']).next().unwrap_or("").to_string();
             names.push(name);
         }
@@ -1433,6 +1433,8 @@ fn p22_dependencies_are_limited_to_the_permitted_set() {
                 // The canonical text is parsed and translated here (`specs/bkdk`, ADR g155 and 3vpj
                 // decision 3): a pure core crate with no `curvyo-*` dependency.
                 "machine-formats-core",
+                // Every float function goes through it (ADR vtqk): the same bits on every system.
+                "libm",
             ]
             .contains(&name.as_str()),
             "unexpected dependency {name}"

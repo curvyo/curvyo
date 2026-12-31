@@ -1264,7 +1264,7 @@ mod tests {
                 curve: crate::Curve::ELLIPSE_DEFAULT,
                 rounded: crate::Rounded::ZERO,
             },
-            Angle::from_radians(450_f64.to_radians()),
+            Angle::from_radians(450_f64 * (core::f64::consts::PI / 180.0)),
         );
         let rotation = document.primitive(id).expect("exists").rotation;
         assert!((rotation.as_radians() - std::f64::consts::FRAC_PI_2).abs() < 1e-12);

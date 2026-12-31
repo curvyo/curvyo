@@ -127,6 +127,7 @@ fn manifest_version(bytes: &[u8]) -> u64 {
 }
 
 /// `loro` written as a container of this build's format.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container(loro: &LoroDoc) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": CURRENT_FORMAT_VERSION,

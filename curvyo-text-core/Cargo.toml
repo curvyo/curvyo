@@ -26,6 +26,7 @@ harfrust.workspace = true
 skrifa.workspace = true
 sha2.workspace = true
 kurbo.workspace = true
+libm.workspace = true
 roxmltree.workspace = true
 thiserror.workspace = true
 unicode-segmentation.workspace = true
@@ -36,6 +37,9 @@ zip.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# Test fonts are written with document-core's `zip_entry::folder_zip`; dev only, ADR 0020 section 2 keeps
+# text-core free of a normal edge to document-core.
+curvyo-document-core = { path = "../curvyo-document-core", version = "0.1.0" }
 # The one font licence list of ADR 0099 decision 1, checked against the shipped fonts
 # (`specs/0160-embroidery` EM61); library-core depends on no workspace crate.
 curvyo-library-core = { path = "../curvyo-library-core", version = "0.1.0" }

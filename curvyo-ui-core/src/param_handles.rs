@@ -9,6 +9,7 @@
 //! inner-radius handle. They are laid out in the primitive's local frame and
 //! mapped to document space through its [`OrientedBox`], like every other
 //! handle; `specs/0021-ellipse-arcs-and-shaping/` adds its own variants here.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 pub use curvyo_document_core::Corner;
 use curvyo_document_core::{
@@ -176,9 +177,10 @@ pub(crate) fn star_inner_vertex(
     let step = std::f64::consts::TAU / f64::from(point_count.get());
     let theta = step / 2.0;
     let radius = frame.radius.as_mm() * ratio.get();
-    frame
-        .center
-        .translated(Vec2::new(radius * theta.cos(), radius * theta.sin()))
+    frame.center.translated(Vec2::new(
+        radius * libm::cos(theta),
+        radius * libm::sin(theta),
+    ))
 }
 
 /// Every parameter handle `object` draws, in document space: empty below the
@@ -537,8 +539,8 @@ mod tests {
             panic!("an inner-radius, a Rounded and a curve handle, got {handles:?}");
         };
         let theta = std::f64::consts::PI / 5.0;
-        assert!((at.x - (50.0 + 25.0 * theta.cos())).abs() < 1e-9);
-        assert!((at.y - (40.0 + 25.0 * theta.sin())).abs() < 1e-9);
+        assert!((at.x - (50.0 + 25.0 * libm::cos(theta))).abs() < 1e-9);
+        assert!((at.y - (40.0 + 25.0 * libm::sin(theta))).abs() < 1e-9);
     }
 
     #[test]

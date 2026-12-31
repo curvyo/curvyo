@@ -42,22 +42,25 @@ fn at(shape: Shape, f: f64, length: f64) -> Point {
     match shape {
         Shape::Wave => {
             let x = f * length;
-            Point::new(x, 8.0 * (x * TAU / 40.0).sin())
+            Point::new(x, 8.0 * libm::sin(x * TAU / 40.0))
         }
         // A line with a loop every 50 mm (a prolate cycloid).
         Shape::Loop => {
             let t = f * length / 50.0 * TAU;
-            Point::new(50.0 / TAU * t * 0.6 - 9.0 * t.sin(), 9.0 * t.cos())
+            Point::new(
+                50.0 / TAU * t * 0.6 - 9.0 * libm::sin(t),
+                9.0 * libm::cos(t),
+            )
         }
         Shape::Zigzag => {
             let x = f * length * 0.7;
             let phase = (x / 10.0).rem_euclid(2.0);
             Point::new(x, 10.0 * if phase < 1.0 { phase } else { 2.0 - phase })
         }
-        Shape::TesterWave => Point::new(length * f, 12.0 * (TAU * length * f / 80.0).sin()),
+        Shape::TesterWave => Point::new(length * f, 12.0 * libm::sin(TAU * length * f / 80.0)),
         Shape::TesterLoop => {
             let t = TAU * (length / 60.0) * f;
-            Point::new(length * f - 14.4 * t.sin(), -14.4 * t.cos())
+            Point::new(length * f - 14.4 * libm::sin(t), -14.4 * libm::cos(t))
         }
         Shape::TesterZigzag => {
             let x = length * f;
@@ -68,7 +71,7 @@ fn at(shape: Shape, f: f64, length: f64) -> Point {
             let turns = length / 100.0;
             let t = f * turns * TAU;
             let r = 4.0 + 12.0 * f;
-            Point::new(r * t.cos(), r * t.sin())
+            Point::new(r * libm::cos(t), r * libm::sin(t))
         }
     }
 }
@@ -83,7 +86,7 @@ fn stroke(shape: Shape, length: f64, pressure: bool) -> FittedStroke {
                 Shape::TesterWave | Shape::TesterLoop | Shape::TesterZigzag => 3.0,
                 _ => 2.0,
             };
-            let p = 0.5 + 0.4 * (std::f64::consts::TAU * cycles * f).sin();
+            let p = 0.5 + 0.4 * libm::sin(std::f64::consts::TAU * cycles * f);
             let width = if pressure { 0.2 + 1.8 * p } else { 2.0 };
             StrokeSample {
                 point: at(shape, f, length),
@@ -100,7 +103,7 @@ fn sweep(fitted: &FittedStroke, theta: f64) -> OffsetOutlines {
         Outline::new(&fitted.anchors, false),
         fitted.width,
         fitted.profile.as_ref(),
-        Angle::from_radians(theta.to_radians()),
+        Angle::from_radians(theta * (core::f64::consts::PI / 180.0)),
         Tolerance::from_mm(0.01),
     )
     .unwrap()
@@ -208,12 +211,12 @@ fn reference(fitted: &FittedStroke, theta: f64, step: f64) -> f64 {
                 w[0] * p0.y + w[1] * p1.y + w[2] * p2.y + w[3] * p3.y,
             );
             let last = dense[dense.len() - 1];
-            dense.push((p, last.1 + (p.x - last.0.x).hypot(p.y - last.0.y)));
+            dense.push((p, last.1 + libm::hypot(p.x - last.0.x, p.y - last.0.y)));
         }
     }
     let total = dense[dense.len() - 1].1;
-    let theta = theta.to_radians();
-    let axis = Vec2::new(theta.cos(), -theta.sin());
+    let theta = theta * (core::f64::consts::PI / 180.0);
+    let axis = Vec2::new(libm::cos(theta), -libm::sin(theta));
     let across = Vec2::new(-axis.y, axis.x);
     let width = fitted.width.as_mm();
     let mut placements: Vec<[Point; 4]> = Vec::new();

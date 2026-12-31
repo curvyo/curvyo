@@ -51,7 +51,10 @@ pub(super) fn nearest_on(points: &[Point], p: Point) -> (f64, f64) {
             0.0
         };
         let q = Point::new(pair[0].x + v.x * t, pair[0].y + v.y * t);
-        let d2 = q.vector_to(p).length().powi(2);
+        let d2 = {
+            let v = q.vector_to(p).length();
+            v * v
+        };
         if d2 < best {
             best = d2;
             best_arc = walked + t * length2.sqrt();

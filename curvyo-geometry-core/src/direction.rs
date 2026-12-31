@@ -1,5 +1,6 @@
 //! The unit vector of an angle in degrees, by `libm`'s `sin` and `cos`, so a direction is the
 //! same on every target (ADR 0064 §2).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::Vec2;
 
@@ -23,7 +24,7 @@ pub fn direction_of_degrees(degrees: f64) -> Vec2 {
     let quarter = quarters.into_iter().find(|(at, _)| turn == *at);
     quarter.map_or_else(
         || {
-            let radians = turn.to_radians();
+            let radians = turn * (core::f64::consts::PI / 180.0);
             Vec2::new(libm::cos(radians), libm::sin(radians))
         },
         |(_, axis)| axis,

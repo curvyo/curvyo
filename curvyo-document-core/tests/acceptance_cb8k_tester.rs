@@ -94,6 +94,7 @@ fn manifest(bytes: &[u8]) -> Value {
 }
 
 /// `bytes` with `feature` removed from the manifest: a file as a writer without the key wrote it.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn without_key(bytes: &[u8], feature: &str) -> Vec<u8> {
     let mut archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut out = ZipWriter::new(Cursor::new(Vec::new()));

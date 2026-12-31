@@ -355,7 +355,7 @@ fn the_cue_points_away_from_the_path_in_progress_at_a_close_target() {
     ));
     let (x, y) = session.pen_cue_away();
     assert!(x < 0.0 && y < 0.0, "({x}, {y})");
-    assert!((x.hypot(y) - 1.0).abs() < 1e-9);
+    assert!((libm::hypot(x, y) - 1.0).abs() < 1e-9);
     // Away from the target: no hint.
     session.pointer_hover(pt(400.0, 400.0), false, false);
     assert_eq!(session.pen_cue_away(), (0.0, 0.0));

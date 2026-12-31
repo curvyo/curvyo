@@ -308,7 +308,7 @@ fn ac7_honeycomb_cells_are_regular_hexagons() {
     let pts: Vec<Point> = cell.outlines[0].0.iter().map(|a| a.0).collect();
     let across = pts[1].x - pts[5].x;
     assert!((across - 5.5).abs() < 1e-9, "{across}");
-    let side = |a: Point, b: Point| ((a.x - b.x).powi(2) + (a.y - b.y).powi(2)).sqrt();
+    let side = |a: Point, b: Point| ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)).sqrt();
     for i in 0..6 {
         assert!((side(pts[i], pts[(i + 1) % 6]) - side(pts[0], pts[1])).abs() < 1e-9);
     }
@@ -330,9 +330,12 @@ fn ac9_leaves_do_not_overlap_and_the_seed_reshuffles_them() {
             let (ca, cb) = (centre(a), centre(b));
             let half = |p: &PatternPiece| {
                 let q = &p.outlines[0].0;
-                ((q[0].0.x - q[1].0.x).powi(2) + (q[0].0.y - q[1].0.y).powi(2)).sqrt() / 2.0
+                ((q[0].0.x - q[1].0.x) * (q[0].0.x - q[1].0.x)
+                    + (q[0].0.y - q[1].0.y) * (q[0].0.y - q[1].0.y))
+                    .sqrt()
+                    / 2.0
             };
-            let d = ((ca.x - cb.x).powi(2) + (ca.y - cb.y).powi(2)).sqrt();
+            let d = ((ca.x - cb.x) * (ca.x - cb.x) + (ca.y - cb.y) * (ca.y - cb.y)).sqrt();
             assert!(d >= half(a) + half(b), "leaves overlap at {ca:?} {cb:?}");
         }
     }

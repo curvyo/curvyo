@@ -2,6 +2,7 @@
 //! (`specs/0021-ellipse-arcs-and-shaping/` criteria 2, 3, 5, 7, 23, 31, 38, 41, 44 and 64):
 //! a pointer turned into an angle or a curve, and a value applied to a shape, the one rule
 //! the drag, the entry chip and the bar share through [`crate::apply_param`].
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Angle, ArcKind, Curve, EllipseArc, Point, Shape, curve_from_position, curve_limit, curve_max,
@@ -75,7 +76,7 @@ pub fn arc_angle_from_pointer(shape: &Shape, local: Point, ctrl: bool) -> Option
     if !(u.is_finite() && v.is_finite()) || (u == 0.0 && v == 0.0) {
         return None;
     }
-    let raw = Angle::from_radians(v.atan2(u));
+    let raw = Angle::from_radians(libm::atan2(v, u));
     Some(if ctrl { snap_angle(raw) } else { raw })
 }
 
@@ -232,7 +233,7 @@ mod tests {
     }
 
     fn deg(value: f64) -> Angle {
-        Angle::from_radians(value.to_radians())
+        Angle::from_radians(value * (core::f64::consts::PI / 180.0))
     }
 
     fn arc_of(shape: &Shape) -> Option<EllipseArc> {
@@ -243,20 +244,26 @@ mod tests {
     }
 
     fn degrees(angle: Angle) -> f64 {
-        angle.as_radians().to_degrees()
+        angle.as_radians() * (180.0 / core::f64::consts::PI)
     }
 
     /// Criterion 2: the parametric angle of the pointer, inside or outside the ellipse.
     #[test]
     fn the_angle_follows_the_pointer_in_the_ellipse_frame() {
         let shape = ellipse(None, 1.0);
-        let t = 30_f64.to_radians();
+        let t = 30_f64 * (core::f64::consts::PI / 180.0);
         for scale in [0.5, 1.0, 3.0] {
-            let at = Point::new(10.0 + 30.0 * t.cos() * scale, 20.0 + 10.0 * t.sin() * scale);
+            let at = Point::new(
+                10.0 + 30.0 * libm::cos(t) * scale,
+                20.0 + 10.0 * libm::sin(t) * scale,
+            );
             let angle = arc_angle_from_pointer(&shape, at, false).unwrap();
             assert!((degrees(angle) - 30.0).abs() < 1e-9);
         }
-        let near = Point::new(10.0 + 30.0 * 0.26_f64.cos(), 20.0 + 10.0 * 0.26_f64.sin());
+        let near = Point::new(
+            10.0 + 30.0 * libm::cos(0.26_f64),
+            20.0 + 10.0 * libm::sin(0.26_f64),
+        );
         let snapped = arc_angle_from_pointer(&shape, near, true).unwrap();
         assert!((degrees(snapped) - 15.0).abs() < 1e-9, "Ctrl snaps to 15°");
         assert!(arc_angle_from_pointer(&shape, Point::new(10.0, 20.0), false).is_none());

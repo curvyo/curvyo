@@ -1,6 +1,7 @@
 //! Junctions and tips (ADR 0063 amendment 2026-11-20, CENTRE-THROUGH A): a sharp crest is one
 //! path through its tip, a fin continues the arm it lines up with, and a branch's butt end
 //! stays inside the path it joins.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::fmt::Write as _;
 
@@ -17,7 +18,7 @@ fn corner(x: f64, y: f64) -> OutlineTriple {
 /// A Λ of two straight strokes `w` wide and 20 mm long meeting at a sharp tip at the origin,
 /// the apex angle `2 beta` degrees, cut square at the feet.
 fn crest(beta_degrees: f64, w: f64) -> Vec<OutlineTriple> {
-    let (s, c) = beta_degrees.to_radians().sin_cos();
+    let (s, c) = libm::sincos(beta_degrees * (core::f64::consts::PI / 180.0));
     let length = 20.0;
     let left = (-length * s, length * c);
     let right = (length * s, length * c);
@@ -47,7 +48,7 @@ pub(super) fn union(parts: &[Vec<OutlineTriple>]) -> Vec<Vec<OutlineTriple>> {
 /// A rectangle `w` wide along the segment from `a` to `b`.
 pub(super) fn bar(a: (f64, f64), b: (f64, f64), w: f64) -> Vec<OutlineTriple> {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-    let l = dx.hypot(dy);
+    let l = libm::hypot(dx, dy);
     let (nx, ny) = (-dy / l * w / 2.0, dx / l * w / 2.0);
     vec![
         corner(a.0 + nx, a.1 + ny),
@@ -143,7 +144,7 @@ fn a_sharp_crest_is_one_path_through_its_tip() {
 #[test]
 fn an_oblique_branch_ends_inside_its_trunk() {
     for degrees in [35.0_f64, 45.0, 60.0, 75.0, 90.0] {
-        let (s, c) = degrees.to_radians().sin_cos();
+        let (s, c) = libm::sincos(degrees * (core::f64::consts::PI / 180.0));
         let subject = union(&[
             bar((-20.0, 0.0), (20.0, 0.0), 2.0),
             bar((0.0, 0.0), (15.0 * c, 15.0 * s), 2.0),

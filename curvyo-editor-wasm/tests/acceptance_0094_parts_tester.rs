@@ -678,7 +678,7 @@ fn busy(n: u32) -> Vec<u8> {
         for x in 0..n {
             let (u, v) = ((f64::from(x) + 0.5) * mm, (f64::from(y) + 0.5) * mm);
             let (cx, cy) = ((u / 8.0).floor() * 8.0 + 4.0, (v / 8.0).floor() * 8.0 + 4.0);
-            let disc = (u - cx).hypot(v - cy) <= 1.5;
+            let disc = libm::hypot(u - cx, v - cy) <= 1.5;
             let line = (v - 70.3).abs() <= 0.2 || (u - 33.3).abs() <= 0.2;
             if disc || line {
                 let i = ((y * n + x) * 4) as usize;
@@ -770,7 +770,7 @@ fn a_cut_out_multicolour_part_with_colours_auto_traces_as_the_whole_picture() {
     for y in 0..n {
         for x in 0..n {
             let (u, v) = ((f64::from(x) + 0.5) / 3.0, (f64::from(y) + 0.5) / 3.0);
-            let c = if (u - 32.0).hypot(v - 32.0) <= 8.0 {
+            let c = if libm::hypot(u - 32.0, v - 32.0) <= 8.0 {
                 [200, 30, 30]
             } else if (42.0..56.0).contains(&u) && (40.0..56.0).contains(&v) {
                 [30, 60, 200]
@@ -820,7 +820,7 @@ fn big() -> Vec<u8> {
                 (x / 100.0).floor() * 100.0 + 50.0,
                 (y / 100.0).floor() * 100.0 + 50.0,
             );
-            let v = if (x - cx).hypot(y - cy) <= 35.0 {
+            let v = if libm::hypot(x - cx, y - cy) <= 35.0 {
                 0
             } else {
                 255

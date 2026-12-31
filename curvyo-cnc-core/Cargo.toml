@@ -12,8 +12,18 @@ autotests = false
 name = "all"
 path = "tests/all.rs"
 
+# The G-code of a Bore compared in the wasm build too, in Node by `wasm-bindgen-test-runner`
+# (`tests/chords_golden.rs`, `tests/fixtures` embedded with `include_str!`).
+[[test]]
+name = "chords_golden"
+path = "tests/chords_golden.rs"
+
 [lints]
 workspace = true
+
+# The version `curvyo-geometry-core` already uses; MIT OR Apache-2.0.
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
 
 [target.'cfg(unix)'.dev-dependencies]
 # Thread CPU time for the canonical-text budget (S1-C19), as in `curvyo-document-core`.

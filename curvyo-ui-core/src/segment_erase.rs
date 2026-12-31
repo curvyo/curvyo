@@ -2,6 +2,7 @@
 //! (`specs/0158-pen-display` slice 3 criteria 26 to 31; ADR 0095 amendment S8): the path is cut at
 //! its crossings with the other visible contours and itself, and every stretch between two cuts
 //! that the eraser touched goes.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{NewAnchor, NodeId, ObjectSnapshot, Point};
 use curvyo_geometry_core::{CutParameter, Outline, OutlineTriple, cut_parameters_of};
@@ -145,7 +146,7 @@ fn flattened(anchors: &[NewAnchor], closed: bool) -> Vec<(f64, Point, f64)> {
 }
 
 fn dist(a: Point, b: Point) -> f64 {
-    (a.x - b.x).hypot(a.y - b.y)
+    libm::hypot(a.x - b.x, a.y - b.y)
 }
 
 /// The point at `t` of the segment with control points `c`; a segment with both handles zero is a

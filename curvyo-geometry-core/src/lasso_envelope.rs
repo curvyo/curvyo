@@ -8,6 +8,7 @@
 //! shape are the envelope. The rings come back in the kernel's canonical order, so the result
 //! does not depend on which vertex the line started at, and a point test is integer-only, so
 //! native and wasm builds agree on every answer.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::Point;
 use i_overlay::core::fill_rule::FillRule;
@@ -188,7 +189,7 @@ mod tests {
         (0..steps)
             .map(|i| {
                 let a = turns * std::f64::consts::TAU * i as f64 / steps as f64;
-                pt(cx + r * a.cos(), cy + r * a.sin())
+                pt(cx + r * libm::cos(a), cy + r * libm::sin(a))
             })
             .collect()
     }
@@ -200,7 +201,7 @@ mod tests {
                 let t = i as f64 / steps as f64;
                 let a = 3.0 * std::f64::consts::TAU * t;
                 let r = 10.0 + 30.0 * t;
-                pt(r * a.cos(), r * a.sin())
+                pt(r * libm::cos(a), r * libm::sin(a))
             })
             .collect()
     }

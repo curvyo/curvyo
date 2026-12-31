@@ -286,7 +286,7 @@ fn a_click_inside_a_loop_of_a_filled_shape_selects_it() {
             let p = Point::new(40.0 + f64::from(ix), 20.0 + f64::from(iy));
             let far = outline_points
                 .iter()
-                .all(|q| (q.x - p.x).hypot(q.y - p.y) > 2.0);
+                .all(|q| libm::hypot(q.x - p.x, q.y - p.y) > 2.0);
             if far && kurbo::Shape::winding(&path, kurbo::Point::new(p.x, p.y)) != 0 {
                 inside = Some(p);
                 break 'grid;

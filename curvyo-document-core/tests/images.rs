@@ -207,6 +207,7 @@ fn ac38_an_image_is_an_original_of_a_linked_clone() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn ac44_a_missing_asset_opens_and_keeps_the_frame() {
     let document = Document::new(1);
     document.add_images(&[image(PNG, 0.0)]).unwrap();

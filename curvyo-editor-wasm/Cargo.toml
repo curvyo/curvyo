@@ -16,6 +16,11 @@ path = "tests/all.rs"
 name = "budget"
 path = "tests/budget.rs"
 
+# The SVG export's bytes, also compared in the wasm build, in Node (`specs/s3ax` criteria 8 and 9).
+[[test]]
+name = "svg_export_wasm_golden"
+path = "tests/svg_export_wasm_golden.rs"
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 
@@ -66,6 +71,7 @@ curvyo-crypto-core = { path = "../curvyo-crypto-core", version = "0.1.0" }
 zeroize = { version = "1", default-features = false }
 curvyo-sync-core = { path = "../curvyo-sync-core", version = "0.1.0" }
 kurbo.workspace = true
+libm.workspace = true
 # The History tab's rows cross the wasm boundary as one JSON text (ADR 0001 §5: strings and scalars).
 serde_json.workspace = true
 serde.workspace = true
@@ -84,9 +90,6 @@ zip.workspace = true
 # (`specs/0025-raster-trace` criterion 58); the workspace's own decoder crate, no new package.
 image.workspace = true
 
-# `tests/svg_export_property.rs` runs criterion 151's property test of the SVG export over random
-# documents (`specs/0024-svg-import-export`); the workspace's own property-test crate.
-proptest.workspace = true
 
 # `src/gpu_shader.rs` validates the WGSL and translates it to GLSL ES 3.00 on the host, so a shader
 # error fails `cargo test` instead of the browser; the same `naga` `wgpu` already compiles in.
@@ -96,6 +99,10 @@ naga = { version = "30", default-features = false, features = ["wgsl-in", "glsl-
 # (`specs/0125-send-to-machine` S17); internal path crates and `tempfile`, native tests only, no
 # edge in the production or wasm build.
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+# `tests/svg_export_property.rs` runs criterion 151's property test of the SVG export over random
+# documents (`specs/0024-svg-import-export`); the workspace's own property-test crate. Not built
+# for wasm32 (it needs OS facilities there; the wasm build runs `svg_export_wasm_golden` only).
+proptest.workspace = true
 curvyo-connector-io = { path = "../curvyo-connector-io", version = "0.1.0" }
 tempfile = "3"
 
@@ -104,6 +111,12 @@ tempfile = "3"
 # load of `specs/0046-document-shapes`).
 [target.'cfg(unix)'.dev-dependencies]
 rustix = { version = "1.1", features = ["time"] }
+
+# `tests/svg_export_wasm_golden.rs` compares the SVG export's bytes in the wasm build too, in Node,
+# by `wasm-bindgen-test-runner` (`specs/s3ax` criteria 8 and 9). The version `curvyo-ui-core` uses;
+# MIT OR Apache-2.0.
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
 
 # `session.rs` (this crate's actual orchestration logic) is plain Rust,
 # host-independent and tested by ordinary `cargo test`. Everything below

@@ -98,7 +98,7 @@ fn circle(d: f64, n: usize) -> Vec<Point> {
     (0..=n)
         .map(|k| {
             let t = std::f64::consts::TAU * k as f64 / n as f64;
-            Point::new(d / 2.0 * t.cos(), d / 2.0 * t.sin())
+            Point::new(d / 2.0 * libm::cos(t), d / 2.0 * libm::sin(t))
         })
         .collect()
 }

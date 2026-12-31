@@ -347,6 +347,7 @@ fn a_placement_is_deleted_alone_in_one_step() {
 // ---- criterion 12: format -----------------------------------------------------------------
 
 /// `loro` as a container of this build's format.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn repack(loro: &LoroDoc) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": CURRENT_FORMAT_VERSION,

@@ -56,7 +56,7 @@ fn assert_safe_before_every_hole(ops: &[JobOperation], name: &str) {
     let moves = &job.moves;
     let same_xy = |a: usize, b: usize| {
         let (p, q) = (moves[a].to, moves[b].to);
-        (p.x() - q.x()).hypot(p.y() - q.y()) < 1e-6
+        libm::hypot(p.x() - q.x(), p.y() - q.y()) < 1e-6
     };
     let mut holes = 0;
     for k in 1..moves.len() {

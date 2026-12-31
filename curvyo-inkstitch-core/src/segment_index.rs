@@ -209,7 +209,7 @@ impl SegmentIndex {
         let gap = |(blo, bhi): (Point, Point)| {
             let dx = (blo.x - hi.x).max(lo.x - bhi.x).max(0.0);
             let dy = (blo.y - hi.y).max(lo.y - bhi.y).max(0.0);
-            dx.hypot(dy)
+            libm::hypot(dx, dy)
         };
         let mut order: Vec<(f64, usize)> = self
             .lines

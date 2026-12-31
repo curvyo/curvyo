@@ -96,7 +96,7 @@ fn gamma_for(m: i64, b_pct: i64, w_pct: i64, t_pct: i64) -> i64 {
     }
     let mp = x as f64 / 255.0;
     let t = t_pct as f64 / 100.0;
-    let g = (mp.ln() / t.ln() * 100.0).round() as i64;
+    let g = (libm::log(mp) / libm::log(t) * 100.0).round() as i64;
     g.clamp(10, 400)
 }
 

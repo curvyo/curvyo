@@ -74,7 +74,7 @@ fn ref_draws(seed: u32, row: u32, column: u32) -> [f64; 8] {
 }
 
 fn deg(d: f64) -> Angle {
-    Angle::from_radians(d.to_radians())
+    Angle::from_radians(d * (core::f64::consts::PI / 180.0))
 }
 
 fn bx() -> CellBox {
@@ -145,12 +145,12 @@ fn assert_lin(a: Affine, want: [f64; 4], what: &str) {
 
 /// A rotation counterclockwise on screen (y down) by `t` radians, as (a, b, c, d).
 fn screen_ccw(t: f64) -> [f64; 4] {
-    [t.cos(), -t.sin(), t.sin(), t.cos()]
+    [libm::cos(t), -libm::sin(t), libm::sin(t), libm::cos(t)]
 }
 
 /// The screen-counterclockwise angle of the linear part (the image of the x axis).
 fn angle_of(a: Affine) -> f64 {
-    (-a.b).atan2(a.a)
+    libm::atan2(-a.b, a.a)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -455,7 +455,7 @@ fn c11_circle_defaults_and_the_source_is_the_instance_at_the_start_angle() {
     // Default centre: box centre (20,25) shifted left by 20 = (0, 25).
     for k in 0..12 {
         let p = centre_of(&cell(&cells, 0, k));
-        let d = ((p.x - 0.0).powi(2) + (p.y - 25.0).powi(2)).sqrt();
+        let d = ((p.x - 0.0) * (p.x - 0.0) + (p.y - 25.0) * (p.y - 25.0)).sqrt();
         assert!(close(d, 20.0, 1e-9), "on the circle: {k}");
     }
 }
@@ -550,8 +550,13 @@ fn c12_count_one_places_one_instance_at_the_start_for_any_sweep() {
         let cells = tiling_layout(bx(), &r);
         assert_eq!(cells.len(), 1);
         let p = centre_of(&cells[0]);
-        let t = 30_f64.to_radians();
-        assert_point(p, 10.0 + 10.0 * t.cos(), 25.0 - 10.0 * t.sin(), "count 1");
+        let t = 30_f64 * (core::f64::consts::PI / 180.0);
+        assert_point(
+            p,
+            10.0 + 10.0 * libm::cos(t),
+            25.0 - 10.0 * libm::sin(t),
+            "count 1",
+        );
         assert!(p.x.is_finite() && p.y.is_finite());
     }
 }
@@ -572,7 +577,12 @@ fn c13_face_centre_rotates_each_instance_by_its_angle_and_off_only_moves() {
         assert_lin(c.affine, screen_ccw(t), "face centre on");
         // Rotated about its own box centre: the centre lands on the circle point.
         let p = centre_of(&c);
-        assert_point(p, 20.0 * t.cos(), 25.0 - 20.0 * t.sin(), "about own centre");
+        assert_point(
+            p,
+            20.0 * libm::cos(t),
+            25.0 - 20.0 * libm::sin(t),
+            "about own centre",
+        );
     }
 }
 
@@ -684,7 +694,7 @@ fn c16_c21_random_values_follow_the_pinned_draw_order() {
             let pm = |range: f64, u: f64| range * 2.0f64.mul_add(u, -1.0);
             assert!(close(
                 v.rotation.as_radians(),
-                pm(20_f64.to_radians(), u[0]),
+                pm(20_f64 * (core::f64::consts::PI / 180.0), u[0]),
                 1e-12
             ));
             assert!(
@@ -699,7 +709,11 @@ fn c16_c21_random_values_follow_the_pinned_draw_order() {
             assert!(close(v.offset.y, pm(2.0, u[4]), 1e-12), "offset y");
             assert!(close(v.opacity.get(), pm(25.0, u[5]), 1e-12), "opacity");
             assert!(
-                close(v.hue.as_radians(), pm(90_f64.to_radians(), u[6]), 1e-12),
+                close(
+                    v.hue.as_radians(),
+                    pm(90_f64 * (core::f64::consts::PI / 180.0), u[6]),
+                    1e-12
+                ),
                 "hue"
             );
         }
@@ -723,7 +737,7 @@ fn c16_stepped_variance_is_row_times_s_plus_column_times_t_and_draws_nothing() {
     assert_eq!(a, b, "stepped variance does not depend on the seed");
     for c in &a {
         let (i, j) = (f64::from(c.key.row), f64::from(c.key.column));
-        let rot = (i * 10.0 - j * 3.0).to_radians();
+        let rot = (i * 10.0 - j * 3.0) * (core::f64::consts::PI / 180.0);
         let k = 1.0 + j * 10.0 / 100.0;
         let want = screen_ccw(rot).map(|x| x * k);
         assert_lin(c.affine, want, "rotation and scale");
@@ -734,7 +748,11 @@ fn c16_stepped_variance_is_row_times_s_plus_column_times_t_and_draws_nothing() {
             "offset",
         );
         assert!(close(c.opacity.get(), -20.0 * i, 1e-12));
-        assert!(close(c.hue.as_radians(), (15.0 * j).to_radians(), 1e-12));
+        assert!(close(
+            c.hue.as_radians(),
+            (15.0 * j) * (core::f64::consts::PI / 180.0),
+            1e-12
+        ));
     }
 }
 
@@ -749,7 +767,11 @@ fn c16_mixed_random_and_stepped_add_up() {
         let want = f64::from(c.key.row).mul_add(10.0, f64::from(c.key.column))
             + 5.0 * 2.0f64.mul_add(u[0], -1.0);
         let v = cell_variance(&r.variance, r.seed, c.key);
-        assert!(close(v.rotation.as_radians(), want.to_radians(), 1e-12));
+        assert!(close(
+            v.rotation.as_radians(),
+            want * (core::f64::consts::PI / 180.0),
+            1e-12
+        ));
     }
 }
 
@@ -838,7 +860,7 @@ fn c19_seed_extremes_work_and_different_seeds_differ() {
     let v = cell_variance(&r.variance, u32::MAX, CellKey { row: 3, column: 3 });
     assert!(close(
         v.rotation.as_radians(),
-        20_f64.to_radians() * 2.0f64.mul_add(u[0], -1.0),
+        (20_f64 * (core::f64::consts::PI / 180.0)) * 2.0f64.mul_add(u[0], -1.0),
         1e-12
     ));
     r.seed = 0;
@@ -920,14 +942,14 @@ fn c15_circle_per_step_adds_per_instance_index() {
         let k = f64::from(c.key.column);
         assert_lin(
             c.affine,
-            screen_ccw((7.0 * k).to_radians()),
+            screen_ccw((7.0 * k) * (core::f64::consts::PI / 180.0)),
             "per step rotation",
         );
         let t = k * TAU / 6.0;
         assert_point(
             centre_of(&c),
-            20.0 * t.cos() + k,
-            25.0 - 20.0 * t.sin(),
+            20.0 * libm::cos(t) + k,
+            25.0 - 20.0 * libm::sin(t),
             "per step offset",
         );
     }

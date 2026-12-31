@@ -8,6 +8,7 @@
 //! `crate::workspace_list_summary`. The shown names and the paths are derived on read
 //! (`crate::workspace_list_view`); nothing derived is written back.
 
+use crate::plain_map::plain_map;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -406,7 +407,7 @@ impl WorkspaceList {
         let mut mark = std::collections::HashMap::new();
         mark.insert(KEY_BY.to_owned(), LoroValue::from(by));
         mark.insert(KEY_AT.to_owned(), LoroValue::from(at));
-        write(&meta, KEY_DELETED, LoroValue::from(mark))?;
+        write(&meta, KEY_DELETED, plain_map(mark))?;
         self.doc.commit();
         Ok(())
     }

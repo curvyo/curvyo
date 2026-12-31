@@ -3,6 +3,7 @@
 //! resize/rotate/skew result and the skew guide. Split out of `select_tool.rs`
 //! (`docs/technical-debt.md`); a child module, so it reads `SelectTool`'s
 //! private drag state.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::collections::{HashMap, HashSet};
 
@@ -313,7 +314,7 @@ impl SelectTool {
             return None;
         };
         let frame = skew_frame(start_box, side, shift);
-        let (sin, cos) = start_box.angle.as_radians().sin_cos();
+        let (sin, cos) = libm::sincos(start_box.angle.as_radians());
         // The fixed line runs along `u` for an x skew, along `v` otherwise.
         let (direction, length) = if frame.along_u {
             (Vec2::new(cos, sin), start_box.width())

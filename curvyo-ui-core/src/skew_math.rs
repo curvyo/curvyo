@@ -3,6 +3,7 @@
 //! 47): the fixed line and lever of a skew, the angle a drag resolves to and
 //! the shear factor. Split out of [`crate::transform_math`], which keeps the
 //! resize and rotate arithmetic.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, Point};
 
@@ -86,7 +87,7 @@ pub fn skew_angle(
     if frame.lever.abs() < MIN_SKEW_LEVER_MM || !displacement.is_finite() {
         return Angle::from_radians(0.0);
     }
-    let raw = Angle::from_radians((displacement / frame.lever.abs()).atan());
+    let raw = Angle::from_radians(libm::atan(displacement / frame.lever.abs()));
     if ctrl { snap_skew_angle(raw) } else { raw }
 }
 
@@ -98,7 +99,7 @@ pub fn skew_factor(frame: &SkewFrame, angle: Angle) -> f64 {
     if frame.lever.abs() < MIN_SKEW_LEVER_MM {
         return 0.0;
     }
-    angle.as_radians().tan() * frame.lever.signum()
+    libm::tan(angle.as_radians()) * frame.lever.signum()
 }
 
 #[cfg(test)]
@@ -122,7 +123,7 @@ mod tests {
         let down = Point::new(5.0, 0.0);
         let angle = skew_angle(&box_, Side::Top, down, Point::new(25.0, 3.0), false, false);
         assert!(
-            (angle.as_radians() - 1.0_f64.atan()).abs() < 1e-12,
+            (angle.as_radians() - libm::atan(1.0_f64)).abs() < 1e-12,
             "d = 20, h = 20"
         );
         let far = skew_angle(&box_, Side::Top, down, Point::new(1e9, 0.0), false, false);
@@ -136,7 +137,7 @@ mod tests {
             false,
         );
         assert!(
-            (left.as_radians() - (5.0_f64 / 10.0).atan()).abs() < 1e-12,
+            (left.as_radians() - libm::atan(5.0_f64 / 10.0)).abs() < 1e-12,
             "y skew: d = 5, h = 10"
         );
     }
@@ -148,7 +149,7 @@ mod tests {
         let down = Point::new(5.0, 0.0);
         let angle = skew_angle(&box_, Side::Top, down, Point::new(15.0, 0.0), true, false);
         assert!(
-            (angle.as_radians() - 1.0_f64.atan()).abs() < 1e-12,
+            (angle.as_radians() - libm::atan(1.0_f64)).abs() < 1e-12,
             "d = 10, h = 10"
         );
     }
@@ -162,29 +163,38 @@ mod tests {
             &box_,
             Side::Bottom,
             Point::new(5.0, 20.0),
-            Point::new(5.0 + 20.0 * 19.0_f64.to_radians().tan(), 20.0),
+            Point::new(
+                5.0 + 20.0 * libm::tan(19.0_f64 * (core::f64::consts::PI / 180.0)),
+                20.0,
+            ),
             false,
             true,
         );
-        assert!((snapped.as_radians().to_degrees() - 22.5).abs() < 1e-9);
+        assert!((snapped.as_radians() * (180.0 / core::f64::consts::PI) - 22.5).abs() < 1e-9);
         let capped = skew_angle(
             &box_,
             Side::Top,
             down,
-            Point::new(5.0 + 20.0 * 85.0_f64.to_radians().tan(), 0.0),
+            Point::new(
+                5.0 + 20.0 * libm::tan(85.0_f64 * (core::f64::consts::PI / 180.0)),
+                0.0,
+            ),
             false,
             true,
         );
-        assert!((capped.as_radians().to_degrees() - 75.0).abs() < 1e-9);
+        assert!((capped.as_radians() * (180.0 / core::f64::consts::PI) - 75.0).abs() < 1e-9);
         let negative = skew_angle(
             &box_,
             Side::Top,
             down,
-            Point::new(5.0 - 20.0 * 85.0_f64.to_radians().tan(), 0.0),
+            Point::new(
+                5.0 - 20.0 * libm::tan(85.0_f64 * (core::f64::consts::PI / 180.0)),
+                0.0,
+            ),
             false,
             true,
         );
-        assert!((negative.as_radians().to_degrees() + 75.0).abs() < 1e-9);
+        assert!((negative.as_radians() * (180.0 / core::f64::consts::PI) + 75.0).abs() < 1e-9);
     }
 
     /// The factor moves the grabbed side by `d` and leaves the fixed line:
@@ -199,8 +209,8 @@ mod tests {
         // x' = x + k (y - y0): top (y = 0) from fixed y0 = 20.
         let top_shift = skew_factor(&top, alpha) * (0.0 - 20.0);
         let bottom_shift = skew_factor(&bottom, alpha) * (20.0 - 0.0);
-        assert!((top_shift - 20.0 * 0.5_f64.tan()).abs() < 1e-12);
-        assert!((bottom_shift - 20.0 * 0.5_f64.tan()).abs() < 1e-12);
+        assert!((top_shift - 20.0 * libm::tan(0.5_f64)).abs() < 1e-12);
+        assert!((bottom_shift - 20.0 * libm::tan(0.5_f64)).abs() < 1e-12);
         assert_eq!(skew_factor(&top, Angle::from_radians(0.0)), 0.0);
     }
 

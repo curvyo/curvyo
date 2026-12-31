@@ -1,6 +1,7 @@
 //! The canvas marks of a selected linked clone and of what it follows (`specs/0049-linked-clone`
 //! criteria 57 to 62, `adrs.md` decision 12): which objects are traced in which role and form,
 //! where their tags go, and the edge chips of marked objects off screen. View state, pure.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::collections::{HashMap, HashSet};
 
@@ -519,7 +520,7 @@ fn edge_chip(role: MarkRole, min: (f64, f64), max: (f64, f64), viewport: (f64, f
             "Original"
         },
         at,
-        toward: (centre.1 - middle.1).atan2(centre.0 - middle.0),
+        toward: libm::atan2(centre.1 - middle.1, centre.0 - middle.0),
     }
 }
 
