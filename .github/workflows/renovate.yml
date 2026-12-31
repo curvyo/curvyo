@@ -1,13 +1,28 @@
 name: renovate
 on:
   schedule:
-    # Every hour: a run rebases a pull request that is behind `main`, a later run merges it once
-    # its checks are green. With one run a day `main` had moved again before the merge.
+    # A fallback only: GitHub starts this hourly schedule every five to nine hours in practice.
     - cron: "40 * * * *"
+  # The real clock. A run merges one green pull request, then rebases the others that are now
+  # behind `main`; their CI ends, which starts the next run, which merges the next one.
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: ["renovate/**"]
   workflow_dispatch:
+
+# One run at a time: two runs would rebase and merge over each other.
+concurrency:
+  group: renovate
+  cancel-in-progress: false
 
 jobs:
   renovate:
+    # A red CI run has nothing to merge; a fork's branch of that name is not Renovate's.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
