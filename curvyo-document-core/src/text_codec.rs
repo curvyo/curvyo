@@ -32,6 +32,7 @@
 //!
 //! No measured layout is stored: no advances, line positions or outlines.
 
+use crate::plain_map::plain_map;
 use std::collections::HashMap;
 
 use loro::{LoroMap, LoroText, LoroValue, ValueOrContainer};
@@ -179,7 +180,7 @@ pub(crate) fn write_layout(meta: &LoroMap, layout: &TextLayoutValues) -> bool {
     if differs(stored.rotation.as_radians(), layout.rotation.as_radians()) {
         put(
             KEY_ROTATION,
-            factor(layout.rotation.as_radians().to_degrees()),
+            factor(layout.rotation.as_radians() * (180.0 / core::f64::consts::PI)),
         );
     }
     wrote
@@ -216,7 +217,9 @@ pub(crate) fn read_layout(meta: &LoroMap) -> TextLayoutValues {
         letter_spacing: number(KEY_LETTER_SPACE).unwrap_or(0.0),
         word_spacing: number(KEY_WORD_SPACE).unwrap_or(0.0),
         line_spacing: number(KEY_LINE_SPACE),
-        rotation: Angle::from_radians(number(KEY_ROTATION).unwrap_or(0.0).to_radians()),
+        rotation: Angle::from_radians(
+            number(KEY_ROTATION).unwrap_or(0.0) * (core::f64::consts::PI / 180.0),
+        ),
         writing_mode,
         orientation,
         taper: number(KEY_TAPER).unwrap_or(0.0),
@@ -276,7 +279,7 @@ pub(crate) fn write_font(meta: &LoroMap, font: &FontRef) {
     }
     // invariant: inserting a plain value under a known key on an attached map cannot fail.
     #[allow(clippy::unwrap_used)]
-    meta.insert(KEY_FONT, LoroValue::from(value)).unwrap();
+    meta.insert(KEY_FONT, plain_map(value)).unwrap();
 }
 
 /// Writes the size register.
@@ -553,7 +556,7 @@ mod tests {
             letter_spacing: 0.15,
             word_spacing: -0.2,
             line_spacing: Some(1.5),
-            rotation: Angle::from_radians(12.5_f64.to_radians()),
+            rotation: Angle::from_radians(12.5_f64 * (core::f64::consts::PI / 180.0)),
             writing_mode: TextWritingMode::VerticalRl,
             orientation: TextGlyphOrientation::Upright,
             taper: -0.25,
@@ -604,7 +607,7 @@ mod tests {
         assert!(read.letter_spacing.abs() < 1e-12);
         assert!((read.word_spacing - 5.0).abs() < 1e-12);
         assert_eq!(read.line_spacing, Some(0.0));
-        assert!((read.rotation.as_radians().to_degrees() + 90.0).abs() < 1e-9);
+        assert!((read.rotation.as_radians() * (180.0 / core::f64::consts::PI) + 90.0).abs() < 1e-9);
         assert!(validate_text_node(&meta));
     }
 }

@@ -1,6 +1,7 @@
 // Run with `npm test`. The decoder and the field words of `src/lib/generatedView.ts` against
 // `specs/0141-parametric-generators` (criteria 1 to 3, UX notes §3 and §4).
 
+import "./support/wasm.ts"; // the log curves live in Rust (src/lib/sliderCurve.ts)
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

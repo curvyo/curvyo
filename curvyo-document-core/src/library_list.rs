@@ -10,11 +10,12 @@
 //! hides only itself; fields a reader does not know are ignored. The record texts themselves are
 //! never gated here: the envelope rules of ADR 0055 §7 apply on apply, on every device.
 
+use crate::plain_map::plain_map;
 use std::collections::HashMap;
 
 use loro::{
     ContainerID, ContainerType, ExportMode, Frontiers, JsonMapOp, JsonOpContent, LoroDoc, LoroMap,
-    LoroMapValue, LoroValue, ValueOrContainer, VersionVector,
+    LoroValue, ValueOrContainer, VersionVector,
 };
 
 use crate::document::DocumentVersion;
@@ -411,7 +412,7 @@ impl LibraryList {
     ) -> Result<(), LibraryListError> {
         self.doc
             .get_map(map)
-            .insert(key, LoroValue::Map(LoroMapValue::from(value)))
+            .insert(key, plain_map(value))
             .map_err(|_| LibraryListError::Encode)?;
         self.doc.commit();
         Ok(())

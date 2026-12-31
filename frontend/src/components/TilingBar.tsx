@@ -172,6 +172,7 @@ function CircleGlyph() {
     <svg viewBox="0 0 16 16" width={16} height={16} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.5}>
       {[0, 1, 2, 3, 4, 5].map((i) => {
         const angle = (i * Math.PI) / 3;
+        // oxlint-disable-next-line no-restricted-properties -- a glyph drawn at three decimals, nothing is stored
         return <rect key={i} x={8 + 5.5 * Math.cos(angle) - 1.5} y={8 - 5.5 * Math.sin(angle) - 1.5} width={3} height={3} />;
       })}
     </svg>

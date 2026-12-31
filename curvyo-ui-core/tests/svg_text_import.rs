@@ -128,7 +128,7 @@ fn ac84_the_uniform_part_goes_into_size() {
     let (plain, _) = size("translate(0 0)");
     let (turned, m) = size("rotate(30)");
     assert!((plain - turned).abs() < 1e-9);
-    assert!((m[1].atan2(m[0]).to_degrees() - 30.0).abs() < 1e-9);
+    assert!((libm::atan2(m[1], m[0]) * (180.0 / core::f64::consts::PI) - 30.0).abs() < 1e-9);
     let (stretched, m) = size("scale(2 1)");
     let (root2, _) = size("scale(1.41421356237)");
     assert!((stretched - root2).abs() < 1e-6);

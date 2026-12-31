@@ -55,16 +55,20 @@ serde_path_to_error = "0.1"
 # maker's formats file (`document-formats.toml`, specs/0045-document-formats-library) is read and
 # written, which needs `display` (the `toml_writer` crate, pure Rust, builds for wasm32).
 toml = { version = "1.1", default-features = false, features = ["std", "parse", "display", "serde"] }
-zip = { version = "9", default-features = false, features = ["deflate"] }
+# The backend is named (ADR vtqk decision 15 (c)): flate2 on zlib-rs, as `deflate` selects, without zopfli
+# (only levels above 9 use it). Every archive entry is started in `curvyo_document_core::zip_entry`.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # The gzip layer of the library's keyword file (ADR 0087 decision 7): the zlib-rs backend `zip`
 # already selects, so no crate is added to the build.
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 # Pinned exactly: undo of Delete revives a node through an injected tree move that the handler API
 # forbids (ADR 0014 §11). `loro` and the `loro-*` crates under it move together, only with
 # `tests/loro_revival_canary.rs` green: the exact pin names `loro` only, `Cargo.lock` holds the rest
-# (specs/tqjr-loro-1-21/adrs.md L1).
+# (specs/tqjr-loro-1-21/adrs.md L1). The crates come from the curvyo/loro fork, see `[patch.crates-io]` below.
 loro = { version = "=1.21.4", default-features = false }
-kurbo = { version = "0.13", default-features = false, features = ["std"] }
+# Pinned exactly (ADR vtqk decision 4, amendment 3): the version the curvyo/kurbo fork is cut from, see
+# `[patch.crates-io]` below. A bump is a new fork tag that reruns `curvyo-geometry-core/tests/kurbo_bits_golden.rs`.
+kurbo = { version = "=0.13.1", default-features = false, features = ["std"] }
 lyon = "1"
 # Pinned exactly: a polygon boolean engine whose rare defects would ruin a workpiece, so every
 # update is a reviewed PR that reruns the boolean fixtures and property tests
@@ -92,7 +96,7 @@ roxmltree = { version = "=0.21.3", default-features = false, features = ["std"] 
 # Pinned exactly (ADR 0018 §4): the attribute grammars of the SVG import (transform, colour,
 # length, paint, number lists; not path data), hostile input in wasm. Apache-2.0 OR MIT,
 # linebender, `forbid(unsafe_code)`; its `kurbo` 0.13 and `siphasher` are already locked.
-svgtypes = { version = "=0.16.2", default-features = false, features = ["std"] }
+svgtypes = { version = "=0.16.2", default-features = false, features = ["libm"] }
 # Pinned exactly (ADR 0018 §4): the `<style>` subset of the SVG import (`specs/0024` criterion 36).
 # Apache-2.0 OR MIT, linebender, no `unsafe`; its `log` is already locked.
 simplecss = { version = "=0.2.2", default-features = false }
@@ -108,16 +112,38 @@ unicode-segmentation = { version = "1.13", default-features = false }
 # `zune-jpeg`, `image-webp`. No default features: no `rayon`, no BMP, GIF, TIFF or other formats.
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
 # The CMYK output profile of the Picker tab (ADR p9z7): the version `image` already resolves, so the lock gains no package.
-moxcms = "=0.9.3"
+# `lut` only (ADR vtqk decision 11): the default features add run-time AVX2+FMA and SSE4.1 transforms
+# whose results are not promised to match the scalar ones; `deny.toml` keeps the crate to its two users.
+moxcms = { version = "=0.9.3", default-features = false, features = ["lut"] }
 # The trace library lives in its own public repository (ADR 0048, specs/0108); Curvyo takes it
 # at a release tag; Renovate bumps the tag (docs/adr/0048).
 vectrace = { version = "0.1.0", git = "https://github.com/curvyo/vectrace", tag = "v0.1.3" }
 # The machine writers and readers live in their own public repository (ADR g155, ADR myjw; MIT OR
 # Apache-2.0); Curvyo takes them at a release tag and Renovate bumps the tag. One version in the lock
 # file (CI checks it, ADR g155 decision 7).
-machine-formats-core = { version = "0.1.0", git = "https://github.com/curvyo/machine-formats", tag = "v0.1.0" }
+machine-formats-core = { version = "0.1.0", git = "https://github.com/curvyo/machine-formats", tag = "v0.1.1" }
 # Property tests (dev-dependency of the geometry, ui and text crates).
 proptest = "1"
+
+# kurbo 0.13.1 and its root solver polycool 0.4.0 on `libm` (ADR vtqk amendment 3, decision 4): the fork
+# curvyo/kurbo rewrites every inexact float call to `libm`, so one kurbo and one polycool serve the whole
+# build (write-fonts, svgtypes and vectrace included). The tag is bumped by hand; the fork ends if linebender
+# takes a `libm`-always feature upstream.
+# curvyo/loro is Loro 1.21.4 with its hash-order tables written in key order and an `lz4_flex` copy (used by
+# `loro-kv-store` by path) whose match finder is the same on 32- and 64-bit targets, so `document.loro` and the sync
+# exports are byte-identical on every system (ADR vtqk decision 16, Frage 3mp4). The whole Loro cluster is patched,
+# or the registry and the path copies meet in one graph. The tag is bumped by hand; the fork ends when upstream
+# releases the change (docs/technical-debt.md).
+[patch.crates-io]
+loro = { git = "https://github.com/curvyo/loro", tag = "curvyo-1.21.4-order.1" }
+loro-internal = { git = "https://github.com/curvyo/loro", tag = "curvyo-1.21.4-order.1" }
+loro-common = { git = "https://github.com/curvyo/loro", tag = "curvyo-1.21.4-order.1" }
+loro-delta = { git = "https://github.com/curvyo/loro", tag = "curvyo-1.21.4-order.1" }
+loro-kv-store = { git = "https://github.com/curvyo/loro", tag = "curvyo-1.21.4-order.1" }
+loro-rle = { git = "https://github.com/curvyo/loro", tag = "curvyo-1.21.4-order.1" }
+loro_fractional_index = { git = "https://github.com/curvyo/loro", tag = "curvyo-1.21.4-order.1" }
+kurbo = { git = "https://github.com/curvyo/kurbo", tag = "curvyo-0.13.1-libm.2" }
+polycool = { git = "https://github.com/curvyo/kurbo", tag = "curvyo-0.13.1-libm.2" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

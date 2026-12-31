@@ -102,7 +102,7 @@ fn eight_parts_of_twenty(s: &mut Session, m: [f64; 6]) {
                 for k in 0..7_u32 {
                     let t = f64::from(k) / 7.0 * std::f64::consts::TAU;
                     let r = if k % 2 == 0 { 40.0 } else { 18.0 };
-                    let p = px(m, (cx + r * t.cos(), cy + r * t.sin()));
+                    let p = px(m, (cx + r * libm::cos(t), cy + r * libm::sin(t)));
                     s.pointer_down(p, false);
                     s.pointer_up(p, false, false);
                 }

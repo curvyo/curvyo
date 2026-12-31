@@ -80,7 +80,7 @@ fn c36_a_dragged_mark_is_one_step_and_the_pair_keeps_ten_millimetres() {
         at[0][0].as_f64().unwrap() - other.0,
         at[0][1].as_f64().unwrap() - other.1,
     );
-    assert!(dx.hypot(dy) >= 10.0 - 1e-6, "{at}");
+    assert!(libm::hypot(dx, dy) >= 10.0 - 1e-6, "{at}");
 }
 
 #[test]

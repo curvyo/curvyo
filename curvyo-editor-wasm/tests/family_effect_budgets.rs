@@ -68,7 +68,7 @@ fn gon(c: Point, r: f64, n: usize) -> Vec<Point> {
     (0..n)
         .map(|k| {
             let a = k as f64 * std::f64::consts::TAU / n as f64;
-            Point::new(c.x + r * a.cos(), c.y + r * a.sin())
+            Point::new(c.x + r * libm::cos(a), c.y + r * libm::sin(a))
         })
         .collect()
 }
@@ -1167,8 +1167,11 @@ fn letter(o: Point, n: usize) -> Vec<Point> {
     (0..n)
         .map(|k| {
             let a = k as f64 * std::f64::consts::TAU / n as f64;
-            let r = 9.5 + 1.2 * (5.0 * a).sin() + 0.5 * (13.0 * a).cos();
-            Point::new(o.x + 12.5 + r * a.cos(), o.y + 12.5 + 1.3 * r * a.sin())
+            let r = 9.5 + 1.2 * libm::sin(5.0 * a) + 0.5 * libm::cos(13.0 * a);
+            Point::new(
+                o.x + 12.5 + r * libm::cos(a),
+                o.y + 12.5 + 1.3 * r * libm::sin(a),
+            )
         })
         .collect()
 }
@@ -1262,8 +1265,8 @@ fn c94_b_arc_fitting_of_a_ten_thousand_node_path() {
     let n = 10_000;
     let at = |k: usize| {
         let a = std::f64::consts::TAU * k as f64 / n as f64;
-        let r = 50.0 + 5.0 * (7.0 * a).sin();
-        WorkPoint::mm(60.0 + r * a.cos(), 60.0 + r * a.sin(), -1.0)
+        let r = 50.0 + 5.0 * libm::sin(7.0 * a);
+        WorkPoint::mm(60.0 + r * libm::cos(a), 60.0 + r * libm::sin(a), -1.0)
     };
     let cut = |k: usize, kind: MoveKind| Move {
         kind,
@@ -1690,7 +1693,7 @@ fn e93_guided_meander_circular_and_gradient_of_100_mm_rebuilt_after_a_move() {
                         let t = f64::from(k) / 8.0;
                         Point::new(
                             o.x + 20.0 + 100.0 * t,
-                            o.y + 60.0 - 30.0 * (t * std::f64::consts::PI).sin(),
+                            o.y + 60.0 - 30.0 * libm::sin(t * std::f64::consts::PI),
                         )
                     })
                     .collect();
@@ -2224,7 +2227,7 @@ fn c115_map_job_over(
             [from.x(), from.y(), from.z()],
             [m.to.x(), m.to.y(), m.to.z()],
             offset,
-            offset[0].hypot(offset[1]),
+            libm::hypot(offset[0], offset[1]),
             arc.clockwise,
             0.002,
         )

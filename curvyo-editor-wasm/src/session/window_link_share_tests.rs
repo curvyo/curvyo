@@ -53,7 +53,7 @@ fn pressure_stroke(session: &mut Session, from: Point) {
     let mut flat = Vec::new();
     for i in 0..60 {
         let t = f64::from(i) / 59.0;
-        let at = Point::new(from.x + 80.0 * t, from.y + 4.0 * (t * 3.0).sin());
+        let at = Point::new(from.x + 80.0 * t, from.y + 4.0 * libm::sin(t * 3.0));
         flat.extend(record(at, 0.1 + 0.8 * t, 1.0, f64::from(i) * 4.0));
     }
     flat.extend(record(Point::new(from.x + 81.0, from.y), 0.0, 0.0, 240.0));

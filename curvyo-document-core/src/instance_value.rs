@@ -35,7 +35,9 @@ impl InstanceValue {
     /// An angle of `degrees` degrees.
     #[must_use]
     pub fn from_deg(degrees: f64) -> Self {
-        Self::Angle(Angle::from_radians(degrees.to_radians()))
+        Self::Angle(Angle::from_radians(
+            degrees * (core::f64::consts::PI / 180.0),
+        ))
     }
 
     /// The unit kind.
@@ -53,7 +55,9 @@ impl InstanceValue {
     pub fn number(self) -> f64 {
         match self {
             Self::Length(length) => length.as_mm(),
-            Self::Angle(angle) => (angle.as_radians().to_degrees() * 1e9).round() / 1e9,
+            Self::Angle(angle) => {
+                ((angle.as_radians() * (180.0 / core::f64::consts::PI)) * 1e9).round() / 1e9
+            }
         }
     }
 

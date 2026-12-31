@@ -70,14 +70,14 @@ fn chords(from: WorkPoint, m: &Move) -> Vec<WorkPoint> {
         return vec![m.to];
     };
     let (cx, cy) = (arc.centre.x(), arc.centre.y());
-    let a0 = (from.y() - cy).atan2(from.x() - cx);
-    let mut a1 = (m.to.y() - cy).atan2(m.to.x() - cx);
+    let a0 = libm::atan2(from.y() - cy, from.x() - cx);
+    let mut a1 = libm::atan2(m.to.y() - cy, m.to.x() - cx);
     if arc.clockwise && a1 >= a0 - 1e-12 {
         a1 -= std::f64::consts::TAU;
     } else if !arc.clockwise && a1 <= a0 + 1e-12 {
         a1 += std::f64::consts::TAU;
     }
-    let r = (from.x() - cx).hypot(from.y() - cy);
+    let r = libm::hypot(from.x() - cx, from.y() - cy);
     (1..=64)
         .map(|k| {
             let f = f64::from(k) / 64.0;
@@ -86,8 +86,8 @@ fn chords(from: WorkPoint, m: &Move) -> Vec<WorkPoint> {
             }
             let a = a0 + (a1 - a0) * f;
             WorkPoint::mm(
-                cx + r * a.cos(),
-                cy + r * a.sin(),
+                cx + r * libm::cos(a),
+                cy + r * libm::sin(a),
                 from.z() + (m.to.z() - from.z()) * f,
             )
         })
@@ -607,7 +607,7 @@ fn u9_a_pocket_removes_the_same_volume_inside_a_stock_as_without_one() {
     .unwrap();
     // A board turned 10 degrees about the pocket's centre: its box is no whole number of tiles,
     // and its edge tiles start off the stock in part.
-    let (sin, cos) = 10_f64.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(10_f64 * (core::f64::consts::PI / 180.0));
     let turned = |u: f64, v: f64| Point::new(46.0 + u * cos - v * sin, 108.0 + u * sin + v * cos);
     let tilted = curvyo_cnc_core::StockRegion::from_rings(vec![vec![
         turned(-41.0, -32.0),

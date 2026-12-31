@@ -41,7 +41,7 @@ fn near(a: f64, b: f64, eps: f64) -> bool {
 }
 
 fn rot(p: Point, c: Point, a: f64) -> Point {
-    let (s, co) = a.sin_cos();
+    let (s, co) = libm::sincos(a);
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     pt(c.x + dx * co - dy * s, c.y + dx * s + dy * co)
 }
@@ -193,7 +193,7 @@ fn k_of(s: &Session) -> f64 {
 fn zoom_to_pct(s: &mut Session, percent: i64) {
     let current = s.zoom_percent() as f64;
     let factor = percent as f64 / current;
-    s.wheel(0.0, -400.0 * factor.log2(), 0.0, 0.0, false, true);
+    s.wheel(0.0, -400.0 * libm::log2(factor), 0.0, 0.0, false, true);
 }
 
 /// The scale a fresh session has after `zoom_to_pct(percent)`.
@@ -260,7 +260,7 @@ impl Fr {
     /// A point `px` pixels from the centre in direction angle `a` of the
     /// local frame.
     fn polar(&self, r_px: f64, a: f64) -> Point {
-        self.at(r_px * a.cos(), r_px * a.sin())
+        self.at(r_px * libm::cos(a), r_px * libm::sin(a))
     }
 }
 
@@ -734,7 +734,7 @@ fn radius_drag_case(
     let start = radius_handle_pos(&sc.fr, corner, r0_px);
     let end = on_diag(&sc.fr, corner, q, perp);
     // Skip gestures that stay inside the 3 px dead zone: nothing is written.
-    let moved = ((start.x - end.x).hypot(start.y - end.y)) * k;
+    let moved = (libm::hypot(start.x - end.x, start.y - end.y)) * k;
     let before = rect_of(&sc.s, 0);
     drag(&mut sc.s, start, end);
     let after = rect_of(&sc.s, 0);
@@ -990,8 +990,8 @@ fn ac03_inner_radius_drag_keeps_outer_and_clamps_the_ratio() {
             let v = inner_vertex(&sc);
             let c = sc.fr.c;
             let r_mm = star_radius_mm(&sc.s, 0);
-            let dirx = (v.x - c.x) / (v.x - c.x).hypot(v.y - c.y);
-            let diry = (v.y - c.y) / (v.x - c.x).hypot(v.y - c.y);
+            let dirx = (v.x - c.x) / libm::hypot(v.x - c.x, v.y - c.y);
+            let diry = (v.y - c.y) / libm::hypot(v.x - c.x, v.y - c.y);
             let d_mm = fraction_of_r * r_mm;
             let to = pt(c.x + dirx * d_mm, c.y + diry * d_mm);
             drag(&mut sc.s, v, to);
@@ -1513,8 +1513,8 @@ fn ac20_live_readout_during_a_parameter_drag() {
     let c = sc.fr.c;
     let r_mm = star_radius_mm(&sc.s, 0);
     let dir = (
-        (v.x - c.x) / (v.x - c.x).hypot(v.y - c.y),
-        (v.y - c.y) / (v.x - c.x).hypot(v.y - c.y),
+        (v.x - c.x) / libm::hypot(v.x - c.x, v.y - c.y),
+        (v.y - c.y) / libm::hypot(v.x - c.x, v.y - c.y),
     );
     sc.s.pointer_hover(
         pt(c.x + dir.0 * 0.3 * r_mm, c.y + dir.1 * 0.3 * r_mm),
@@ -2026,7 +2026,7 @@ fn dist_pt_seg(p: Point, a: Point, b: Point) -> f64 {
     } else {
         (((p.x - a.x) * abx + (p.y - a.y) * aby) / l2).clamp(0.0, 1.0)
     };
-    (p.x - (a.x + t * abx)).hypot(p.y - (a.y + t * aby))
+    libm::hypot(p.x - (a.x + t * abx), p.y - (a.y + t * aby))
 }
 
 fn dist_pt_tri(p: Point, t: &[Point; 3]) -> f64 {
@@ -3166,10 +3166,11 @@ fn ac16_primitives_get_centre_move_rotate_and_typed_entries() {
         // shown angle (absolute), every other kind the turn since the press;
         // both are the shown angle here because the others start at 0.
         let shown = ObjectSnapshot::Primitive(prim_of(&sc.s, 0)).orientation();
-        let deg = shown.as_radians().to_degrees();
+        let deg = shown.as_radians() * (180.0 / core::f64::consts::PI);
         // The shown angle is a fixed point of the real snap table (every stop
         // of the 15 and 22.5 degree sets through all four quadrants).
-        let snapped = curvyo_ui_core::snap_angle(shown).as_radians().to_degrees();
+        let snapped =
+            curvyo_ui_core::snap_angle(shown).as_radians() * (180.0 / core::f64::consts::PI);
         assert!(
             (snapped - deg).abs() < 1e-6,
             "kind {build}: shown {deg} is not a snap stop (nearest {snapped})"
@@ -3190,7 +3191,7 @@ fn ac16_primitives_get_centre_move_rotate_and_typed_entries() {
                 ObjectSnapshot::Primitive(prim_of(&sc.s, 0))
                     .orientation()
                     .as_radians()
-                    .to_degrees(),
+                    * (180.0 / core::f64::consts::PI),
                 37.0,
                 1e-6
             ),
@@ -3841,20 +3842,20 @@ fn ac08_no_two_drawn_glyphs_come_closer_than_4_px_for_a_rectangle_at_any_size_an
             for (nx, ny) in SIDES {
                 others.push(((nx * w / 2.0, ny * h / 2.0), RESIZE, "edge resize"));
             }
-            let centre_drawn = knobs.iter().all(|k| k.0.hypot(k.1) > 20.0);
+            let centre_drawn = knobs.iter().all(|k| libm::hypot(k.0, k.1) > 20.0);
             if centre_drawn {
                 others.push(((0.0, 0.0), CENTRE, "centre"));
             }
             for (i, a) in knobs.iter().enumerate() {
                 for (j, b) in knobs.iter().enumerate().skip(i + 1) {
-                    let gap = (a.0 - b.0).hypot(a.1 - b.1) - 2.0 * KNOB;
+                    let gap = libm::hypot(a.0 - b.0, a.1 - b.1) - 2.0 * KNOB;
                     assert!(
                         gap >= 4.0 - 1e-9,
                         "{w}x{h} rho {rho}: knobs {i},{j} gap {gap}"
                     );
                 }
                 for (pos, r, name) in &others {
-                    let gap = (a.0 - pos.0).hypot(a.1 - pos.1) - KNOB - r;
+                    let gap = libm::hypot(a.0 - pos.0, a.1 - pos.1) - KNOB - r;
                     // the centre glyph's own clearance rule is the 20 px yield
                     // (3.7 px at the worst diagonal): the spec rounds 11.3 + 5 + 4
                     let need = if *name == "centre" { 3.6 } else { 4.0 };
@@ -3888,11 +3889,11 @@ fn ac08_drawn_glyph_extents_match_the_design_system_sizes() {
         for c in 0..dl.triangles.len() / 3 {
             let t = &dl.triangles[3 * c..3 * c + 3];
             if t.iter().all(|v| {
-                (v.position.x - centre.x).hypot(v.position.y - centre.y) * sc.k <= search_px
+                libm::hypot(v.position.x - centre.x, v.position.y - centre.y) * sc.k <= search_px
                     && is_blue_or_white(v)
             }) {
                 for v in t {
-                    r = r.max((v.position.x - centre.x).hypot(v.position.y - centre.y) * sc.k);
+                    r = r.max(libm::hypot(v.position.x - centre.x, v.position.y - centre.y) * sc.k);
                     n += 1;
                 }
             }

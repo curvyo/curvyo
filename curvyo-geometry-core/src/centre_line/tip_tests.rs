@@ -1,6 +1,7 @@
 //! The measures of Join tips on the output paths at the outline's own tips (`specs/0117-centre-lines`
 //! criterion 9b, ADR 0063 amendment CENTRE-TIPS): reach at width 0, butts near, paint outside,
 //! shape left unpainted.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use kurbo::Point;
 
@@ -73,7 +74,7 @@ pub(super) fn tips(subject: &[(Vec<OutlineTriple>, bool)]) -> Vec<Tip> {
             let cos = b.dot(a).clamp(-1.0, 1.0);
             let bisector = a - b;
             (
-                cos.acos().to_degrees(),
+                libm::acos(cos) * (180.0 / core::f64::consts::PI),
                 bisector / bisector.hypot().max(1e-12),
             )
         };
@@ -243,7 +244,7 @@ pub(super) fn tip_measures(
 
 /// A Λ of two straight strokes `w` wide meeting at a sharp tip at the origin, apex `2 beta`.
 pub(super) fn crest(beta_degrees: f64, w: f64) -> Vec<OutlineTriple> {
-    let (s, c) = beta_degrees.to_radians().sin_cos();
+    let (s, c) = libm::sincos(beta_degrees * (core::f64::consts::PI / 180.0));
     let length = 20.0;
     let left = (-length * s, length * c);
     let right = (length * s, length * c);
@@ -264,20 +265,20 @@ fn drop_shape(w: f64) -> Vec<(Vec<OutlineTriple>, bool)> {
     let tail = Point::new(0.0, -9.0);
     // The outer outline: tangents from the tail to the circle, then the circle's far arc.
     let d = (tail - Point::ZERO).hypot();
-    let half = (r / d).acos();
+    let half = libm::acos(r / d);
     let start = -std::f64::consts::FRAC_PI_2 + half;
     let end = -std::f64::consts::FRAC_PI_2 - half + std::f64::consts::TAU;
     let mut outer = vec![corner(tail.x, tail.y)];
     for k in 0..=48 {
         let a = start + (end - start) * f64::from(k) / 48.0;
-        outer.push(corner(r * a.cos(), r * a.sin()));
+        outer.push(corner(r * libm::cos(a), r * libm::sin(a)));
     }
     let hole_r = r - w;
     let hole: Vec<OutlineTriple> = (0..48)
         .rev()
         .map(|k| {
             let a = std::f64::consts::TAU * f64::from(k) / 48.0;
-            corner(hole_r * a.cos(), hole_r * a.sin())
+            corner(hole_r * libm::cos(a), hole_r * libm::sin(a))
         })
         .collect();
     vec![(outer, true), (hole, true)]

@@ -34,6 +34,7 @@ struct TestManifest {
     app_version: String,
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn write_member(writer: &mut ZipWriter<Cursor<Vec<u8>>>, name: &str, bytes: &[u8]) {
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     writer.start_file(name, options).expect("start_file");

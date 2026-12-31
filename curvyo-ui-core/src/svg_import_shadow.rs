@@ -2,6 +2,7 @@
 //! still agrees (`specs/0024-svg-import-export` criteria 57, 66, 140, 142 and 149): exact stroke
 //! width and dash list, the stored markers, and the primitive a `<path>` or Inkscape star stands
 //! for. Otherwise the standard SVG wins and the shadow value is dropped.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Angle, CornerRadii, Curve, DashPattern, EllipseFrame, InnerRatio, Length, MarkerCount,
@@ -232,7 +233,7 @@ fn rect_agrees(shape: &Shape, rotation: Angle, rect: kurbo::Rect, m: Affine) -> 
     let scale = m.determinant().abs().sqrt();
     let c = m * rect.center();
     let near = |x: f64, y: f64| (x - y).abs() <= crate::svg_import_match::MATCH_MM;
-    let turn = (b.atan2(a) - rotation.as_radians()).rem_euclid(std::f64::consts::TAU);
+    let turn = (libm::atan2(b, a) - rotation.as_radians()).rem_euclid(std::f64::consts::TAU);
     let turn_ok = turn.min(std::f64::consts::TAU - turn) <= 1e-6;
     near(c.x, bounds.origin.x + bounds.width.as_mm() / 2.0)
         && near(c.y, bounds.origin.y + bounds.height.as_mm() / 2.0)

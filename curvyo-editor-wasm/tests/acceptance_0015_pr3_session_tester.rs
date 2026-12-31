@@ -393,9 +393,9 @@ fn ac23_fit_uses_true_curve_extremes_for_an_ellipse() {
         let mut s = session_of(&d);
         assert_eq!(fit(&mut s), "Fitted");
         let (w, h) = size_mm(&s);
-        let (c, sn): (f64, f64) = (f64::cos(rot), f64::sin(rot));
-        let want_w = 2.0 * (30.0f64.powi(2) * c * c + 12.0f64.powi(2) * sn * sn).sqrt();
-        let want_h = 2.0 * (30.0f64.powi(2) * sn * sn + 12.0f64.powi(2) * c * c).sqrt();
+        let (c, sn): (f64, f64) = (libm::cos(rot), libm::sin(rot));
+        let want_w = 2.0 * ((30.0f64 * 30.0f64) * c * c + (12.0f64 * 12.0f64) * sn * sn).sqrt();
+        let want_h = 2.0 * ((30.0f64 * 30.0f64) * sn * sn + (12.0f64 * 12.0f64) * c * c).sqrt();
         assert!((w - want_w).abs() < tol, "rot {rot}: w {w} vs {want_w}");
         assert!((h - want_h).abs() < tol, "rot {rot}: h {h} vs {want_h}");
     }

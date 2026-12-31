@@ -73,7 +73,7 @@ fn gon(cx: f64, cy: f64, r: f64, n: usize) -> LeafOutline {
             .map(|k| {
                 let a = k as f64 * std::f64::consts::TAU / n as f64;
                 (
-                    Point::new(cx + r * a.cos(), cy + r * a.sin()),
+                    Point::new(cx + r * libm::cos(a), cy + r * libm::sin(a)),
                     Vec2::ZERO,
                     Vec2::ZERO,
                 )
@@ -238,7 +238,7 @@ fn polygon(d: &Document, cx: f64, cy: f64, first: u64) -> NodeId {
             let a = f64::from(k) * std::f64::consts::TAU / 20.0;
             NewAnchor::corner(
                 AnchorId::new(1, first + u64::from(k)),
-                Point::new(cx + 3.5 * a.cos(), cy + 3.5 * a.sin()),
+                Point::new(cx + 3.5 * libm::cos(a), cy + 3.5 * libm::sin(a)),
             )
         })
         .collect();

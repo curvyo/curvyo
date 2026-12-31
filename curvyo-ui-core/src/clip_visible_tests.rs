@@ -1,4 +1,5 @@
 //! Tests of the visible boxes of a clip group (`specs/0067-clipping` criteria 9, 15, 22c).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::sync::Arc;
 
@@ -130,8 +131,8 @@ fn a_nested_chain_boxes_inside_every_clip() {
     );
     assert_box(
         visible.leaf_box(&object(&document, content)),
-        Point::new(20.0, 50.0 - (30.0f64.powi(2) - 10.0f64.powi(2)).sqrt()),
-        Point::new(40.0, 50.0 + (30.0f64.powi(2) - 10.0f64.powi(2)).sqrt()),
+        Point::new(20.0, 50.0 - (30.0f64 * 30.0f64 - 10.0f64 * 10.0f64).sqrt()),
+        Point::new(40.0, 50.0 + (30.0f64 * 30.0f64 - 10.0f64 * 10.0f64).sqrt()),
     );
     assert_eq!(
         visible.leaf_box(&object(&document, inner)),

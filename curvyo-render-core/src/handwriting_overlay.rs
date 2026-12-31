@@ -105,7 +105,7 @@ pub fn build_handwriting_guide(guide: [Point; 4], view: ViewTransform) -> DrawLi
 
 /// The dashes of the line from `a` to `b`, each `dash` long with a gap as long.
 fn dashed(a: Point, b: Point, dash: f64) -> Vec<(Point, Point)> {
-    let length = (b.x - a.x).hypot(b.y - a.y);
+    let length = libm::hypot(b.x - a.x, b.y - a.y);
     if length <= 0.0 || dash <= 0.0 {
         return Vec::new();
     }
@@ -161,7 +161,7 @@ pub fn build_handwriting_ring(
         .map(|k| {
             #[allow(clippy::cast_precision_loss)]
             let degrees = from + sweep * k as f64 / steps as f64;
-            let (sin, cos) = degrees.to_radians().sin_cos();
+            let (sin, cos) = libm::sincos(degrees * (core::f64::consts::PI / 180.0));
             NewAnchor {
                 id: UNUSED_ANCHOR_ID,
                 point: Point::new(centre.x + radius * cos, centre.y + radius * sin),

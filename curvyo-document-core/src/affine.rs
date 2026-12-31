@@ -1,5 +1,6 @@
 //! The 2x3 affine map a linked clone applies on top of its original
 //! (`specs/0049-linked-clone/adrs.md` decision 4).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use serde::{Deserialize, Serialize};
 
@@ -70,7 +71,7 @@ impl Affine {
     /// A rotation by `angle` about `pivot`, the sense of [`Point::rotated_around`].
     #[must_use]
     pub fn rotation_about(pivot: Point, angle: Angle) -> Self {
-        let (sin, cos) = angle.as_radians().sin_cos();
+        let (sin, cos) = libm::sincos(angle.as_radians());
         let to_origin = Self::translation(Vec2::new(-pivot.x, -pivot.y));
         let back = Self::translation(Vec2::new(pivot.x, pivot.y));
         back.compose(Self::new(cos, sin, -sin, cos, 0.0, 0.0))

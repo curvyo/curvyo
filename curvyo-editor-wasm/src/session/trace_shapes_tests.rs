@@ -116,8 +116,8 @@ fn traced(png: &[u8], multicolour: bool) -> Session {
 #[test]
 fn c1_c8_c14_create_paths_sets_primitives_in_one_step() {
     let bytes = png(800, 400, |x, y| {
-        let ring = (x - 600.0).hypot(y - 200.0);
-        let dark = (x - 100.0).hypot(y - 100.0) <= 60.0
+        let ring = libm::hypot(x - 600.0, y - 200.0);
+        let dark = libm::hypot(x - 100.0, y - 100.0) <= 60.0
             || ((150.0..350.0).contains(&x) && (250.0..350.0).contains(&y))
             || (40.0..=100.0).contains(&ring);
         dark.then_some([0, 0, 0])
@@ -170,7 +170,7 @@ fn c1_c8_c14_create_paths_sets_primitives_in_one_step() {
 fn c10_multicolour_primitives_keep_their_fill() {
     let (red, blue) = ([208, 34, 42], [35, 78, 184]);
     let bytes = png(600, 300, |x, y| {
-        if (x - 100.0).hypot(y - 150.0) <= 80.0 {
+        if libm::hypot(x - 100.0, y - 150.0) <= 80.0 {
             Some(red)
         } else if (300.0..550.0).contains(&x) && (50.0..250.0).contains(&y) {
             Some(blue)
@@ -297,7 +297,7 @@ fn c6_five_hundred_paths_take_under_two_seconds() {
     let bytes = png(cols * 80, rows * 80, |x, y| {
         let (i, j) = ((x / cell).floor(), (y / cell).floor());
         let (dx, dy) = (x - (i + 0.5) * cell, y - (j + 0.5) * cell);
-        let (r, t) = (dx.hypot(dy), dy.atan2(dx));
+        let (r, t) = (libm::hypot(dx, dy), libm::atan2(dy, dx));
         // invariant: the cell index is below 500.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let dark = match (i + j * f64::from(cols)) as u32 % 5 {
@@ -308,11 +308,11 @@ fn c6_five_hundred_paths_take_under_two_seconds() {
                 r <= 14.0 + 16.0 * (2.0 * k - 1.0).abs()
             }
             3 => {
-                r * ((t.rem_euclid(std::f64::consts::FRAC_PI_3) - std::f64::consts::FRAC_PI_6)
-                    .cos())
-                    <= 26.0
+                r * (libm::cos(
+                    t.rem_euclid(std::f64::consts::FRAC_PI_3) - std::f64::consts::FRAC_PI_6,
+                )) <= 26.0
             }
-            _ => r <= 24.0 * (1.0 + 0.15 * (3.0 * t).sin() + 0.08 * (7.0 * t + 1.0).sin()),
+            _ => r <= 24.0 * (1.0 + 0.15 * libm::sin(3.0 * t) + 0.08 * libm::sin(7.0 * t + 1.0)),
         };
         dark.then_some([0, 0, 0])
     });

@@ -38,10 +38,10 @@ struct Move {
 
 impl Move {
     fn new(degrees: f64, t: [f64; 2]) -> Self {
-        let a = degrees.to_radians();
+        let a = degrees * (core::f64::consts::PI / 180.0);
         Self {
-            cos: a.cos(),
-            sin: a.sin(),
+            cos: libm::cos(a),
+            sin: libm::sin(a),
             t,
         }
     }

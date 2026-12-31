@@ -196,6 +196,7 @@ fn populated() -> Document {
     d
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn merged(a: &Document, b: &Document) -> Document {
     let loro = LoroDoc::new();
     loro.import(&a.export_loro_snapshot().unwrap()).unwrap();

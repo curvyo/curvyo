@@ -114,7 +114,7 @@ fn dbl(s: &mut Session, p: Point) -> bool {
 }
 
 fn dist(a: Point, b: Point) -> f64 {
-    (a.x - b.x).hypot(a.y - b.y)
+    libm::hypot(a.x - b.x, a.y - b.y)
 }
 
 /// Selects object 0 by clicking its outline at the 135 degree spot (clear of every knob),
@@ -157,8 +157,8 @@ fn drag(s: &mut Session, from: Point, to: Point, ctrl: bool) {
 /// out from the centre by `far`.
 fn at_angle(rx: f64, ry: f64, deg: f64, far: f64) -> Point {
     pt(
-        100.0 + far * rx * (deg * DEG).cos(),
-        80.0 + far * ry * (deg * DEG).sin(),
+        100.0 + far * rx * libm::cos(deg * DEG),
+        80.0 + far * ry * libm::sin(deg * DEG),
     )
 }
 
@@ -300,15 +300,18 @@ fn c53_rotated_ellipse_the_handle_stays_under_the_pointer() {
         )]);
         // select by clicking the knob-free outline: the arc's middle
         let mid = ang(135.0);
-        let local = pt(40.0 * mid.as_radians().cos(), 25.0 * mid.as_radians().sin());
+        let local = pt(
+            40.0 * libm::cos(mid.as_radians()),
+            25.0 * libm::sin(mid.as_radians()),
+        );
         let at = pt(100.0 + local.x, 80.0 + local.y).rotated_around(pt(100.0, 80.0), ang(rot));
         click(&mut s, at);
         assert_eq!(s.selected_object_count(), 1, "rot {rot}");
         let h = knob(&s, ParamHandle::ArcEnd);
         // pointer at the same rotated position of parametric angle 200 (own frame)
         let target = pt(
-            100.0 + 40.0 * (200.0 * DEG).cos(),
-            80.0 + 25.0 * (200.0 * DEG).sin(),
+            100.0 + 40.0 * libm::cos(200.0 * DEG),
+            80.0 + 25.0 * libm::sin(200.0 * DEG),
         )
         .rotated_around(pt(100.0, 80.0), ang(rot));
         drag(&mut s, h, target, false);
@@ -332,7 +335,7 @@ fn c23_dragging_the_curve_handle_follows_the_pointer_in_one_step() {
         let steps = s.undo_len();
         let h = knob(&s, ParamHandle::Curve);
         let want = -0.5;
-        let d = 0.5 * (1.0 + (22.5 * DEG * want).tan());
+        let d = 0.5 * (1.0 + libm::tan(22.5 * DEG * want));
         let target = pt(100.0 + rx * d, 80.0 - ry * d);
         s.pointer_hover(h, false, false);
         s.pointer_down(h, false);
@@ -358,7 +361,7 @@ fn c23_dragging_the_curve_handle_follows_the_pointer_in_one_step() {
 #[test]
 fn c23_curve_drag_snaps_ctrl_snaps_and_a_tiny_move_writes_nothing() {
     let mut s = open(&[(ell(30.0, 30.0, None, 0.5), 0.0)]);
-    let d0 = 0.5 * (1.0 + (22.5 * DEG * 0.5).tan());
+    let d0 = 0.5 * (1.0 + libm::tan(22.5 * DEG * 0.5));
     select_at(&mut s, pt(100.0 - 30.0 * d0, 80.0 + 30.0 * d0));
     let steps = s.undo_len();
     let h = knob(&s, ParamHandle::Curve);
@@ -368,7 +371,7 @@ fn c23_curve_drag_snaps_ctrl_snaps_and_a_tiny_move_writes_nothing() {
     s.pointer_up(pt(h.x + 0.2, h.y), false, false);
     assert_eq!(s.undo_len(), steps);
     // ctrl: pointer for k = 0.37 snaps to 0.25
-    let d = 0.5 * (1.0 + (22.5 * DEG * 0.37).tan());
+    let d = 0.5 * (1.0 + libm::tan(22.5 * DEG * 0.37));
     drag(&mut s, h, pt(100.0 + 30.0 * d, 80.0 - 30.0 * d), true);
     match shape(&s, 0) {
         Shape::Ellipse { curve, .. } => {
@@ -378,7 +381,7 @@ fn c23_curve_drag_snaps_ctrl_snaps_and_a_tiny_move_writes_nothing() {
     }
     // no modifier: within 1 point of 0% snaps to exactly 0
     let h = knob(&s, ParamHandle::Curve);
-    let d = 0.5 * (1.0 + (22.5 * DEG * 0.006).tan());
+    let d = 0.5 * (1.0 + libm::tan(22.5 * DEG * 0.006));
     drag(&mut s, h, pt(100.0 + 30.0 * d, 80.0 - 30.0 * d), false);
     match shape(&s, 0) {
         Shape::Ellipse { curve, .. } => assert_eq!(curve.get(), 0.0),
@@ -1007,7 +1010,7 @@ fn c10_c27_a_resize_drag_keeps_the_angles_and_the_curve() {
         click(&mut s, at_angle(40.0, 40.0, 135.0, 1.0));
         if s.selected_object_count() == 0 {
             // a curved ellipse's outline is not the circle: click the diamond-ish side's middle
-            let d = 0.5 * (1.0 + (22.5 * DEG * -0.4).tan());
+            let d = 0.5 * (1.0 + libm::tan(22.5 * DEG * -0.4));
             click(&mut s, pt(100.0 - 40.0 * d, 80.0 + 40.0 * d));
         }
         assert_eq!(s.selected_object_count(), 1, "{label}");
@@ -1369,10 +1372,10 @@ fn path_area(p: &curvyo_document_core::PathSnapshot) -> f64 {
             for k in 0..24 {
                 let t = f64::from(k) / 24.0;
                 let w = [
-                    (1.0 - t).powi(3),
-                    3.0 * (1.0 - t).powi(2) * t,
+                    (1.0 - t) * (1.0 - t) * (1.0 - t),
+                    3.0 * ((1.0 - t) * (1.0 - t)) * t,
                     3.0 * (1.0 - t) * t * t,
-                    t.powi(3),
+                    t * t * t,
                 ];
                 pts.push((
                     w[0] * u.point.x

@@ -11,11 +11,11 @@ use crate::units::{Angle, Length};
 /// Degrees as stored and shown, from radians: rounded to 1e-9 so a value read and written back
 /// is unchanged.
 fn degrees(angle: Angle) -> f64 {
-    (angle.as_radians().to_degrees() * 1e9).round() / 1e9 + 0.0
+    ((angle.as_radians() * (180.0 / core::f64::consts::PI)) * 1e9).round() / 1e9 + 0.0
 }
 
 fn radians(degrees: f64) -> Angle {
-    Angle::from_radians(degrees.to_radians())
+    Angle::from_radians(degrees * (core::f64::consts::PI / 180.0))
 }
 
 fn mm(value: f64) -> Length {

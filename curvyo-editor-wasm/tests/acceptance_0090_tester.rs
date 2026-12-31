@@ -156,7 +156,7 @@ fn ac3_every_control_works_with_the_grid_hidden_and_each_change_is_one_step() {
     let g = opened(&s).pages()[0].grid;
     assert!((g.spacing.as_mm() - 2.5).abs() < 1e-9);
     assert_eq!(g.subdivision, 10);
-    assert!((g.angle.as_radians().to_degrees() - 30.0).abs() < 1e-9);
+    assert!((g.angle.as_radians() * (180.0 / core::f64::consts::PI) - 30.0).abs() < 1e-9);
     assert_eq!(g.origin, OriginCorner::TopLeft);
     // Criterion 18: each origin corner is one step and works with the grid hidden.
     for corner in ["bottom_left", "bottom_right", "top_right", "top_left"] {
@@ -209,11 +209,11 @@ fn ac3_invalid_values_are_refused_without_a_step_and_the_angle_wraps() {
     );
     // Permit over refuse: the angle is taken modulo 360.
     assert_eq!(s.set_active_page_grid_field("angle", "370"), "committed");
-    let a = opened(&s).pages()[0].grid.angle.as_radians().to_degrees();
+    let a = opened(&s).pages()[0].grid.angle.as_radians() * (180.0 / core::f64::consts::PI);
     assert!((a - 10.0).abs() < 1e-9, "{a}");
     assert_eq!(s.active_page_grid().angle, "10");
     assert_eq!(s.set_active_page_grid_field("angle", "-90"), "committed");
-    let a = opened(&s).pages()[0].grid.angle.as_radians().to_degrees();
+    let a = opened(&s).pages()[0].grid.angle.as_radians() * (180.0 / core::f64::consts::PI);
     assert!((a - 270.0).abs() < 1e-9, "{a}");
     assert_eq!(s.set_active_page_grid_field("angle", "360"), "committed");
     assert_eq!(opened(&s).pages()[0].grid.angle.as_radians(), 0.0);
@@ -234,7 +234,7 @@ fn ac1_add_page_copies_the_active_grid_and_delete_undo_restores_it() {
     let d = opened(&s);
     let copy = d.page_grid(&second);
     assert!((copy.spacing.as_mm() - 7.0).abs() < 1e-9);
-    assert!((copy.angle.as_radians().to_degrees() - 15.0).abs() < 1e-9);
+    assert!((copy.angle.as_radians() * (180.0 / core::f64::consts::PI) - 15.0).abs() < 1e-9);
     s.set_active_page_grid_field("spacing", "9");
     assert!(s.delete_page(&second));
     s.undo();
@@ -552,7 +552,7 @@ fn ac12_overlapping_pages_the_page_on_top_decides() {
 
 #[test]
 fn ac13_rotated_grid_snaps_the_centre_to_a_rotated_intersection() {
-    let a = 30.0_f64.to_radians();
+    let a = 30.0_f64 * (core::f64::consts::PI / 180.0);
     let grid = PageGrid {
         angle: Angle::from_radians(a),
         origin: OriginCorner::BottomRight,
@@ -560,7 +560,7 @@ fn ac13_rotated_grid_snaps_the_centre_to_a_rotated_intersection() {
     };
     // The page is moved so that its bottom-right corner, the grid origin, is at (100, 100);
     // the grid's u axis points into the page.
-    let target = Point::new(100.0 - 5.0 * a.cos(), 100.0 - 5.0 * a.sin());
+    let target = Point::new(100.0 - 5.0 * libm::cos(a), 100.0 - 5.0 * libm::sin(a));
     let start_centre = Point::new(target.x + 0.3 - NUDGE.x, target.y + 0.2 - NUDGE.y);
     let d = Document::new(9107);
     filled_rect(

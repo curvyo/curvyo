@@ -119,7 +119,7 @@ impl FakeController {
             } => {
                 let head = self.head.position();
                 let to = [target[0].0, target[1].0];
-                let distance = (to[0] - head[0]).hypot(to[1] - head[1]);
+                let distance = libm::hypot(to[0] - head[0], to[1] - head[1]);
                 self.head.trace(&[to], FRAME_FEED, at);
                 let from = from_line.saturating_sub(1);
                 self.run = Some(Run {

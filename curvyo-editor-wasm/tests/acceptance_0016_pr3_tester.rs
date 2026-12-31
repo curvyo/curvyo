@@ -125,7 +125,7 @@ fn spike_points(cx: f64, cy: f64, r: f64) -> Vec<Point> {
     (0..5)
         .map(|i| {
             let a = f64::from(i) * 4.0 * PI / 5.0 - PI / 2.0;
-            pt(cx + r * a.cos(), cy + r * a.sin())
+            pt(cx + r * libm::cos(a), cy + r * libm::sin(a))
         })
         .collect()
 }
@@ -198,7 +198,7 @@ fn sample_circle(cx: f64, cy: f64, rx: f64, ry: f64) -> Vec<Point> {
     (0..360)
         .map(|i| {
             let a = f64::from(i) * PI / 180.0;
-            pt(cx + rx * a.cos(), cy + ry * a.sin())
+            pt(cx + rx * libm::cos(a), cy + ry * libm::sin(a))
         })
         .collect()
 }
@@ -227,7 +227,7 @@ fn reference(d: &Document, id: NodeId, k: K, ox: f64, oy: f64) -> Vec<Point> {
             ] {
                 for i in 0..=90 {
                     let a = (start + f64::from(i)) * PI / 180.0;
-                    out.push(pt(qx + r * a.cos(), qy + r * a.sin()));
+                    out.push(pt(qx + r * libm::cos(a), qy + r * libm::sin(a)));
                 }
             }
             out
@@ -264,7 +264,8 @@ fn seg_dist(p: Point, a: Point, b: Point) -> f64 {
     } else {
         (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0)
     };
-    ((p.x - a.x - t * dx).powi(2) + (p.y - a.y - t * dy).powi(2)).sqrt()
+    ((p.x - a.x - t * dx) * (p.x - a.x - t * dx) + (p.y - a.y - t * dy) * (p.y - a.y - t * dy))
+        .sqrt()
 }
 
 fn poly_dist(poly: &[Point], p: Point) -> f64 {
@@ -286,7 +287,7 @@ fn perimeter(poly: &[Point]) -> f64 {
     (0..poly.len())
         .map(|i| {
             let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
-            ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt()
+            ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)).sqrt()
         })
         .sum()
 }
@@ -719,9 +720,9 @@ fn ac6_to_28_every_pair_of_kinds_every_operation() {
                                 let prev =
                                     sp.anchors[(i + sp.anchors.len() - 1) % sp.anchors.len()].point;
                                 let next = sp.anchors[(i + 1) % sp.anchors.len()].point;
-                                let step = ((a.point.x - next.x).powi(2)
-                                    + (a.point.y - next.y).powi(2))
-                                .sqrt();
+                                let step = ((a.point.x - next.x) * (a.point.x - next.x)
+                                    + (a.point.y - next.y) * (a.point.y - next.y))
+                                    .sqrt();
                                 assert!(step >= 0.001 - 1e-9, "{tag} {op:?}: edge {step}");
                                 let dd = seg_dist(a.point, prev, next);
                                 assert!(dd > 0.001 - 1e-9, "{tag} {op:?}: collinear node, {dd}");
@@ -1074,8 +1075,10 @@ fn ac7_self_intersecting_star_path_includes_its_centre() {
     let p = only_path(&s);
     // nonzero painted area of the {5/2} star polygon: 5 * R * r * sin(pi/5) with r/R = sin 18 / sin 54
     let r_out = 20.0;
-    let r_in = r_out * (18.0_f64.to_radians().sin() / 54.0_f64.to_radians().sin());
-    let star = 5.0 * r_out * r_in * (PI / 5.0).sin();
+    let r_in = r_out
+        * (libm::sin(18.0_f64 * (core::f64::consts::PI / 180.0))
+            / libm::sin(54.0_f64 * (core::f64::consts::PI / 180.0)));
+    let star = 5.0 * r_out * r_in * libm::sin(PI / 5.0);
     let want = star + 100.0;
     let per = total_perimeter(&p);
     assert!(
@@ -2109,8 +2112,8 @@ fn ac47_two_operands_of_1000_nodes_through_the_session() {
         (0..n)
             .map(|i| {
                 let a = f64::from(i) * 2.0 * PI / f64::from(n);
-                let r = 30.0 + 4.0 * (a * 7.0 + seed).sin() + 1.5 * (a * 31.0 + seed).cos();
-                corner(cx + r * a.cos(), cy + r * a.sin())
+                let r = 30.0 + 4.0 * libm::sin(a * 7.0 + seed) + 1.5 * libm::cos(a * 31.0 + seed);
+                corner(cx + r * libm::cos(a), cy + r * libm::sin(a))
             })
             .collect()
     };

@@ -41,7 +41,7 @@ fn session_with(paths: usize, count: usize) -> Session {
                     AnchorId::new(1, (p * count + i) as u64),
                     Point::new(
                         x,
-                        p as f64 * 8.0 + 3.0 * (x * 0.4).sin() + 0.01 * (i % 7) as f64,
+                        p as f64 * 8.0 + 3.0 * libm::sin(x * 0.4) + 0.01 * (i % 7) as f64,
                     ),
                 )
             })

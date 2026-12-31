@@ -63,13 +63,13 @@ fn c89_traced_positions_lie_within_0_002_mm_of_the_arc_in_both_forms() {
         assert!(arc.len() > 30, "{line}: {} chords", arc.len());
         let mut from = [10.0, 10.0];
         for p in &arc {
-            let r = (p[0] - 15.0).hypot(p[1] - 10.0);
+            let r = libm::hypot(p[0] - 15.0, p[1] - 10.0);
             assert!((r - 5.0).abs() < 1e-4, "{line}: {p:?}");
             let mid = [
                 f64::midpoint(from[0], p[0]) - 15.0,
                 f64::midpoint(from[1], p[1]) - 10.0,
             ];
-            assert!(5.0 - mid[0].hypot(mid[1]) <= 0.002_1, "{line}");
+            assert!(5.0 - libm::hypot(mid[0], mid[1]) <= 0.002_1, "{line}");
             // From the west, `G2` (clockwise) runs over the north and `G3` over the south.
             if (p[1] - 10.0).abs() > 1e-6 {
                 assert_eq!(p[1] > 10.0, north, "{line}: {p:?}");

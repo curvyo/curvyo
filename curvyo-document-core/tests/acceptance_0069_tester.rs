@@ -918,6 +918,7 @@ fn read_member(bytes: &[u8], name: &str) -> Vec<u8> {
     out
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn replace_member(bytes: &[u8], name: &str, with: &[u8]) -> Vec<u8> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));

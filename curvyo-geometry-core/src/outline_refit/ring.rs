@@ -1,5 +1,6 @@
 //! One ring's refit: the runs between its corners, each fitted at its own accuracy or kept as its
 //! points where a fit would cross.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Length, Point as DocPoint, Vec2 as DocVec};
 use kurbo::{Point, Vec2};
@@ -230,7 +231,7 @@ fn distinct(source: &[DocPoint]) -> Vec<Point> {
 fn corners(points: &[Point]) -> Vec<usize> {
     let n = points.len();
     let reach = CORNER_REACH.as_mm();
-    let limit = CORNER_DEGREES.to_radians();
+    let limit = CORNER_DEGREES * (core::f64::consts::PI / 180.0);
     // The first point at least `reach` away from `i` walking by `step` (1 or n - 1).
     let away = |i: usize, step: usize| {
         let mut j = (i + step) % n;
@@ -246,7 +247,7 @@ fn corners(points: &[Point]) -> Vec<usize> {
         .map(|i| {
             let back = points[i] - points[away(i, n - 1)];
             let ahead = points[away(i, 1)] - points[i];
-            back.cross(ahead).atan2(back.dot(ahead)).abs()
+            libm::atan2(back.cross(ahead), back.dot(ahead)).abs()
         })
         .collect();
     (0..n)
@@ -284,5 +285,5 @@ fn is_smooth(handle_in: DocVec, handle_out: DocVec) -> bool {
     if a.hypot() == 0.0 || b.hypot() == 0.0 {
         return false;
     }
-    a.cross(b).atan2(-a.dot(b)).abs() <= SMOOTH_RADIANS
+    libm::atan2(a.cross(b), -a.dot(b)).abs() <= SMOOTH_RADIANS
 }

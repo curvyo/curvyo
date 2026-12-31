@@ -35,7 +35,10 @@ fn circle(centre: Point, radius: f64) -> Line {
     let points: Vec<Point> = (0..=CIRCLE_SEGMENTS)
         .map(|k| {
             let a = TAU * f64::from(k % CIRCLE_SEGMENTS) / f64::from(CIRCLE_SEGMENTS);
-            Point::new(centre.x + radius * a.cos(), centre.y + radius * a.sin())
+            Point::new(
+                centre.x + radius * libm::cos(a),
+                centre.y + radius * libm::sin(a),
+            )
         })
         .collect();
     Line::new(&points)
@@ -134,7 +137,7 @@ mod tests {
         (0..n)
             .map(|k| {
                 let a = TAU * f64::from(k) / f64::from(n);
-                Point::new(centre.x + r * a.cos(), centre.y + r * a.sin())
+                Point::new(centre.x + r * libm::cos(a), centre.y + r * libm::sin(a))
             })
             .collect()
     }
@@ -155,7 +158,7 @@ mod tests {
         let mut unwrapped = Vec::new();
         let (mut total, mut last) = (0.0_f64, None::<f64>);
         for p in run {
-            let a = (p.y - centre.y).atan2(p.x - centre.x);
+            let a = libm::atan2(p.y - centre.y, p.x - centre.x);
             if let Some(l) = last {
                 let mut d = a - l;
                 d -= TAU * (d / TAU).round();

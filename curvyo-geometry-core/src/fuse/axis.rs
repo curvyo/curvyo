@@ -2,6 +2,7 @@
 //! decision 3 step 7): straight when both boundary normals lie within 5 degrees of the line
 //! joining the gap points, else one cubic leaving each piece along its normal; the band is a
 //! ribbon of the width around the axis, extended into each piece and clipped to it.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use i_overlay::core::overlay_rule::OverlayRule;
 
@@ -74,7 +75,12 @@ fn inflections(p0: P, p1: P, p2: P, p3: P) -> usize {
             .scale(6.0 * (1.0 - t))
             .add(p3.sub(p2.scale(2.0)).add(p1).scale(6.0 * t))
     };
-    let scale = p3.sub(p0).length().powi(3).max(1.0) * 1e-9;
+    let scale = {
+        let v = p3.sub(p0).length();
+        v * v * v
+    }
+    .max(1.0)
+        * 1e-9;
     let mut last = 0.0_f64;
     let mut changes = 0;
     for k in 0..=CUBIC_STEPS {

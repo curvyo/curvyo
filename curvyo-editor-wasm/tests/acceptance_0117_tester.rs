@@ -578,7 +578,7 @@ fn c13_inner_area_is_a_grey_filled_shape_without_stroke() {
     );
     let (lo, hi) = p
         .all_anchors()
-        .map(|a| a.point.x.hypot(a.point.y))
+        .map(|a| libm::hypot(a.point.x, a.point.y))
         .fold((f64::INFINITY, 0.0f64), |(l, h), r| (l.min(r), h.max(r)));
     assert!(
         (lo - 8.7).abs() <= 0.01 && (hi - 8.7).abs() <= 0.01,
@@ -776,7 +776,7 @@ fn polygon(d: &Document, n: usize) -> NodeId {
         .map(|i| {
             let a = std::f64::consts::TAU * i as f64 / n as f64;
             let r = if i % 2 == 0 { 100.0 } else { 98.0 };
-            corner(r * a.cos(), r * a.sin())
+            corner(r * libm::cos(a), r * libm::sin(a))
         })
         .collect();
     let id = d.create_path(&anchors, true);
@@ -1094,7 +1094,7 @@ fn c13_negative_offset_inner_area_lies_under_the_stroke() {
     assert!(!p.style.stroke.enabled);
     let (lo, hi) = p
         .all_anchors()
-        .map(|a| a.point.x.hypot(a.point.y))
+        .map(|a| libm::hypot(a.point.x, a.point.y))
         .fold((f64::INFINITY, 0.0f64), |(l, h), r| (l.min(r), h.max(r)));
     assert!(
         (lo - 9.3).abs() <= 0.01 && (hi - 9.3).abs() <= 0.01,

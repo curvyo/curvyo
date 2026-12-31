@@ -42,7 +42,7 @@ fn build(paths: u32, nodes: u32, rects: u32) -> Document {
                 let a = f64::from(n) / f64::from(nodes) * std::f64::consts::TAU;
                 NewAnchor::corner(
                     AnchorId::new(1, u64::from(i) * u64::from(nodes) + u64::from(n)),
-                    pt(cx + 10.0 * a.cos(), cy + 10.0 * a.sin()),
+                    pt(cx + 10.0 * libm::cos(a), cy + 10.0 * libm::sin(a)),
                 )
             })
             .collect();

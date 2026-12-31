@@ -66,7 +66,7 @@ fn subject(size: f64, values: TextLayoutValues) -> LayoutSubject {
 }
 
 fn deg(d: f64) -> Angle {
-    Angle::from_radians(d.to_radians())
+    Angle::from_radians(d * (core::f64::consts::PI / 180.0))
 }
 
 /// Criteria 10 and 34: the engine gets every relative value times Size, so a doubled Size
@@ -90,7 +90,7 @@ fn ac34_relative_values_times_size() {
         assert!((o.letter_spacing.0 - 0.2 * size).abs() < 1e-9);
         assert!((o.word_spacing.0 + 0.1 * size).abs() < 1e-9);
         assert!((o.line_spacing.unwrap().0 - line).abs() < 1e-9);
-        assert!((o.rotation_rad - 30f64.to_radians()).abs() < 1e-12);
+        assert!((o.rotation_rad - 30f64 * (core::f64::consts::PI / 180.0)).abs() < 1e-12);
         assert_eq!(o.align, curvyo_text_core::Align::Right);
     }
     let auto = layout_options(
@@ -367,7 +367,7 @@ fn ac07_rotation_wraps() {
         (725.0, 5.0),
     ] {
         let c = set_field(LayoutField::CharacterRotation, &one, Some(typed));
-        let got = c.values[0].rotation.as_radians().to_degrees();
+        let got = c.values[0].rotation.as_radians() * (180.0 / core::f64::consts::PI);
         assert!((got - want).abs() < 1e-9, "{typed} -> {got}");
         assert_eq!(c.limited, 0);
     }
@@ -410,7 +410,7 @@ fn ac07_drag_grid_and_ends() {
         a < 1e-12
             || (-4..4).any(|k| {
                 [1.0, 2.0, 5.0].iter().any(|m| {
-                    let step = m * 10f64.powi(k);
+                    let step = m * libm::pow(10f64, f64::from(k));
                     ((a / step) - (a / step).round()).abs() < 1e-6 && step >= 12.5 / 1000.0
                 })
             })
@@ -524,7 +524,7 @@ fn ac35_drawn_outline_is_the_engine_layout() {
                 letter_spacing: Mm(1.0),
                 word_spacing: Mm(3.0),
                 line_spacing: Some(Mm(12.0)),
-                rotation_rad: 20f64.to_radians(),
+                rotation_rad: (20f64 * (core::f64::consts::PI / 180.0)),
                 ..curvyo_text_core::LayoutOptions::default()
             },
         )

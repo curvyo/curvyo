@@ -166,7 +166,7 @@ fn center_on(s: &mut Session, x: f64, y: f64, tx: f64, ty: f64) {
     for _ in 0..12 {
         let cur = s.view().document_to_screen(at(s, x, y));
         let (dx, dy) = (cur.0 - tx, cur.1 - ty);
-        let err = dx.hypot(dy);
+        let err = libm::hypot(dx, dy);
         if err < 0.5 {
             return;
         }
@@ -325,7 +325,7 @@ fn ac24_dimension_rail_tool_applies_at_once_with_a_segment_and_creates_a_dimensi
     let steps = s.undo_len();
     assert!(s.sketch_rail_press("dimension").unwrap());
     assert_eq!(s.undo_len(), steps + 1, "one history step, no arming");
-    let measured = 60.0_f64.hypot(20.0);
+    let measured = libm::hypot(60.0_f64, 20.0);
     let a = view(&s)["annotations"].clone();
     assert!(
         a.as_array().unwrap().iter().any(|x| x["dimension"] == true
@@ -599,7 +599,7 @@ fn arc_setup(committed: usize, mode_name: &str) -> (Session, (f64, f64), (f64, f
         let q = (p.0 + 25.0, if i % 2 == 0 { p.1 + 15.0 } else { p.1 - 15.0 });
         click(&mut s, q.0, q.1);
         let d = (q.0 - p.0, q.1 - p.1);
-        let n = d.0.hypot(d.1);
+        let n = libm::hypot(d.0, d.1);
         t = (d.0 / n, d.1 / n);
         p = q;
     }
@@ -637,8 +637,8 @@ fn ac26_arc_preview_is_always_visible_on_both_sides_at_segments_1_2_3_5_8() {
                     a += 3.0;
                     continue;
                 }
-                let ang = a.to_radians();
-                let dir = (ang.cos(), ang.sin());
+                let ang = a * (core::f64::consts::PI / 180.0);
+                let dir = (libm::cos(ang), libm::sin(ang));
                 let v = (d.0 * dir.0 - d.1 * dir.1, d.1 * dir.0 + d.0 * dir.1);
                 hover(&mut s, p.0 + radius * v.0, p.1 + radius * v.1);
                 let json = view(&s);
@@ -952,8 +952,8 @@ fn lock_commit(raw_deg: f64) -> (sk::Sketch, f64, f64) {
     s.set_sketch_tool(SketchTool::Polyline);
     click(&mut s, 100.0, 100.0);
     ctrl(&mut s, true);
-    let a = raw_deg.to_radians();
-    let p = at(&s, 100.0 + 50.0 * a.cos(), 100.0 + 50.0 * a.sin());
+    let a = raw_deg * (core::f64::consts::PI / 180.0);
+    let p = at(&s, 100.0 + 50.0 * libm::cos(a), 100.0 + 50.0 * libm::sin(a));
     s.pointer_hover(p, false, true);
     s.pointer_down(p, false);
     s.pointer_up(p, false, true);
@@ -962,7 +962,11 @@ fn lock_commit(raw_deg: f64) -> (sk::Sketch, f64, f64) {
     let l = &lines(&g)[0];
     let (s0, e0) = (pos(&g, &l.1), pos(&g, &l.2));
     let d = (e0.0 - s0.0, e0.1 - s0.1);
-    (g, d.1.atan2(d.0).to_degrees(), d.0.hypot(d.1))
+    (
+        g,
+        libm::atan2(d.1, d.0) * (180.0 / core::f64::consts::PI),
+        libm::hypot(d.0, d.1),
+    )
 }
 
 #[test]
@@ -971,9 +975,9 @@ fn ac28_ctrl_snaps_direction_to_the_one_angle_table_and_keeps_length() {
         3.0, 10.0, 19.0, 37.0, 52.0, 80.0, 100.0, 137.0, 185.0, 200.0, 260.0, 275.0, 300.0, 350.0,
     ] {
         let (_, got, len) = lock_commit(raw);
-        let want = snap_angle(Angle::from_radians(raw.to_radians()))
+        let want = snap_angle(Angle::from_radians(raw * (core::f64::consts::PI / 180.0)))
             .as_radians()
-            .to_degrees();
+            * (180.0 / core::f64::consts::PI);
         let mut diff = (got - want).rem_euclid(360.0);
         if diff > 180.0 {
             diff -= 360.0;
@@ -1143,8 +1147,8 @@ fn ac28_slot_centreline_obeys_the_lock() {
     s.set_sketch_tool(SketchTool::Slot);
     click(&mut s, 100.0, 100.0);
     ctrl(&mut s, true);
-    let a = 38.0_f64.to_radians();
-    let p = at(&s, 100.0 + 60.0 * a.cos(), 100.0 + 60.0 * a.sin());
+    let a = 38.0_f64 * (core::f64::consts::PI / 180.0);
+    let p = at(&s, 100.0 + 60.0 * libm::cos(a), 100.0 + 60.0 * libm::sin(a));
     s.pointer_hover(p, false, true);
     s.pointer_down(p, false);
     s.pointer_up(p, false, true);
@@ -1153,17 +1157,21 @@ fn ac28_slot_centreline_obeys_the_lock() {
     let g = graph(&s);
     // the two cap centres are the free points at distance 60 from each other, 37.5deg or 45deg
     let pts: Vec<_> = free_points(&g).into_iter().map(|p| pos(&g, &p)).collect();
-    let want = snap_angle(Angle::from_radians(38.0_f64.to_radians())).as_radians();
+    let want = snap_angle(Angle::from_radians(
+        38.0_f64 * (core::f64::consts::PI / 180.0),
+    ))
+    .as_radians();
     let ok = pts.iter().any(|a| {
         pts.iter().any(|b| {
             let d = (b.0 - a.0, b.1 - a.1);
-            (d.0.hypot(d.1) - 60.0).abs() < 0.2 && (d.1.atan2(d.0) - want).abs() < 1e-6
+            (libm::hypot(d.0, d.1) - 60.0).abs() < 0.2
+                && (libm::atan2(d.1, d.0) - want).abs() < 1e-6
         })
     });
     assert!(
         ok,
         "slot centreline locked to {} deg: {pts:?}",
-        want.to_degrees()
+        want * (180.0 / core::f64::consts::PI)
     );
 }
 
@@ -1294,7 +1302,10 @@ fn ac29_point_line_circle_arc_ellipse_move_with_the_pointer_one_history_step() {
     let sweep = (ea - sa).rem_euclid(std::f64::consts::TAU);
     let mid = sa + sweep / 2.0;
     let c0 = pos(&before, &arc[0].0);
-    let grab = (c0.0 + radius * mid.cos(), c0.1 + radius * mid.sin());
+    let grab = (
+        c0.0 + radius * libm::cos(mid),
+        c0.1 + radius * libm::sin(mid),
+    );
     let pre: Vec<_> = [&arc[0].0, &arc[0].1, &arc[0].2]
         .iter()
         .map(|i| pos(&before, i))
@@ -1953,11 +1964,11 @@ fn ac33_entry_sits_at_the_object_follows_pan_and_zoom_and_avoids_the_cursor() {
     let b = s.view().document_to_screen(at(&s, 160.0, 130.0));
     let mid = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
     assert!(
-        (ex - mid.0).hypot(ey - mid.1) < 90.0,
+        libm::hypot(ex - mid.0, ey - mid.1) < 90.0,
         "near the midpoint: entry ({ex},{ey}) mid {mid:?} scale {sc}"
     );
     assert!(
-        (ex - px).hypot(ey - py) > 8.0,
+        libm::hypot(ex - px, ey - py) > 8.0,
         "does not cover the live cursor point"
     );
     assert!(
@@ -2069,8 +2080,10 @@ fn ac33_dimension_edit_field_sits_at_its_text() {
     let e = view(&s)["canvas"]["entry"].clone();
     assert!(e.is_object(), "{}", view(&s)["canvas"]);
     assert_eq!(e["kind"], "edit");
-    let d = (e["x"].as_f64().unwrap() - a["x"].as_f64().unwrap())
-        .hypot(e["y"].as_f64().unwrap() - a["y"].as_f64().unwrap());
+    let d = libm::hypot(
+        e["x"].as_f64().unwrap() - a["x"].as_f64().unwrap(),
+        e["y"].as_f64().unwrap() - a["y"].as_f64().unwrap(),
+    );
     assert!(d < 70.0, "edit field at its text, distance {d}");
 }
 
@@ -2189,7 +2202,7 @@ fn point_line_distance(s: &Session, l: &sk::EntityId, p: &sk::EntityId) -> f64 {
     let g = graph(s);
     let (_, a, b) = lines(&g).into_iter().find(|x| &x.0 == l).unwrap();
     let (a, b, p) = (pos(&g, &a), pos(&g, &b), pos(&g, p));
-    let len = (b.0 - a.0).hypot(b.1 - a.1);
+    let len = libm::hypot(b.0 - a.0, b.1 - a.1);
     cross((b.0 - a.0, b.1 - a.1), (p.0 - a.0, p.1 - a.1)).abs() / len
 }
 
@@ -2423,7 +2436,7 @@ fn rev2_review2_an_unsolvable_dimension_is_marked_keeps_its_box_and_can_be_undon
     let (_, a, b) = lines(&g)[0].clone();
     let (a, b) = (pos(&g, &a), pos(&g, &b));
     assert!(
-        ((b.0 - a.0).hypot(b.1 - a.1) - 20.0).abs() < 1e-6,
+        (libm::hypot(b.0 - a.0, b.1 - a.1) - 20.0).abs() < 1e-6,
         "{a:?} {b:?}"
     );
     if s.undo_len() > before {
@@ -2497,7 +2510,10 @@ fn rev2_review2_a_radius_text_does_not_lie_on_the_circle_outline() {
             .clone();
         let centre = s.view().document_to_screen(at(&s, 0.0, 0.0));
         let scale = s.view().scale();
-        let d = (a["x"].as_f64().unwrap() - centre.0).hypot(a["y"].as_f64().unwrap() - centre.1);
+        let d = libm::hypot(
+            a["x"].as_f64().unwrap() - centre.0,
+            a["y"].as_f64().unwrap() - centre.1,
+        );
         let outline = r * scale;
         assert!(
             (d - outline).abs() > 6.0,

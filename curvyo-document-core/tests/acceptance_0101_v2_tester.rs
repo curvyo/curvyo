@@ -84,6 +84,7 @@ fn c2_no_golden_carries_an_op_color_register_or_colour_text() {
 
 /// Builds a format 39 file from the `operations_v39` golden with an `op_color` register on every
 /// operation node: the register an earlier build wrote (ADR 0046 decision 1, removed 2026-11-10).
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn with_old_colour_register(bytes: &[u8]) -> Vec<u8> {
     let mut entries = members(bytes);
     let loro_index = entries

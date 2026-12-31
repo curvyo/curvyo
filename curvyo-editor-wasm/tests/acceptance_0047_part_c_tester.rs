@@ -352,7 +352,7 @@ fn rotated_rect_and_circle(ox: f64, oy: f64) -> Document {
     let o = d.object(id).unwrap();
     d.rotate_object(&o.rotated(
         pt(10.0 + ox, 5.0 + oy),
-        Angle::from_radians(30.0_f64.to_radians()),
+        Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
     ))
     .unwrap();
     let _ = d.create_ellipse(EllipseFrame {
@@ -585,8 +585,11 @@ fn ac40_rotated_example() {
     let d = Document::new(1);
     let id = d.create_rect(rect_bounds(0.0, 0.0, 20.0, 10.0));
     let o = d.object(id).unwrap();
-    d.rotate_object(&o.rotated(pt(10.0, 5.0), Angle::from_radians(30.0_f64.to_radians())))
-        .unwrap();
+    d.rotate_object(&o.rotated(
+        pt(10.0, 5.0),
+        Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
+    ))
+    .unwrap();
     let b = tbb(&[d.object(id).unwrap()]);
     assert_pt(b.0, -1.16, -4.33, 0.01, "TBB min (criterion 35)");
     assert_pt(b.1, 21.16, 14.33, 0.01, "TBB max (criterion 35)");
@@ -875,8 +878,11 @@ fn ac47_marks_are_at_the_tbb_not_the_oriented_box() {
         curvyo_document_core::PointCount::new(3).unwrap(),
     );
     let o = d.object(id).unwrap();
-    d.rotate_object(&o.rotated(pt(200.0, 150.0), Angle::from_radians(20.0_f64.to_radians())))
-        .unwrap();
+    d.rotate_object(&o.rotated(
+        pt(200.0, 150.0),
+        Angle::from_radians(20.0_f64 * (core::f64::consts::PI / 180.0)),
+    ))
+    .unwrap();
     let mut s = open(&d);
     select_everything(&mut s);
     open_chip(&mut s, true);
@@ -889,7 +895,7 @@ fn ac47_marks_are_at_the_tbb_not_the_oriented_box() {
         "centre prefill is the TBB centre"
     );
     assert!(
-        (v.center.x - c.x).hypot(v.center.y - c.y) > 0.5,
+        libm::hypot(v.center.x - c.x, v.center.y - c.y) > 0.5,
         "the centre handle ({}, {}) and the TBB centre ({}, {}) differ for a turned triangle",
         v.center.x,
         v.center.y,
@@ -1316,7 +1322,7 @@ fn ac33_rotated_and_multi() {
     let o = d.object(id).unwrap();
     d.rotate_object(&o.rotated(
         pt(10.0 + ox, 5.0 + oy),
-        Angle::from_radians(30.0_f64.to_radians()),
+        Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
     ))
     .unwrap();
     let mut s = open(&d);

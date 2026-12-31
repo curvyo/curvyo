@@ -147,6 +147,7 @@ fn loro_of(d: &Document) -> LoroDoc {
     l
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container_from_loro(format_version: u32, loro_bytes: &[u8]) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": format_version,

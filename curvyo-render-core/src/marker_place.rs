@@ -106,7 +106,7 @@ fn at_node(anchors: &[AnchorSnapshot], closed: bool, i: usize) -> Option<Vec2> {
     match (inc, out) {
         (Some(inc), Some(out)) => {
             let dot = inc.x * out.x + inc.y * out.y;
-            if dot < -(REVERSAL_DEGREES.to_radians()).cos() {
+            if dot < -libm::cos(REVERSAL_DEGREES * (core::f64::consts::PI / 180.0)) {
                 return Some(out);
             }
             unit(Vec2::new(inc.x + out.x, inc.y + out.y)).or(Some(out))

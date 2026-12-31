@@ -1,6 +1,5 @@
 //! Criterion 16 of `specs/0088-trace-recognition` Part B (2026-11-04 changes), black-box:
 //! bevelled and mitred strokes, touching bands, mixed regions, the customer's ten outline stars.
-
 #![allow(
     clippy::unwrap_used,
     clippy::cast_precision_loss,
@@ -27,7 +26,7 @@ fn star_outline(c: (f64, f64), radius: f64, ratio: f64, n: u32, rot: f64) -> Bez
     for k in 0..2 * n {
         let a = rot + f64::from(k) * std::f64::consts::PI / f64::from(n);
         let r = if k % 2 == 0 { radius } else { radius * ratio };
-        let p = (c.0 + r * a.cos(), c.1 + r * a.sin());
+        let p = (c.0 + r * libm::cos(a), c.1 + r * libm::sin(a));
         if k == 0 {
             path.move_to(p);
         } else {
@@ -385,8 +384,8 @@ fn touching_pair_with_a_hole_that_is_no_band_stays_paths() {
     let ink = move |x: f64, y: f64| {
         let p = kurbo::Point::new(x, y);
         s1.winding(p) != 0
-            || ((x - disc_c.0).hypot(y - disc_c.1) <= 14.0
-                && (x - disc_c.0 - 4.0).hypot(y - disc_c.1) > 6.0)
+            || (libm::hypot(x - disc_c.0, y - disc_c.1) <= 14.0
+                && libm::hypot(x - disc_c.0 - 4.0, y - disc_c.1) > 6.0)
     };
     let (off, on) = trace(80.0, 40.0, ink);
     assert_eq!(

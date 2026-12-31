@@ -17,7 +17,12 @@ pub(crate) fn shade(g: [f32; 4], alpha: f32, texels: &[[f32; 4]]) -> [f32; 4] {
     if count == 0 {
         return [1.0, 1.0, 1.0, alpha];
     }
-    let t = if count < 0 { g[0].hypot(g[1]) } else { g[0] }.clamp(0.0, 1.0);
+    let t = if count < 0 {
+        libm::hypotf(g[0], g[1])
+    } else {
+        g[0]
+    }
+    .clamp(0.0, 1.0);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let (first, n) = (g[2].round() as usize, count.unsigned_abs() as usize);
     let offset = |k: usize| texel(texels, 2 * (first + k))[0];

@@ -107,8 +107,8 @@ fn intrinsic_geometry(seed: &Sketch, solved: &Sketch) -> Result<(), SketchError>
             let center = solved.point(center)?;
             for (point, angle) in [(start, start_angle), (end, end_angle)] {
                 let expected = Position::mm(
-                    center.x.0 + radius.0 * angle.0.cos(),
-                    center.y.0 + radius.0 * angle.0.sin(),
+                    center.x.0 + radius.0 * libm::cos(angle.0),
+                    center.y.0 + radius.0 * libm::sin(angle.0),
                 );
                 check(expected.distance(solved.point(point)?).0, LENGTH_TOLERANCE)?;
             }

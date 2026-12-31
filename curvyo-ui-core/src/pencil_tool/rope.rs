@@ -1,5 +1,6 @@
 //! The pulled-string tip of one Pencil stroke (`specs/0158-pen-display` slice 3 criteria 2 to 5,
 //! ADR 0095 amendment S1).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Length, Point};
 
@@ -34,7 +35,7 @@ impl Rope {
             return Some(pen);
         }
         let (dx, dy) = (tip.x - pen.x, tip.y - pen.y);
-        let distance = dx.hypot(dy);
+        let distance = libm::hypot(dx, dy);
         if distance <= self.length_mm {
             return None;
         }
@@ -49,7 +50,7 @@ impl Rope {
     #[must_use]
     pub fn catch_up(&self, pen: Point) -> Option<Point> {
         let tip = self.tip?;
-        (self.length_mm > 0.0 && (tip.x - pen.x).hypot(tip.y - pen.y) > 0.0).then_some(pen)
+        (self.length_mm > 0.0 && libm::hypot(tip.x - pen.x, tip.y - pen.y) > 0.0).then_some(pen)
     }
 
     /// Puts the tip on `point` (a continued stroke starts on the end node, criterion 15).
@@ -94,7 +95,7 @@ mod tests {
         let pens: Vec<Point> = (0..200)
             .map(|i| {
                 let a = f64::from(i) * 0.3;
-                Point::new(3.0 * a.cos(), 3.0 * a.sin())
+                Point::new(3.0 * libm::cos(a), 3.0 * libm::sin(a))
             })
             .collect();
         assert_eq!(tips(&mut rope, &pens).len(), 1, "only the first point");
@@ -141,8 +142,8 @@ mod tests {
             .collect();
         pens.extend((1..=500).map(|i| Point::new(50.0, f64::from(i) * 0.1)));
         let to_path = |p: Point| {
-            let a = (p.x - p.x.clamp(0.0, 50.0)).hypot(p.y);
-            let b = (p.x - 50.0).hypot(p.y - p.y.clamp(0.0, 50.0));
+            let a = libm::hypot(p.x - p.x.clamp(0.0, 50.0), p.y);
+            let b = libm::hypot(p.x - 50.0, p.y - p.y.clamp(0.0, 50.0));
             a.min(b)
         };
         let moved = tips(&mut rope, &pens);

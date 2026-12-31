@@ -36,7 +36,7 @@ fn session_with(count: usize) -> Session {
             let x = i as f64 * 0.05;
             NewAnchor::corner(
                 AnchorId::new(1, i as u64),
-                Point::new(x, 3.0 * (x * 0.4).sin() + 0.01 * (i % 7) as f64),
+                Point::new(x, 3.0 * libm::sin(x * 0.4) + 0.01 * (i % 7) as f64),
             )
         })
         .collect();

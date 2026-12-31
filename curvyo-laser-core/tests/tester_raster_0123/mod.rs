@@ -369,7 +369,7 @@ pub struct Mv {
 impl Mv {
     #[must_use]
     pub fn len(&self) -> f64 {
-        (self.to.0 - self.from.0).hypot(self.to.1 - self.from.1)
+        libm::hypot(self.to.0 - self.from.0, self.to.1 - self.from.1)
     }
 }
 

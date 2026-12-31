@@ -8,6 +8,7 @@
 //! `specs/0002-path-node-editing/adrs.md`'s crate-boundary decision assigns to
 //! this crate: add, subtract, scale, negate, normalize, length. None of it
 //! evaluates a curve; that is `curvyo-geometry-core`'s job.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::ops::{Add, Sub};
 
@@ -249,7 +250,7 @@ impl Vec2 {
     /// The Euclidean length, in millimetres.
     #[must_use]
     pub fn length(self) -> f64 {
-        self.x.hypot(self.y)
+        libm::hypot(self.x, self.y)
     }
 
     /// This vector scaled to `target_length`, or [`Vec2::ZERO`] if it is
@@ -270,7 +271,7 @@ impl Vec2 {
     /// since it is already relative to its anchor").
     #[must_use]
     pub fn rotated(self, angle: Angle) -> Self {
-        let (sin, cos) = angle.as_radians().sin_cos();
+        let (sin, cos) = libm::sincos(angle.as_radians());
         Self::new(self.x * cos - self.y * sin, self.x * sin + self.y * cos)
     }
 }

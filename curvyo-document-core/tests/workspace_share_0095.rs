@@ -43,6 +43,7 @@ fn member(bytes: &[u8], name: &str) -> Option<Vec<u8>> {
 }
 
 /// Rewrites one member of a container.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn with_share_json(bytes: &[u8], json: &[u8]) -> Vec<u8> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -256,6 +257,7 @@ fn a_document_builds_from_the_updates_of_its_whole_stream() {
 /// `specs/0105` (tester finding): a workspace document with a stray `share.ended.json` is a
 /// workspace document, not a legacy file.
 #[test]
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn a_stray_ended_record_beside_a_workspace_record_is_no_legacy_file() {
     let document = drawn();
     document.set_workspace_share(Some(record(&document)));

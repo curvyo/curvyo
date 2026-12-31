@@ -522,9 +522,8 @@ fn c15_crosshatch_lines_at_the_scan_angle_then_plus_90_one_interval_apart() {
     let p = golden("engrave_crosshatch_scan_angle");
     let burns: Vec<_> = p.segs.iter().filter(|s| s.kind == Kind::Burn).collect();
     let angle = |s: &tester_grbl_0029::Seg| {
-        let a = ((s.to.1 - s.from.1) as f64)
-            .atan2((s.to.0 - s.from.0) as f64)
-            .to_degrees();
+        let a = libm::atan2((s.to.1 - s.from.1) as f64, (s.to.0 - s.from.0) as f64)
+            * (180.0 / core::f64::consts::PI);
         (a + 360.0) % 180.0
     };
     let first = angle(burns[0]);
@@ -553,7 +552,10 @@ fn c15_crosshatch_lines_at_the_scan_angle_then_plus_90_one_interval_apart() {
     // bottom-left origin the file's Y is the page's up, so the first angle is in (0, 90).
     assert!(first > 0.0 && first < 90.0, "{first}");
     // Spacing along the normal is one Interval.
-    let n = (first.to_radians().sin() * -1.0, first.to_radians().cos());
+    let n = (
+        libm::sin(first * (core::f64::consts::PI / 180.0)) * -1.0,
+        libm::cos(first * (core::f64::consts::PI / 180.0)),
+    );
     let offs: Vec<f64> = burns[..split]
         .iter()
         .map(|s| (s.from.0 as f64 * n.0 + s.from.1 as f64 * n.1) / 1000.0)
@@ -646,7 +648,7 @@ fn c16_cutout_margin_one_closed_outer_contour() {
 fn c9_lengths_read_back_are_finite_and_burn_dominant_for_cut_line() {
     let p = golden("cut_line");
     // travel: origin -> (20, 20) and back from (120, 20)
-    let expect_travel = 20.0_f64.hypot(20.0) + 120.0_f64.hypot(20.0);
+    let expect_travel = libm::hypot(20.0_f64, 20.0) + libm::hypot(120.0_f64, 20.0);
     assert!(
         (p.travel_mm() - expect_travel).abs() < 0.01,
         "{}",

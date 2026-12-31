@@ -43,7 +43,7 @@ impl Session {
                 .apply_point(Point::new(point.x.0, point.y.0)),
         );
         let text = if action == "angle" {
-            format!("{:.2}°", measured.value().to_degrees())
+            format!("{:.2}°", measured.value() * (180.0 / core::f64::consts::PI))
         } else {
             format!("{:.2} mm", measured.value())
         };

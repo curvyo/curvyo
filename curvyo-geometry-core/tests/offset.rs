@@ -72,7 +72,7 @@ fn ac35_a_circle_path_gives_four_smooth_cubics() {
     assert_eq!(cubic_count(&r), 4);
     assert!(r.outlines()[0].iter().all(|a| a.smooth));
     for p in nodes(&r) {
-        assert!((p.x.hypot(p.y) - 22.0).abs() < 0.01, "{p:?}");
+        assert!((libm::hypot(p.x, p.y) - 22.0).abs() < 0.01, "{p:?}");
     }
     let deviation = largest_deviation(&[(c, true)], &r, 2.0);
     assert!(deviation <= 0.01, "criterion 34: {deviation}");
@@ -324,17 +324,20 @@ fn ac49_the_miter_limit() {
     let triangle = polygon(&[
         (0.0, 0.0),
         (40.0, 0.0),
-        (20.0, 20.0 / (10f64.to_radians().tan())),
+        (
+            20.0,
+            20.0 / (libm::tan(10f64 * (core::f64::consts::PI / 180.0))),
+        ),
     ]);
     let apex = triangle[2].0;
     let r = ok(&[triangle], 5.0, OffsetJoin::Miter);
     let near_apex: Vec<Point> = nodes(&r)
         .into_iter()
-        .filter(|p| (p.x - apex.x).hypot(p.y - apex.y) < 25.0)
+        .filter(|p| libm::hypot(p.x - apex.x, p.y - apex.y) < 25.0)
         .collect();
     assert_eq!(near_apex.len(), 2, "{near_apex:?}");
     for p in &near_apex {
-        assert!(((p.x - apex.x).hypot(p.y - apex.y) - 20.0).abs() <= 0.01);
+        assert!((libm::hypot(p.x - apex.x, p.y - apex.y) - 20.0).abs() <= 0.01);
     }
     assert!(
         (near_apex[0].x - apex.x + near_apex[1].x - apex.x).abs() < 1e-6,
@@ -344,7 +347,7 @@ fn ac49_the_miter_limit() {
     for p in nodes(&sq) {
         let d = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)]
             .iter()
-            .map(|c| (p.x - c.0).hypot(p.y - c.1))
+            .map(|c| libm::hypot(p.x - c.0, p.y - c.1))
             .fold(f64::MAX, f64::min);
         assert!((d - 50f64.sqrt()).abs() <= 1e-6);
     }

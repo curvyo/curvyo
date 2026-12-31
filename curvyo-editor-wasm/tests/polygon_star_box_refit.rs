@@ -48,7 +48,7 @@ fn old_file() -> (Vec<u8>, NodeId, NodeId) {
     let frame = |cx: f64, deg: f64| StarFrame {
         center: pt(cx, 50.0),
         radius: Length::from_mm(20.0),
-        angle: Angle::from_radians(deg.to_radians()),
+        angle: Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
     };
     let polygon = d.create_polygon(frame(50.0, 78.7), PointCount::new(5).unwrap());
     let star = d.create_star(
@@ -57,8 +57,11 @@ fn old_file() -> (Vec<u8>, NodeId, NodeId) {
         InnerRatio::new(0.4).unwrap(),
     );
     let o = d.object(star).unwrap();
-    d.rotate_object(&o.rotated(pt(200.0, 50.0), Angle::from_radians(30.0_f64.to_radians())))
-        .unwrap();
+    d.rotate_object(&o.rotated(
+        pt(200.0, 50.0),
+        Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
+    ))
+    .unwrap();
     (pack(&d, "0.1.0").unwrap(), polygon, star)
 }
 
@@ -85,17 +88,14 @@ fn select_first_vertex(session: &mut Session, id: NodeId) {
 
 fn box_degrees(session: &Session, id: NodeId) -> f64 {
     let doc = unpack(99, &session.pack("0.1.0").unwrap()).unwrap();
-    oriented_bounds(&doc.object(id).unwrap())
-        .angle
-        .as_radians()
-        .to_degrees()
+    oriented_bounds(&doc.object(id).unwrap()).angle.as_radians() * (180.0 / core::f64::consts::PI)
 }
 
 fn wrap(d: f64) -> f64 {
-    Angle::from_radians(d.to_radians())
+    Angle::from_radians(d * (core::f64::consts::PI / 180.0))
         .normalized()
         .as_radians()
-        .to_degrees()
+        * (180.0 / core::f64::consts::PI)
 }
 
 #[test]

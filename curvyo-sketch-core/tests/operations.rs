@@ -174,7 +174,7 @@ fn ellipse_variants_preserve_tall_and_near_circular_pick_geometry() {
             let center = result.candidate.point(center).unwrap();
             let focus = result.candidate.point(focus).unwrap();
             let focal = center.distance(focus).0;
-            let major = focal.hypot(minor_radius.0);
+            let major = libm::hypot(focal, minor_radius.0);
             assert!((major - second_axis.max(2.0)).abs() < 1e-8);
             assert!((minor_radius.0 - second_axis.min(2.0)).abs() < 1e-8);
             if second_axis > 2.0 + 1e-9 {

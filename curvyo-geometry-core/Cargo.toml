@@ -21,6 +21,10 @@ name = "boolean_golden_wasm"
 path = "tests/boolean_golden_wasm.rs"
 
 [[test]]
+name = "kurbo_bits_golden"
+path = "tests/kurbo_bits_golden.rs"
+
+[[test]]
 name = "lasso_envelope_golden"
 path = "tests/lasso_envelope_golden.rs"
 
@@ -74,6 +78,10 @@ spiro-inner = { version = "0.1.0", default-features = false }
 # (exact orientation predicates, MIT OR Apache-2.0); `hashbrown`, `num-traits`, `smallvec` are
 # already locked. Only the non-panicking `try_*` constraint loader is called.
 spade = { version = "=2.15.1" }
+
+[dev-dependencies]
+# `tests/kurbo_bits_golden.rs` hashes the bits of kurbo's results; already a dependency of document-core.
+sha2.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 # Not built for wasm32 (it needs OS facilities there; the wasm build runs the golden test only).

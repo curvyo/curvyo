@@ -44,16 +44,16 @@ pub fn chords(moves: &[Move]) -> Vec<Move> {
     for m in moves {
         if let Some(arc) = m.arc {
             let (cx, cy) = (arc.centre.x(), arc.centre.y());
-            let a0 = (from.y() - cy).atan2(from.x() - cx);
-            let a1 = (m.to.y() - cy).atan2(m.to.x() - cx);
-            let r = (from.x() - cx).hypot(from.y() - cy);
+            let a0 = libm::atan2(from.y() - cy, from.x() - cx);
+            let a1 = libm::atan2(m.to.y() - cy, m.to.x() - cx);
+            let r = libm::hypot(from.x() - cx, from.y() - cy);
             let tau = std::f64::consts::TAU;
             let sweep = if arc.clockwise {
                 -(a0 - a1).rem_euclid(tau)
             } else {
                 (a1 - a0).rem_euclid(tau)
             };
-            let step = 2.0 * (1.0 - 0.001 / r).clamp(-1.0, 1.0).acos();
+            let step = 2.0 * libm::acos((1.0 - 0.001 / r).clamp(-1.0, 1.0));
             let n = (sweep.abs() / step).ceil().max(1.0);
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             for k in 1..n as usize {
@@ -62,8 +62,8 @@ pub fn chords(moves: &[Move]) -> Vec<Move> {
                 let a = a0 + sweep * t;
                 out.push(Move {
                     to: WorkPoint::mm(
-                        cx + r * a.cos(),
-                        cy + r * a.sin(),
+                        cx + r * libm::cos(a),
+                        cy + r * libm::sin(a),
                         from.z() + (m.to.z() - from.z()) * t,
                     ),
                     arc: None,

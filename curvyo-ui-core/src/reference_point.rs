@@ -3,6 +3,7 @@
 //! the four edge midpoints and the centre of the true bounding box, the screen-pixel rule
 //! that decides which of their marks a press is on, and when the marks are shown. The
 //! choice of a point is view state of the open move chip: nothing here is stored.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Point, ViewTransform};
 
@@ -84,7 +85,7 @@ pub fn hit_mark(
         .chain(ReferencePoint::ALL.into_iter().filter(|m| !m.is_centre()));
     for mark in centre_first.filter(|mark| marks.contains(mark)) {
         let (x, y) = view.document_to_screen(mark.point(bounds));
-        let distance = (x - pointer_px.0).hypot(y - pointer_px.1);
+        let distance = libm::hypot(x - pointer_px.0, y - pointer_px.1);
         if distance <= radius && best.is_none_or(|(_, nearest)| distance < nearest) {
             best = Some((mark, distance));
         }

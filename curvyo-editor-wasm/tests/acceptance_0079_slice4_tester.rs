@@ -542,7 +542,7 @@ fn c35_object_to_path_equals_the_kerned_drawing() {
             index: *i,
             along: Mm(v.kern_x * size),
             across: Mm(v.kern_y * size),
-            rotation_rad: v.rotation.to_radians(),
+            rotation_rad: (v.rotation * (core::f64::consts::PI / 180.0)),
         })
         .collect();
     assert_eq!(offsets.len(), 1);

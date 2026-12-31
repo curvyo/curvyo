@@ -28,6 +28,7 @@ fn a4() -> DocumentSize {
     DocumentSize::from_mm(210.0, 297.0)
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn zip_from_loro(loro_bytes: &[u8]) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": CURRENT_FORMAT_VERSION,

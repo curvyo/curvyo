@@ -29,7 +29,7 @@ fn lin(c: f64) -> f64 {
     if c <= 0.04045 {
         c / 12.92
     } else {
-        ((c + 0.055) / 1.055).powf(2.4)
+        libm::pow((c + 0.055) / 1.055, 2.4)
     }
 }
 fn enc(c: f64) -> f64 {
@@ -37,7 +37,7 @@ fn enc(c: f64) -> f64 {
     if c <= 0.003_130_8 {
         12.92 * c
     } else {
-        1.055 * c.powf(1.0 / 2.4) - 0.055
+        1.055 * libm::pow(c, 1.0 / 2.4) - 0.055
     }
 }
 fn srgb_to_lab(rgb: [f64; 3]) -> [f64; 3] {
@@ -47,7 +47,7 @@ fn srgb_to_lab(rgb: [f64; 3]) -> [f64; 3] {
     let z = 0.013_932_2 * r + 0.097_104_5 * g + 0.714_173_3 * b;
     let f = |t: f64| {
         if t > 216.0 / 24389.0 {
-            t.cbrt()
+            libm::cbrt(t)
         } else {
             (24389.0 / 27.0 * t + 16.0) / 116.0
         }
@@ -73,7 +73,7 @@ fn lab_to_srgb(lab: [f64; 3]) -> [f64; 3] {
     ]
 }
 fn gain(x: f64) -> f64 {
-    x + 0.12 * (std::f64::consts::PI * x).sin()
+    x + 0.12 * libm::sin(std::f64::consts::PI * x)
 }
 fn ungain(e: f64) -> f64 {
     let (mut lo, mut hi) = (0.0, 1.0);

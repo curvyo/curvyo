@@ -357,7 +357,7 @@ fn dist_to_seg(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     } else {
         (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / l2).clamp(0.0, 1.0)
     };
-    (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+    libm::hypot(p.0 - a.0 - t * dx, p.1 - a.1 - t * dy)
 }
 
 #[test]
@@ -402,7 +402,7 @@ fn c17_every_point_of_the_exact_curve_lies_within_0_01_mm_of_the_written_segment
         }
         // And every written vertex lies near the curve (the segments do not wander off).
         for (a, _) in &segs {
-            let d = (a.0 - cx).hypot(a.1 - cy) - r;
+            let d = libm::hypot(a.0 - cx, a.1 - cy) - r;
             assert!(
                 d.abs() <= 0.01 + r * 0.000_3,
                 "r {r}: vertex off the curve by {d}"

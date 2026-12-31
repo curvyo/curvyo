@@ -1,7 +1,7 @@
 //! What Smart simplify writes at an amount: the removals each path takes from its order, and the
 //! rewrites and numbers that come of them (`specs/0172-node-edit-overhaul` criteria 61 to 63, 71,
 //! 73, 76; ADR 0110 decision 4).
-
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 #![allow(clippy::cast_precision_loss)]
 
 use curvyo_geometry_core::{ReductionOrder, Simplified};
@@ -109,7 +109,7 @@ mod tests {
             .map(|k| {
                 NewAnchor::corner(
                     AnchorId::new(1, first + k),
-                    Point::new(k as f64 * 0.1, (k as f64 * 0.1).sin()),
+                    Point::new(k as f64 * 0.1, libm::sin(k as f64 * 0.1)),
                 )
             })
             .collect();

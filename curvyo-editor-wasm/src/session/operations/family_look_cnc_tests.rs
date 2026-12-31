@@ -39,7 +39,7 @@ fn gon(cx: f64, cy: f64, r: f64, n: usize) -> Vec<(f64, f64)> {
     (0..n)
         .map(|k| {
             let a = k as f64 * std::f64::consts::TAU / n as f64;
-            (cx + r * a.cos(), cy + r * a.sin())
+            (cx + r * libm::cos(a), cy + r * libm::sin(a))
         })
         .collect()
 }
@@ -80,7 +80,7 @@ fn to_rect(p: Point, (x0, y0, x1, y1): (f64, f64, f64, f64)) -> f64 {
     if dx <= 0.0 && dy <= 0.0 {
         dx.max(dy)
     } else {
-        dx.max(0.0).hypot(dy.max(0.0))
+        libm::hypot(dx.max(0.0), dy.max(0.0))
     }
 }
 
@@ -117,7 +117,7 @@ fn c24_an_inside_band_of_a_20_mm_circle_ends_at_13_65_mm() {
     press(&mut s, "inside", &[item]);
     let d = diameter(&s);
     let rings = bands(&s);
-    let radius = |p: &Point| (p.x - 50.0).hypot(p.y - 50.0);
+    let radius = |p: &Point| libm::hypot(p.x - 50.0, p.y - 50.0);
     assert_eq!(rings.len(), 2);
     assert!(rings[0].iter().all(|p| (radius(p) - 10.0).abs() < 0.01));
     assert!(

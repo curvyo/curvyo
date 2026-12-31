@@ -795,11 +795,11 @@ fn ctrl_snaps_a_rotate_about_whichever_pivot_applies() {
         let ne = rig.handle(EditHandle::Rotate(ResizeDirection::Ne), false);
         rig.press(ne, shift);
         let pivot = rig.tool.live_pivot(shift).unwrap();
-        let current = turned(pivot, ne, 19.0_f64.to_radians());
+        let current = turned(pivot, ne, 19.0_f64 * (core::f64::consts::PI / 180.0));
         rig.tool
             .pointer_moved(current, Modifiers::NONE, &mut rig.selection);
         rig.release(current, shift, true);
-        let degrees = rig.object().rotation().as_radians().to_degrees();
+        let degrees = rig.object().rotation().as_radians() * (180.0 / core::f64::consts::PI);
         assert!((degrees - 22.5).abs() < 1e-6, "shift {shift}: {degrees}");
     }
 }
@@ -831,9 +831,10 @@ fn open_size(rig: &mut Rig, direction: ResizeDirection, shift: bool, ctrl: bool)
 #[test]
 fn the_angle_entry_opens_prefilled_with_the_readouts_value_and_commits_an_absolute_rotation() {
     let mut rig = Rig::new(Kind::Rect);
-    let seed = rig
-        .object()
-        .rotated(pt(60.0, 50.0), Angle::from_radians(37.428_f64.to_radians()));
+    let seed = rig.object().rotated(
+        pt(60.0, 50.0),
+        Angle::from_radians(37.428_f64 * (core::f64::consts::PI / 180.0)),
+    );
     rig.document.rotate_object(&seed).unwrap();
     open_angle(&mut rig, ResizeDirection::Ne, false);
     let entry = rig.tool.entry().unwrap();
@@ -857,7 +858,10 @@ fn the_angle_entry_opens_prefilled_with_the_readouts_value_and_commits_an_absolu
     // A typed number is the absolute rotation: "12,5°" (decimal comma, degree sign).
     open_angle(&mut rig, ResizeDirection::Ne, false);
     assert_eq!(commit(&mut rig, ["12,5°", ""], 0), EntryOutcome::Committed);
-    assert!((rig.object().rotation().as_radians().to_degrees() - 12.5).abs() < 1e-9);
+    assert!(
+        (rig.object().rotation().as_radians() * (180.0 / core::f64::consts::PI) - 12.5).abs()
+            < 1e-9
+    );
     // Typing 0 restores an unrotated object.
     open_angle(&mut rig, ResizeDirection::Ne, false);
     assert_eq!(commit(&mut rig, ["0", ""], 0), EntryOutcome::Committed);
@@ -865,7 +869,10 @@ fn the_angle_entry_opens_prefilled_with_the_readouts_value_and_commits_an_absolu
     // Any finite value is normalized: 405 -> 45.
     open_angle(&mut rig, ResizeDirection::Ne, false);
     assert_eq!(commit(&mut rig, ["405", ""], 0), EntryOutcome::Committed);
-    assert!((rig.object().rotation().as_radians().to_degrees() - 45.0).abs() < 1e-9);
+    assert!(
+        (rig.object().rotation().as_radians() * (180.0 / core::f64::consts::PI) - 45.0).abs()
+            < 1e-9
+    );
     // A value equal to the current rotation writes nothing.
     open_angle(&mut rig, ResizeDirection::Ne, false);
     let before = rig.object();
@@ -916,7 +923,7 @@ fn the_entry_pivot_is_fixed_when_it_opens_and_matches_a_drag_with_the_same_pivot
                 close(pivot.x, pivot_shown.x) && close(pivot.y, pivot_shown.y),
                 "{kind:?} {shift}"
             );
-            let to = turned(pivot, ne, 40.0_f64.to_radians());
+            let to = turned(pivot, ne, 40.0_f64 * (core::f64::consts::PI / 180.0));
             dragged
                 .tool
                 .pointer_moved(to, Modifiers::NONE, &mut dragged.selection);
@@ -1331,7 +1338,7 @@ fn the_skew_angle_is_the_arctangent_and_stays_inside_ninety_degrees() {
         .unwrap()
         .as_radians();
     assert!(
-        (angle - (20.0 / box_.width()).atan()).abs() < 1e-12,
+        (angle - libm::atan(20.0 / box_.width())).abs() < 1e-12,
         "y skew from the right"
     );
     let far = right.translated(Vec2::new(0.0, 1e8));
@@ -1349,15 +1356,18 @@ fn the_skew_angle_is_the_arctangent_and_stays_inside_ninety_degrees() {
         .live_skew_angle(far, false, true)
         .unwrap()
         .as_radians()
-        .to_degrees();
+        * (180.0 / core::f64::consts::PI);
     assert!((ctrl_angle - 75.0).abs() < 1e-9, "{ctrl_angle}");
-    let near = right.translated(Vec2::new(0.0, box_.width() * 19.0_f64.to_radians().tan()));
+    let near = right.translated(Vec2::new(
+        0.0,
+        box_.width() * libm::tan(19.0_f64 * (core::f64::consts::PI / 180.0)),
+    ));
     let snapped = rig
         .tool
         .live_skew_angle(near, false, true)
         .unwrap()
         .as_radians()
-        .to_degrees();
+        * (180.0 / core::f64::consts::PI);
     assert!((snapped - 22.5).abs() < 1e-9, "{snapped}");
     rig.tool.escape();
 }

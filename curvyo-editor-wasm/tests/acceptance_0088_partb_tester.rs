@@ -126,7 +126,7 @@ fn at_10_px_per_mm(png: &[u8]) -> Vec<u8> {
 /// Inside a rounded rectangle of centre `(cx, cy)`, size `w` x `h`, radius `r`, turned by `rot`.
 fn in_rrect(px: f64, py: f64, cx: f64, cy: f64, w: f64, h: f64, r: f64, rot: f64) -> bool {
     let (dx, dy) = (px - cx, py - cy);
-    let (s, c) = rot.sin_cos();
+    let (s, c) = libm::sincos(rot);
     let (x, y) = (dx * c + dy * s, -dx * s + dy * c);
     let ex = (x.abs() - (w / 2.0 - r)).max(0.0);
     let ey = (y.abs() - (h / 2.0 - r)).max(0.0);
@@ -135,9 +135,9 @@ fn in_rrect(px: f64, py: f64, cx: f64, cy: f64, w: f64, h: f64, r: f64, rot: f64
 
 fn in_ellipse(px: f64, py: f64, cx: f64, cy: f64, a: f64, b: f64, rot: f64) -> bool {
     let (dx, dy) = (px - cx, py - cy);
-    let (s, c) = rot.sin_cos();
+    let (s, c) = libm::sincos(rot);
     let (x, y) = (dx * c + dy * s, -dx * s + dy * c);
-    (x / a).powi(2) + (y / b).powi(2) <= 1.0
+    (x / a) * (x / a) + (y / b) * (y / b) <= 1.0
 }
 
 fn in_polygon(px: f64, py: f64, verts: &[(f64, f64)]) -> bool {
@@ -167,10 +167,10 @@ fn star_vertices(
     let mut v = Vec::new();
     for k in 0..n {
         let a = a0 + TAU * f64::from(k) / f64::from(n);
-        v.push((cx + outer * a.cos(), cy + outer * a.sin()));
+        v.push((cx + outer * libm::cos(a), cy + outer * libm::sin(a)));
         if let Some(i) = inner {
             let b = a + PI / f64::from(n);
-            v.push((cx + i * b.cos(), cy + i * b.sin()));
+            v.push((cx + i * libm::cos(b), cy + i * libm::sin(b)));
         }
     }
     v
@@ -186,13 +186,13 @@ fn wobble(theta: f64, amp: f64) -> f64 {
         (13.0, 4.0, 0.5),
         (17.0, 1.3, 0.4),
     ];
-    let f: f64 = H.iter().map(|(k, p, a)| a * (k * theta + p).sin()).sum();
+    let f: f64 = H.iter().map(|(k, p, a)| a * libm::sin(k * theta + p)).sum();
     1.0 + amp * f / 2.34
 }
 
 fn in_wobbly(px: f64, py: f64, cx: f64, cy: f64, r: f64, amp: f64) -> bool {
     let (dx, dy) = (px - cx, py - cy);
-    dx.hypot(dy) <= r * wobble(dy.atan2(dx), amp)
+    libm::hypot(dx, dy) <= r * wobble(libm::atan2(dy, dx), amp)
 }
 
 /// The named pictures of this file.
@@ -216,7 +216,7 @@ fn make(name: &str) -> Vec<u8> {
                 1500.0,
                 800.0,
                 80.0,
-                20.0_f64.to_radians(),
+                20.0_f64 * (core::f64::consts::PI / 180.0),
             )
         }),
         // 50 mm diameter.
@@ -225,11 +225,26 @@ fn make(name: &str) -> Vec<u8> {
         }),
         // 60 x 40 mm, turned 25 degrees.
         "ellipse" => picture(800, 800, |x, y| {
-            in_ellipse(x, y, 400.0, 400.0, 300.0, 200.0, 25.0_f64.to_radians())
+            in_ellipse(
+                x,
+                y,
+                400.0,
+                400.0,
+                300.0,
+                200.0,
+                25.0_f64 * (core::f64::consts::PI / 180.0),
+            )
         }),
         // Regular hexagon, circumradius 30 mm, first vertex at 15 degrees.
         "hexagon" => {
-            let v = star_vertices(400.0, 400.0, 6, 300.0, None, 15.0_f64.to_radians());
+            let v = star_vertices(
+                400.0,
+                400.0,
+                6,
+                300.0,
+                None,
+                15.0_f64 * (core::f64::consts::PI / 180.0),
+            );
             picture(800, 800, move |x, y| in_polygon(x, y, &v))
         }
         // Five-point star, outer 40 mm, inner 20 mm, first outer corner at -70 degrees.
@@ -240,13 +255,13 @@ fn make(name: &str) -> Vec<u8> {
                 5,
                 400.0,
                 Some(200.0),
-                (-70.0_f64).to_radians(),
+                (-70.0_f64) * (core::f64::consts::PI / 180.0),
             );
             picture(1000, 1000, move |x, y| in_polygon(x, y, &v))
         }
         // Circle 50 mm with a 20 mm hole.
         "ring" => picture(700, 700, |x, y| {
-            let r = (x - 350.0).hypot(y - 350.0);
+            let r = libm::hypot(x - 350.0, y - 350.0);
             r <= 250.0 && r > 100.0
         }),
         // Rectangle 200 x 100 mm with a 160 x 60 mm hole.
@@ -287,7 +302,7 @@ fn make(name: &str) -> Vec<u8> {
         }
         // The `0025` browser tests' ring: radii 20 and 60 px in 200 x 200 px.
         "ring25" => picture(200, 200, |x, y| {
-            let r = (x - 100.0).hypot(y - 100.0);
+            let r = libm::hypot(x - 100.0, y - 100.0);
             r < 60.0 && r > 20.0
         }),
         // The `0025` c55 dot grid: 800 x 800 px of dots of radius 3 px every 8 px.
@@ -472,8 +487,8 @@ impl Host {
     /// Direction in document space of a picture-pixel direction of angle `a` (radians).
     fn dir(&self, a: f64) -> f64 {
         let m = Affine::new(self.map).as_coeffs();
-        let (dx, dy) = (a.cos(), a.sin());
-        (m[1] * dx + m[3] * dy).atan2(m[0] * dx + m[2] * dy)
+        let (dx, dy) = (libm::cos(a), libm::sin(a));
+        libm::atan2(m[1] * dx + m[3] * dy, m[0] * dx + m[2] * dy)
     }
 }
 
@@ -593,7 +608,10 @@ fn c1_a_rounded_rectangle_becomes_one_rectangle_primitive() {
         TOL * h.u,
         "centre y",
     );
-    assert!(angle_diff(p[0].rotation.as_radians(), 0.0, PI / 2.0) < 0.5_f64.to_radians());
+    assert!(
+        angle_diff(p[0].rotation.as_radians(), 0.0, PI / 2.0)
+            < (0.5_f64 * (core::f64::consts::PI / 180.0))
+    );
 }
 
 /// Criterion 7: a square-cornered rectangle is a rectangle without a radius, not a rounded one.
@@ -651,13 +669,13 @@ fn c1_a_turned_rounded_rectangle_keeps_its_rotation() {
         TOL * h.u,
         "corner radius",
     );
-    let want = h.dir(20.0_f64.to_radians());
+    let want = h.dir(20.0_f64 * (core::f64::consts::PI / 180.0));
     let got = p[0].rotation.as_radians();
     assert!(
-        angle_diff(got, want, PI / 2.0) <= 0.5_f64.to_radians(),
+        angle_diff(got, want, PI / 2.0) <= 0.5_f64 * (core::f64::consts::PI / 180.0),
         "rotation {} vs {} (mod 90)",
-        got.to_degrees(),
-        want.to_degrees()
+        got * (180.0 / core::f64::consts::PI),
+        want * (180.0 / core::f64::consts::PI)
     );
     let c = h.mm(900.0, 900.0);
     near(bounds.origin.x + w / 2.0, c.0, TOL * h.u, "centre x");
@@ -694,12 +712,12 @@ fn c2_an_ellipse_keeps_radii_and_rotation() {
     };
     near(major, 30.0 * h.u, TOL * h.u, "semi-major");
     near(minor, 20.0 * h.u, TOL * h.u, "semi-minor");
-    let want = h.dir(25.0_f64.to_radians());
+    let want = h.dir(25.0_f64 * (core::f64::consts::PI / 180.0));
     assert!(
-        angle_diff(major_dir, want, PI) <= 0.5_f64.to_radians(),
+        angle_diff(major_dir, want, PI) <= 0.5_f64 * (core::f64::consts::PI / 180.0),
         "rotation {} vs {}",
-        major_dir.to_degrees(),
-        want.to_degrees()
+        major_dir * (180.0 / core::f64::consts::PI),
+        want * (180.0 / core::f64::consts::PI)
     );
     let want_c = h.mm(400.0, 400.0);
     near(c.0, want_c.0, TOL * h.u, "centre x");
@@ -732,12 +750,12 @@ fn c3_a_five_point_star() {
         "inner radius",
     );
     let first = frame.angle.as_radians() + p[0].rotation.as_radians();
-    let want = h.dir((-70.0_f64).to_radians());
+    let want = h.dir((-70.0_f64) * (core::f64::consts::PI / 180.0));
     assert!(
-        angle_diff(first, want, TAU / 5.0) <= 0.5_f64.to_radians(),
+        angle_diff(first, want, TAU / 5.0) <= 0.5_f64 * (core::f64::consts::PI / 180.0),
         "rotation {} vs {} (mod 72)",
-        first.to_degrees(),
-        want.to_degrees()
+        first * (180.0 / core::f64::consts::PI),
+        want * (180.0 / core::f64::consts::PI)
     );
     let c = h.mm(500.0, 500.0);
     near(frame.center.x, c.0, TOL * h.u, "centre x");
@@ -761,12 +779,12 @@ fn c4_c7_a_hexagon_is_a_polygon_of_six_sides() {
     assert_eq!(point_count.get(), 6);
     near(frame.radius.as_mm(), 30.0 * h.u, TOL * h.u, "circumradius");
     let first = frame.angle.as_radians() + p[0].rotation.as_radians();
-    let want = h.dir(15.0_f64.to_radians());
+    let want = h.dir(15.0_f64 * (core::f64::consts::PI / 180.0));
     assert!(
-        angle_diff(first, want, TAU / 6.0) <= 0.5_f64.to_radians(),
+        angle_diff(first, want, TAU / 6.0) <= 0.5_f64 * (core::f64::consts::PI / 180.0),
         "rotation {} vs {} (mod 60)",
-        first.to_degrees(),
-        want.to_degrees()
+        first * (180.0 / core::f64::consts::PI),
+        want * (180.0 / core::f64::consts::PI)
     );
 }
 
@@ -891,7 +909,7 @@ fn c9_the_0025_ring_is_one_stroked_circle() {
 #[test]
 fn c16_uneven_bands_stay_two_outlines() {
     let off_centre = picture(700, 700, |x, y| {
-        (x - 350.0).hypot(y - 350.0) <= 300.0 && (x - 390.0).hypot(y - 350.0) > 150.0
+        libm::hypot(x - 350.0, y - 350.0) <= 300.0 && libm::hypot(x - 390.0, y - 350.0) > 150.0
     });
     let uneven = picture(1400, 1000, |x, y| {
         let outer = (100.0..1300.0).contains(&x) && (100.0..900.0).contains(&y);
@@ -914,7 +932,7 @@ fn c16_uneven_bands_stay_two_outlines() {
 #[test]
 fn c16_a_multicolour_ring_keeps_its_colour_on_the_stroke() {
     let png = colour_picture(700, 700, |x, y| {
-        let r = (x - 350.0).hypot(y - 350.0);
+        let r = libm::hypot(x - 350.0, y - 350.0);
         if r <= 250.0 && r > 100.0 {
             [255, 0, 0]
         } else {
@@ -1265,7 +1283,7 @@ proptest! {
         let (ap, bp) = (a * PX, a * PX / ratio);
         let size = (ap * 2.0).ceil() as u32 + 80;
         let (cx, cy) = (f64::from(size) / 2.0, f64::from(size) / 2.0);
-        let rot = deg.to_radians();
+        let rot = deg * (core::f64::consts::PI / 180.0);
         let png = picture(size, size, move |x, y| in_ellipse(x, y, cx, cy, ap, bp, rot));
         let mut h = Host::new(&png);
         h.create(ON);
@@ -1275,7 +1293,7 @@ proptest! {
         let (major, minor, dir) = if rx >= ry { (rx, ry, r) } else { (ry, rx, r + PI / 2.0) };
         prop_assert!((major - a * h.u).abs() <= TOL * h.u, "major {major} vs {a}");
         prop_assert!((minor - a * h.u / ratio).abs() <= TOL * h.u, "minor {minor} vs {}", a / ratio);
-        prop_assert!(angle_diff(dir, h.dir(rot), PI) <= 0.5_f64.to_radians(), "turn {} vs {deg}", dir.to_degrees());
+        prop_assert!(angle_diff(dir, h.dir(rot), PI) <= 0.5_f64 * (core::f64::consts::PI / 180.0), "turn {} vs {deg}", dir * (180.0 / core::f64::consts::PI));
     }
 }
 
@@ -1386,12 +1404,13 @@ fn c3_even_n_stars_with_a_point_straight_up() {
                 &format!("{what}: inner radius"),
             );
             let first = frame.angle.as_radians() + p[0].rotation.as_radians();
-            let want = h.dir((-90.0_f64).to_radians());
+            let want = h.dir((-90.0_f64) * (core::f64::consts::PI / 180.0));
             assert!(
-                angle_diff(first, want, TAU / f64::from(n)) <= 0.5_f64.to_radians(),
+                angle_diff(first, want, TAU / f64::from(n))
+                    <= 0.5_f64 * (core::f64::consts::PI / 180.0),
                 "{what}: rotation {} vs {}",
-                first.to_degrees(),
-                want.to_degrees()
+                first * (180.0 / core::f64::consts::PI),
+                want * (180.0 / core::f64::consts::PI)
             );
         }
     }
@@ -1494,7 +1513,8 @@ fn c16_a_touching_hole_that_is_no_band_leaves_paths() {
     let img = image::load_from_memory(&star).unwrap().to_luma8();
     let png = picture(800, 400, |x, y| {
         let star_ink = img.get_pixel(x as u32, y as u32).0[0] < 128;
-        let disc = (x - 490.0).hypot(y - 200.0) <= 140.0 && (x - 530.0).hypot(y - 200.0) > 60.0;
+        let disc =
+            libm::hypot(x - 490.0, y - 200.0) <= 140.0 && libm::hypot(x - 530.0, y - 200.0) > 60.0;
         star_ink || disc
     });
     let mut h = Host::new(&png);

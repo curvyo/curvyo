@@ -81,7 +81,7 @@ fn segment_distance(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     } else {
         0.0
     };
-    (p.0 - t.mul_add(dx, a.0)).hypot(p.1 - t.mul_add(dy, a.1))
+    libm::hypot(p.0 - t.mul_add(dx, a.0), p.1 - t.mul_add(dy, a.1))
 }
 
 /// A laid-out dimension's record before its marks are known.

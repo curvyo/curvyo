@@ -145,6 +145,7 @@ pub fn with_placement(document: &Document, page: &str) -> Vec<u8> {
 }
 
 /// The `.curvyo` file of the Loro document `loro` at the current format.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container(loro: &loro::LoroDoc) -> Vec<u8> {
     use std::io::Write;
     let manifest = serde_json::json!({

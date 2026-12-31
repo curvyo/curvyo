@@ -122,6 +122,7 @@ fn zero_stores_no_key_and_deletes_the_register() {
 /// Criterion 11: a non-finite stored value is damaged; one beyond ±10 opens and is limited
 /// only where it is evaluated, nothing is written back.
 #[test]
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn a_non_finite_value_is_refused_and_a_large_one_is_limited_on_use() {
     let d = Document::new(1);
     let p = d.create_polygon(frame(0.0), PointCount::new(5).unwrap());

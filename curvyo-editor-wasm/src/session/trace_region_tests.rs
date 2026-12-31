@@ -353,15 +353,15 @@ fn c13_a_moved_rotated_and_skewed_image_keeps_its_mask() {
         Affine::translation(Vec2::new(31.5, -12.25)),
         Affine::rotation_about(
             Point::new(40.0, 20.0),
-            Angle::from_radians(30f64.to_radians()),
+            Angle::from_radians(30f64 * (core::f64::consts::PI / 180.0)),
         ),
         // A skew along x (tan 25 degrees) about the line y = 20, then a non-uniform stretch.
         Affine::new(
             1.0,
             0.0,
-            25f64.to_radians().tan(),
+            libm::tan(25f64 * (core::f64::consts::PI / 180.0)),
             1.0,
-            -20.0 * 25f64.to_radians().tan(),
+            -20.0 * libm::tan(25f64 * (core::f64::consts::PI / 180.0)),
             0.0,
         ),
         Affine::scale(1.7, 0.6),
@@ -395,7 +395,8 @@ fn c13_a_moved_rotated_and_skewed_image_keeps_its_mask() {
             (c[1].x - c[0].x, c[1].y - c[0].y),
             (c[3].x - c[0].x, c[3].y - c[0].y),
         );
-        sheared = sheared.max((e.0 * f.0 + e.1 * f.1).abs() / (e.0.hypot(e.1) * f.0.hypot(f.1)));
+        sheared = sheared
+            .max((e.0 * f.0 + e.1 * f.1).abs() / (libm::hypot(e.0, e.1) * libm::hypot(f.0, f.1)));
     }
     assert!(sheared > 0.1, "the frame was skewed, no rectangle");
 }

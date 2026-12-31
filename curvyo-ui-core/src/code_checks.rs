@@ -3,6 +3,7 @@
 //! (the generator's last result and the static rules of the code as stored), Decoder test (the last
 //! report while it still describes the code) and Fit for the chosen manufacturing. Pure: the
 //! session hands in the facts, this words them. No sentence quotes a value of the content.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_codes_core::scan::{Conditions, DecoderReport, FeatureSizes, Ink, SymbolFacts, Verdict};
 use curvyo_document_core::{Color, GeneratedRecord};
@@ -116,7 +117,7 @@ pub(crate) fn line(id: &'static str, text: String) -> WhyLine {
 
 /// `x` cut (not rounded) to `places` decimals, so a value that fails never reads as the limit.
 pub(crate) fn floor_to(x: f64, places: i32) -> f64 {
-    let scale = 10f64.powi(places);
+    let scale = libm::pow(10f64, f64::from(places));
     (x * scale).floor() / scale
 }
 

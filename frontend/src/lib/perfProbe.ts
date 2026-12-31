@@ -500,6 +500,7 @@ async function run(canvas: HTMLCanvasElement, getSession: () => WasmSession | nu
     });
   // Pan drag: middle button held, the pointer on a circle of 150 px, 60 moves per second.
   const panDrag = async () => {
+    // oxlint-disable-next-line no-restricted-properties -- a probe's pointer path, nothing is stored
     const at = (angle: number) => ({ clientX: cx + 150 * Math.cos(angle), clientY: cy + 150 * Math.sin(angle), pointerId: 1, pointerType: "mouse", isPrimary: true, bubbles: true, cancelable: true });
     canvas.dispatchEvent(new PointerEvent("pointerdown", { ...at(0), button: 1, buttons: 4 }));
     await every(16, 5, (index) => canvas.dispatchEvent(new PointerEvent("pointermove", { ...at(index / 30), button: -1, buttons: 4 })));

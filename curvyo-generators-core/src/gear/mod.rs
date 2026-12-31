@@ -67,7 +67,7 @@ pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
     let module = v.mm("module");
     let teeth = v.count("teeth");
     v.put_mm("pitch_diameter", module * f64::from(teeth));
-    let pressure = v.degrees("pressure_angle").to_radians();
+    let pressure = v.degrees("pressure_angle") * (core::f64::consts::PI / 180.0);
     let profile = Profile::new(Teeth {
         module,
         count: teeth,
@@ -188,7 +188,7 @@ fn handles(sizes: &Sizes) -> Vec<Handle> {
 
 /// A handle on a circle of `radius` at `degrees`, growing outward (`sign` 1) or inward (-1).
 fn radial(key: &'static str, radius: f64, degrees: f64, sign: f64, rate: f64) -> Handle {
-    let angle = degrees.to_radians();
+    let angle = degrees * (core::f64::consts::PI / 180.0);
     let (across, up) = (libm::cos(angle), libm::sin(angle));
     Handle {
         key,

@@ -9,6 +9,7 @@
 //! `CURVYO_CENTRE_INPUT` measures another traced fixture file (same format),
 //! `CURVYO_CENTRE_SVG` writes the result as an SVG picture there (paths over their budget in
 //! orange), and `CURVYO_CENTRE_PATH` lists the anchors of one path.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::fmt::Write as _;
 
@@ -247,13 +248,13 @@ fn svg(lines: &[CentreLines], subjects: &[Vec<(Vec<OutlineTriple>, bool)>]) -> S
 fn dump(path: &super::CentrePath) {
     let mut last: Option<curvyo_document_core::Point> = None;
     for a in &path.anchors {
-        let gap = last.map_or(0.0, |l| (a.0.x - l.x).hypot(a.0.y - l.y));
+        let gap = last.map_or(0.0, |l| libm::hypot(a.0.x - l.x, a.0.y - l.y));
         eprintln!(
             "  anchor ({:.3}, {:.3}) gap {gap:.3} in {:.3} out {:.3}",
             a.0.x,
             a.0.y,
-            a.1.x.hypot(a.1.y),
-            a.2.x.hypot(a.2.y)
+            libm::hypot(a.1.x, a.1.y),
+            libm::hypot(a.2.x, a.2.y)
         );
         last = Some(a.0);
     }

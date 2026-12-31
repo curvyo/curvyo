@@ -337,7 +337,7 @@ mod tests {
 
     /// A sweep of `dots` dots of 0.1 mm on row `row` from column `column` at `angle` degrees.
     fn angled(angle: f64, row: f64, column: f64, dots: usize) -> Arc<Sweep> {
-        let (sin, cos) = angle.to_radians().sin_cos();
+        let (sin, cos) = libm::sincos(angle * (core::f64::consts::PI / 180.0));
         #[allow(clippy::cast_possible_truncation)]
         let at = |u: f64| {
             let (x, y) = (
@@ -361,7 +361,7 @@ mod tests {
         let picture = picture_of((node(), 0), sweeps, AssetHash::of(b"a")).unwrap();
         let o = picture.placement.apply_point(Point::new(0.0, 0.0));
         let u = picture.placement.apply_point(Point::new(1.0, 0.0));
-        let angle = (u.y - o.y).atan2(u.x - o.x).to_degrees();
+        let angle = libm::atan2(u.y - o.y, u.x - o.x) * (180.0 / core::f64::consts::PI);
         assert!(
             (angle - 30.0).abs() < 0.05,
             "the rows run at {angle} degrees"

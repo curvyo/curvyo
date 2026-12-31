@@ -5,6 +5,7 @@
 //! is kept untouched; the file is never refused for it. Keys this build does not know are kept,
 //! because the stored map is copied as it is and only ever replaced whole.
 
+use crate::plain_map::plain_map;
 use loro::{LoroMap, LoroValue, ValueOrContainer};
 
 use crate::document::{Document, OBJECTS_TREE, ROOT_MAP};
@@ -122,7 +123,7 @@ impl CameFrom {
                 FIELD_URL.to_owned(),
                 LoroValue::from(online.licence_url.as_str()),
             );
-            map.insert(FIELD_LICENCE.to_owned(), LoroValue::from(licence));
+            map.insert(FIELD_LICENCE.to_owned(), plain_map(licence));
             map.insert(
                 FIELD_AUTHOR.to_owned(),
                 LoroValue::from(online.author.as_str()),
@@ -131,7 +132,7 @@ impl CameFrom {
                 map.insert(FIELD_CREDIT.to_owned(), LoroValue::from(credit.as_str()));
             }
         }
-        LoroValue::from(map)
+        plain_map(map)
     }
 
     /// The record of a stored value; `None` for a value of the wrong type or with a required

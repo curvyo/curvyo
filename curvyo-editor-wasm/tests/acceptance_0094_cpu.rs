@@ -23,7 +23,7 @@ fn picture() -> Vec<u8> {
                 (x / 100.0).floor() * 100.0 + 50.0,
                 (y / 100.0).floor() * 100.0 + 50.0,
             );
-            let v = if (x - cx).hypot(y - cy) <= 35.0 {
+            let v = if libm::hypot(x - cx, y - cy) <= 35.0 {
                 0
             } else {
                 255
@@ -60,7 +60,7 @@ fn c16_the_stencil_clip_of_a_2000_px_trace_with_a_500_node_mask() {
         .map(|k| {
             let a = f64::from(k) * std::f64::consts::TAU / 500.0;
             (
-                Point::new(100.0 + 70.0 * a.cos(), 100.0 + 70.0 * a.sin()),
+                Point::new(100.0 + 70.0 * libm::cos(a), 100.0 + 70.0 * libm::sin(a)),
                 Vec2::ZERO,
                 Vec2::ZERO,
             )

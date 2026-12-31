@@ -53,7 +53,7 @@ fn fit() -> Affine {
     Affine::translation(Vec2::new(83.4, 41.2))
         .compose(Affine::rotation_about(
             Point::new(0.0, 0.0),
-            Angle::from_radians(1.8_f64.to_radians()),
+            Angle::from_radians(1.8_f64 * (core::f64::consts::PI / 180.0)),
         ))
         .compose(Affine::scale(1.001, 1.001))
 }
@@ -264,6 +264,7 @@ fn the_damaged_golden_opens_reads_what_it_can_and_saves_back_unchanged() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn a_build_of_format_54_refuses_the_golden() {
     let bytes = golden();
     let mut files = members(&bytes);

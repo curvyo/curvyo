@@ -4,6 +4,7 @@
 //!
 //! The pen arrays (points, times, pressures, speed, widths, length) are the pen's own; the rope
 //! changes positions only, so each tip carries the width of the pen sample that moved it.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Length, Point, Vec2};
 use curvyo_geometry_core::{FittedStroke, LiveFit, StartPin, StrokeSample};
@@ -85,7 +86,7 @@ impl PencilStroke {
     pub fn push(&mut self, point: Point, pressure: Option<Pressure>, time_ms: f64) {
         let before = self.source();
         if let Some(&last) = self.points.last() {
-            self.length += (point.x - last.x).hypot(point.y - last.y);
+            self.length += libm::hypot(point.x - last.x, point.y - last.y);
         }
         let p = pressure.map_or(0.0, Pressure::value);
         self.usable |= pressure.is_some() && is_usable_pressure(p);
@@ -388,8 +389,8 @@ mod tests {
         for i in 0..400 {
             let t = f64::from(i) * 0.25;
             stroke.push(
-                Point::new(t, (t / 10.0).sin() * 5.0),
-                pressure.map(|p| Pressure::new(p + 0.3 * (t / 30.0).sin())),
+                Point::new(t, libm::sin(t / 10.0) * 5.0),
+                pressure.map(|p| Pressure::new(p + 0.3 * libm::sin(t / 30.0))),
                 f64::from(i) * 4.0,
             );
         }
@@ -435,9 +436,9 @@ mod tests {
         let pen = *stroke.points().last().unwrap();
         let (tip, at) = stroke.rope().unwrap();
         assert_eq!(at, pen);
-        assert!((tip.x - pen.x).hypot(tip.y - pen.y) <= 8.0 + 1e-9);
+        assert!(libm::hypot(tip.x - pen.x, tip.y - pen.y) <= 8.0 + 1e-9);
         let fitted = stroke.fitted().unwrap();
         let end = fitted.anchors[fitted.anchors.len() - 1].0;
-        assert!((end.x - pen.x).hypot(end.y - pen.y) <= 0.01);
+        assert!(libm::hypot(end.x - pen.x, end.y - pen.y) <= 0.01);
     }
 }

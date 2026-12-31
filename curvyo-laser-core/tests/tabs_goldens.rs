@@ -81,7 +81,7 @@ fn read(text: &str) -> Read {
                 let (Some(nx), Some(ny)) = (word(line, 'X'), word(line, 'Y')) else {
                     continue;
                 };
-                let length = (nx - x).hypot(ny - y);
+                let length = libm::hypot(nx - x, ny - y);
                 if g == "G1" && s > 0.0 && on {
                     out.burn += length;
                     if let Some(t) = travel_since.take()

@@ -399,7 +399,7 @@ fn a_typed_rotation_and_a_typed_resize_keep_the_hole() {
     let before = rig.path();
     rig.typed(EditHandle::Rotate(ResizeDirection::Ne), ["37", ""]);
     let rotated = rig.path();
-    assert!((rotated.rotation.as_radians().to_degrees() - 37.0).abs() < 1e-9);
+    assert!((rotated.rotation.as_radians() * (180.0 / core::f64::consts::PI) - 37.0).abs() < 1e-9);
     assert!(
         rotated
             .all_anchors()

@@ -78,8 +78,8 @@ pub(crate) fn circle(r: f64) -> ClosedPath {
 /// every vertex turns by `90 - 2 bulge` degrees.
 pub(crate) fn bulging_square(bulge: f64) -> ClosedPath {
     let (cos, sin) = (
-        libm::cos(bulge.to_radians()) * 25.0,
-        libm::sin(bulge.to_radians()) * 25.0,
+        libm::cos(bulge * (core::f64::consts::PI / 180.0)) * 25.0,
+        libm::sin(bulge * (core::f64::consts::PI / 180.0)) * 25.0,
     );
     // Clockwise on screen from the top left: right, down, left, up; outwards is the left of the walk.
     curve(

@@ -1,5 +1,6 @@
 //! The one-sided parallel of an open polyline (`specs/0160-embroidery` criterion 49, `adrs.md`
 //! EM13): [`crate::offset()`] offsets regions only, so an open line's copy to one side is built here.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Length, Point, Tolerance, Vec2};
 
@@ -86,7 +87,10 @@ pub fn open_parallel(
 /// with chords within `tolerance`.
 fn arc(centre: Point, (n1, n2): (Vec2, Vec2), d: f64, tolerance: Tolerance) -> Vec<Point> {
     let r = d.abs();
-    let (a1, a2) = ((n1.y * d).atan2(n1.x * d), (n2.y * d).atan2(n2.x * d));
+    let (a1, a2) = (
+        libm::atan2(n1.y * d, n1.x * d),
+        libm::atan2(n2.y * d, n2.x * d),
+    );
     let mut sweep = a2 - a1;
     while sweep > std::f64::consts::PI {
         sweep -= std::f64::consts::TAU;
@@ -94,7 +98,7 @@ fn arc(centre: Point, (n1, n2): (Vec2, Vec2), d: f64, tolerance: Tolerance) -> V
     while sweep < -std::f64::consts::PI {
         sweep += std::f64::consts::TAU;
     }
-    let step = 2.0 * (1.0 - (tolerance.as_mm() / r).min(1.0)).acos();
+    let step = 2.0 * libm::acos(1.0 - (tolerance.as_mm() / r).min(1.0));
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     // invariant: a finite count of at most a few thousand chords
     let n = ((sweep.abs() / step.max(1e-3)).ceil() as usize).clamp(1, 4096);
@@ -102,7 +106,7 @@ fn arc(centre: Point, (n1, n2): (Vec2, Vec2), d: f64, tolerance: Tolerance) -> V
     (0..=n)
         .map(|k| {
             let a = a1 + sweep * k as f64 / n as f64;
-            Point::new(centre.x + r * a.cos(), centre.y + r * a.sin())
+            Point::new(centre.x + r * libm::cos(a), centre.y + r * libm::sin(a))
         })
         .collect()
 }

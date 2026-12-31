@@ -159,6 +159,7 @@ fn loro_of(document: &Document) -> LoroDoc {
     loro
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn replace_loro(container: &[u8], loro: &[u8]) -> Vec<u8> {
     use std::io::Write;
     let mut archive = zip::ZipArchive::new(Cursor::new(container)).unwrap();

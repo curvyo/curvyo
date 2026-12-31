@@ -823,6 +823,7 @@ fn unknown_kind_file() -> (Vec<u8>, String) {
     )
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn repack(loro: &loro::LoroDoc, version: u32) -> Vec<u8> {
     use std::io::Write;
     let manifest = serde_json::json!({

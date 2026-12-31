@@ -256,10 +256,10 @@ pub fn eighth_turn_cubics(arc: &Arc, end: Point) -> Vec<(Point, Point, Point)> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let pieces = turns as usize;
     let step = arc.sweep_angle / turns;
-    let arm = 4.0 / 3.0 * (step / 4.0).tan();
-    let (sin_r, cos_r) = arc.x_rotation.sin_cos();
+    let arm = 4.0 / 3.0 * libm::tan(step / 4.0);
+    let (sin_r, cos_r) = libm::sincos(arc.x_rotation);
     let at = |angle: f64| {
-        let (sin, cos) = angle.sin_cos();
+        let (sin, cos) = libm::sincos(angle);
         let (u, v) = (arc.radii.x * cos, arc.radii.y * sin);
         let (du, dv) = (-arc.radii.x * sin, arc.radii.y * cos);
         (
@@ -438,7 +438,7 @@ fn step(
                 from: b.current,
                 to: at(x, y),
                 radii: Vec2::new(rx, ry),
-                x_rotation: rotation.to_radians(),
+                x_rotation: rotation * (core::f64::consts::PI / 180.0),
                 large_arc,
                 sweep,
             };

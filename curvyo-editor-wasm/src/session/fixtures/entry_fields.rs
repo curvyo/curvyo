@@ -49,9 +49,11 @@ pub(super) fn fields_of(chip: &Chip, fixture: &PlacedFixture) -> Vec<EntryField>
         Chip::Angle => vec![EntryField::for_param(
             "",
             "Angle (°)",
-            format_degrees(fixture.matrix.b.atan2(fixture.matrix.a).to_degrees())
-                .trim_end_matches('°')
-                .to_owned(),
+            format_degrees(
+                libm::atan2(fixture.matrix.b, fixture.matrix.a) * (180.0 / core::f64::consts::PI),
+            )
+            .trim_end_matches('°')
+            .to_owned(),
         )],
         Chip::Stop(parts) => edit::stop_sizes(fixture).map_or_else(Vec::new, |sizes| {
             parts

@@ -45,7 +45,7 @@ fn values() -> [TextLayoutValues; 4] {
             letter_spacing: 0.1,
             word_spacing: 0.2,
             line_spacing: Some(1.5),
-            rotation: Angle::from_radians(10.0_f64.to_radians()),
+            rotation: Angle::from_radians(10.0_f64 * (core::f64::consts::PI / 180.0)),
             writing_mode: TextWritingMode::VerticalRl,
             orientation: TextGlyphOrientation::Upright,
             taper: 0.125,

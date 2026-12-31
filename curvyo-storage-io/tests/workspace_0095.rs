@@ -491,6 +491,7 @@ fn a_newer_or_damaged_recents_file_is_refused() {
 }
 
 /// A zip archive with the named members.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn zip_with(members: &[(&str, &[u8])]) -> Vec<u8> {
     use std::io::Write as _;
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));

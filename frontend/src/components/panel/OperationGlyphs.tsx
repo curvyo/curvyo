@@ -19,6 +19,7 @@ const WAVY_POINTS =
 function ring(r: number): string {
   return Array.from({ length: 32 }, (_, k) => {
     const a = (k * 2 * Math.PI) / 32;
+    // oxlint-disable-next-line no-restricted-properties -- a glyph drawn at three decimals, nothing is stored
     return `${(8 + r * Math.cos(a)).toFixed(3)},${(8 + r * Math.sin(a)).toFixed(3)}`;
   }).join(" ");
 }

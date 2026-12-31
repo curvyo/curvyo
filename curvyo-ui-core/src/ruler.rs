@@ -6,6 +6,7 @@
 //! Pure arithmetic. Labels are built from integers (`index * mantissa`, with
 //! the decimal point placed by the exponent), never by printing an `f64`, so
 //! the tick at 0.3 reads "0.3" and no label has trailing zeros.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{DisplayUnit, Length, Point, ViewTransform};
 
@@ -123,7 +124,7 @@ impl RulerLayout {
     /// The step in the display unit.
     #[must_use]
     pub fn step(&self) -> f64 {
-        f64::from(self.mantissa) * 10f64.powi(self.exponent)
+        f64::from(self.mantissa) * libm::pow(10f64, f64::from(self.exponent))
     }
 
     fn empty() -> Self {
@@ -222,7 +223,7 @@ pub fn ruler_layout_in(
     else {
         return RulerLayout::empty();
     };
-    let step = f64::from(mantissa) * 10f64.powi(exponent);
+    let step = f64::from(mantissa) * libm::pow(10f64, f64::from(exponent));
     let major_px = step * px_per_unit;
 
     let mut majors: Vec<RulerMajor> = (first..=last)
@@ -311,7 +312,7 @@ fn choose_step(
 ) -> Option<Step> {
     for exponent in MIN_EXPONENT..=MAX_EXPONENT {
         for mantissa in MANTISSAS {
-            let step = f64::from(mantissa) * 10f64.powi(exponent);
+            let step = f64::from(mantissa) * libm::pow(10f64, f64::from(exponent));
             let major_px = step * px_per_unit;
             if major_px < MIN_MAJOR_PX {
                 continue;

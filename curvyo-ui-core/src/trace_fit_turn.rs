@@ -1,6 +1,7 @@
 //! Turns a read line into the fit's reading frame (`specs/0091-trace-text-recognition` slice 3):
 //! an upside-down or steep line is matched as if it read left to right, and its texts are turned
 //! back.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_text_core::RecognisedRun;
 use kurbo::{Affine, Vec2};
@@ -16,7 +17,7 @@ pub(crate) fn fit_turn(line: &FitLine) -> Affine {
     if d.x >= d.y.abs() {
         Affine::IDENTITY
     } else {
-        Affine::rotate(-d.y.atan2(d.x))
+        kurbo::Affine::rotate(-libm::atan2(d.y, d.x))
     }
 }
 

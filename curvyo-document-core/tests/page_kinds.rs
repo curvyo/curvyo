@@ -123,6 +123,7 @@ fn stored_loro(bytes: &[u8]) -> LoroDoc {
 }
 
 /// `loro` as a container of format `version`.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container(loro: &LoroDoc, version: u32) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": version,

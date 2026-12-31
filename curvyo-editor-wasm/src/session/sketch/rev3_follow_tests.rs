@@ -142,11 +142,11 @@ fn a_release_below_4_px_follows_and_from_4_px_commits() {
 fn ctrl_lock_and_alt_work_in_the_press_drag_and_the_follow_state() {
     // Ctrl at the release of a drag locks 3 degrees off horizontal and persists Horizontal.
     let mut s = session(SketchTool::Polyline);
-    let raw = 3.0_f64.to_radians();
+    let raw = 3.0_f64 * (core::f64::consts::PI / 180.0);
     drag(
         &mut s,
         (20.0, 20.0),
-        (20.0 + 25.0 * raw.cos(), 20.0 + 25.0 * raw.sin()),
+        (20.0 + 25.0 * libm::cos(raw), 20.0 + 25.0 * libm::sin(raw)),
         true,
     );
     let id = s.active_sketch().unwrap();

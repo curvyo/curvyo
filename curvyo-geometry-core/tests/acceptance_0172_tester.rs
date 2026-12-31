@@ -52,7 +52,7 @@ fn polygon(n: usize, r: f64, phase: f64) -> Vec<OutlineTriple> {
     (0..n)
         .map(|i| {
             let a = phase + TAU * i as f64 / n as f64;
-            corner(r * a.cos(), r * a.sin())
+            corner(r * libm::cos(a), r * libm::sin(a))
         })
         .collect()
 }
@@ -61,8 +61,8 @@ fn noisy(n: usize, r: f64, amp: f64) -> Vec<OutlineTriple> {
     (0..n)
         .map(|i| {
             let a = TAU * i as f64 / n as f64;
-            let rr = r + amp * (7.0 * a).sin() + amp * 0.5 * (13.0 * a + 1.0).cos();
-            corner(rr * a.cos(), rr * a.sin())
+            let rr = r + amp * libm::sin(7.0 * a) + amp * 0.5 * libm::cos(13.0 * a + 1.0);
+            corner(rr * libm::cos(a), rr * libm::sin(a))
         })
         .collect()
 }
@@ -73,7 +73,7 @@ fn pentagon_with_mids(mid: usize, r: f64) -> (Vec<OutlineTriple>, Vec<usize>) {
     let tips: Vec<(f64, f64)> = (0..5)
         .map(|i| {
             let a = TAU * f64::from(i) / 5.0 + 0.3;
-            (r * a.cos(), r * a.sin())
+            (r * libm::cos(a), r * libm::sin(a))
         })
         .collect();
     let mut out = Vec::new();
@@ -132,7 +132,7 @@ fn dense(anchors: &[OutlineTriple], is_closed: bool, step: f64) -> Vec<P> {
 }
 
 fn dist(a: P, b: P) -> f64 {
-    (a.0 - b.0).hypot(a.1 - b.1)
+    libm::hypot(a.0 - b.0, a.1 - b.1)
 }
 
 fn seg_dist(p: P, a: P, b: P) -> f64 {
@@ -386,11 +386,11 @@ fn roof(degrees: f64) -> (Vec<OutlineTriple>, usize) {
         out.push(corner(f64::from(i) * 5.0, 0.0));
     }
     let apex = out.len() - 1;
-    let a = degrees.to_radians();
+    let a = degrees * (core::f64::consts::PI / 180.0);
     for i in 1..=10 {
         out.push(corner(
-            50.0 + f64::from(i) * 5.0 * a.cos(),
-            f64::from(i) * 5.0 * a.sin(),
+            50.0 + f64::from(i) * 5.0 * libm::cos(a),
+            f64::from(i) * 5.0 * libm::sin(a),
         ));
     }
     (out, apex)
@@ -450,7 +450,7 @@ fn ac39_closed_keeps_first_node_first_and_open_keeps_ends() {
     let arc: Vec<OutlineTriple> = (0..=100)
         .map(|i| {
             let a = 0.01 * f64::from(i) * 3.0;
-            corner(30.0 * a.cos(), 30.0 * a.sin())
+            corner(30.0 * libm::cos(a), 30.0 * libm::sin(a))
         })
         .collect();
     let out = simplify_outlines(&[open(arc.clone())], options(0.05, 35.0));
@@ -476,7 +476,7 @@ fn ac40_asymmetric_means_tangent_continuous_at_smooth_nodes() {
     let out = simplify_outlines(&[closed(original)], options(0.05, 35.0));
     for n in nodes_of(&out[0]).unwrap() {
         let (a, b) = (n.handle_in, n.handle_out);
-        let (la, lb) = (a.x.hypot(a.y), b.x.hypot(b.y));
+        let (la, lb) = (libm::hypot(a.x, a.y), libm::hypot(b.x, b.y));
         if la > 1e-9 && lb > 1e-9 {
             let cross = (a.x * b.y - a.y * b.x) / (la * lb);
             let dot = (a.x * b.x + a.y * b.y) / (la * lb);
@@ -509,11 +509,11 @@ fn ac41_compound_outlines_stay_apart_and_keep_their_count() {
     // The hole stays inside the outer ring: its farthest point is closer to the centre.
     let far = dense(&h, true, 0.5)
         .iter()
-        .map(|p| p.0.hypot(p.1))
+        .map(|p| libm::hypot(p.0, p.1))
         .fold(0.0, f64::max);
     let near = dense(&o, true, 0.5)
         .iter()
-        .map(|p| p.0.hypot(p.1))
+        .map(|p| libm::hypot(p.0, p.1))
         .fold(f64::INFINITY, f64::min);
     assert!(far < near);
 }
@@ -599,8 +599,8 @@ fn ac65_survivor_sets_are_nested_over_ten_amounts_up_to_the_maximum() {
                     .map(|i| {
                         let a = f64::from(i) * 0.02;
                         corner(
-                            30.0 * a.cos() + 0.05 * (f64::from(i) * 1.7).sin(),
-                            30.0 * a.sin(),
+                            30.0 * libm::cos(a) + 0.05 * libm::sin(f64::from(i) * 1.7),
+                            30.0 * libm::sin(a),
                         )
                     })
                     .collect(),
@@ -633,7 +633,7 @@ fn ac62_reachable_maximum_respects_the_floors() {
     assert!(60 - closed_order.len() >= 3, "a closed path keeps 3");
     let arc = open(
         (0..60)
-            .map(|i| corner(f64::from(i), (f64::from(i) * 0.1).sin()))
+            .map(|i| corner(f64::from(i), libm::sin(f64::from(i) * 0.1)))
             .collect(),
     );
     let open_order = reduce_order(vec![arc], keep(true, 35.0));
@@ -651,7 +651,12 @@ fn ac70_ends_and_first_node_survive_every_amount() {
     }
     let arc = open(
         (0..n)
-            .map(|i| corner(f64::from(i as u32) * 0.5, (f64::from(i as u32) * 0.3).sin()))
+            .map(|i| {
+                corner(
+                    f64::from(i as u32) * 0.5,
+                    libm::sin(f64::from(i as u32) * 0.3),
+                )
+            })
             .collect(),
     );
     let order = reduce_order(vec![arc], keep(true, 35.0));
@@ -713,7 +718,7 @@ fn ac68_deviation_readout_is_never_below_the_true_hausdorff() {
             for i in 0..24 {
                 let a = TAU * f64::from(i) / 24.0;
                 let r = if i % 2 == 0 { 30.0 } else { 14.0 };
-                v.push(corner(r * a.cos(), r * a.sin()));
+                v.push(corner(r * libm::cos(a), r * libm::sin(a)));
             }
             v
         }),
@@ -778,8 +783,8 @@ fn ac69_smart_beats_nothing_worse_on_rounded_rectangle_like_shape() {
     ];
     for (cx, cy, start) in centres {
         for k in 0..=14 {
-            let a = (start + 90.0 * f64::from(k) / 14.0).to_radians();
-            anchors.push(corner(cx + r * a.cos(), cy + r * a.sin()));
+            let a = (start + 90.0 * f64::from(k) / 14.0) * (core::f64::consts::PI / 180.0);
+            anchors.push(corner(cx + r * libm::cos(a), cy + r * libm::sin(a)));
         }
     }
     let n = anchors.len();

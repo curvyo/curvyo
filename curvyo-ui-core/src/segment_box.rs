@@ -1,5 +1,6 @@
 //! The box of chains of curve segments, tight to the curves' extrema, without solving the segments
 //! that cannot widen it (`docs/guides/editor-performance.md`, "Pointer latency, round 2").
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Point, Vec2};
 use curvyo_geometry_core::segment_bounds;
@@ -143,9 +144,10 @@ mod tests {
         let anchors: Vec<(Point, Vec2, Vec2)> = (0..count)
             .map(|n| {
                 let angle = step * f64::from(n);
-                let tangent = Vec2::new(-angle.sin(), angle.cos()).scaled(100.0 * step / 3.0);
+                let tangent =
+                    Vec2::new(-libm::sin(angle), libm::cos(angle)).scaled(100.0 * step / 3.0);
                 (
-                    Point::new(100.0 * angle.cos(), 100.0 * angle.sin()),
+                    Point::new(100.0 * libm::cos(angle), 100.0 * libm::sin(angle)),
                     Vec2::new(-tangent.x, -tangent.y),
                     tangent,
                 )

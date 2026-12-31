@@ -8,7 +8,6 @@
 //!
 //! Written from the specification, ADR 0022 and the public names before the implementation was
 //! read.
-
 // Short names (d, c, t, v) and local `use` of enum variants keep the cases readable; the boxed
 // raw-edit closures are a test table.
 #![allow(
@@ -140,6 +139,7 @@ fn tree_id(id: NodeId) -> TreeID {
     )
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn file_from_loro(loro: &LoroDoc) -> Vec<u8> {
     loro.commit();
     let manifest = serde_json::json!({

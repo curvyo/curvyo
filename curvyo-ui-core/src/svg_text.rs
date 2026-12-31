@@ -3,6 +3,7 @@
 //! face, size, paint, writing mode or text path; a kern out of range; 10,000 characters), each
 //! piece laid out in its face and every character moved by per-character kerns to where SVG
 //! draws it, the alignment kept where the piece is whole lines of one anchor.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Affine, CharValues, DrawingText, KERN_X_FACTORS, KERN_Y_FACTORS, LETTER_SPACING_FACTORS,
@@ -440,7 +441,7 @@ impl Context<'_, '_> {
             let (mut along, mut across) = (desired.x, desired.y);
             let rotation = self.chars[i].rotate.unwrap_or(0.0);
             if rotation != 0.0 && !vertical {
-                let (sin, cos) = rotation.to_radians().sin_cos();
+                let (sin, cos) = libm::sincos(rotation * (core::f64::consts::PI / 180.0));
                 let v = origin_line - centre;
                 along += v.x - (v.x * cos - v.y * sin);
                 across += v.y - (v.x * sin + v.y * cos);

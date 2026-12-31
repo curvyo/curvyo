@@ -69,7 +69,7 @@ fn segment_distance(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     } else {
         0.0
     };
-    (p.0 - t.mul_add(dx, a.0)).hypot(p.1 - t.mul_add(dy, a.1))
+    libm::hypot(p.0 - t.mul_add(dx, a.0), p.1 - t.mul_add(dy, a.1))
 }
 
 /// The text and accessible name of a dimension of `kind` showing `value`.
@@ -356,7 +356,10 @@ impl Session {
                     .map(|i| {
                         #[allow(clippy::cast_precision_loss)] // at most 64 steps
                         let a = start + sweep * i as f64 / steps as f64;
-                        Point::new(center.x + radius * a.cos(), center.y + radius * a.sin())
+                        Point::new(
+                            center.x + radius * libm::cos(a),
+                            center.y + radius * libm::sin(a),
+                        )
                     })
                     .collect()
             }

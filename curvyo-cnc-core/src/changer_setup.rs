@@ -217,7 +217,7 @@ impl ChangerSetup {
                 return Err(ChangerError::PickHeight { pocket });
             }
             for (j, q) in self.pockets.iter().enumerate().take(i) {
-                let near = (p.at.x() - q.at.x()).hypot(p.at.y() - q.at.y()) < POCKET_GAP_MM;
+                let near = libm::hypot(p.at.x() - q.at.x(), p.at.y() - q.at.y()) < POCKET_GAP_MM;
                 if near {
                     return Err(ChangerError::PocketsClose {
                         pocket,

@@ -107,7 +107,7 @@ pub(crate) fn outline(
         curve_kind: crate::CurveKind::default(),
         spiro_transform: None,
         width_points: Vec::new(),
-        rotation: Angle::from_radians(snapshot.frame.b.atan2(snapshot.frame.a)),
+        rotation: Angle::from_radians(libm::atan2(snapshot.frame.b, snapshot.frame.a)),
         paint_runs,
         series_extent: series_extent(snapshot),
     }

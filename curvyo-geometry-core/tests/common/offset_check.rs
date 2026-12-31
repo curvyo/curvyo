@@ -90,7 +90,7 @@ pub fn nodes(result: &OffsetOutlines) -> Vec<Point> {
 pub fn has_node(result: &OffsetOutlines, x: f64, y: f64, tol: f64) -> bool {
     nodes(result)
         .iter()
-        .any(|p| (p.x - x).hypot(p.y - y) <= tol)
+        .any(|p| libm::hypot(p.x - x, p.y - y) <= tol)
 }
 
 /// `(min x, min y, max x, max y)` of the result.
@@ -126,7 +126,7 @@ fn distance_to_segment(p: Point, a: Point, b: Point) -> f64 {
     } else {
         0.0
     };
-    (a.x + t * dx - p.x).hypot(a.y + t * dy - p.y)
+    libm::hypot(a.x + t * dx - p.x, a.y + t * dy - p.y)
 }
 
 /// The operand's outlines flattened finely: the reference for "the exact offset".
@@ -197,7 +197,7 @@ pub fn check_node_rules(result: &OffsetOutlines) -> Result<(), String> {
         }
         for i in 0..n {
             let (a, b, c) = (outline[(i + n - 1) % n], outline[i], outline[(i + 1) % n]);
-            let gap = (c.point.x - b.point.x).hypot(c.point.y - b.point.y);
+            let gap = libm::hypot(c.point.x - b.point.x, c.point.y - b.point.y);
             if gap < 0.001 - 1e-12 {
                 return Err(format!(
                     "nodes {:?} and {:?} are {gap} apart",
@@ -236,16 +236,17 @@ pub fn check_node_rules(result: &OffsetOutlines) -> Result<(), String> {
             );
             let sine = u.x * v.y - u.y * v.x;
             let cosine = u.x * v.x + u.y * v.y;
-            let tangent_equal = cosine > 0.0 && sine.abs() <= 0.1_f64.to_radians().sin() + 1e-9;
+            let tangent_equal = cosine > 0.0
+                && sine.abs() <= libm::sin(0.1_f64 * (core::f64::consts::PI / 180.0)) + 1e-9;
             if tangent_equal != b.smooth
                 && sine.abs() > 1e-6
-                && (sine.abs() - 0.1_f64.to_radians().sin()).abs() > 1e-6
+                && (sine.abs() - libm::sin(0.1_f64 * (core::f64::consts::PI / 180.0))).abs() > 1e-6
             {
                 return Err(format!(
                     "node {:?}: smooth {} but tangents differ by {} degrees",
                     b.point,
                     b.smooth,
-                    sine.asin().to_degrees()
+                    libm::asin(sine) * (180.0 / core::f64::consts::PI)
                 ));
             }
         }

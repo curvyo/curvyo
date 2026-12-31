@@ -23,7 +23,7 @@ fn px(p: f64) -> f64 {
 }
 
 fn rot(p: Point, c: Point, a: f64) -> Point {
-    let (sn, cs) = a.sin_cos();
+    let (sn, cs) = libm::sincos(a);
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     pt(c.x + dx * cs - dy * sn, c.y + dx * sn + dy * cs)
 }
@@ -156,7 +156,7 @@ fn f1_a_selected_object_of_any_small_size_moves_from_its_centre() {
     for kind in [Kind::Rect, Kind::Ellipse, Kind::Polygon, Kind::Star] {
         for size in [10.0, 12.0, 16.0, 20.0, 24.0, 30.0, 40.0, 50.0, 60.0, 80.0] {
             for deg in [0.0_f64, 30.0, 90.0, -135.0] {
-                let a = deg.to_radians();
+                let a = deg * (core::f64::consts::PI / 180.0);
                 let (mut s, c, s_mm) = one(kind, size, a);
                 click(&mut s, outline_point(kind, c, s_mm, a));
                 // Selection really happened.
@@ -196,7 +196,7 @@ fn f1_a_selected_object_of_any_small_size_moves_from_its_centre() {
 /// unrotated box but outside the rotated one does not.
 #[test]
 fn f1_the_inside_test_uses_the_rotated_box() {
-    let a = 45.0_f64.to_radians();
+    let a = 45.0_f64 * (core::f64::consts::PI / 180.0);
     let size = 80.0;
     let (mut s, c, s_mm) = one(Kind::Rect, size, a);
     click(&mut s, outline_point(Kind::Rect, c, s_mm, a));
@@ -237,7 +237,7 @@ fn f1_the_inside_test_uses_the_rotated_box() {
 fn handles_still_win_and_rotate_handle_works() {
     for size in [30.0, 40.0, 60.0, 80.0] {
         for deg in [0.0_f64, 30.0] {
-            let a = deg.to_radians();
+            let a = deg * (core::f64::consts::PI / 180.0);
             let (mut s, c, s_mm) = one(Kind::Rect, size, a);
             click(&mut s, outline_point(Kind::Rect, c, s_mm, a));
             let se = rot(pt(c.x + s_mm / 2.0, c.y + s_mm / 2.0), c, a);
@@ -264,8 +264,12 @@ fn handles_still_win_and_rotate_handle_works() {
         let handle = pt(c.x + s_mm / 2.0 + diagonal, c.y - s_mm / 2.0 - diagonal);
         assert_eq!(hint(&mut s, handle), "rotate");
         let before_x = origin_x_of_first(&s);
-        drag(&mut s, handle, rot(handle, c, 20.0_f64.to_radians()));
-        assert!((rotation_of(&s) - 20.0_f64.to_radians()).abs() < 1e-9);
+        drag(
+            &mut s,
+            handle,
+            rot(handle, c, 20.0_f64 * (core::f64::consts::PI / 180.0)),
+        );
+        assert!((rotation_of(&s) - 20.0_f64 * (core::f64::consts::PI / 180.0)).abs() < 1e-9);
         assert_eq!(
             origin_x_of_first(&s),
             before_x,

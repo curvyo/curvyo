@@ -275,7 +275,7 @@ fn one_way(a: &[Point], b: &[Point]) -> f64 {
     a.iter()
         .map(|p| {
             b.iter()
-                .map(|q| (p.x - q.x).hypot(p.y - q.y))
+                .map(|q| libm::hypot(p.x - q.x, p.y - q.y))
                 .fold(f64::MAX, f64::min)
         })
         .fold(0.0, f64::max)
@@ -792,7 +792,10 @@ fn c84_transform_split_into_size_and_placement() {
     let rot = text_with(&d, "rotated");
     assert!(close(rot.size.as_mm(), plain.size.as_mm(), 1e-9));
     let r = rot.placement;
-    let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+    let (c, s) = (
+        libm::cos(30f64 * (core::f64::consts::PI / 180.0)),
+        libm::sin(30f64 * (core::f64::consts::PI / 180.0)),
+    );
     assert!(
         close(r.a, c, 1e-9) && close(r.b, s, 1e-9) && close(r.c, -s, 1e-9) && close(r.d, c, 1e-9),
         "{r:?}"
@@ -1771,7 +1774,10 @@ fn c101_image_frames() {
         1e-6,
         "slice",
     );
-    let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+    let (c, s) = (
+        libm::cos(30f64 * (core::f64::consts::PI / 180.0)),
+        libm::sin(30f64 * (core::f64::consts::PI / 180.0)),
+    );
     let (x, y) = (132.5833, 1.6025404);
     assert_map(
         &image_named(&d, "img_rot"),
@@ -1786,7 +1792,7 @@ fn c101_image_frames() {
         1e-4,
         "rotated",
     );
-    let t = 20f64.to_radians().tan();
+    let t = libm::tan(20f64 * (core::f64::consts::PI / 180.0));
     assert_map(
         &image_named(&d, "img_skew"),
         [60.0, 0.0, 40.0 * t, 40.0, 10.0 + 150.0 * t, 150.0],

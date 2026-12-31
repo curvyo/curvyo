@@ -9,6 +9,7 @@
 //! registers, so `format_version` stays 1. Under Frage enr4 A a removed entry's earlier values
 //! stay in the list's Loro history.
 
+use crate::plain_map::plain_map;
 use std::collections::HashMap;
 
 use loro::{LoroValue, ValueOrContainer};
@@ -229,7 +230,7 @@ fn entry_value(entry: &RecentEntry) -> LoroValue {
         .map(|f| LoroValue::from(f.as_str()))
         .collect();
     value.insert(KEY_FOLDERS.to_owned(), LoroValue::from(folders));
-    LoroValue::from(value)
+    plain_map(value)
 }
 
 fn entry_of(key: &str, fields: &HashMap<String, LoroValue>) -> Option<RecentEntry> {

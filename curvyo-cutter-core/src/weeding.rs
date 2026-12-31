@@ -288,7 +288,7 @@ fn capsule_span(start: (f64, f64), end: (f64, f64), y: f64, radius: f64) -> Opti
         }
     }
     let (dx, dy) = (q.0 - p.0, q.1 - p.1);
-    let length = dx.hypot(dy);
+    let length = libm::hypot(dx, dy);
     if length > 0.0 {
         // Within `r` of the segment's line: |dx (y - py) - dy (x - px)| <= r length.
         let (mut lo, mut hi) = if dy == 0.0 {

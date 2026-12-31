@@ -121,7 +121,9 @@ impl Tool {
     pub fn cut_width_at(&self, depth: f64) -> f64 {
         let (dia, r) = (self.diameter.get(), self.radius_mm());
         match self.kind {
-            ToolKind::Ball if depth < r => 2.0 * (r * r - (r - depth).powi(2)).max(0.0).sqrt(),
+            ToolKind::Ball if depth < r => {
+                2.0 * (r * r - (r - depth) * (r - depth)).max(0.0).sqrt()
+            }
             ToolKind::VBit => (2.0 * depth * self.angle.half_tan() + self.tip.get()).min(dia),
             _ => dia,
         }

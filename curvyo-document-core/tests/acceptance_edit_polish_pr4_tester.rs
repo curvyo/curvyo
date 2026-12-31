@@ -255,6 +255,7 @@ fn change_count(d: &Document) -> usize {
 }
 
 /// Rebuilds a `Document` from an edited `LoroDoc`.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn document_from(l: &LoroDoc, peer: u64) -> Document {
     l.commit();
     let bytes = l.export(loro::ExportMode::Snapshot).unwrap();

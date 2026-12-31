@@ -248,7 +248,7 @@ fn xy_rapids(gcode: &str) -> Vec<([f64; 3], [f64; 3])> {
                 to[i] = v;
             }
         }
-        if rapid && (to[0] - at[0]).hypot(to[1] - at[1]) > 1e-9 {
+        if rapid && libm::hypot(to[0] - at[0], to[1] - at[1]) > 1e-9 {
             out.push((at, to));
         }
         at = to;
@@ -309,7 +309,7 @@ fn assert_clear(out: &str, keep: &[KeepOut], clearance: Clearance) {
                 // The keep-out is the footprint grown by a circle: the distance to the box.
                 let dx = (lo[0] - p[0]).max(0.0).max(p[0] - hi[0]);
                 let dy = (lo[1] - p[1]).max(0.0).max(p[1] - hi[1]);
-                let inside = dx.hypot(dy) < side - 0.02;
+                let inside = libm::hypot(dx, dy) < side - 0.02;
                 assert!(
                     !(inside && z < need - 0.02),
                     "rapid {a:?} to {b:?} is inside {} at {p:?}, Z {z}\n{keep:?}\n{out}",

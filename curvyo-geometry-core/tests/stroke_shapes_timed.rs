@@ -69,8 +69,8 @@ fn smooth(f: impl Fn(f64) -> (Point, f64), n: usize) -> Outline {
 fn ellipse(a: f64, b: f64) -> Outline {
     smooth(
         |t| {
-            let (s, c) = t.sin_cos();
-            let k = a * b / (a * a * s * s + b * b * c * c).powf(1.5);
+            let (s, c) = libm::sincos(t);
+            let k = a * b / libm::pow(a * a * s * s + b * b * c * c, 1.5);
             (Point::new(a * c, b * s), k)
         },
         2000,
@@ -81,7 +81,7 @@ fn ellipse(a: f64, b: f64) -> Outline {
 fn regular(n: usize, round: f64) -> Outline {
     let vertex = |k: usize| {
         let a = -PI / 2.0 + TAU * (k % n) as f64 / n as f64;
-        Point::new(50.0 * a.cos(), 50.0 * a.sin())
+        Point::new(50.0 * libm::cos(a), 50.0 * libm::sin(a))
     };
     rounded(&(0..n).map(vertex).collect::<Vec<_>>(), round)
 }
@@ -95,7 +95,7 @@ fn rounded(vertices: &[Point], round: f64) -> Outline {
     let mut push = |p: Point, k: f64, points: &mut Vec<Point>, curvature: &mut Vec<f64>| {
         if let Some(last) = points.last() {
             let last: &Point = last;
-            along += (p.x - last.x).hypot(p.y - last.y);
+            along += libm::hypot(p.x - last.x, p.y - last.y);
         }
         points.push(p);
         curvature.push(k);
@@ -108,8 +108,8 @@ fn rounded(vertices: &[Point], round: f64) -> Outline {
             vertices[(i + 1) % n],
         );
         let (la, lb) = (
-            (here.x - prev.x).hypot(here.y - prev.y),
-            (next.x - here.x).hypot(next.y - here.y),
+            libm::hypot(here.x - prev.x, here.y - prev.y),
+            libm::hypot(next.x - here.x, next.y - here.y),
         );
         let cut = round * la.min(lb);
         let a = Point::new(
@@ -126,8 +126,8 @@ fn rounded(vertices: &[Point], round: f64) -> Outline {
         for k in 0..=steps {
             let t = f64::from(k) / f64::from(steps);
             let p = Point::new(
-                (1.0 - t).powi(2) * a.x + 2.0 * t * (1.0 - t) * here.x + t * t * b.x,
-                (1.0 - t).powi(2) * a.y + 2.0 * t * (1.0 - t) * here.y + t * t * b.y,
+                ((1.0 - t) * (1.0 - t)) * a.x + 2.0 * t * (1.0 - t) * here.x + t * t * b.x,
+                ((1.0 - t) * (1.0 - t)) * a.y + 2.0 * t * (1.0 - t) * here.y + t * t * b.y,
             );
             let at = push(
                 p,
@@ -142,7 +142,10 @@ fn rounded(vertices: &[Point], round: f64) -> Outline {
         corners.push(middle);
         // The side to the next corner's tangent point.
         let cut_next = round
-            * lb.min((vertices[(i + 2) % n].x - next.x).hypot(vertices[(i + 2) % n].y - next.y));
+            * lb.min(libm::hypot(
+                vertices[(i + 2) % n].x - next.x,
+                vertices[(i + 2) % n].y - next.y,
+            ));
         let end = Point::new(
             next.x + (here.x - next.x) * cut_next / lb,
             next.y + (here.y - next.y) * cut_next / lb,
@@ -168,7 +171,7 @@ fn rounded(vertices: &[Point], round: f64) -> Outline {
 fn rounded_rect(a: f64, b: f64) -> Outline {
     let mut outline = smooth(
         |t| {
-            let (s, c) = t.sin_cos();
+            let (s, c) = libm::sincos(t);
             (
                 Point::new(
                     a * c.signum() * c.abs().sqrt(),
@@ -187,7 +190,7 @@ fn rounded_rect(a: f64, b: f64) -> Outline {
 fn runs_of(points: &[Point]) -> Vec<f64> {
     let mut runs = vec![0.0];
     for w in points.windows(2) {
-        runs.push(runs[runs.len() - 1] + (w[1].x - w[0].x).hypot(w[1].y - w[0].y));
+        runs.push(runs[runs.len() - 1] + libm::hypot(w[1].x - w[0].x, w[1].y - w[0].y));
     }
     runs
 }
@@ -326,7 +329,7 @@ fn drawn(outline: &Outline, pace: Pace, draw: Draw) -> (Vec<Point>, Vec<f64>) {
     let mut curve_speeds: Vec<f64> = curvature
         .iter()
         .filter(|&&k| k > 0.0)
-        .map(|k| k.powf(-1.0 / 3.0))
+        .map(|k| libm::pow(*k, -1.0 / 3.0))
         .collect();
     curve_speeds.sort_by(f64::total_cmp);
     let gain = curve_speeds
@@ -335,7 +338,7 @@ fn drawn(outline: &Outline, pace: Pace, draw: Draw) -> (Vec<Point>, Vec<f64>) {
     let law = matches!(pace, Pace::Corners { .. } | Pace::Hesitations { .. });
     let base = |k: f64| {
         if law && k > 0.0 && corners.is_empty() {
-            (gain * k.powf(-1.0 / 3.0)).min(3.0 * cruise)
+            (gain * libm::pow(k, -1.0 / 3.0)).min(3.0 * cruise)
         } else {
             cruise
         }
@@ -345,7 +348,7 @@ fn drawn(outline: &Outline, pace: Pace, draw: Draw) -> (Vec<Point>, Vec<f64>) {
             let sigma = (cruise * tau).min(0.25 * total / marks.len().max(1) as f64);
             let d = (s - mark).rem_euclid(total);
             let d = d.min(total - d);
-            m * (1.0 - (1.0 - share) * (-(d / sigma).powi(2)).exp())
+            m * (1.0 - (1.0 - share) * libm::exp(-((d / sigma) * (d / sigma))))
         })
     };
     let start = random.next() * total;
@@ -357,7 +360,7 @@ fn drawn(outline: &Outline, pace: Pace, draw: Draw) -> (Vec<Point>, Vec<f64>) {
     );
     let jitter = random.between(draw.jitter);
     let (l1, l2) = ((total / 4.0).max(30.0), (total / 9.0).max(15.0));
-    let (sin, cos) = draw.rotation.sin_cos();
+    let (sin, cos) = libm::sincos(draw.rotation);
     let place = |p: Point| Point::new(100.0 + p.x * cos - p.y * sin, 100.0 + p.x * sin + p.y * cos);
     let mut tips = Vec::new();
     let mut times = Vec::new();
@@ -374,7 +377,8 @@ fn drawn(outline: &Outline, pace: Pace, draw: Draw) -> (Vec<Point>, Vec<f64>) {
     };
     let mut emit = |s: f64, t: f64, random: &mut Random, tips: &mut Vec<Point>| {
         let (point, normal, _) = at(s);
-        let wobble = jitter * (0.7 * (TAU * s / l1 + p1).sin() + 0.3 * (TAU * s / l2 + p2).sin())
+        let wobble = jitter
+            * (0.7 * libm::sin(TAU * s / l1 + p1) + 0.3 * libm::sin(TAU * s / l2 + p2))
             + 0.05 * (random.next() - 0.5);
         tips.push(place(Point::new(
             point.x + wobble * normal.0,
@@ -385,7 +389,7 @@ fn drawn(outline: &Outline, pace: Pace, draw: Draw) -> (Vec<Point>, Vec<f64>) {
     while s < finish {
         emit(s, t, &mut random, &mut tips);
         let ramp = 0.15 + 0.85 * (t / 60.0).min(1.0);
-        let noise = 1.0 + 0.06 * (TAU * t / 700.0 + p3).sin() + 0.06 * (random.next() - 0.5);
+        let noise = 1.0 + 0.06 * libm::sin(TAU * t / 700.0 + p3) + 0.06 * (random.next() - 0.5);
         let dt = step(&mut random);
         let v = base(at(s).2) * slowed(s) * ramp * noise;
         let next = s + v * dt;

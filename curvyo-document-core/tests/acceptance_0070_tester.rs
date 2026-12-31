@@ -109,6 +109,7 @@ fn loro_of(d: &Document) -> LoroDoc {
     l
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn file_from_loro(loro: &LoroDoc, version: u32) -> Vec<u8> {
     loro.commit();
     let manifest = serde_json::json!({
@@ -655,7 +656,7 @@ fn c12_convert_to_path_of_a_circle_and_non_uniform_scale_unlink() {
             let t = f64::from(i) * std::f64::consts::FRAC_PI_4;
             NewAnchor::corner(
                 AnchorId::new(5, u64::from(i)),
-                pt(25.0 * t.cos(), 25.0 * t.sin()),
+                pt(25.0 * libm::cos(t), 25.0 * libm::sin(t)),
             )
         })
         .collect();

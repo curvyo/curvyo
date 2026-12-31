@@ -594,7 +594,7 @@ fn ac14_the_fill_uses_the_nonzero_rule_so_the_pentagram_centre_is_filled() {
         .map(|i| {
             let a =
                 f64::from(i) * 2.0 * 2.0 * std::f64::consts::PI / 5.0 - std::f64::consts::FRAC_PI_2;
-            (50.0 + 40.0 * a.cos(), 50.0 + 40.0 * a.sin())
+            (50.0 + 40.0 * libm::cos(a), 50.0 + 40.0 * libm::sin(a))
         })
         .collect();
     let star = polyline(&doc, &pts, true);
@@ -927,8 +927,8 @@ fn ac10_miter_round_and_bevel_corners_have_their_svg_shapes() {
 
 fn apex_path(interior_degrees: f64, join: LineJoin) -> ObjectSnapshot {
     let doc = Document::new(1);
-    let half = interior_degrees.to_radians() / 2.0;
-    let (c, s) = (half.cos() * 100.0, half.sin() * 100.0);
+    let half = (interior_degrees * (core::f64::consts::PI / 180.0)) / 2.0;
+    let (c, s) = (libm::cos(half) * 100.0, libm::sin(half) * 100.0);
     let p = polyline(&doc, &[(c, -s), (0.0, 0.0), (c, s)], false);
     style(
         &doc,

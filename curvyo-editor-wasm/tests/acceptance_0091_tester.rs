@@ -724,7 +724,7 @@ fn c6_the_shape_under_text_stays_whole_and_the_text_lies_on_top() {
     eprintln!("outlines inside the box: {inside:?} (box {boxed:?})");
     assert_eq!(inside.len(), 1, "only the box itself, no letter hole");
     let b = inside[0];
-    let px = (r.host.map[0].powi(2) + r.host.map[1].powi(2)).sqrt();
+    let px = (r.host.map[0] * r.host.map[0] + r.host.map[1] * r.host.map[1]).sqrt();
     for (got, want) in [
         (b.x0, boxed.x0),
         (b.y0, boxed.y0),
@@ -800,7 +800,7 @@ fn c8_rotated_lines_are_turned_texts_within_one_degree() {
         assert_eq!(texts.len(), 1, "{file}: {texts:?}");
         assert_eq!(texts[0].string, string);
         let m = texts[0].placement.to_array();
-        let got = m[1].atan2(m[0]).to_degrees();
+        let got = libm::atan2(m[1], m[0]) * (180.0 / core::f64::consts::PI);
         eprintln!("{file}: text turned {got:.2} degrees");
         assert!((got - want).abs() <= 1.0, "{file}: {got} vs {want}");
     }
@@ -1047,7 +1047,7 @@ fn grey_png(width: u32, height: u32, grey: impl Fn(u32, u32) -> u8) -> Vec<u8> {
 fn c18_a_plain_ring_and_a_dot_grid_stay_shapes_after_the_fit() {
     let model = model();
     let ring = grey_png(200, 200, |x, y| {
-        let r = (f64::from(x) + 0.5 - 100.0).hypot(f64::from(y) + 0.5 - 100.0);
+        let r = libm::hypot(f64::from(x) + 0.5 - 100.0, f64::from(y) + 0.5 - 100.0);
         if r < 60.0 && r > 20.0 { 0 } else { 255 }
     });
     let dots = grey_png(800, 800, |x, y| {
@@ -1094,7 +1094,7 @@ fn c18_a_plain_ring_and_a_dot_grid_stay_shapes_after_the_fit() {
 fn c18_a_plain_disc_is_traced_as_a_shape() {
     let model = model();
     let disc = grey_png(200, 200, |x, y| {
-        let r = (f64::from(x) + 0.5 - 100.0).hypot(f64::from(y) + 0.5 - 100.0);
+        let r = libm::hypot(f64::from(x) + 0.5 - 100.0, f64::from(y) + 0.5 - 100.0);
         if r < 50.0 { 0 } else { 255 }
     });
     let host = Host::with_bytes(&disc, "disc.png");
@@ -1873,7 +1873,7 @@ fn c29_no_squeeze_spacing_clamped_and_left_aligned() {
         let run = r3_run(&r3(name), false);
         let (t, glyphs, _) = fallback_text(&run);
         let m = t.placement.to_array();
-        let (sx, sy) = (m[0].hypot(m[1]), m[2].hypot(m[3]));
+        let (sx, sy) = (libm::hypot(m[0], m[1]), libm::hypot(m[2], m[3]));
         assert!(
             (sx - sy).abs() < 1e-9 * sx.max(1.0) && m[1].abs() < 1e-9 && m[2].abs() < 1e-9,
             "{name}: no squeeze or turn {m:?}"

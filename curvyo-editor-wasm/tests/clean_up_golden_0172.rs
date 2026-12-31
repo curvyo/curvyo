@@ -47,7 +47,7 @@ fn outlines_of(session: &Session) -> (String, f64) {
                 .unwrap();
                 if k + 1 < count || outline.closed {
                     let b: Point = outline.anchors[(k + 1) % count].point;
-                    closest = closest.min((a.point.x - b.x).hypot(a.point.y - b.y));
+                    closest = closest.min(libm::hypot(a.point.x - b.x, a.point.y - b.y));
                 }
             }
         }

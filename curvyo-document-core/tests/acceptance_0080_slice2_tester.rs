@@ -134,6 +134,7 @@ fn tree_id(id: NodeId) -> TreeID {
     )
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn file_from_loro(loro: &LoroDoc) -> Vec<u8> {
     loro.commit();
     let manifest = serde_json::json!({

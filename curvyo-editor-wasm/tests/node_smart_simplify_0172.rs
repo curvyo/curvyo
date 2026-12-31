@@ -17,7 +17,7 @@ fn wavy(document: &Document, base: u64, y: f64, count: u64, closed: bool) -> Nod
         .map(|k| {
             NewAnchor::corner(
                 AnchorId::new(1, base + k),
-                Point::new(10.0 + k as f64 * 0.3, y + 4.0 * (k as f64 * 0.05).sin()),
+                Point::new(10.0 + k as f64 * 0.3, y + 4.0 * libm::sin(k as f64 * 0.05)),
             )
         })
         .collect();

@@ -21,7 +21,10 @@ fn circle(centre: Point, radius: f64, n: u32) -> Vec<Point> {
     (0..n)
         .map(|i| {
             let a = TAU * f64::from(i) / f64::from(n);
-            Point::new(centre.x + radius * a.cos(), centre.y + radius * a.sin())
+            Point::new(
+                centre.x + radius * libm::cos(a),
+                centre.y + radius * libm::sin(a),
+            )
         })
         .collect()
 }
@@ -102,7 +105,7 @@ fn a_single_spiral_falls_by_the_row_spacing_each_turn() {
     let mut total = 0.0;
     let mut last: Option<f64> = None;
     for p in run {
-        let a = (p.y - centre.y).atan2(p.x - centre.x);
+        let a = libm::atan2(p.y - centre.y, p.x - centre.x);
         if let Some(l) = last {
             let mut d = a - l;
             if d > TAU / 2.0 {
@@ -158,7 +161,7 @@ fn a_hole_stays_empty_and_is_ringed_by_circles() {
             if (r - r.round()).abs() < 0.1 {
                 near_hole += 1;
             } else {
-                off_ring.push((p.y - centre.y).atan2(p.x - centre.x));
+                off_ring.push(libm::atan2(p.y - centre.y, p.x - centre.x));
             }
         }
     }

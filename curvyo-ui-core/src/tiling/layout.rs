@@ -3,6 +3,7 @@
 //!
 //! Angles run counterclockwise on screen (Y down), 0 pointing right. The instance affine is
 //! `translate(cell + offset) · rotate(angle) · scale · mirror`, each about the cell box centre.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Affine, Angle, CellKey, CircleOptions, GridOptions, Length, OffsetLines, Percent, Point,
@@ -142,8 +143,8 @@ fn cell_frame(cell_box: CellBox, recipe: &TilingRecipe, key: CellKey) -> (Vec2, 
             let r = circle.radius.as_mm();
             let centre = cell_box.centre().translated(circle.centre);
             let at = Point::new(
-                r.mul_add(theta.cos(), centre.x),
-                (-r).mul_add(theta.sin(), centre.y),
+                r.mul_add(libm::cos(theta), centre.x),
+                (-r).mul_add(libm::sin(theta), centre.y),
             );
             let turn = if circle.face_centre {
                 theta - circle.start.as_radians()
@@ -159,7 +160,7 @@ fn cell_frame(cell_box: CellBox, recipe: &TilingRecipe, key: CellKey) -> (Vec2, 
 /// (counterclockwise on screen), then the move to the cell plus the offset.
 #[allow(clippy::many_single_char_names)] // the SVG names of the six entries
 fn instance_affine(c: Point, at: Vec2, mirror: (f64, f64), turn: f64, v: &CellVariance) -> Affine {
-    let (sin, cos) = (-(turn + v.rotation.as_radians())).sin_cos();
+    let (sin, cos) = libm::sincos(-(turn + v.rotation.as_radians()));
     let (dx, dy) = (v.scale_x * mirror.0, v.scale_y * mirror.1);
     let (a, b, cc, d) = (cos * dx, sin * dx, -sin * dy, cos * dy);
     let target = c.translated(at).translated(v.offset);

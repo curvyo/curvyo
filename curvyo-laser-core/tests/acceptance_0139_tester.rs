@@ -77,7 +77,7 @@ fn mm(p: (i64, i64)) -> Pt {
 }
 
 fn dist(a: Pt, b: Pt) -> f64 {
-    (a.0 - b.0).hypot(a.1 - b.1)
+    libm::hypot(a.0 - b.0, a.1 - b.1)
 }
 
 fn piece_len(points: &[Pt]) -> f64 {
@@ -216,7 +216,7 @@ fn c2_square_four_tabs_sit_on_the_side_midpoints_and_are_2mm() {
         assert!(
             expected
                 .iter()
-                .any(|e| (e.0 - mid.0).hypot(e.1 - mid.1) <= 0.01),
+                .any(|e| libm::hypot(e.0 - mid.0, e.1 - mid.1) <= 0.01),
             "gap {i} centre {mid:?} is not on a side midpoint"
         );
     }

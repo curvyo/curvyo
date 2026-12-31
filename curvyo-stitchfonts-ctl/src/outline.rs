@@ -27,7 +27,7 @@ pub enum OutlineError {
 fn polygons(path: &BezPath) -> Vec<Vec<OutlineTriple>> {
     let zero = Vec2 { x: 0.0, y: 0.0 };
     let mut out: Vec<Vec<OutlineTriple>> = Vec::new();
-    kurbo::flatten(path.iter(), FLATTEN_UNITS, |el| match el {
+    curvyo_geometry_core::flatten_path(path.iter(), FLATTEN_UNITS, |el| match el {
         PathEl::MoveTo(p) => out.push(vec![(Point { x: p.x, y: p.y }, zero, zero)]),
         PathEl::LineTo(p) => {
             if let Some(last) = out.last_mut() {
@@ -151,7 +151,7 @@ fn distance(p: (i32, i32), a: (i32, i32), b: (i32, i32)) -> f64 {
     } else {
         0.0
     };
-    (px - ax - t * dx).hypot(py - ay - t * dy)
+    libm::hypot(px - ax - t * dx, py - ay - t * dy)
 }
 
 /// `contour` simplified within [`SIMPLIFY_UNITS`] (Douglas–Peucker over the closed ring, split
@@ -259,8 +259,8 @@ mod tests {
             .map(|k| {
                 let a = std::f64::consts::TAU * f64::from(k) / f64::from(n);
                 (
-                    (20_000.0 * a.cos()).round() as i32,
-                    (20_000.0 * a.sin()).round() as i32,
+                    (20_000.0 * libm::cos(a)).round() as i32,
+                    (20_000.0 * libm::sin(a)).round() as i32,
                 )
             })
             .collect();

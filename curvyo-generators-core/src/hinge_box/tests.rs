@@ -5,7 +5,7 @@ use super::band::back_leaf;
 use super::pivot::{Pivot, RUNNING_GAP};
 
 fn pivot(t: f64, degrees: f64) -> Pivot {
-    Pivot::new(t, degrees.to_radians())
+    Pivot::new(t, degrees * (core::f64::consts::PI / 180.0))
 }
 
 #[test]
@@ -72,7 +72,7 @@ fn opened_to_the_angle_the_tail_meets_the_back_wall_first_and_never_before() {
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let steps = (angle * 2.0) as u32;
             for step in 0..steps {
-                let turn = (f64::from(step) * 0.5).to_radians();
+                let turn = f64::from(step) * 0.5 * (core::f64::consts::PI / 180.0);
                 for point in &outline {
                     let at = p.turned(*point, turn);
                     assert!(
@@ -86,7 +86,7 @@ fn opened_to_the_angle_the_tail_meets_the_back_wall_first_and_never_before() {
                     );
                 }
             }
-            let corner = p.turned((back, 0.0), angle.to_radians());
+            let corner = p.turned((back, 0.0), angle * (core::f64::consts::PI / 180.0));
             assert!(
                 corner.0.abs() < 1e-6,
                 "{t} {angle}: contact at y {}",
@@ -427,7 +427,7 @@ mod catches {
                         }
                     };
                     for step in 0..=60 {
-                        let angle = (f64::from(step) * 0.25).to_radians();
+                        let angle = f64::from(step) * 0.25 * (core::f64::consts::PI / 180.0);
                         for point in notch_section(outer, t) {
                             let at = turned(point, centre, angle);
                             assert!(

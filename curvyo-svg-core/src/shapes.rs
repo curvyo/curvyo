@@ -174,7 +174,7 @@ fn path_data(node: Node<'_, '_>, points: usize) -> Result<BezPath, ShapeError> {
 fn fine_path(node: Node<'_, '_>, matrix: Affine, points: usize) -> Option<BezPath> {
     let [a, b, c, d, _, _] = matrix.as_coeffs();
     // The Frobenius norm is at least the largest stretch of the matrix.
-    let stretch = a.hypot(b).hypot(c.hypot(d));
+    let stretch = libm::hypot(libm::hypot(a, b), libm::hypot(c, d));
     let limits = PathLimits {
         max_coordinate: f64::MAX,
         max_points: points,

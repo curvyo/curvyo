@@ -233,7 +233,7 @@ fn e4_two_overlapping_circles() {
             assert!(
                 crossings
                     .iter()
-                    .any(|c| (end.x - c.x).hypot(end.y - c.y) < 0.01),
+                    .any(|c| libm::hypot(end.x - c.x, end.y - c.y) < 0.01),
                 "{end:?}"
             );
         }

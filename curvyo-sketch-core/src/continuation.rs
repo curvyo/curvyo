@@ -46,7 +46,7 @@ pub fn endpoint_tangent(
             ));
         }
     };
-    let length = vector.0.hypot(vector.1);
+    let length = libm::hypot(vector.0, vector.1);
     if length <= 1e-9 {
         return Err(SketchError::Invalid(
             "Previous endpoint has no direction".into(),
@@ -181,11 +181,14 @@ fn append_arc(
     } else {
         (end, start, end_position, start_position)
     };
-    let start_angle =
-        (start_position.y.0 - center_position.y.0).atan2(start_position.x.0 - center_position.x.0);
-    let sweep = ((end_position.y.0 - center_position.y.0)
-        .atan2(end_position.x.0 - center_position.x.0)
-        - start_angle)
+    let start_angle = libm::atan2(
+        start_position.y.0 - center_position.y.0,
+        start_position.x.0 - center_position.x.0,
+    );
+    let sweep = (libm::atan2(
+        end_position.y.0 - center_position.y.0,
+        end_position.x.0 - center_position.x.0,
+    ) - start_angle)
         .rem_euclid(std::f64::consts::TAU);
     crate::construction::insert(
         graph,
@@ -212,7 +215,7 @@ pub fn arc_radius_endpoint(
     radius: Length,
     towards: Position,
 ) -> Result<Position, SketchError> {
-    let norm = tangent.0.hypot(tangent.1);
+    let norm = libm::hypot(tangent.0, tangent.1);
     if !radius.0.is_finite() || radius.0 <= 1e-9 || !norm.is_finite() || norm <= 1e-9 {
         return Err(SketchError::Invalid(
             "Radius and tangent must be nonzero and finite".into(),
@@ -232,7 +235,7 @@ pub fn arc_radius_endpoint(
     );
     let dx = towards.x.0 - center.x.0;
     let dy = towards.y.0 - center.y.0;
-    let distance = dx.hypot(dy);
+    let distance = libm::hypot(dx, dy);
     if !distance.is_finite() || distance <= 1e-9 {
         return Err(SketchError::Invalid(
             "Choose an arc endpoint away from its centre".into(),

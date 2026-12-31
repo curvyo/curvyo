@@ -18,6 +18,7 @@ fn included(path: &str) -> Vec<u8> {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn ac13_twenty_fonts_and_ten_mb_within_two_seconds() {
     let dir = tempfile::tempdir().unwrap();
     let fonts_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../frontend/public/fonts");

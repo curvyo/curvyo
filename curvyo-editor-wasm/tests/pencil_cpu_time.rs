@@ -32,13 +32,13 @@ fn s_curve(session: &Session) -> Vec<f64> {
     let raw = |t: f64| {
         Point::new(
             20.0 + t * 100.0,
-            80.0 + 20.0 * (std::f64::consts::TAU * t).sin(),
+            80.0 + 20.0 * libm::sin(std::f64::consts::TAU * t),
         )
     };
     let length: f64 = (0..1000)
         .map(|k| {
             let (a, b) = (raw(f64::from(k) / 1000.0), raw(f64::from(k + 1) / 1000.0));
-            (b.x - a.x).hypot(b.y - a.y)
+            libm::hypot(b.x - a.x, b.y - a.y)
         })
         .sum();
     let scale = 150.0 / length;
@@ -46,7 +46,7 @@ fn s_curve(session: &Session) -> Vec<f64> {
     for i in 0..2000 {
         let t = f64::from(i) / 1999.0;
         let p = raw(t);
-        let tremor = (f64::from(i) * 12.9898).sin() * 0.05;
+        let tremor = libm::sin(f64::from(i) * 12.9898) * 0.05;
         let (x, y) = (
             20.0 + (p.x - 20.0) * scale,
             80.0 + (p.y - 80.0) * scale + tremor,

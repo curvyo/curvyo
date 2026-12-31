@@ -86,7 +86,7 @@ fn c6_inside_on_a_20_mm_circle_gives_16_825_mm() {
     let l = loops(&[circle(50.0, 50.0, 10.0)], Side::Inside);
     assert_eq!(l.len(), 1);
     for p in &l[0].points {
-        let r = ((p.x - 50.0).powi(2) + (p.y - 50.0).powi(2)).sqrt();
+        let r = ((p.x - 50.0) * (p.x - 50.0) + (p.y - 50.0) * (p.y - 50.0)).sqrt();
         assert!((2.0 * r - 16.825).abs() <= 2.0 * TOL, "{r}");
     }
 }
@@ -100,7 +100,7 @@ fn c6_a_square_with_a_hole_keeps_part_and_hole_size() {
     assert_eq!(l.len(), 2);
     let hole = l.iter().find(|l| !l.outer).unwrap();
     for p in &hole.points {
-        let r = ((p.x - 25.0).powi(2) + (p.y - 25.0).powi(2)).sqrt();
+        let r = ((p.x - 25.0) * (p.x - 25.0) + (p.y - 25.0) * (p.y - 25.0)).sqrt();
         assert!((2.0 * r - 16.825).abs() <= 2.0 * TOL, "{r}");
     }
     let outer = l.iter().find(|l| l.outer).unwrap();
@@ -221,7 +221,15 @@ fn c9_holes_run_before_the_outline_that_holds_them() {
     assert_eq!(plunges.len(), 4);
     // Page y 35 is work y 115 on the 150 mm high page: the hole of the first part first.
     let near_hole = |p: curvyo_cnc_core::WorkPoint, cx: f64| {
-        ((p.x() - cx).powi(2) + (p.y() - 115.0).powi(2)).sqrt() < 6.0
+        ({
+            let v = p.x() - cx;
+            v * v
+        } + {
+            let v = p.y() - 115.0;
+            v * v
+        })
+        .sqrt()
+            < 6.0
     };
     assert!(near_hole(plunges[0], 40.0), "{:?}", plunges[0]);
     assert!(!near_hole(plunges[1], 40.0) && !near_hole(plunges[1], 110.0));

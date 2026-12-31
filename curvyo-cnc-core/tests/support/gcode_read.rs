@@ -263,16 +263,16 @@ pub fn points(segs: &[(Seg, bool)], tolerance: f64) -> Vec<[f64; 3]> {
             clockwise,
         } = seg
         {
-            let a0 = (from[1] - centre[1]).atan2(from[0] - centre[0]);
-            let a1 = (to[1] - centre[1]).atan2(to[0] - centre[0]);
-            let r = (from[0] - centre[0]).hypot(from[1] - centre[1]);
+            let a0 = libm::atan2(from[1] - centre[1], from[0] - centre[0]);
+            let a1 = libm::atan2(to[1] - centre[1], to[0] - centre[0]);
+            let r = libm::hypot(from[0] - centre[0], from[1] - centre[1]);
             let tau = std::f64::consts::TAU;
             let sweep = if clockwise {
                 -(a0 - a1).rem_euclid(tau)
             } else {
                 (a1 - a0).rem_euclid(tau)
             };
-            let step = 2.0 * (1.0 - tolerance / r).clamp(-1.0, 1.0).acos();
+            let step = 2.0 * libm::acos((1.0 - tolerance / r).clamp(-1.0, 1.0));
             let n = (sweep.abs() / step).ceil().max(1.0);
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             for k in 1..n as usize {
@@ -280,8 +280,8 @@ pub fn points(segs: &[(Seg, bool)], tolerance: f64) -> Vec<[f64; 3]> {
                 let t = k as f64 / n;
                 let a = a0 + sweep * t;
                 out.push([
-                    centre[0] + r * a.cos(),
-                    centre[1] + r * a.sin(),
+                    centre[0] + r * libm::cos(a),
+                    centre[1] + r * libm::sin(a),
                     from[2] + (to[2] - from[2]) * t,
                 ]);
             }
@@ -304,7 +304,10 @@ pub fn distance_to(p: [f64; 3], path: &[[f64; 3]]) -> f64 {
                 .clamp(0.0, 1.0)
         };
         let q = [a[0] + t * d[0], a[1] + t * d[1], a[2] + t * d[2]];
-        ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt()
+        ((p[0] - q[0]) * (p[0] - q[0])
+            + (p[1] - q[1]) * (p[1] - q[1])
+            + (p[2] - q[2]) * (p[2] - q[2]))
+            .sqrt()
     };
     if path.len() == 1 {
         return seg(path[0], path[0]);

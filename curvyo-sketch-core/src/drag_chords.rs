@@ -73,7 +73,10 @@ pub(super) fn translated_tail(
                 return None;
             };
             *value = position;
-            cost += old.distance(position).0.powi(2);
+            cost += {
+                let v = old.distance(position).0;
+                v * v
+            };
         }
         if !cost.is_finite()
             || goals.iter().any(|(id, raw)| {
@@ -139,7 +142,7 @@ fn rotate(
 ) -> Option<Position> {
     let a = (old_tip.x.0 - from.x.0, old_tip.y.0 - from.y.0);
     let b = (new_tip.x.0 - to.x.0, new_tip.y.0 - to.y.0);
-    let norm = a.0.hypot(a.1) * b.0.hypot(b.1);
+    let norm = libm::hypot(a.0, a.1) * libm::hypot(b.0, b.1);
     if !norm.is_finite() || norm <= 0.0 {
         return None;
     }

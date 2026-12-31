@@ -35,7 +35,7 @@ fn timed(
 fn an_open_wave_of_forty_controls_solves_within_a_quarter_frame() {
     let controls = smooth((0..40).map(|i| {
         let x = 5.0 * f64::from(i);
-        (x, 20.0 * (x / 20.0).sin())
+        (x, 20.0 * libm::sin(x / 20.0))
     }));
     let (result, spent) = timed(&controls, false);
     let spans = result.expect("a gentle wave solves");
@@ -47,15 +47,15 @@ fn an_open_wave_of_forty_controls_solves_within_a_quarter_frame() {
 fn a_closed_wobbly_ring_of_twenty_four_controls_solves_within_a_quarter_frame() {
     let controls = smooth((0..24).map(|i| {
         let angle = std::f64::consts::TAU * f64::from(i) / 24.0;
-        let radius = 50.0 + 6.0 * (3.0 * angle).sin();
-        (radius * angle.cos(), radius * angle.sin())
+        let radius = 50.0 + 6.0 * libm::sin(3.0 * angle);
+        (radius * libm::cos(angle), radius * libm::sin(angle))
     }));
     let (result, spent) = timed(&controls, true);
     let spans = result.expect("a ring solves");
     let first = spans.first().unwrap().start;
     let last = spans.last().unwrap().end;
     assert!(
-        (first.x - last.x).hypot(first.y - last.y) < 1e-6,
+        libm::hypot(first.x - last.x, first.y - last.y) < 1e-6,
         "the ring closes"
     );
     assert!(spent < BUDGET, "closed ring took {spent:?}");
@@ -88,7 +88,7 @@ fn a_live_spiro_rebuild_per_pointer_event_fits_two_milliseconds() {
         (0..n)
             .map(|i| {
                 let x = 5.0 * f64::from(i);
-                Point::new(10.0 + x, 100.0 + 15.0 * (x / 15.0).sin())
+                Point::new(10.0 + x, 100.0 + 15.0 * libm::sin(x / 15.0))
             })
             .collect()
     };
@@ -115,7 +115,10 @@ fn a_live_spiro_rebuild_per_pointer_event_fits_two_milliseconds() {
         let mut worst = Duration::ZERO;
         for step in 0..64 {
             let angle = std::f64::consts::TAU * f64::from(step) / 64.0;
-            let at = Point::new(last.x + radius * angle.cos(), last.y + radius * angle.sin());
+            let at = Point::new(
+                last.x + radius * libm::cos(angle),
+                last.y + radius * libm::sin(angle),
+            );
             let (_, spent) = cpu_time::cpu_time_of(|| {
                 session.pointer_hover(at, false, false);
                 session.draw_list()

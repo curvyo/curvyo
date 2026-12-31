@@ -13,7 +13,7 @@ use super::trace_text_tests::{POSTER, Run, levenshtein, model, run, wrong_sure};
 
 /// The turn of `placement` in degrees.
 fn degrees(placement: [f64; 6]) -> f64 {
-    placement[1].atan2(placement[0]).to_degrees()
+    libm::atan2(placement[1], placement[0]) * (180.0 / core::f64::consts::PI)
 }
 
 /// How far `got` is from `want`, degrees in -180 to 180.

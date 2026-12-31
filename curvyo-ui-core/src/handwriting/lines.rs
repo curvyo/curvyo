@@ -2,6 +2,7 @@
 //!
 //! A stroke is its centre line flattened to points in document mm (y down). Pure: no clock,
 //! the same strokes always give the same lines.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Length, Point};
 
@@ -241,12 +242,12 @@ fn ink_distance(a: &[Point], b: &[Point]) -> f64 {
         } else {
             0.0
         };
-        (p.x - u.x - t * dx).hypot(p.y - u.y - t * dy)
+        libm::hypot(p.x - u.x - t * dx, p.y - u.y - t * dy)
     };
     a.iter()
         .map(|p| match b {
             [] => f64::INFINITY,
-            [only] => (p.x - only.x).hypot(p.y - only.y),
+            [only] => libm::hypot(p.x - only.x, p.y - only.y),
             _ => b
                 .windows(2)
                 .map(|w| segment(p, &w[0], &w[1]))

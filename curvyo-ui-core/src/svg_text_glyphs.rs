@@ -179,7 +179,7 @@ fn anchors_of(path: &BezPath) -> Option<(Vec<Node>, bool)> {
     if closed && anchors.len() > 2 {
         // A closing segment that returns to the start ends on the first node itself.
         let (first, end) = (anchors[0].0, anchors[anchors.len() - 1].0);
-        if (first.x - end.x).hypot(first.y - end.y) <= 1e-9 {
+        if libm::hypot(first.x - end.x, first.y - end.y) <= 1e-9 {
             // invariant: more than two anchors, checked above.
             #[allow(clippy::unwrap_used)]
             let end = anchors.pop().unwrap();

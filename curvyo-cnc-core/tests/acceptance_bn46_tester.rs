@@ -194,7 +194,7 @@ fn c27_c29_the_chamfer_depth_follows_the_bits_angle_and_the_flank_is_a_straight_
         own_tabs: Vec::new(),
     };
     let j = job(&op);
-    let want = 1.0 / (30.0f64).to_radians().tan();
+    let want = 1.0 / libm::tan(30.0f64 * (core::f64::consts::PI / 180.0));
     let cuts: Vec<&curvyo_cnc_core::Move> =
         j.moves.iter().filter(|m| m.kind == MoveKind::Cut).collect();
     assert!(!cuts.is_empty(), "the chamfer cuts nothing");
@@ -211,7 +211,7 @@ fn c27_c29_the_chamfer_depth_follows_the_bits_angle_and_the_flank_is_a_straight_
     );
     // The flank: at horizontal distance d inside the bit's flank (from the centre path, which
     // is Tip / 2 off the outline) the surface rises by d / tan(Angle / 2) to 0 at Width.
-    let slope = 1.0 / (30.0f64).to_radians().tan();
+    let slope = 1.0 / libm::tan(30.0f64 * (core::f64::consts::PI / 180.0));
     let surface = |d: f64| -want + d * slope;
     assert!(
         surface(1.0).abs() <= 0.001,
@@ -227,7 +227,7 @@ fn c27_the_chamfer_width_limit_is_the_smaller_of_the_bits_radius_and_its_cutting
     let by_bit = (12.7 - 0.4) / 2.0;
     assert!((width_limit(Some(&tool)) - by_bit).abs() <= TOL);
     tool.cutting_length = Some(curvyo_cnc_core::CuttingLength::new(0.5).unwrap());
-    let by_cut = 0.5 * (30.0f64).to_radians().tan();
+    let by_cut = 0.5 * libm::tan(30.0f64 * (core::f64::consts::PI / 180.0));
     assert!(
         (width_limit(Some(&tool)) - by_cut).abs() <= TOL,
         "a 0.5 mm cutting length caps the width at {by_cut:.3}, got {}",
@@ -298,7 +298,7 @@ fn c19_a_bore_clears_the_whole_disc_and_keeps_its_centre_off_the_wall() {
     let mut radii = Vec::new();
     for &((ax, ay), (bx, by)) in &segs {
         for (x, y) in [(ax, ay), (bx, by)] {
-            let d = (x - cx).hypot(y - cy);
+            let d = libm::hypot(x - cx, y - cy);
             assert!(
                 d <= 10.0 - r + TOL,
                 "centre point at {d:.4} mm from the centre is closer to the wall than the tool radius"
@@ -319,7 +319,7 @@ fn c19_a_bore_clears_the_whole_disc_and_keeps_its_centre_off_the_wall() {
     for ix in -100..=100 {
         for iy in -100..=100 {
             let (dx, dy) = (f64::from(ix) * 0.1, f64::from(iy) * 0.1);
-            if dx.hypot(dy) > 10.0 {
+            if libm::hypot(dx, dy) > 10.0 {
                 continue;
             }
             let d = nearest(&segs, (cx + dx, cy + dy));
@@ -360,10 +360,10 @@ fn c20_c21_the_bore_helix_descends_along_its_arc_on_grbl_and_by_chords_on_generi
     for m in &helical {
         let c = m.arc.unwrap().centre;
         assert!(
-            ((c.x() - cx).hypot(c.y() - cy)) <= TOL,
+            (libm::hypot(c.x() - cx, c.y() - cy)) <= TOL,
             "the helix arc's centre is off the circle's centre"
         );
-        let rho = (m.to.x() - cx).hypot(m.to.y() - cy);
+        let rho = libm::hypot(m.to.x() - cx, m.to.y() - cy);
         assert!(
             (rho - 7.0).abs() <= TOL,
             "wall ring radius {rho} expected 7.0"
@@ -426,7 +426,7 @@ fn c10_a_ramp_leg_is_one_over_tan_of_the_angle_and_a_short_line_takes_two_legs()
         "the first leg ends at {} not at -1",
         first.z()
     );
-    let run = (first.x() - a.x()).hypot(first.y() - a.y());
+    let run = libm::hypot(first.x() - a.x(), first.y() - a.y());
     assert!(
         (run - 19.081).abs() <= 0.05,
         "the first leg runs {run:.3} mm, expected 19.081"
@@ -434,12 +434,12 @@ fn c10_a_ramp_leg_is_one_over_tan_of_the_angle_and_a_short_line_takes_two_legs()
 
     let short = ramp_legs(a, WorkPoint::mm(10.0, 0.0, 0.0), 0.0, -1.0, a3);
     assert_eq!(short.len(), 2, "a 10 mm line takes two legs: {short:?}");
-    let leg1 = (short[0].x() - a.x()).hypot(short[0].y() - a.y());
+    let leg1 = libm::hypot(short[0].x() - a.x(), short[0].y() - a.y());
     assert!(
         (leg1 - 10.0).abs() <= TOL,
         "leg one runs {leg1} mm, expected 10"
     );
-    let leg2 = (short[1].x() - short[0].x()).hypot(short[1].y() - short[0].y());
+    let leg2 = libm::hypot(short[1].x() - short[0].x(), short[1].y() - short[0].y());
     assert!(
         (leg2 - 9.081).abs() <= 0.05,
         "leg two runs {leg2:.3} mm, expected 9.081"
@@ -486,9 +486,9 @@ fn c9_c12_a_face_with_an_island_cuts_the_area_without_entering_the_island() {
                 (iy0 - y).max(y - iy1).max(0.0),
             );
             assert!(
-                dx.hypot(dy) >= r - TOL,
+                libm::hypot(dx, dy) >= r - TOL,
                 "centre at ({x:.3}, {y:.3}) is {:.4} mm from the island, inside the tool radius",
-                dx.hypot(dy)
+                libm::hypot(dx, dy)
             );
         }
     }
@@ -550,7 +550,8 @@ fn c35_each_relief_style_reaches_its_point_from_the_corner_by_the_tool_radius() 
     let ends_of =
         |j: &CncJob| -> Vec<(f64, f64)> { j.moves.iter().map(|m| (m.to.x(), m.to.y())).collect() };
     let near = |ends: &[(f64, f64)], p: (f64, f64)| {
-        ends.iter().any(|&q| (q.0 - p.0).hypot(q.1 - p.1) <= TOL)
+        ends.iter()
+            .any(|&q| libm::hypot(q.0 - p.0, q.1 - p.1) <= TOL)
     };
 
     // Corners in work mm: (10, H-10), (30, H-10), (30, H-16), (10, H-16).

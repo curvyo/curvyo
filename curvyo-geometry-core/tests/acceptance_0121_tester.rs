@@ -83,7 +83,7 @@ fn residuals(map: Affine, pairs: &[(Point, Point)]) -> Vec<f64> {
         .iter()
         .map(|&(p, q)| {
             let m = map.apply_point(p);
-            (m.x - q.x).hypot(m.y - q.y)
+            libm::hypot(m.x - q.x, m.y - q.y)
         })
         .collect()
 }
@@ -100,7 +100,7 @@ fn pairs_of(raw: &[(Point, Point)]) -> Vec<PointPair> {
 
 /// A similarity: turn by `deg` (the `Affine` sense: b = sin), scale `s`, then move by `(tx, ty)`.
 fn similarity(deg: f64, s: f64, tx: f64, ty: f64) -> Affine {
-    let (sin, cos) = deg.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(deg * (core::f64::consts::PI / 180.0));
     Affine::new(s * cos, s * sin, -s * sin, s * cos, tx, ty)
 }
 
@@ -150,7 +150,7 @@ fn c11_c12_exact_similarity_with_2_3_and_4_marks_has_no_residual() {
         assert!(fit.rms.as_mm() < 1e-6);
         assert!((fit.scale - 1.012).abs() < 1e-9, "scale {}", fit.scale);
         assert!(
-            (fit.angle.as_radians() - (-17.3_f64).to_radians()).abs() < 1e-9,
+            (fit.angle.as_radians() - (-17.3_f64) * (core::f64::consts::PI / 180.0)).abs() < 1e-9,
             "angle {}",
             fit.angle.as_radians()
         );

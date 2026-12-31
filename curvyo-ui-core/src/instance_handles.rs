@@ -1,6 +1,7 @@
 //! Where the drag knobs of a generated object sit in the document and what a drag does to the
 //! value (`specs/0141-parametric-generators` UX notes §9); the knob type both parametric
 //! instances share (`specs/0099-sketch-pages/adrs.md` A12).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{GeneratedSnapshot, Point, Vec2};
 use curvyo_extension_core::ParamValue;
@@ -90,8 +91,8 @@ pub fn dragged(knob: &Knob, from: Point, to: Point, snap: bool) -> f64 {
         }
         KnobMotion::Around { centre, sign } => {
             let (a, b) = (centre.vector_to(from), centre.vector_to(to));
-            let swept = (a.x * b.y - a.y * b.x).atan2(a.x * b.x + a.y * b.y);
-            knob.value + swept.to_degrees() * sign
+            let swept = libm::atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y);
+            knob.value + (swept * (180.0 / core::f64::consts::PI)) * sign
         }
     };
     if snap { value.round() } else { value }
@@ -122,7 +123,7 @@ mod tests {
         assert_eq!(keys, ["bore"], "solid: no hub, no rim, no pitch diameter");
         // Bore 6 mm: radius 3 mm, at 0 degrees; a diameter changes at twice the pointer.
         let bore = &knobs[0];
-        assert!((bore.at.x.hypot(bore.at.y) - 3.0).abs() < 1e-6);
+        assert!((libm::hypot(bore.at.x, bore.at.y) - 3.0).abs() < 1e-6);
         assert!((bore.value - 6.0).abs() < 1e-6, "{}", bore.value);
         assert!(
             matches!(bore.motion, KnobMotion::Along { rate, .. } if (rate - 2.0).abs() < 1e-12)

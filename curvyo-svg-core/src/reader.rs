@@ -161,10 +161,8 @@ impl<'a, 'd, 'input> Reader<'a, 'd, 'input> {
         }
         let style = self.cascade.computed(node, &ctx.style, &ctx.units);
         let own = attr(node, "transform")
-            .and_then(|t| t.parse::<svgtypes::Transform>().ok())
-            .map_or(Affine::IDENTITY, |t| {
-                Affine::new([t.a, t.b, t.c, t.d, t.e, t.f])
-            });
+            .and_then(crate::transform::parse)
+            .unwrap_or(Affine::IDENTITY);
         let matrix = ctx.matrix * own;
         let det = matrix.determinant();
         if det == 0.0 || !det.is_finite() {

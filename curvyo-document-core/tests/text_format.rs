@@ -57,7 +57,7 @@ fn font(family: &str, style: &str, hash_digit: char) -> FontRef {
 fn golden_document() -> (Document, Vec<NodeId>) {
     let d = Document::new(1);
     let sans = font("Source Sans 3", "Regular", 'a');
-    let (sin, cos) = 30.0_f64.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(30.0_f64 * (core::f64::consts::PI / 180.0));
     let texts = [
         (
             "Curvyo",
@@ -163,6 +163,7 @@ fn ac28_golden_file_and_round_trip() {
 
 /// Criterion 28: a text with a damaged register is refused as damaged, not repaired.
 #[test]
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn ac28_damaged_text_is_refused() {
     let (d, ids) = golden_document();
     let loro = LoroDoc::new();

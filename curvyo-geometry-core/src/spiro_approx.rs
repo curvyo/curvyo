@@ -1,5 +1,5 @@
 //! Approximates polynomial spiral segments with cubic Bézier spans.
-
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 #![allow(clippy::many_single_char_names, clippy::cast_precision_loss)]
 
 use crate::spiro_solver::Failure;
@@ -33,31 +33,34 @@ pub(super) fn approximate_spiro_segment(
         return Err(Failure::NoConvergence);
     }
     let theta = |s: f64| {
-        ks[0] * s + ks[1] * s * s / 2.0 + ks[2] * s.powi(3) / 6.0 + ks[3] * s.powi(4) / 24.0
+        ks[0] * s
+            + ks[1] * s * s / 2.0
+            + ks[2] * (s * s * s) / 6.0
+            + ks[3] * libm::pow(s, 4.0) / 24.0
     };
     // Bounds for curvature and its first three derivatives on [-1/2, 1/2].
     let k = ks[0].abs() + ks[1].abs() / 2.0 + ks[2].abs() / 8.0 + ks[3].abs() / 48.0;
     let k1 = ks[1].abs() + ks[2].abs() / 2.0 + ks[3].abs() / 8.0;
     let k2 = ks[2].abs() + ks[3].abs() / 2.0;
     let k3 = ks[3].abs();
-    let fourth_integrand = k.powi(4) + 6.0 * k * k * k1 + 3.0 * k1 * k1 + 4.0 * k * k2 + k3;
-    let fourth_curve = k.powi(3) + 3.0 * k * k1 + k2;
+    let fourth_integrand = libm::pow(k, 4.0) + 6.0 * k * k * k1 + 3.0 * k1 * k1 + 4.0 * k * k2 + k3;
+    let fourth_curve = k * k * k + 3.0 * k * k1 + k2;
     if !fourth_integrand.is_finite() || !fourth_curve.is_finite() {
         return Err(Failure::NoConvergence);
     }
     let chord = (end.0 - start.0, end.1 - start.1);
-    let chord_len = chord.0.hypot(chord.1);
+    let chord_len = libm::hypot(chord.0, chord.1);
     if !chord_len.is_finite() || chord_len == 0.0 {
         return Err(Failure::Invalid);
     }
     let mut n = 128_usize;
     let (base, norm) = loop {
         let value = integrate_spiral(&theta, -0.5, 0.5, n);
-        let norm = value.0.hypot(value.1);
+        let norm = libm::hypot(value.0, value.1);
         if norm <= 64.0 * f64::EPSILON {
             return Err(Failure::NoConvergence);
         }
-        let e = 2.0 * fourth_integrand / (180.0 * (n as f64).powi(4));
+        let e = 2.0 * fourth_integrand / (180.0 * libm::pow(n as f64, 4.0));
         if norm.is_finite() && norm > e {
             let error = chord_len * (e / (norm - e) + (1.0 + e) * e / (norm * (norm - e))) * 4.0;
             if error.is_finite() && error <= tolerance * 0.25 {
@@ -69,9 +72,9 @@ pub(super) fn approximate_spiro_segment(
             return Err(Failure::NoConvergence);
         }
     };
-    let scale = chord.0.hypot(chord.1) / norm;
-    let rot = chord.1.atan2(chord.0) - base.1.atan2(base.0);
-    let (sin, cos) = rot.sin_cos();
+    let scale = libm::hypot(chord.0, chord.1) / norm;
+    let rot = libm::atan2(chord.1, chord.0) - libm::atan2(base.1, base.0);
+    let (sin, cos) = libm::sincos(rot);
     let place = |p: (f64, f64)| {
         (
             start.0 + scale * (cos * p.0 - sin * p.1),
@@ -94,8 +97,8 @@ pub(super) fn approximate_spiro_segment(
         sum = (sum.0 + piece.0, sum.1 + piece.1);
         let p3 = place(sum);
         let h = (hi - lo) * scale / 3.0;
-        let (a_sin, a_cos) = (theta(lo) + rot).sin_cos();
-        let (b_sin, b_cos) = (theta(hi) + rot).sin_cos();
+        let (a_sin, a_cos) = libm::sincos(theta(lo) + rot);
+        let (b_sin, b_cos) = libm::sincos(theta(hi) + rot);
         let span = [
             p0,
             (p0.0 + h * a_cos, p0.1 + h * a_sin),
@@ -117,7 +120,7 @@ const MAX_DEPTH: i32 = 52;
 /// depends on its width alone, so the spans are 2^depth equal pieces.
 fn span_depth(bound: f64, tolerance: f64) -> Result<i32, Failure> {
     for depth in 0..=MAX_DEPTH {
-        let error = 2.0 * bound * 0.5_f64.powi(4 * depth) / 384.0;
+        let error = 2.0 * bound * libm::pow(0.5_f64, f64::from(4 * depth)) / 384.0;
         if !error.is_finite() {
             return Err(Failure::NoConvergence);
         }
@@ -141,8 +144,8 @@ fn integrate_spiral(theta: &impl Fn(f64) -> f64, lo: f64, hi: f64, n: usize) -> 
         } else {
             4.0
         };
-        let vx = w * angle.cos() - cx;
-        let vy = w * angle.sin() - cy;
+        let vx = w * libm::cos(angle) - cx;
+        let vy = w * libm::sin(angle) - cy;
         let next_x = x + vx;
         let next_y = y + vy;
         cx = (next_x - x) - vx;
@@ -161,19 +164,22 @@ pub(super) fn adaptive_integral(ks: [f64; 4], tolerance: f64) -> Option<(f64, f6
     let k = ks[0].abs() + ks[1].abs() / 2.0 + ks[2].abs() / 8.0 + ks[3].abs() / 48.0;
     let k1 = ks[1].abs() + ks[2].abs() / 2.0 + ks[3].abs() / 8.0;
     let k2 = ks[2].abs() + ks[3].abs() / 2.0;
-    let bound = k.powi(4) + 6.0 * k * k * k1 + 3.0 * k1 * k1 + 4.0 * k * k2 + ks[3].abs();
+    let bound = libm::pow(k, 4.0) + 6.0 * k * k * k1 + 3.0 * k1 * k1 + 4.0 * k * k2 + ks[3].abs();
     if !bound.is_finite() {
         return None;
     }
     let mut n = 16_usize;
-    while 2.0 * bound / (180.0 * (n as f64).powi(4)) > tolerance {
+    while 2.0 * bound / (180.0 * libm::pow(n as f64, 4.0)) > tolerance {
         n = n.checked_mul(2)?;
         if n as f64 > 1.0 / f64::EPSILON.sqrt() {
             return None;
         }
     }
     let theta = |s: f64| {
-        ks[0] * s + ks[1] * s * s / 2.0 + ks[2] * s.powi(3) / 6.0 + ks[3] * s.powi(4) / 24.0
+        ks[0] * s
+            + ks[1] * s * s / 2.0
+            + ks[2] * (s * s * s) / 6.0
+            + ks[3] * libm::pow(s, 4.0) / 24.0
     };
     let result = integrate_spiral(&theta, -0.5, 0.5, n);
     (result.0.is_finite() && result.1.is_finite()).then_some(result)

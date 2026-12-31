@@ -118,7 +118,11 @@ fn c14_rotated_flipped_placement_opacity_not_copied_one_step_image_stays() {
     for anchor in &compound.anchors {
         let nearest = corners
             .iter()
-            .map(|&(x, y)| ((anchor.point.x - x).powi(2) + (anchor.point.y - y).powi(2)).sqrt())
+            .map(|&(x, y)| {
+                ((anchor.point.x - x) * (anchor.point.x - x)
+                    + (anchor.point.y - y) * (anchor.point.y - y))
+                    .sqrt()
+            })
             .fold(f64::MAX, f64::min);
         assert!(
             nearest < 1e-6,

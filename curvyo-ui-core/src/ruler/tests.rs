@@ -1,3 +1,4 @@
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 use super::*;
 use crate::{PX_PER_MM_AT_100, Viewport};
 
@@ -43,7 +44,7 @@ fn the_major_step_at_100_percent_is_2_cm_and_half_an_inch() {
 fn the_spacing_is_between_40_and_100_px_at_every_zoom_and_unit() {
     for unit in DisplayUnit::ALL {
         for i in 0..=200 {
-            let percent = 2.0 * (8000.0_f64 / 2.0).powf(f64::from(i) / 200.0);
+            let percent = 2.0 * libm::pow(8000.0_f64 / 2.0, f64::from(i) / 200.0);
             let layout = layout(view_at(percent, -20.0, -20.0), unit);
             assert!(
                 layout.major_px >= MIN_MAJOR_PX && layout.major_px < 100.0,
@@ -88,7 +89,7 @@ fn labels_are_exact_decimals_built_from_integers() {
 fn no_label_at_any_zoom_has_float_noise_or_trailing_zeros() {
     for unit in DisplayUnit::ALL {
         for i in 0..=100 {
-            let percent = 2.0 * (4000.0_f64).powf(f64::from(i) / 100.0);
+            let percent = 2.0 * libm::pow(4000.0_f64, f64::from(i) / 100.0);
             for x in [-300.0, -1.7, 0.0, 33.3, 12_345.6] {
                 for label in &layout(view_at(percent, x, x), unit).labels {
                     let text = &label.text;
@@ -206,7 +207,7 @@ fn no_label_is_clipped_or_overlaps_another_up_to_a_million() {
     for unit in DisplayUnit::ALL {
         let to_mm = unit.mm_per_unit();
         for i in 0..=40 {
-            let percent = 2.0 * (4000.0_f64).powf(f64::from(i) / 40.0);
+            let percent = 2.0 * libm::pow(4000.0_f64, f64::from(i) / 40.0);
             for centre in [
                 -1_000_000.0,
                 -999_999.9,

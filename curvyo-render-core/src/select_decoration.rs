@@ -288,7 +288,7 @@ fn skew_handle_glyph(
             center,
             (length, width),
             radius,
-            Angle::from_radians(unit.y.atan2(unit.x)),
+            Angle::from_radians(libm::atan2(unit.y, unit.x)),
             color,
         )
     };

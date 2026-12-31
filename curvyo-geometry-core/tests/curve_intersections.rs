@@ -56,11 +56,11 @@ fn position(anchors: &Anchors, closed: bool, cut: CutParameter) -> Point {
 }
 
 fn near(a: Point, b: Point, tolerance: f64) -> bool {
-    (a.x - b.x).hypot(a.y - b.y) <= tolerance
+    libm::hypot(a.x - b.x, a.y - b.y) <= tolerance
 }
 
 fn rotated(anchors: &Anchors, degrees: f64) -> Anchors {
-    let (s, c) = degrees.to_radians().sin_cos();
+    let (s, c) = libm::sincos(degrees * (core::f64::consts::PI / 180.0));
     let turn = |x: f64, y: f64| (x * c - y * s, x * s + y * c);
     anchors
         .iter()
@@ -137,7 +137,7 @@ fn a_line_through_a_turned_circle_cuts_inside_segments() {
         let at = position(&all[0].0, true, *cut);
         // Four Bézier arcs are a circle to within 3e-4 of the radius.
         assert!(
-            (at.x.hypot(at.y) - 10.0).abs() < 5e-3,
+            (libm::hypot(at.x, at.y) - 10.0).abs() < 5e-3,
             "on the circle: {at:?}"
         );
         assert!(at.y.abs() < 0.01, "on the line: {at:?}");
@@ -457,7 +457,7 @@ fn brute_force_crossings(a: &Anchors, b: &Anchors) -> Vec<Point> {
             let d = (q.x - p.x, q.y - p.y);
             let e = (s.x - r.x, s.y - r.y);
             let den = d.0 * e.1 - d.1 * e.0;
-            let scale = d.0.hypot(d.1) * e.0.hypot(e.1);
+            let scale = libm::hypot(d.0, d.1) * libm::hypot(e.0, e.1);
             if scale == 0.0 || den.abs() < 0.2 * scale {
                 continue;
             }

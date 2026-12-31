@@ -18,6 +18,7 @@
 //! index past the carrier's outlines is its last outline (`text_carrier`); a kept outline that is
 //! not well formed is ignored.
 
+use crate::plain_map::plain_map;
 use std::collections::HashMap;
 
 use loro::{LoroMap, LoroValue, TreeID, ValueOrContainer};
@@ -100,7 +101,7 @@ pub(crate) fn write_carrier(meta: &LoroMap, carrier: CarrierRef) {
             LoroValue::I64(i64::from(carrier.outline)),
         ),
     ]);
-    put(meta, KEY_CARRIER, Some(LoroValue::from(value)));
+    put(meta, KEY_CARRIER, Some(plain_map(value)));
 }
 
 /// Whether `meta` names a carrier at all (a text on a path), without reading it.
@@ -221,7 +222,7 @@ pub(crate) fn write_kept(meta: &LoroMap, curve: &CarrierCurve) {
         (KEY_CLOSED.to_owned(), LoroValue::Bool(curve.closed)),
         (KEY_ANCHORS.to_owned(), LoroValue::from(anchors)),
     ]);
-    put(meta, KEY_KEPT, Some(LoroValue::from(value)));
+    put(meta, KEY_KEPT, Some(plain_map(value)));
 }
 
 /// The kept copy as stored, or `None` when absent or not well formed: not a map, no anchors, an

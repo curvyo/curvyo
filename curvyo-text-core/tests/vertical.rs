@@ -231,7 +231,7 @@ fn ac22_character_rotation_in_a_column() {
     };
     let turned = lay(face, "日", &turned);
     let pivot = Point::new(0.0, plain.mm_per_em / 2.0);
-    let expected = Affine::rotate_about(std::f64::consts::FRAC_PI_2, pivot);
+    let expected = rotate_about(std::f64::consts::FRAC_PI_2, pivot);
     let want: Vec<BezPath> = plain
         .glyph_paths(face)
         .iter()
@@ -269,4 +269,12 @@ fn ac25_single_line_fonts_in_a_column() {
     assert!(a.center().x.abs() < 0.1 * column.mm_per_em, "{a:?}");
     let sideways = lay(face, "AB", &rl(GlyphOrientation::Auto));
     assert_ne!(sideways.glyph_paths(face).len(), 0);
+}
+
+/// A turn about `pivot` from `libm` (kurbo's own rotation uses the platform's sine and cosine).
+fn rotate_about(angle: f64, pivot: kurbo::Point) -> kurbo::Affine {
+    let (s, c) = libm::sincos(angle);
+    kurbo::Affine::translate(pivot.to_vec2())
+        * kurbo::Affine::new([c, s, -s, c, 0.0, 0.0])
+        * kurbo::Affine::translate(-pivot.to_vec2())
 }

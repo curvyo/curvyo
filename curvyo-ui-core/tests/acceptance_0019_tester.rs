@@ -164,7 +164,12 @@ fn two_paths(x0: f64, y0: f64, w: f64, h: f64) -> Document {
 fn ac1_example_group_box() {
     let d = Document::new(1);
     let r = rect(&d, 0.0, 0.0, 20.0, 10.0);
-    rotate(&d, r, pt(10.0, 5.0), 30.0_f64.to_radians());
+    rotate(
+        &d,
+        r,
+        pt(10.0, 5.0),
+        30.0_f64 * (core::f64::consts::PI / 180.0),
+    );
     let _ = circle(&d, 40.0, 5.0, 5.0);
     let g = SelectTool::group_of(&snapshots(&d), &selection(&d)).expect("a group");
     let b = g.bounds();
@@ -529,7 +534,12 @@ fn ac18_every_selection_has_all_eight_resize_handles() {
         }),
         ("circle", |d| {
             let c = circle(d, 20.0, 10.0, 4.0);
-            rotate(d, c, pt(20.0, 10.0), 30.0_f64.to_radians());
+            rotate(
+                d,
+                c,
+                pt(20.0, 10.0),
+                30.0_f64 * (core::f64::consts::PI / 180.0),
+            );
         }),
         ("aligned rectangle", |d| {
             let r = rect(d, 15.0, 5.0, 10.0, 6.0);

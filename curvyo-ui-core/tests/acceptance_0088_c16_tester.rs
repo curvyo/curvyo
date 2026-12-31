@@ -1,6 +1,5 @@
 //! Criterion 16 of `specs/0088-trace-recognition` Part B, black-box: the customer's page, whose
 //! 8-point outline star becomes one stroked star whose stroked area matches the traced band's.
-
 #![allow(
     clippy::unwrap_used,
     clippy::cast_precision_loss,
@@ -29,7 +28,7 @@ fn star_outline(
     for k in 0..2 * n {
         let a = angle + rotation + f64::from(k) * std::f64::consts::PI / f64::from(n);
         let r = if k % 2 == 0 { radius } else { radius * ratio };
-        let p = (centre.0 + r * a.cos(), centre.1 + r * a.sin());
+        let p = (centre.0 + r * libm::cos(a), centre.1 + r * libm::sin(a));
         if k == 0 {
             path.move_to(p);
         } else {

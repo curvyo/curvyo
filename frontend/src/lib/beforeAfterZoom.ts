@@ -44,6 +44,7 @@ export function zoomedAbout(
 /** The size in page mm of a picture placed by the unit-square map `a b c d e f`. */
 export function placedSizeMm(placement: readonly number[]): { width: number; height: number } {
   const [a = 0, b = 0, c = 0, d = 0] = placement;
+  // oxlint-disable-next-line no-restricted-properties -- the zoom of a shown picture, nothing is stored
   return { width: Math.hypot(a, b), height: Math.hypot(c, d) };
 }
 
@@ -56,6 +57,7 @@ export function sizeAt100(size: { width: number; height: number }): { width: num
  * (100 px or 3 lines) is a factor of 1.25, a trackpad's small steps a part of it. */
 export function wheelZoom(zoom: number, deltaY: number, deltaMode: number): number {
   const notches = deltaMode === 1 ? deltaY / 3 : deltaY / 100;
+  // power-operator-ok: the zoom of a shown picture, nothing is stored
   return clampZoom(zoom * NOTCH_FACTOR ** -notches);
 }
 

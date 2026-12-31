@@ -154,6 +154,7 @@ fn c30_the_json_view_lists_the_state_of_every_outline() {
     assert_eq!(extras, vec![Some(false), Some(false), Some(true)]);
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container(loro_bytes: &[u8]) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": CURRENT_FORMAT_VERSION,

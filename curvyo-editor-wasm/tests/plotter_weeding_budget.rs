@@ -54,7 +54,7 @@ fn p113_two_hundred_designs_with_box_and_weed_lines() {
                 .map(|k| {
                     let a = k as f64 * std::f64::consts::TAU / 20.0;
                     let c = centre(i);
-                    let p = Point::new(c.x + r * a.cos(), c.y + r * a.sin());
+                    let p = Point::new(c.x + r * libm::cos(a), c.y + r * libm::sin(a));
                     NewAnchor::corner(AnchorId::new(1, i * 20 + k + 10), p)
                 })
                 .collect();

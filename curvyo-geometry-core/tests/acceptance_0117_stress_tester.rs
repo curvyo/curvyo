@@ -110,7 +110,10 @@ fn noisy_piece(rng: &mut Rng, start: Point, width: f64) -> Option<Rings> {
     for _ in 0..steps {
         heading += rng.range(-3.2, 3.2);
         let length = rng.range(0.01, 0.5) * width.max(0.2) * 4.0;
-        at = Point::new(at.x + heading.cos() * length, at.y + heading.sin() * length);
+        at = Point::new(
+            at.x + libm::cos(heading) * length,
+            at.y + libm::sin(heading) * length,
+        );
         anchors.push((at, Vec2::new(0.0, 0.0), Vec2::new(0.0, 0.0)));
     }
     let shape = StrokeShape {
@@ -182,7 +185,7 @@ fn trial(seed: u64, index: u64, whale: &Rings, dolphin: &Rings) -> Option<Trial>
         } + rng.range(0.0, 50.0)
     };
     let offset = Vec2::new(off(&mut rng), off(&mut rng));
-    let scale = 10_f64.powf(rng.range(-1.0, 1.0));
+    let scale = libm::pow(10_f64, rng.range(-1.0, 1.0));
     let kind = rng.next() % 3;
     let jitter = if rng.next().is_multiple_of(2) {
         0.0
@@ -394,7 +397,7 @@ fn wobbly_ring(rng: &mut Rng, c: Point, radius: f64, kinks: bool) -> Vec<Triple>
             r = radius * rng.range(0.02, 0.15);
         }
         ring.push((
-            Point::new(c.x + a.cos() * r, c.y + a.sin() * r),
+            Point::new(c.x + libm::cos(a) * r, c.y + libm::sin(a) * r),
             Vec2::new(0.0, 0.0),
             Vec2::new(0.0, 0.0),
         ));
@@ -417,7 +420,7 @@ fn random_rings_with_tiny_loops_and_holes_never_hang_or_panic() {
         for _ in 0..4 {
             rng.next();
         }
-        let scale = 10_f64.powf(rng.range(-1.0, 1.5));
+        let scale = libm::pow(10_f64, rng.range(-1.0, 1.5));
         let off = Vec2::new(rng.range(-3000.0, 3000.0), rng.range(-3000.0, 3000.0));
         let kinks = !rng.next().is_multiple_of(3);
         let mut rings: Rings = Vec::new();

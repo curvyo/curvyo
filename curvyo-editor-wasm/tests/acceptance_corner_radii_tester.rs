@@ -60,7 +60,7 @@ fn arr(r: CornerRadii) -> [f64; 4] {
 }
 
 fn rot(p: Point, c: Point, a: f64) -> Point {
-    let (s, co) = a.sin_cos();
+    let (s, co) = libm::sincos(a);
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     pt(c.x + dx * co - dy * s, c.y + dx * s + dy * co)
 }
@@ -697,7 +697,7 @@ fn dist_seg(p: Point, a: (f64, f64), b: (f64, f64)) -> f64 {
     } else {
         (((p.x - a.0) * dx + (p.y - a.1) * dy) / len2).clamp(0.0, 1.0)
     };
-    (p.x - (a.0 + t * dx)).hypot(p.y - (a.1 + t * dy))
+    libm::hypot(p.x - (a.0 + t * dx), p.y - (a.1 + t * dy))
 }
 
 fn dist_boundary(p: Point, w: f64, h: f64, e: [f64; 4]) -> f64 {
@@ -713,16 +713,16 @@ fn dist_boundary(p: Point, w: f64, h: f64, e: [f64; 4]) -> f64 {
         (e[3], h - e[3], -1.0, 1.0, e[3]),
     ] {
         if r <= 0.0 {
-            d = d.min((p.x - cx).hypot(p.y - cy));
+            d = d.min(libm::hypot(p.x - cx, p.y - cy));
             continue;
         }
         let (vx, vy) = (p.x - cx, p.y - cy);
         if vx * sx >= 0.0 && vy * sy >= 0.0 {
-            d = d.min((vx.hypot(vy) - r).abs());
+            d = d.min((libm::hypot(vx, vy) - r).abs());
         }
         d = d
-            .min((p.x - (cx + sx * r)).hypot(p.y - cy))
-            .min((p.x - cx).hypot(p.y - (cy + sy * r)));
+            .min(libm::hypot(p.x - (cx + sx * r), p.y - cy))
+            .min(libm::hypot(p.x - cx, p.y - (cy + sy * r)));
     }
     d
 }

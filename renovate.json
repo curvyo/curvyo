@@ -65,6 +65,11 @@
             "allowedVersions": "<0.13.2"
         },
         {
+            "description": "loro, the loro-* crates, polycool and lz4_flex come from the curvyo/loro and curvyo/kurbo forks through [patch.crates-io] (ADR vtqk decisions 4 and 16): a registry bump would leave the patch unused and change stored bytes. They move by hand, with a new fork tag.",
+            "matchPackageNames": ["loro", "/^loro[-_]/", "polycool", "lz4_flex"],
+            "enabled": false
+        },
+        {
             "description": "write-fonts is pinned to the version that reads with skrifa's read-fonts (ADR 0100 decision 2): one PR for both; a bump re-cuts the stitch font converter's goldens.",
             "matchPackageNames": ["skrifa", "write-fonts"],
             "groupName": "fontations"

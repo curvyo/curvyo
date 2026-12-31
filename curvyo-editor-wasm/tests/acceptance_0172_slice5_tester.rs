@@ -107,7 +107,7 @@ fn sample_segment(a: &NewAnchor, b: &NewAnchor, per_seg: usize) -> Vec<(f64, f64
 fn seg_len(a: &NewAnchor, b: &NewAnchor) -> f64 {
     let s = sample_segment(a, b, 40_000);
     s.windows(2)
-        .map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1))
+        .map(|w| libm::hypot(w[1].0 - w[0].0, w[1].1 - w[0].1))
         .sum()
 }
 
@@ -122,7 +122,7 @@ fn dist_to_polyline(p: (f64, f64), poly: &[(f64, f64)]) -> f64 {
         } else {
             (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / l2).clamp(0.0, 1.0)
         };
-        best = best.min((p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy));
+        best = best.min(libm::hypot(p.0 - a.0 - t * dx, p.1 - a.1 - t * dy));
     }
     best
 }
@@ -139,11 +139,11 @@ fn two_sided(a: &[(f64, f64)], b: &[(f64, f64)]) -> f64 {
 
 fn arc_anchors(count: usize, radius: f64, sweep: f64) -> Vec<NewAnchor> {
     let step = sweep / (count - 1) as f64;
-    let h = 4.0 / 3.0 * (step / 4.0).tan() * radius;
+    let h = 4.0 / 3.0 * libm::tan(step / 4.0) * radius;
     (0..count)
         .map(|k| {
             let th = step * k as f64;
-            let (s, c) = th.sin_cos();
+            let (s, c) = libm::sincos(th);
             NewAnchor {
                 id: AnchorId::new(1, k as u64 + 1),
                 point: pt(radius * c, radius * s),
@@ -471,7 +471,10 @@ fn ac85_quarter_circle_into_four_equal_arcs_shape_unchanged() {
         assert_eq!(p.anchors[k].kind, AnchorKind::Asymmetric);
         // Tangent continuous: handles collinear and opposite.
         let (i, o) = (p.anchors[k].handle_in, p.anchors[k].handle_out);
-        assert!((i.x * o.y - i.y * o.x).abs() < 1e-9 * (i.x.hypot(i.y) * o.x.hypot(o.y)).max(1.0));
+        assert!(
+            (i.x * o.y - i.y * o.x).abs()
+                < 1e-9 * (libm::hypot(i.x, i.y) * libm::hypot(o.x, o.y)).max(1.0)
+        );
         assert!(i.x * o.x + i.y * o.y < 0.0);
     }
     let old = sample(&a, false, 20_000);
@@ -766,7 +769,7 @@ fn ac87_closed_path_wraps_and_stays_closed() {
     let n = p.anchors.len();
     for i in 0..n {
         let (a, b) = (p.anchors[i].point, p.anchors[(i + 1) % n].point);
-        assert!((a.x - b.x).hypot(a.y - b.y) >= 0.001);
+        assert!(libm::hypot(a.x - b.x, a.y - b.y) >= 0.001);
     }
 }
 
@@ -931,7 +934,7 @@ fn ac90_square_arcs_are_circles_trim_at_d_and_asymmetric() {
     let corners = [(10.0, 10.0), (50.0, 10.0), (50.0, 50.0), (10.0, 50.0)];
     for a in &p.anchors {
         let ok = corners.iter().any(|c| {
-            let d = (a.point.x - c.0).hypot(a.point.y - c.1);
+            let d = libm::hypot(a.point.x - c.0, a.point.y - c.1);
             (d - 3.0).abs() < 1e-9
         });
         assert!(ok, "trim at distance 3 from a corner: {:?}", a.point);
@@ -944,7 +947,7 @@ fn ac90_square_arcs_are_circles_trim_at_d_and_asymmetric() {
         .collect();
     assert!(arc.len() > 100);
     for q in arc {
-        let r = (q.0 - 47.0).hypot(q.1 - 13.0);
+        let r = libm::hypot(q.0 - 47.0, q.1 - 13.0);
         assert!((r - 3.0).abs() <= 0.0003 * 3.0 + 1e-9, "{r}");
     }
     s.undo();
@@ -968,21 +971,22 @@ fn ac90_sharp_corner_uses_two_cubics_and_a_circle() {
     assert_eq!(p.anchors.len(), 9, "three nodes per 60 degree corner");
     // Corner (0,0): interior 60 degrees, centre on the bisector at 2 r from the vertex.
     let c = (
-        2.0 * 3.0 * (30f64).to_radians().cos(),
-        2.0 * 3.0 * (30f64).to_radians().sin(),
+        2.0 * 3.0 * libm::cos((30f64) * (core::f64::consts::PI / 180.0)),
+        2.0 * 3.0 * libm::sin((30f64) * (core::f64::consts::PI / 180.0)),
     );
     let pts = sample(&p.anchors, true, 400);
     let near: Vec<_> = pts
         .iter()
         .filter(|q| {
-            q.0.hypot(q.1) < 2.0 * 3.0 - 0.01
+            libm::hypot(q.0, q.1) < 2.0 * 3.0 - 0.01
                 && q.1 > 1e-9
-                && (q.1 / q.0.max(1e-12)) < (60f64).to_radians().tan() - 1e-6
+                && (q.1 / q.0.max(1e-12))
+                    < libm::tan((60f64) * (core::f64::consts::PI / 180.0)) - 1e-6
         })
         .collect();
     assert!(near.len() > 50);
     for q in near {
-        let r = (q.0 - c.0).hypot(q.1 - c.1);
+        let r = libm::hypot(q.0 - c.0, q.1 - c.1);
         assert!((r - 3.0).abs() <= 0.0003 * 3.0 + 1e-9, "{r}");
     }
 }
@@ -990,11 +994,11 @@ fn ac90_sharp_corner_uses_two_cubics_and_a_circle() {
 #[test]
 fn ac92_skips_are_counted() {
     // Sharp (20 degrees), straight pass (0.2 degrees), smooth node, open end.
-    let a20 = 20f64.to_radians();
+    let a20 = 20f64 * (core::f64::consts::PI / 180.0);
     let a = vec![
         corner(1, 0.0, 0.0),
         corner(2, 100.0, 0.0),
-        corner(3, 100.0 * a20.cos(), 100.0 * a20.sin()),
+        corner(3, 100.0 * libm::cos(a20), 100.0 * libm::sin(a20)),
     ];
     let mut s = corner_session(&a, true);
     click(&mut s, pt(0.0, 0.0), false);
@@ -1041,8 +1045,8 @@ fn ac93_chamfer_is_a_straight_cut_with_corner_nodes() {
     for a in &p.anchors {
         assert_eq!(a.kind, AnchorKind::Corner);
         assert!(
-            a.handle_in.x.hypot(a.handle_in.y) < 1e-12
-                && a.handle_out.x.hypot(a.handle_out.y) < 1e-12
+            libm::hypot(a.handle_in.x, a.handle_in.y) < 1e-12
+                && libm::hypot(a.handle_out.x, a.handle_out.y) < 1e-12
         );
     }
     assert!(
@@ -1081,10 +1085,8 @@ fn ac90_curved_neighbour_is_g1_and_outline_outside_the_blend_unchanged() {
     assert_eq!(p.anchors.len(), 5);
     let (n1, n2) = (p.anchors[1], p.anchors[2]);
     let ang = |u: Vec2, v: Vec2| {
-        (u.x * v.y - u.y * v.x)
-            .atan2(u.x * v.x + u.y * v.y)
-            .abs()
-            .to_degrees()
+        libm::atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y).abs()
+            * (180.0 / core::f64::consts::PI)
     };
     // Line side: leaves along +x.
     assert!(
@@ -1168,7 +1170,7 @@ fn ac96_smart_values_survive_apply_and_round_values_survive_apply() {
             corner(
                 k + 1,
                 10.0 + k as f64 * 0.3,
-                20.0 + 4.0 * (k as f64 * 0.05).sin(),
+                20.0 + 4.0 * libm::sin(k as f64 * 0.05),
             )
         })
         .collect();
@@ -1212,8 +1214,8 @@ fn ac98_every_bar_blocks_the_new_controls_and_keys() {
             let t = PI / 3.0 * f64::from(k);
             corner(
                 u64::from(k) + 1,
-                60.0 + 40.0 * t.cos(),
-                60.0 + 40.0 * t.sin(),
+                60.0 + 40.0 * libm::cos(t),
+                60.0 + 40.0 * libm::sin(t),
             )
         })
         .collect();

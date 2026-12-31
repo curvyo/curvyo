@@ -142,8 +142,8 @@ fn subpaths(path: &BezPath) -> Vec<BezPath> {
 /// A smooth deterministic wobble of at most `amount` mm.
 fn wobble(p: Point, amount: f64) -> Point {
     Point::new(
-        p.x + amount * (p.y * 1.7 + p.x * 0.3).sin(),
-        p.y + amount * (p.x * 1.3 - p.y * 0.4).cos(),
+        p.x + amount * libm::sin(p.y * 1.7 + p.x * 0.3),
+        p.y + amount * libm::cos(p.x * 1.3 - p.y * 0.4),
     )
 }
 
@@ -151,7 +151,7 @@ fn wobble(p: Point, amount: f64) -> Point {
 /// point moved by the wobble.
 fn trace(face: &Face, text: &str, size: f64, degrees: f64, at: Point, amount: f64) -> Traced {
     let laid = layout(face, text, Mm(size), &LayoutOptions::default()).unwrap();
-    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(degrees * (std::f64::consts::PI / 180.0));
     let placement = Affine::new([cos, sin, -sin, cos, at.x, at.y]);
     let mut outlines = Vec::new();
     for line in &laid.lines {

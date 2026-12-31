@@ -14,7 +14,7 @@ fn ring(d: &Document, first: u64, x: f64) -> NodeId {
             let angle = std::f64::consts::TAU * f64::from(u32::try_from(n).unwrap()) / 6.0;
             NewAnchor::corner(
                 AnchorId::new(d.loro().peer_id(), first + n),
-                Point::new(x + angle.cos(), angle.sin()),
+                Point::new(x + libm::cos(angle), libm::sin(angle)),
             )
         })
         .collect();

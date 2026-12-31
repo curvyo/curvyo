@@ -24,7 +24,7 @@ fn frame(corner: OriginCorner) -> Frame {
 }
 
 fn fitted() -> Affine {
-    let (s, c) = 1.8_f64.to_radians().sin_cos();
+    let (s, c) = libm::sincos(1.8_f64 * (core::f64::consts::PI / 180.0));
     let k = 1.001;
     Affine::new(k * c, k * s, -k * s, k * c, 83.4, 4.2)
 }

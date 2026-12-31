@@ -2,6 +2,7 @@
 //! criteria 132 to 137): a live `<text>` laid out by the same engine as the canvas, one line per
 //! `tspan` (or one `textPath` on a carrier) with the per-character kerns and turns as `dx`,
 //! `dy` and `rotate`; an image with its stored bytes.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Document, FontRef, ImageSnapshot, MISSING_FACE_HASH, PathSide, TextAlign, TextChars,
@@ -354,7 +355,7 @@ fn shifts(
         let origin = actual.origin;
         let centre = kurbo::Point::new(actual.centre_x.0, actual.centre_y.0);
         let pivot = if pivots {
-            (Affine::rotate_about(turn, centre) * origin) - origin
+            (rotate_about(turn, centre) * origin) - origin
         } else {
             Vec2::ZERO
         };
@@ -368,7 +369,7 @@ fn shifts(
         ) + pivot;
         dx.push(shift.x - previous.x);
         dy.push(shift.y - previous.y);
-        rotate.push(stable_degrees(turn.to_degrees()));
+        rotate.push(stable_degrees(turn * (180.0 / std::f64::consts::PI)));
         previous = shift;
     }
     let any = |v: &[f64]| v.iter().any(|x| x.abs() > SHIFT_SNAP_MM);
@@ -392,7 +393,7 @@ const SETTLE_PASSES: usize = 8;
 fn stable_degrees(degrees: f64) -> f64 {
     let mut value = degrees;
     for _ in 0..SETTLE_PASSES {
-        let back = value.to_radians().to_degrees();
+        let back = value * (std::f64::consts::PI / 180.0) * (180.0 / std::f64::consts::PI);
         if back == value {
             break;
         }
@@ -436,4 +437,12 @@ pub(crate) fn export_image(
         bytes,
         placement: t * Affine::new(image.placement.to_array()),
     })
+}
+
+/// A turn of `angle` radians about `centre`: kurbo's `rotate_about` with `libm` angles (ADR vtqk).
+fn rotate_about(angle: f64, centre: kurbo::Point) -> Affine {
+    let (s, c) = libm::sincos(angle);
+    Affine::translate(centre.to_vec2())
+        * Affine::new([c, s, -s, c, 0.0, 0.0])
+        * Affine::translate(-centre.to_vec2())
 }

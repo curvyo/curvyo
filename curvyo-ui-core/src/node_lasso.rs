@@ -6,6 +6,7 @@
 //! or self-crossing loops included, `specs/s4h2-select-lasso-area/adrs.md` L8), or within the
 //! tolerance of the line. Handles and segments never take part. The touch test uses only
 //! `+ - * /` and the envelope is integer arithmetic, so native and wasm builds agree.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{AnchorId, NodeId, PathSnapshot, Point, Tolerance};
 use curvyo_geometry_core::LassoEnvelope;
@@ -308,7 +309,7 @@ mod tests {
                 let t = f64::from(i) / 600.0;
                 let a = 3.0 * std::f64::consts::TAU * t;
                 let r = 10.0 + 30.0 * t;
-                pt(r * a.cos(), r * a.sin())
+                pt(r * libm::cos(a), r * libm::sin(a))
             })
             .collect();
         let paths = vec![path(
@@ -327,7 +328,7 @@ mod tests {
             (0..n)
                 .map(|i| {
                     let a = std::f64::consts::TAU * f64::from(i) / f64::from(n);
-                    pt(r * a.cos(), r * a.sin())
+                    pt(r * libm::cos(a), r * libm::sin(a))
                 })
                 .collect()
         };

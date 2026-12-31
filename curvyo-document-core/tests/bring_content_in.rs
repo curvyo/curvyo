@@ -94,7 +94,7 @@ fn turned() -> Affine {
     Affine::translation(Vec2::new(300.0, 20.0))
         .compose(Affine::rotation_about(
             pt(0.0, 0.0),
-            curvyo_document_core::Angle::from_radians(30f64.to_radians()),
+            curvyo_document_core::Angle::from_radians(30f64 * (core::f64::consts::PI / 180.0)),
         ))
         .compose(Affine::scale(0.5, 0.5))
 }

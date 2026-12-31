@@ -155,10 +155,10 @@ fn area_difference(old: &[OutlineTriple], new: &[OutlineTriple], closed: bool) -
                     } else {
                         0.0
                     };
-                    (mid.x - s[0].x - t * dx).hypot(mid.y - s[0].y - t * dy)
+                    libm::hypot(mid.x - s[0].x - t * dx, mid.y - s[0].y - t * dy)
                 })
                 .fold(f64::INFINITY, f64::min);
-            total += d * (w[1].x - w[0].x).hypot(w[1].y - w[0].y);
+            total += d * libm::hypot(w[1].x - w[0].x, w[1].y - w[0].y);
         }
         total
     };
@@ -174,7 +174,7 @@ fn compare(name: &str, min_left: usize, factor: f64) -> (usize, Vec<String>) {
     let (mut compared, mut lost) = (0, Vec::new());
     let mut seen = Vec::new();
     for step in 0..30 {
-        let tol = 0.0005 * (10000.0_f64).powf(f64::from(step) / 29.0);
+        let tol = 0.0005 * libm::pow(10000.0_f64, f64::from(step) / 29.0);
         let result = simplify_outlines(
             std::slice::from_ref(&outline),
             SimplifyOptions {

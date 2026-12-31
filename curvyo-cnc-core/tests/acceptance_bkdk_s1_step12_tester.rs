@@ -119,7 +119,7 @@ fn s1_c1_s1_c14_safe_height_before_every_hole_at_another_safe_height() {
         let mut arrivals = 0;
         for k in 1..moves.len() {
             let (before, here) = (moves[k - 1].to, moves[k].to);
-            let travelled = (before.x() - here.x()).hypot(before.y() - here.y()) > 1e-6;
+            let travelled = libm::hypot(before.x() - here.x(), before.y() - here.y()) > 1e-6;
             let is_rapid = moves[k].kind == MoveKind::Rapid;
             if travelled
                 && is_rapid

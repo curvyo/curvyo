@@ -84,7 +84,7 @@ fn along(pts: &[(f64, f64)], step: f64) -> Vec<(f64, f64)> {
     let mut out = vec![pts[0]];
     for w in pts.windows(2) {
         let (a, b) = (w[0], w[1]);
-        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        let len = libm::hypot(b.0 - a.0, b.1 - a.1);
         let n = ((len / step).ceil() as usize).max(1);
         for k in 1..=n {
             let f = k as f64 / n as f64;
@@ -221,7 +221,7 @@ fn seg_dist(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     } else {
         (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / l2).clamp(0.0, 1.0)
     };
-    (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+    libm::hypot(p.0 - a.0 - t * dx, p.1 - a.1 - t * dy)
 }
 
 fn dist_poly(p: (f64, f64), poly: &[(f64, f64)]) -> f64 {
@@ -233,7 +233,7 @@ fn dist_poly(p: (f64, f64), poly: &[(f64, f64)]) -> f64 {
 fn cum_len(poly: &[(f64, f64)]) -> Vec<f64> {
     let mut c = vec![0.0];
     for w in poly.windows(2) {
-        c.push(c.last().unwrap() + (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1));
+        c.push(c.last().unwrap() + libm::hypot(w[1].0 - w[0].0, w[1].1 - w[0].1));
     }
     c
 }
@@ -563,7 +563,7 @@ fn session_kind(s: &mut Session) -> String {
 }
 
 fn rot(p: (f64, f64), c: (f64, f64), deg: f64) -> (f64, f64) {
-    let (s, co) = deg.to_radians().sin_cos();
+    let (s, co) = libm::sincos(deg * (core::f64::consts::PI / 180.0));
     let (x, y) = (p.0 - c.0, p.1 - c.1);
     (c.0 + x * co - y * s, c.1 + x * s + y * co)
 }
@@ -592,8 +592,8 @@ fn ellipse_pts(
     let n = (((a1 - a0).abs() / step_deg).ceil() as usize).max(2);
     (0..=n)
         .map(|i| {
-            let a = (a0 + (a1 - a0) * i as f64 / n as f64).to_radians();
-            rot((c.0 + rx * a.cos(), c.1 + ry * a.sin()), c, deg)
+            let a = (a0 + (a1 - a0) * i as f64 / n as f64) * (core::f64::consts::PI / 180.0);
+            rot((c.0 + rx * libm::cos(a), c.1 + ry * libm::sin(a)), c, deg)
         })
         .collect()
 }
@@ -601,8 +601,8 @@ fn ellipse_pts(
 fn regular(c: (f64, f64), r: f64, n: usize, start_deg: f64) -> Vec<(f64, f64)> {
     let mut v: Vec<(f64, f64)> = (0..n)
         .map(|i| {
-            let a = (start_deg + 360.0 * i as f64 / n as f64).to_radians();
-            (c.0 + r * a.cos(), c.1 + r * a.sin())
+            let a = (start_deg + 360.0 * i as f64 / n as f64) * (core::f64::consts::PI / 180.0);
+            (c.0 + r * libm::cos(a), c.1 + r * libm::sin(a))
         })
         .collect();
     v.push(v[0]);
@@ -612,9 +612,9 @@ fn regular(c: (f64, f64), r: f64, n: usize, start_deg: f64) -> Vec<(f64, f64)> {
 fn star_pts(c: (f64, f64), r: f64, ratio: f64, start_deg: f64) -> Vec<(f64, f64)> {
     let mut v: Vec<(f64, f64)> = (0..10)
         .map(|i| {
-            let a = (start_deg + 36.0 * i as f64).to_radians();
+            let a = (start_deg + 36.0 * i as f64) * (core::f64::consts::PI / 180.0);
             let rr = if i % 2 == 0 { r } else { r * ratio };
-            (c.0 + rr * a.cos(), c.1 + rr * a.sin())
+            (c.0 + rr * libm::cos(a), c.1 + rr * libm::sin(a))
         })
         .collect();
     v.push(v[0]);
@@ -665,7 +665,7 @@ fn dens(v: &[Pt], closed: bool) -> Vec<Pt> {
     let m = if closed { n } else { n - 1 };
     for i in 0..m {
         let (a, b) = (v[i], v[(i + 1) % n]);
-        let l = (b.0 - a.0).hypot(b.1 - a.1);
+        let l = libm::hypot(b.0 - a.0, b.1 - a.1);
         let k = ((l / 0.004).ceil() as usize).max(1);
         for j in 0..k {
             let f = j as f64 / k as f64;
@@ -689,8 +689,8 @@ fn arcp(cx: f64, cy: f64, rx: f64, ry: f64, a0: f64, a1: f64) -> Vec<Pt> {
     let n = ((a1 - a0).abs().ceil() as usize).max(2);
     (0..=n)
         .map(|i| {
-            let a = (a0 + (a1 - a0) * i as f64 / n as f64).to_radians();
-            (cx + rx * a.cos(), cy + ry * a.sin())
+            let a = (a0 + (a1 - a0) * i as f64 / n as f64) * (core::f64::consts::PI / 180.0);
+            (cx + rx * libm::cos(a), cy + ry * libm::sin(a))
         })
         .collect()
 }
@@ -735,8 +735,8 @@ fn rounded_poly(v: &[Pt], r: f64) -> Ideal {
     let mut out = Vec::new();
     for i in 0..n {
         let (a, b, c) = (v[(i + n - 1) % n], v[i], v[(i + 1) % n]);
-        let la = (a.0 - b.0).hypot(a.1 - b.1);
-        let lc = (c.0 - b.0).hypot(c.1 - b.1);
+        let la = libm::hypot(a.0 - b.0, a.1 - b.1);
+        let lc = libm::hypot(c.0 - b.0, c.1 - b.1);
         let p = (b.0 + (a.0 - b.0) / la * r, b.1 + (a.1 - b.1) / la * r);
         let q = (b.0 + (c.0 - b.0) / lc * r, b.1 + (c.1 - b.1) / lc * r);
         for k in 0..=20 {
@@ -831,7 +831,7 @@ fn hand_for(g: Group, iso: bool, rotates: f64, closed: bool, r: &mut Rng) -> Han
     } else {
         (r.r(0.85, 1.18), r.r(0.85, 1.18))
     };
-    let size = (r.r(15.0_f64.ln(), 150.0_f64.ln())).exp();
+    let size = libm::exp(r.r(libm::log(15.0_f64), libm::log(150.0_f64)));
     let rot = if r.p(0.25) {
         0.0
     } else {
@@ -914,7 +914,7 @@ fn normals(v: &[Pt], closed: bool) -> Vec<Pt> {
                 (v[i.saturating_sub(1)], v[(i + 1).min(n - 1)])
             };
             let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-            let l = dx.hypot(dy).max(1e-12);
+            let l = libm::hypot(dx, dy).max(1e-12);
             (-dy / l, dx / l)
         })
         .collect()
@@ -973,9 +973,9 @@ fn make_stroke(ideal: &Ideal, h: &Hand, r: &mut Rng) -> Vec<Pt> {
             let t = i as f64 / n as f64;
             let d = amp
                 * if ideal.closed {
-                    (std::f64::consts::TAU * k * t + ph).sin()
+                    libm::sin(std::f64::consts::TAU * k * t + ph)
                 } else {
-                    (std::f64::consts::PI * k * t + ph).sin()
+                    libm::sin(std::f64::consts::PI * k * t + ph)
                 };
             v[i].0 += nr[i].0 * d;
             v[i].1 += nr[i].1 * d;
@@ -1019,7 +1019,7 @@ fn make_stroke(ideal: &Ideal, h: &Hand, r: &mut Rng) -> Vec<Pt> {
         if at_end {
             let (a, b) = (seq[seq.len() - 2], seq[seq.len() - 1]);
             let d = (b.0 - a.0, b.1 - a.1);
-            let l = d.0.hypot(d.1).max(1e-12);
+            let l = libm::hypot(d.0, d.1).max(1e-12);
             let u = rot((d.0 / l, d.1 / l), (0.0, 0.0), ang);
             for k in 1..=3 {
                 let f = f64::from(k) / 3.0 * len;
@@ -1028,7 +1028,7 @@ fn make_stroke(ideal: &Ideal, h: &Hand, r: &mut Rng) -> Vec<Pt> {
         } else {
             let (a, b) = (seq[1], seq[0]);
             let d = (b.0 - a.0, b.1 - a.1);
-            let l = d.0.hypot(d.1).max(1e-12);
+            let l = libm::hypot(d.0, d.1).max(1e-12);
             let u = rot((d.0 / l, d.1 / l), (0.0, 0.0), ang);
             for k in 1..=3 {
                 let f = f64::from(k) / 3.0 * len;
@@ -1094,8 +1094,8 @@ struct Pos {
 fn reg_ideal(n: usize) -> Ideal {
     let v: Vec<Pt> = (0..n)
         .map(|i| {
-            let a = (-90.0 + 360.0 * i as f64 / n as f64).to_radians();
-            (0.5 + 0.5 * a.cos(), 0.5 + 0.5 * a.sin())
+            let a = (-90.0 + 360.0 * i as f64 / n as f64) * (core::f64::consts::PI / 180.0);
+            (0.5 + 0.5 * libm::cos(a), 0.5 + 0.5 * libm::sin(a))
         })
         .collect();
     poly(&v, true)
@@ -1121,9 +1121,9 @@ fn rect_ideal(aspect: f64) -> Ideal {
 fn star_ideal(ratio: f64) -> Ideal {
     let v: Vec<Pt> = (0..10)
         .map(|i| {
-            let a = (-90.0 + 36.0 * i as f64).to_radians();
+            let a = (-90.0 + 36.0 * i as f64) * (core::f64::consts::PI / 180.0);
             let rr = if i % 2 == 0 { 0.5 } else { 0.5 * ratio };
-            (0.5 + rr * a.cos(), 0.5 + rr * a.sin())
+            (0.5 + rr * libm::cos(a), 0.5 + rr * libm::sin(a))
         })
         .collect();
     poly(&v, true)
@@ -1399,7 +1399,7 @@ fn negatives() -> Vec<Neg> {
                 &(0..=100)
                     .map(|i| {
                         let t = f64::from(i) / 100.0 * std::f64::consts::TAU;
-                        (0.5 + 0.3 * (2.0 * t).sin(), 0.5 - 0.5 * t.cos())
+                        (0.5 + 0.3 * libm::sin(2.0 * t), 0.5 - 0.5 * libm::cos(t))
                     })
                     .collect::<Vec<_>>(),
                 false,
@@ -1448,11 +1448,14 @@ fn negatives() -> Vec<Neg> {
                     .map(|i| {
                         let t = f64::from(i) / 120.0 * std::f64::consts::TAU;
                         (
-                            0.5 + 0.5 * t.sin().powi(3),
-                            0.45 - (13.0 * t.cos()
-                                - 5.0 * (2.0 * t).cos()
-                                - 2.0 * (3.0 * t).cos()
-                                - (4.0 * t).cos())
+                            0.5 + 0.5 * {
+                                let v = libm::sin(t);
+                                v * v * v
+                            },
+                            0.45 - (13.0 * libm::cos(t)
+                                - 5.0 * libm::cos(2.0 * t)
+                                - 2.0 * libm::cos(3.0 * t)
+                                - libm::cos(4.0 * t))
                                 / 34.0,
                         )
                     })
@@ -1465,7 +1468,10 @@ fn negatives() -> Vec<Neg> {
                 &(0..=120)
                     .map(|i| {
                         let t = f64::from(i) / 120.0 * std::f64::consts::TAU;
-                        (0.5 + 0.5 * t.sin() * (t / 2.0).sin(), 0.5 - 0.5 * t.cos())
+                        (
+                            0.5 + 0.5 * libm::sin(t) * libm::sin(t / 2.0),
+                            0.5 - 0.5 * libm::cos(t),
+                        )
                     })
                     .collect::<Vec<_>>(),
                 false,
@@ -1534,8 +1540,8 @@ fn negatives() -> Vec<Neg> {
                     .map(|i| {
                         let t = f64::from(i) / 120.0 * std::f64::consts::TAU;
                         (
-                            0.5 + 0.37 * t.sin() * (1.0 - 0.22 * t.cos()),
-                            0.5 - 0.5 * t.cos(),
+                            0.5 + 0.37 * libm::sin(t) * (1.0 - 0.22 * libm::cos(t)),
+                            0.5 - 0.5 * libm::cos(t),
                         )
                     })
                     .collect::<Vec<_>>(),
@@ -1545,9 +1551,9 @@ fn negatives() -> Vec<Neg> {
         n("six-point star", false, &[], |_| {
             let v: Vec<Pt> = (0..12)
                 .map(|i| {
-                    let a = (-90.0 + 30.0 * i as f64).to_radians();
+                    let a = (-90.0 + 30.0 * i as f64) * (core::f64::consts::PI / 180.0);
                     let rr = if i % 2 == 0 { 0.5 } else { 0.29 };
-                    (0.5 + rr * a.cos(), 0.5 + rr * a.sin())
+                    (0.5 + rr * libm::cos(a), 0.5 + rr * libm::sin(a))
                 })
                 .collect();
             poly(&v, true)
@@ -1559,7 +1565,7 @@ fn negatives() -> Vec<Neg> {
                         let t = f64::from(i) / 400.0;
                         let a = t * 5.0 * std::f64::consts::PI * 1.0;
                         let r = 0.06 + 0.44 * t;
-                        (0.5 + r * a.cos(), 0.5 + r * a.sin())
+                        (0.5 + r * libm::cos(a), 0.5 + r * libm::sin(a))
                     })
                     .collect::<Vec<_>>(),
             )
@@ -1573,7 +1579,7 @@ fn negatives() -> Vec<Neg> {
                 &(0..=300)
                     .map(|i| {
                         let t = f64::from(i) / 300.0;
-                        (t, 0.5 + 0.12 * (t * std::f64::consts::TAU * 2.5).sin())
+                        (t, 0.5 + 0.12 * libm::sin(t * std::f64::consts::TAU * 2.5))
                     })
                     .collect::<Vec<_>>(),
             )
@@ -1583,7 +1589,7 @@ fn negatives() -> Vec<Neg> {
                 &(0..=100)
                     .map(|i| {
                         let t = f64::from(i) / 100.0 * std::f64::consts::TAU;
-                        (0.5 + 0.5 * t.sin(), 0.5 + 0.25 * (2.0 * t).sin())
+                        (0.5 + 0.5 * libm::sin(t), 0.5 + 0.25 * libm::sin(2.0 * t))
                     })
                     .collect::<Vec<_>>(),
                 false,
@@ -1938,7 +1944,7 @@ fn c03_line_rules() {
                 let t = i as f64 / len;
                 (
                     30.0 + len * t,
-                    60.0 + sag * (std::f64::consts::PI * t).sin(),
+                    60.0 + sag * libm::sin(std::f64::consts::PI * t),
                 )
             })
             .collect()
@@ -2009,9 +2015,9 @@ fn c04_circle_wobble_4_percent_passes_12_percent_does_not() {
         for (amp, pass) in [(0.04, true), (0.12, false)] {
             let pts: Vec<Pt> = (0..=180)
                 .map(|i| {
-                    let a = f64::from(i) * 2.0_f64.to_radians();
-                    let r = 25.0 * (1.0 + amp * (k * a).sin());
-                    (100.0 + r * a.cos(), 100.0 + r * a.sin())
+                    let a = f64::from(i) * (2.0_f64 * (core::f64::consts::PI / 180.0));
+                    let r = 25.0 * (1.0 + amp * libm::sin(k * a));
+                    (100.0 + r * libm::cos(a), 100.0 + r * libm::sin(a))
                 })
                 .collect();
             let g = geo(&pts);
@@ -2034,11 +2040,12 @@ fn c04_circle_wobble_4_percent_passes_12_percent_does_not() {
         let mk = |amp: f64| -> Vec<Pt> {
             (0..=180)
                 .map(|i| {
-                    let a = f64::from(i) * 2.0_f64.to_radians();
-                    let w = ((a * 2.3 + phase).sin() * 0.6 + (a * 5.1 + phase * 2.0).sin() * 0.4)
+                    let a = f64::from(i) * (2.0_f64 * (core::f64::consts::PI / 180.0));
+                    let w = (libm::sin(a * 2.3 + phase) * 0.6
+                        + libm::sin(a * 5.1 + phase * 2.0) * 0.4)
                         .clamp(-1.0, 1.0);
                     let rr = 25.0 * (1.0 + amp * w);
-                    (100.0 + rr * a.cos(), 100.0 + rr * a.sin())
+                    (100.0 + rr * libm::cos(a), 100.0 + rr * libm::sin(a))
                 })
                 .collect()
         };
@@ -2130,9 +2137,9 @@ fn c06_paths_stay_paths() {
     let c = (100.0, 100.0);
     let bean: Vec<Pt> = (0..=200)
         .map(|i| {
-            let a = f64::from(i) * 1.8_f64.to_radians();
-            let r = 30.0 * (1.0 - 0.35 * (-(a - 1.5).powi(2) / 0.5).exp());
-            (c.0 + r * a.cos() * 1.3, c.1 + r * a.sin())
+            let a = f64::from(i) * (1.8_f64 * (core::f64::consts::PI / 180.0));
+            let r = 30.0 * (1.0 - 0.35 * libm::exp(-((a - 1.5) * (a - 1.5)) / 0.5));
+            (c.0 + r * libm::cos(a) * 1.3, c.1 + r * libm::sin(a))
         })
         .collect();
     let mut dd: Vec<Pt> = line_pts((70.0, 70.0), (70.0, 130.0));
@@ -2158,8 +2165,8 @@ fn c06_paths_stay_paths() {
             let t = f64::from(i) / 300.0;
             let a = t * 4.0 * std::f64::consts::TAU;
             (
-                c.0 + (3.0 + 40.0 * t) * a.cos(),
-                c.1 + (3.0 + 40.0 * t) * a.sin(),
+                c.0 + (3.0 + 40.0 * t) * libm::cos(a),
+                c.1 + (3.0 + 40.0 * t) * libm::sin(a),
             )
         })
         .collect();
@@ -2188,8 +2195,8 @@ fn c06_paths_stay_paths() {
     let pentagram: Vec<Pt> = {
         let v: Vec<Pt> = (0..5)
             .map(|i| {
-                let a = (-90.0 + 144.0 * i as f64).to_radians();
-                (c.0 + 40.0 * a.cos(), c.1 + 40.0 * a.sin())
+                let a = (-90.0 + 144.0 * i as f64) * (core::f64::consts::PI / 180.0);
+                (c.0 + 40.0 * libm::cos(a), c.1 + 40.0 * libm::sin(a))
             })
             .chain([(c.0, c.1 - 40.0)])
             .collect();
@@ -2277,15 +2284,15 @@ fn c07_snapping_numbers() {
         let DrawnShape::Rect { rotation, .. } = r else {
             panic!()
         };
-        let m = rotation.as_radians().to_degrees().rem_euclid(90.0);
+        let m = (rotation.as_radians() * (180.0 / core::f64::consts::PI)).rem_euclid(90.0);
         println!(
             "C7 rect rotated {deg} -> rotation {} deg",
-            rotation.as_radians().to_degrees()
+            rotation.as_radians() * (180.0 / core::f64::consts::PI)
         );
         assert!(
             rotation.as_radians().abs() < 1e-9 || m.abs() < 1e-9,
             "snapped at {deg}: {}",
-            rotation.as_radians().to_degrees()
+            rotation.as_radians() * (180.0 / core::f64::consts::PI)
         );
     }
     let r = geo_shape(&rect_pts(c, 100.0, 60.0, 7.0)).unwrap();
@@ -2293,9 +2300,9 @@ fn c07_snapping_numbers() {
         panic!()
     };
     assert!(
-        (rotation.as_radians().to_degrees() - 7.0).abs() < 1.0,
+        (rotation.as_radians() * (180.0 / core::f64::consts::PI) - 7.0).abs() < 1.0,
         "7 degrees is kept: {}",
-        rotation.as_radians().to_degrees()
+        rotation.as_radians() * (180.0 / core::f64::consts::PI)
     );
 }
 
@@ -2486,8 +2493,8 @@ fn c11_recogniser_cpu_time_2000_samples_debug_measurement() {
         .map(|i| {
             let a = f64::from(i) / 2000.0 * std::f64::consts::TAU;
             (
-                100.0 + 40.0 * a.cos() + 0.1 * (f64::from(i) * 7.3).sin(),
-                100.0 + 40.0 * a.sin(),
+                100.0 + 40.0 * libm::cos(a) + 0.1 * libm::sin(f64::from(i) * 7.3),
+                100.0 + 40.0 * libm::sin(a),
             )
         })
         .collect();
@@ -2978,7 +2985,7 @@ fn c25_not_scribbles_circle_spiral_wavy_line_and_a_recognised_shape() {
         .map(|i| {
             (
                 30.0 + f64::from(i) * 0.3,
-                60.0 + 5.0 * (f64::from(i) * 0.07).sin(),
+                60.0 + 5.0 * libm::sin(f64::from(i) * 0.07),
             )
         })
         .collect();
@@ -2987,8 +2994,8 @@ fn c25_not_scribbles_circle_spiral_wavy_line_and_a_recognised_shape() {
             let t = f64::from(i) / 400.0;
             let a = t * 5.0 * std::f64::consts::TAU;
             (
-                80.0 + (2.0 + 28.0 * t) * a.cos(),
-                60.0 + (2.0 + 28.0 * t) * a.sin(),
+                80.0 + (2.0 + 28.0 * t) * libm::cos(a),
+                60.0 + (2.0 + 28.0 * t) * libm::sin(a),
             )
         })
         .collect();
@@ -3256,7 +3263,7 @@ fn c25_how_easy_is_a_scribble_to_trigger_reversal_table() {
         (0..=360)
             .map(|i| {
                 let t = f64::from(i) * 0.05;
-                (30.0 + pitch * t - r * t.sin(), 60.0 - r * t.cos())
+                (30.0 + pitch * t - r * libm::sin(t), 60.0 - r * libm::cos(t))
             })
             .collect()
     };
@@ -3265,7 +3272,7 @@ fn c25_how_easy_is_a_scribble_to_trigger_reversal_table() {
             .map(|i| {
                 (
                     30.0 + f64::from(i) * 0.1,
-                    60.0 + a * (f64::from(i) * 0.1 / lam * std::f64::consts::TAU).sin(),
+                    60.0 + a * libm::sin(f64::from(i) * 0.1 / lam * std::f64::consts::TAU),
                 )
             })
             .collect()
@@ -3332,7 +3339,7 @@ fn c33_history_names_and_format_version_unchanged() {
 fn x_skew_scan_parallelogram_to_rectangle_threshold() {
     let mut out = Vec::new();
     for skew in [4.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 25.0, 30.0] {
-        let sh = 60.0 * f64::tan(f64::to_radians(skew));
+        let sh = 60.0 * libm::tan(skew * (core::f64::consts::PI / 180.0));
         let pts = along(
             &[
                 (20.0, 80.0),
@@ -4099,7 +4106,7 @@ fn x_scan_aspects_and_polygon_sizes() {
             .map(|i| {
                 (
                     30.0 + f64::from(i) * 0.1,
-                    60.0 + a * (f64::from(i) * 0.1 / lam * std::f64::consts::TAU).sin(),
+                    60.0 + a * libm::sin(f64::from(i) * 0.1 / lam * std::f64::consts::TAU),
                 )
             })
             .collect();
@@ -4263,10 +4270,10 @@ fn x_boundary_probes_for_the_new_guards() {
                     &(0..=160)
                         .map(|i| {
                             let t = f64::from(i) / 160.0 * std::f64::consts::TAU;
-                            let (c, s) = (t.cos(), t.sin());
+                            let (c, s) = (libm::cos(t), libm::sin(t));
                             (
-                                0.5 + 0.5 * c.signum() * c.abs().powf(2.0 / 2.5),
-                                0.35 + 0.35 * s.signum() * s.abs().powf(2.0 / 2.5),
+                                0.5 + 0.5 * c.signum() * libm::pow(c.abs(), 2.0 / 2.5),
+                                0.35 + 0.35 * s.signum() * libm::pow(s.abs(), 2.0 / 2.5),
                             )
                         })
                         .collect::<Vec<_>>(),
@@ -4282,10 +4289,10 @@ fn x_boundary_probes_for_the_new_guards() {
                     &(0..=160)
                         .map(|i| {
                             let t = f64::from(i) / 160.0 * std::f64::consts::TAU;
-                            let (c, s) = (t.cos(), t.sin());
+                            let (c, s) = (libm::cos(t), libm::sin(t));
                             (
-                                0.5 + 0.5 * c.signum() * c.abs().powf(0.5),
-                                0.5 + 0.5 * s.signum() * s.abs().powf(0.5),
+                                0.5 + 0.5 * c.signum() * libm::pow(c.abs(), 0.5),
+                                0.5 + 0.5 * s.signum() * libm::pow(s.abs(), 0.5),
                             )
                         })
                         .collect::<Vec<_>>(),
@@ -4324,7 +4331,7 @@ fn x_boundary_probes_for_the_new_guards() {
                 let mut v = dens(&[(0.0, 0.2), (1.0, 0.2), (1.0, 0.8), (0.0, 0.8)], true);
                 for p in &mut v {
                     if (p.1 - 0.2).abs() < 1e-9 {
-                        p.1 -= 0.06 * (std::f64::consts::PI * p.0).sin();
+                        p.1 -= 0.06 * libm::sin(std::f64::consts::PI * p.0);
                     }
                 }
                 closedi(v)
@@ -4337,7 +4344,7 @@ fn x_boundary_probes_for_the_new_guards() {
                 let mut v = dens(&[(0.0, 0.2), (1.0, 0.2), (1.0, 0.8), (0.0, 0.8)], true);
                 for p in &mut v {
                     if (p.1 - 0.2).abs() < 1e-9 {
-                        p.1 -= 0.12 * (std::f64::consts::PI * p.0).sin();
+                        p.1 -= 0.12 * libm::sin(std::f64::consts::PI * p.0);
                     }
                 }
                 closedi(v)
@@ -4351,7 +4358,7 @@ fn x_boundary_probes_for_the_new_guards() {
                     &(0..=160)
                         .map(|i| {
                             let t = f64::from(i) / 160.0 * std::f64::consts::TAU;
-                            (0.5 + 0.5 * t.cos().min(0.8), 0.5 + 0.3 * t.sin())
+                            (0.5 + 0.5 * libm::cos(t).min(0.8), 0.5 + 0.3 * libm::sin(t))
                         })
                         .collect::<Vec<_>>(),
                     false,

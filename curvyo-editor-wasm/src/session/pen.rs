@@ -344,7 +344,7 @@ impl Session {
             "{} {}, {}",
             format_status_length(curvyo_document_core::Length::from_mm(vector.length()), unit),
             unit.symbol(),
-            format_degrees(vector.y.atan2(vector.x).to_degrees())
+            format_degrees(libm::atan2(vector.y, vector.x) * (180.0 / core::f64::consts::PI))
         );
         Some(LiveReadout {
             text,
@@ -415,7 +415,7 @@ impl Session {
             (x + node.point.x, y + node.point.y)
         });
         let (dx, dy) = (target.x - sum_x / count, target.y - sum_y / count);
-        let length = dx.hypot(dy);
+        let length = libm::hypot(dx, dy);
         if length < 1e-9 {
             (0.0, 0.0)
         } else {

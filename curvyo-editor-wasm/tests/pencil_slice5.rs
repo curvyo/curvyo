@@ -44,7 +44,7 @@ fn along(pts: &[(f64, f64)], step: f64) -> Vec<(f64, f64)> {
     let mut out = vec![pts[0]];
     for w in pts.windows(2) {
         let (a, b) = (w[0], w[1]);
-        let n = (((b.0 - a.0).hypot(b.1 - a.1) / step).ceil() as usize).max(1);
+        let n = ((libm::hypot(b.0 - a.0, b.1 - a.1) / step).ceil() as usize).max(1);
         for k in 1..=n {
             let f = k as f64 / n as f64;
             out.push((a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f));
@@ -70,7 +70,7 @@ fn circle_pts(c: (f64, f64), r: f64) -> Vec<(f64, f64)> {
     (0..=360)
         .map(|i| {
             let a = std::f64::consts::TAU * f64::from(i) / 360.0;
-            (c.0 + r * a.cos(), c.1 + r * a.sin())
+            (c.0 + r * libm::cos(a), c.1 + r * libm::sin(a))
         })
         .collect()
 }
@@ -215,7 +215,12 @@ fn c6_c20_with_shape_off_nothing_converts_and_a_scrawl_stays_a_path_with_shape_o
     assert_eq!(s.undo_len(), 1);
     let mut s = shape_pencil();
     let wave: Vec<(f64, f64)> = (0..=100)
-        .map(|i| (20.0 + f64::from(i), 50.0 + 6.0 * (f64::from(i) / 8.0).sin()))
+        .map(|i| {
+            (
+                20.0 + f64::from(i),
+                50.0 + 6.0 * libm::sin(f64::from(i) / 8.0),
+            )
+        })
         .collect();
     draw(&mut s, &wave, f64::NAN);
     assert!(matches!(objects(&s)[0], ObjectSnapshot::Path(_)));
@@ -413,7 +418,12 @@ fn c18_the_frame_clock_holds_when_the_pen_sends_nothing() {
 fn c16_a_held_scrawl_shows_nothing_and_stays_a_path() {
     let mut s = pencil();
     let wave: Vec<(f64, f64)> = (0..=100)
-        .map(|i| (20.0 + f64::from(i), 50.0 + 6.0 * (f64::from(i) / 8.0).sin()))
+        .map(|i| {
+            (
+                20.0 + f64::from(i),
+                50.0 + 6.0 * libm::sin(f64::from(i) / 8.0),
+            )
+        })
         .collect();
     let end = *wave.last().unwrap();
     let t = begin(&mut s, &wave);
@@ -514,7 +524,7 @@ fn jittering(s: &Session, at: (f64, f64), reach: f64, (from, to): (u32, u32)) ->
             let d = reach * ((k % 7) as f64 / 6.0).sqrt();
             record(
                 s,
-                (at.0 + d * a.cos(), at.1 + d * a.sin()),
+                (at.0 + d * libm::cos(a), at.1 + d * libm::sin(a)),
                 f64::NAN,
                 1.0,
                 f64::from(t),
@@ -696,7 +706,7 @@ fn c13_c34_a_shape_drawn_in_the_pen_window_reaches_the_main_window_as_two_steps(
 fn octagon_timed(s: &Session, stops: bool) -> Vec<f64> {
     let corner = |k: usize| {
         let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::TAU * (k % 8) as f64 / 8.0;
-        (90.0 + 30.0 * a.cos(), 60.0 + 30.0 * a.sin())
+        (90.0 + 30.0 * libm::cos(a), 60.0 + 30.0 * libm::sin(a))
     };
     let mut flat = Vec::new();
     let mut time = 1000.0;

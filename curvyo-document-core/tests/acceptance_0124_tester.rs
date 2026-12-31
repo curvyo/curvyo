@@ -195,7 +195,7 @@ fn c5_a_radial_reads_one_colour_on_a_circle_in_millimetres() {
     let first = placed.colour_at(Point::new(50.0 + r, 20.0));
     for k in 0..36 {
         let a = f64::from(k) * std::f64::consts::TAU / 36.0;
-        let c = placed.colour_at(Point::new(50.0 + r * a.cos(), 20.0 + r * a.sin()));
+        let c = placed.colour_at(Point::new(50.0 + r * libm::cos(a), 20.0 + r * libm::sin(a)));
         for (x, y) in [
             (c.r, first.r),
             (c.g, first.g),
@@ -647,6 +647,7 @@ fn c22_each_damaged_golden_is_refused() {
 }
 
 /// Packs a raw Loro snapshot as a project.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container(loro_bytes: &[u8]) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": CURRENT_FORMAT_VERSION,

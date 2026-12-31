@@ -58,10 +58,7 @@ fn even_odd(child: Node<'_, '_>, clip: Node<'_, '_>) -> bool {
 fn transform_of(node: Node<'_, '_>) -> Option<Affine> {
     match attr(node, "transform") {
         None => Some(Affine::IDENTITY),
-        Some(text) => text
-            .parse::<svgtypes::Transform>()
-            .ok()
-            .map(|t| Affine::new([t.a, t.b, t.c, t.d, t.e, t.f])),
+        Some(text) => crate::transform::parse(text),
     }
 }
 

@@ -115,7 +115,7 @@ fn verify(
             }
         } else {
             // oblique: only a tick (under 24 px span), short and centred on the dimension line
-            let len = d_al.hypot(d_ac);
+            let len = libm::hypot(d_al, d_ac);
             let mid_ac = (ac(p) + ac(q)) / 2.0;
             if !(span < 24.0 && len <= 9.0 && (mid_ac - line).abs() < 0.5) {
                 why.push(format!("oblique segment {p:?}-{q:?} (span {span:.1})"));

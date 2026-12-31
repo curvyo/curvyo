@@ -1003,7 +1003,7 @@ fn first_self_crossing(poly: &[Xy]) -> Option<(usize, usize, Xy)> {
 fn crossing_angle_sin(poly: &[Xy], i: usize, j: usize) -> f64 {
     let a = (poly[i + 1].0 - poly[i].0, poly[i + 1].1 - poly[i].1);
     let b = (poly[j + 1].0 - poly[j].0, poly[j + 1].1 - poly[j].1);
-    (a.0 * b.1 - a.1 * b.0).abs() / ((a.0.hypot(a.1)) * (b.0.hypot(b.1)))
+    (a.0 * b.1 - a.1 * b.0).abs() / ((libm::hypot(a.0, a.1)) * (libm::hypot(b.0, b.1)))
 }
 
 fn random_curve(rng: &mut Rng, nodes: usize, closed: bool, ox: f64, oy: f64) -> Vec<NewAnchor> {

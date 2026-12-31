@@ -20,7 +20,7 @@ const DASH_PX: (f64, f64) = (3.0, 2.0);
 /// A dashed line from `a` to `b`: `dash` mm on, `gap` mm off.
 fn dashed(list: &mut DrawList, a: Point, b: Point, (dash, gap): (f64, f64), width: f64) {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let len = dx.hypot(dy);
+    let len = libm::hypot(dx, dy);
     if len < 1e-9 || dash <= 0.0 {
         return;
     }

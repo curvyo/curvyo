@@ -26,7 +26,9 @@ pub fn graph() -> sketch::Sketch {
     }
     let length = |mm: f64| sketch::Expression::Literal(sketch::Quantity::length(mm).unwrap());
     let angle = |deg: f64| {
-        sketch::Expression::Literal(sketch::Quantity::angle(f64::to_radians(deg)).unwrap())
+        sketch::Expression::Literal(
+            sketch::Quantity::angle(deg * (core::f64::consts::PI / 180.0)).unwrap(),
+        )
     };
     for (id, line, mm, deg) in [("a", "la", 60.0, 0.0), ("b", "lb", 40.0, 90.0)] {
         s.constraints.insert(

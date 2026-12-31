@@ -1,6 +1,7 @@
 //! What Remove small paths measures and removes: the bounding-box diagonal of each outline of a
 //! selection, and the set a threshold takes away (`specs/0172-node-edit-overhaul` criteria 47 to
 //! 56, ADR N6).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::collections::HashSet;
 
@@ -340,7 +341,7 @@ mod tests {
     fn strictly_less_and_single_nodes() {
         let document = Document::new(1);
         let b = square(&document, 20, 5.0, 0.4);
-        let diagonal = 0.4_f64.hypot(0.4);
+        let diagonal = libm::hypot(0.4_f64, 0.4);
         assert_eq!(plan_of(&document, &[b], diagonal).removal.objects, vec![]);
         assert_eq!(
             plan_of(&document, &[b], diagonal + 1e-9).removal.objects,

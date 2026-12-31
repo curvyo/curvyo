@@ -113,7 +113,7 @@ fn dot(a: Dir, b: Dir) -> f64 {
 
 /// The angle between two unit directions, 0 to 180 degrees.
 fn angle_degrees(a: Dir, b: Dir) -> f64 {
-    libm::atan2(cross(a, b).abs(), dot(a, b)).to_degrees()
+    libm::atan2(cross(a, b).abs(), dot(a, b)) * (180.0 / core::f64::consts::PI)
 }
 
 fn kurbo_point(point: Point) -> KurboPoint {
@@ -358,7 +358,7 @@ fn blend(p1: Point, u1: Dir, p2: Point, u2: Dir, two_cubics: bool) -> Blend {
             second_in: Vec2::new(-u2.0 * arm, -u2.1 * arm),
         };
     }
-    let radians = sweep.to_radians();
+    let radians = sweep * (core::f64::consts::PI / 180.0);
     let radius = chord_length / (2.0 * libm::sin(radians / 2.0));
     if !two_cubics {
         let arm = 4.0 / 3.0 * libm::tan(radians / 4.0) * radius;
@@ -557,7 +557,7 @@ fn round_once(
             stats.not_corners += 1;
             continue;
         }
-        let tangent = libm::tan((interior / 2.0).to_radians());
+        let tangent = libm::tan((interior / 2.0) * (core::f64::consts::PI / 180.0));
         let (incoming, outgoing) = (
             &segments[(index + segment_count - 1) % segment_count],
             &segments[index % segment_count],

@@ -5,6 +5,7 @@
 //! one cannot disagree (`adrs.md` decision 4). The DOM chip only holds the text,
 //! the caret and the focus. The single object's counterparts are
 //! [`crate::TransformEntry`] and [`crate::SkewEntry`].
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, Document, NodeId, ObjectSnapshot, PathSnapshot, Point};
 
@@ -342,7 +343,8 @@ impl GroupEntry {
         };
         match self.kind {
             EntryKind::Angle => {
-                let delta = Angle::from_radians(value.to_radians()).normalized();
+                let delta =
+                    Angle::from_radians(value * (core::f64::consts::PI / 180.0)).normalized();
                 // A full turn is the same rotation.
                 Ok(
                     (delta.as_radians().abs() > ANGLE_EQUAL_EPSILON_RAD).then_some(
@@ -361,7 +363,7 @@ impl GroupEntry {
                 let EditHandle::Skew(side) = self.handle else {
                     return Ok(None);
                 };
-                let angle = Angle::from_radians(value.to_radians());
+                let angle = Angle::from_radians(value * (core::f64::consts::PI / 180.0));
                 if angle.as_radians().abs() <= ANGLE_EQUAL_EPSILON_RAD {
                     return Ok(None);
                 }

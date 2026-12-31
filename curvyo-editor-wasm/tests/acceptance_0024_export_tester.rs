@@ -834,8 +834,8 @@ fn many_paths_svg(paths: usize, nodes_per_path: usize) -> String {
             let a = n as f64 / nodes_per_path as f64 * std::f64::consts::TAU;
             s.push_str(&format!(
                 " {:.4} {:.4}",
-                ox + 3.0 + 3.0 * a.cos(),
-                oy + 3.0 + 3.0 * a.sin()
+                ox + 3.0 + 3.0 * libm::cos(a),
+                oy + 3.0 + 3.0 * libm::sin(a)
             ));
         }
         s.push_str(" Z\" fill=\"none\" stroke=\"#000\" stroke-width=\"0.1\"/>");

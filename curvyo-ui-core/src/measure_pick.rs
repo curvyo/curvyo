@@ -2,6 +2,7 @@
 //! UX notes §2): a point feature (node, segment midpoint, shape centre, corner, vertex or ellipse
 //! axis end), else a curve outline (circle, circular arc, rounded corner), else a straight
 //! segment or primitive edge, else a free point.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     AnchorId, Angle, CurveSlot, Length, NodeId, ObjectSnapshot, PathSnapshot, Point, PointSlot,
@@ -263,7 +264,7 @@ fn round_corner_near(
 pub fn arc_through(center: Point, start: Point, middle: Point, end: Point) -> (Angle, Angle) {
     let angle = |q: Point| {
         let d = center.vector_to(q);
-        d.y.atan2(d.x)
+        libm::atan2(d.y, d.x)
     };
     let tau = std::f64::consts::TAU;
     let from = angle(start);

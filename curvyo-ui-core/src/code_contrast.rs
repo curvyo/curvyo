@@ -1,5 +1,6 @@
 //! The contrast line of a code (`specs/0144` criterion 9): whether the code's fill is hard to tell
 //! from the document background (WCAG contrast below 3 : 1), so "Low contrast, may not scan" shows.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Color, Fill, FillPaint};
 
@@ -13,7 +14,7 @@ fn luminance(colour: Color) -> f64 {
         if c <= 0.039_28 {
             c / 12.92
         } else {
-            ((c + 0.055) / 1.055).powf(2.4)
+            libm::pow((c + 0.055) / 1.055, 2.4)
         }
     };
     0.2126 * channel(colour.r) + 0.7152 * channel(colour.g) + 0.0722 * channel(colour.b)

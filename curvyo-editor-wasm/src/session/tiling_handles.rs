@@ -54,8 +54,8 @@ impl Session {
     pub(super) fn tiling_readout(&self) -> Option<LiveReadout> {
         let drag = self.tiling.as_ref()?.drag?;
         let circle = self.tiling_circle()?;
-        let start = circle.start.as_radians().to_degrees();
-        let sweep = circle.sweep.as_radians().to_degrees();
+        let start = circle.start.as_radians() * (180.0 / core::f64::consts::PI);
+        let sweep = circle.sweep.as_radians() * (180.0 / core::f64::consts::PI);
         let text = match drag {
             CircleHandle::Centre => {
                 format!(
@@ -253,5 +253,5 @@ impl Session {
 fn radial_cursor_degrees(circle: &CircleView) -> f64 {
     let at = circle.handle_point(CircleHandle::Radius);
     let d = circle.centre.vector_to(at);
-    d.y.atan2(d.x).to_degrees().rem_euclid(180.0)
+    (libm::atan2(d.y, d.x) * (180.0 / core::f64::consts::PI)).rem_euclid(180.0)
 }

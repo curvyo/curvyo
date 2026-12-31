@@ -681,7 +681,7 @@ fn acceptance_0175_tester_paste_and_duplicate_are_consumed_with_a_simplify_bar_o
                 1,
                 k,
                 10.0 + k as f64 * 0.3,
-                20.0 + 4.0 * (k as f64 * 0.05).sin(),
+                20.0 + 4.0 * libm::sin(k as f64 * 0.05),
             )
         })
         .collect();

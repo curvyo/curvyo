@@ -52,7 +52,7 @@ fn hover(session: &mut Session, p: Point) -> DrawList {
 }
 
 fn dist(a: Point, b: Point) -> f64 {
-    (a.x - b.x).hypot(a.y - b.y)
+    libm::hypot(a.x - b.x, a.y - b.y)
 }
 
 /// Distance from `p` to the segment `q`-`r`.
@@ -64,7 +64,7 @@ fn seg_dist(p: Point, q: Point, r: Point) -> f64 {
     } else {
         0.0
     };
-    (p.x - q.x - t * dx).hypot(p.y - q.y - t * dy)
+    libm::hypot(p.x - q.x - t * dx, p.y - q.y - t * dy)
 }
 
 fn edges(tris: &[Vertex]) -> Vec<(Point, Point)> {
@@ -225,8 +225,9 @@ fn circle(c: Point, r: f64, from_deg: f64, to_deg: f64) -> Vec<Point> {
     let steps = 360;
     (0..=steps)
         .map(|i| {
-            let a = (from_deg + (to_deg - from_deg) * f64::from(i) / f64::from(steps)).to_radians();
-            Point::new(c.x + r * a.cos(), c.y + r * a.sin())
+            let a = (from_deg + (to_deg - from_deg) * f64::from(i) / f64::from(steps))
+                * (core::f64::consts::PI / 180.0);
+            Point::new(c.x + r * libm::cos(a), c.y + r * libm::sin(a))
         })
         .collect()
 }
@@ -1145,6 +1146,7 @@ fn old_0110_spiro_document_opens_and_draws_through_its_controls() {
 
 /// The same container as the `0110` build wrote it: `format_version` 42 in the manifest and the
 /// JSON mirror (formats 43 and 44 changed nothing about paths).
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn as_format_42(bytes: &[u8]) -> Vec<u8> {
     use std::io::{Cursor, Read, Write};
     let mut zin = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();

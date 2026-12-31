@@ -242,10 +242,13 @@ fn clones_follow_a_changed_dimension_by_their_scale_along_their_turned_axis() {
     assert!(s.place_sketch_clone_on(&second));
     let turned = s.selection.ids()[0];
     let pivot = centre_of(&s, turned);
-    let map = Affine::rotation_about(pivot, Angle::from_radians(12.0_f64.to_radians()))
-        .compose(Affine::translation(Vec2::new(pivot.x, pivot.y)))
-        .compose(Affine::scale(0.5, 0.5))
-        .compose(Affine::translation(Vec2::new(-pivot.x, -pivot.y)));
+    let map = Affine::rotation_about(
+        pivot,
+        Angle::from_radians(12.0_f64 * (core::f64::consts::PI / 180.0)),
+    )
+    .compose(Affine::translation(Vec2::new(pivot.x, pivot.y)))
+    .compose(Affine::scale(0.5, 0.5))
+    .compose(Affine::translation(Vec2::new(-pivot.x, -pivot.y)));
     let Some(ObjectSnapshot::Clone(clone)) = s.document.object(turned) else {
         panic!("not a clone");
     };
@@ -273,7 +276,7 @@ fn clones_follow_a_changed_dimension_by_their_scale_along_their_turned_axis() {
     let (a1, b1) = (span(&s, plain), span(&s, turned));
     assert!((a1.length() - a0.length() - 20.0).abs() <= 0.01);
     assert!((b1.length() - b0.length() - 10.0).abs() <= 0.01);
-    let angle = b1.y.atan2(b1.x).abs().to_degrees();
+    let angle = libm::atan2(b1.y, b1.x).abs() * (180.0 / core::f64::consts::PI);
     assert!(
         (angle - 12.0).abs() <= 0.01 || (angle - 168.0).abs() <= 0.01,
         "{angle}"

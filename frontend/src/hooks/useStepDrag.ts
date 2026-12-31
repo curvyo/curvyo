@@ -69,6 +69,7 @@ export function useStepDrag(
         const p = press.current;
         if (!p) return;
         if (!p.active) {
+          // oxlint-disable-next-line no-restricted-properties -- a pointer distance against a pixel threshold, nothing is stored
           if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_SLOP_PX) return;
           p.active = true;
         }

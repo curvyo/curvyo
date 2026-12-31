@@ -444,6 +444,12 @@ mod tests {
     fn cn52_the_cell_is_a_hundredth_of_the_tool_capped_at_2_pow_24() {
         assert!((cell_for(6.0, 100.0, 100.0) - 0.06).abs() < 1e-12);
         let big = cell_for(6.0, 2_000.0, 2_000.0);
-        assert!((2_000.0 / big).ceil().powi(2) <= MAX_CELLS, "{big}");
+        assert!(
+            {
+                let v = (2_000.0 / big).ceil();
+                v * v
+            } <= MAX_CELLS,
+            "{big}"
+        );
     }
 }

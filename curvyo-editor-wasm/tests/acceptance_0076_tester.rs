@@ -613,6 +613,7 @@ fn manifest_version(bytes: &[u8]) -> u64 {
 }
 
 /// Rewrites the container with `format_version` set to `version`.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn with_version(bytes: &[u8], version: u64) -> Vec<u8> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));

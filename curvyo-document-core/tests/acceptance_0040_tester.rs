@@ -59,6 +59,7 @@ fn ops(d: &Document) -> i64 {
     loro_of(d).oplog_vv().values().map(|c| i64::from(*c)).sum()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn zip_from_loro(loro_bytes: &[u8], format_version: u32) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": format_version,

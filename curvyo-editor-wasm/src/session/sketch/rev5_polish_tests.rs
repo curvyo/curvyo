@@ -72,7 +72,7 @@ fn the_dimension_edit_shows_three_decimals_and_an_untyped_enter_keeps_the_value(
     assert_eq!(entry["kind"], "edit", "{entry}");
     assert_eq!(entry["fields"][0]["value"], "15.811", "{entry}");
     let id: ConstraintId = entry["constraint"].as_str().unwrap().into();
-    let full = f64::hypot(15.0, 5.0);
+    let full = libm::hypot(15.0, 5.0);
     assert!((literal(&s, &id) - full).abs() < 1e-9);
     // Enter on the shown text keeps the measured value; nothing is rounded into the sketch.
     s.sketch_dimension_text(&id, "15.811", false).unwrap();
@@ -110,7 +110,7 @@ fn a_placed_dimension_shows_three_decimals_and_an_untyped_enter_keeps_the_value(
     let entry = s.sketch_view()["canvas"]["entry"].clone();
     assert_eq!(entry["kind"], "dimension", "{entry}");
     let action = entry["action"].as_str().unwrap().to_owned();
-    let radius = f64::hypot(10.0, 3.0);
+    let radius = libm::hypot(10.0, 3.0);
     let expected = if action == "diameter" {
         2.0 * radius
     } else {

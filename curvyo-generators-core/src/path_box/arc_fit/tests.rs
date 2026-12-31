@@ -118,8 +118,8 @@ fn a_forced_direction_half_a_degree_off_makes_the_join_exact_and_still_fits() {
     let (from, cubic) = lobe();
     let own = Bez::of(from, &cubic).tangent(true);
     let (sin, cos) = (
-        libm::sin(0.4_f64.to_radians()),
-        libm::cos(0.4_f64.to_radians()),
+        libm::sin(0.4_f64 * (core::f64::consts::PI / 180.0)),
+        libm::cos(0.4_f64 * (core::f64::consts::PI / 180.0)),
     );
     let want = (own.0 * cos - own.1 * sin, own.0 * sin + own.1 * cos);
     let shapes = arcs(from, &cubic, (None, Some(want)));

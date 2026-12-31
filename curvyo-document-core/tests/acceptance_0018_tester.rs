@@ -155,6 +155,7 @@ fn meta_get(meta: &LoroValue, key: &str) -> Option<LoroValue> {
     }
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container_from_loro(format_version: u32, loro_bytes: &[u8]) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": format_version,

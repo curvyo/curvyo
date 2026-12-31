@@ -56,7 +56,8 @@ pub(crate) fn internal_joint(s: &Sketch, a: &EntityId, b: &EntityId) -> Option<b
     let cb = s.point(cb).ok()?;
     let v1 = (p.x.0 - ca.x.0, p.y.0 - ca.y.0);
     let v2 = (p.x.0 - cb.x.0, p.y.0 - cb.y.0);
-    if v1.0.hypot(v1.1) <= DEGENERATE_LENGTH || v2.0.hypot(v2.1) <= DEGENERATE_LENGTH {
+    if libm::hypot(v1.0, v1.1) <= DEGENERATE_LENGTH || libm::hypot(v2.0, v2.1) <= DEGENERATE_LENGTH
+    {
         return None;
     }
     Some(v1.0 * v2.0 + v1.1 * v2.1 > 0.0)
@@ -135,7 +136,7 @@ pub(crate) fn on_span(s: &Sketch, id: &EntityId, p: Position) -> Result<(), Sket
     }) = s.entities.get(id)
     {
         let c = s.point(center)?;
-        let theta = (p.y.0 - c.y.0).atan2(p.x.0 - c.x.0);
+        let theta = libm::atan2(p.y.0 - c.y.0, p.x.0 - c.x.0);
         let offset = (theta - start_angle.0).rem_euclid(std::f64::consts::TAU);
         let sweep = crate::measure::sweep(start_angle.0, end_angle.0);
         if offset > sweep + 1e-8 && std::f64::consts::TAU - offset > 1e-8 {

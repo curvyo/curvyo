@@ -90,7 +90,7 @@ fn fit(pairs: &[(Point, Point)]) -> Option<Affine> {
             .max((q.x - qx).abs())
             .max((q.y - qy).abs());
     }
-    let (sin, cos) = (0.5 * (2.0 * a12).atan2(a11 - a22)).sin_cos();
+    let (sin, cos) = libm::sincos(0.5 * libm::atan2(2.0 * a12, a11 - a22));
     // Sums in the frame (u along the main axis, v across it): s = Σ (u, v)·(u, v)ᵀ, and the
     // products of the results with u and v.
     let (mut suu, mut suv, mut svv) = (0.0, 0.0, 0.0);

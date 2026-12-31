@@ -5,6 +5,7 @@
 //! two clocks, the sample time of that tip and the frame time the host last reported, and "held"
 //! is either clock's elapsed time reaching the Hold time. The two clocks are never compared with
 //! each other, so a pen that sends nothing while still is held by the frame clock alone.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::time::Duration;
 
@@ -85,7 +86,7 @@ impl HoldWatch {
     pub fn tip(&mut self, point: Point, time_ms: f64) -> HoldStep {
         let away = self
             .anchor
-            .map_or(f64::INFINITY, |a| (point.x - a.x).hypot(point.y - a.y));
+            .map_or(f64::INFINITY, |a| libm::hypot(point.x - a.x, point.y - a.y));
         self.last_sample = time_ms;
         if self.phase == Phase::Showing {
             if away > HOLD_CANCEL_RADII * self.radius_mm {
@@ -173,7 +174,7 @@ impl HoldWatch {
         let Some(anchor) = self.anchor else {
             return tips.to_vec();
         };
-        let within = |p: &Point| (p.x - anchor.x).hypot(p.y - anchor.y) <= self.radius_mm;
+        let within = |p: &Point| libm::hypot(p.x - anchor.x, p.y - anchor.y) <= self.radius_mm;
         let resting = tips.iter().rev().take_while(|p| within(p)).count();
         let keep = tips.len() - resting.saturating_sub(1);
         tips[..keep].to_vec()
@@ -303,7 +304,7 @@ mod tests {
         // The pen rests at (40, 0) and jitters within r = 1 mm.
         for k in 0..60 {
             let a = f64::from(k) * 2.4;
-            let jitter = Point::new(40.0 + 0.9 * a.cos(), 0.9 * a.sin());
+            let jitter = Point::new(40.0 + 0.9 * libm::cos(a), 0.9 * libm::sin(a));
             w.tip(jitter, f64::from(k) * 5.0);
             tips.push(jitter);
         }

@@ -74,7 +74,7 @@ impl RampAngle {
     /// The tangent of the angle.
     #[must_use]
     pub fn tan(self) -> f64 {
-        libm::tan(self.0.to_radians())
+        libm::tan(self.0 * (core::f64::consts::PI / 180.0))
     }
 }
 

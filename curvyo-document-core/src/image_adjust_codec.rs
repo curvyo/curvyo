@@ -18,6 +18,7 @@
 //! Reads never repair and never refuse the file: a register that does not read reads as its
 //! default and is counted, an entry that is not of the step shape is kept as stored.
 
+use crate::plain_map::plain_map;
 use std::collections::BTreeMap;
 
 use loro::{LoroMap, LoroValue, ValueOrContainer};
@@ -156,7 +157,7 @@ fn result_value(result: &StepResult) -> LoroValue {
     .into_iter()
     .map(|(k, v)| (k.to_owned(), v))
     .collect();
-    LoroValue::from(map)
+    plain_map(map)
 }
 
 /// The plain form of an unreadable entry; `null` for a value that has none (bytes, a NaN).
@@ -195,7 +196,7 @@ fn dither_value(dither: &StoredDither) -> LoroValue {
             LoroValue::from(dither.mode.as_str()),
         )])
         .collect();
-    LoroValue::from(map)
+    plain_map(map)
 }
 
 /// One stored entry: a step, a step with its stored result, or (not of the step shape, or a
@@ -268,14 +269,14 @@ fn entry_value(entry: &AdjustEntry) -> LoroValue {
             let mut map: std::collections::HashMap<String, LoroValue> = [
                 (ENTRY_KIND.to_owned(), LoroValue::from(step.kind.as_str())),
                 (ENTRY_ENABLED.to_owned(), LoroValue::Bool(step.enabled)),
-                (ENTRY_FIELDS.to_owned(), LoroValue::from(fields)),
+                (ENTRY_FIELDS.to_owned(), plain_map(fields)),
             ]
             .into_iter()
             .collect();
             if let Some(result) = entry.result() {
                 map.insert(ENTRY_RESULT.to_owned(), result_value(result));
             }
-            LoroValue::from(map)
+            plain_map(map)
         }
         AdjustEntry::Unreadable(value) => loro_of(value),
     }

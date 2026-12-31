@@ -30,7 +30,7 @@ pub(crate) fn wave(
     (top, bottom): (Option<f64>, Option<f64>),
 ) -> Wave {
     let radius = RADIUS * period;
-    let half = (period / 2.0 / radius).asin();
+    let half = libm::asin(period / 2.0 / radius);
     let lean = radius * libm::cos(half);
     let (mut left, mut right) = (Vec::new(), Vec::new());
     for index in 0..half_waves {
@@ -150,7 +150,7 @@ mod tests {
         };
         let bulge = centre.x + radius;
         assert!((bulge - period / 8.0).abs() < 1e-3, "{bulge}");
-        let steepest = ((period / 2.0) / radius).asin().to_degrees();
+        let steepest = libm::asin((period / 2.0) / radius) * (180.0 / core::f64::consts::PI);
         assert!((steepest - 28.07).abs() < 0.01, "{steepest}");
         // A half wave ends one period further down at the column line.
         let end = wave.left[0].end();

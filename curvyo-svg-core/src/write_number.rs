@@ -126,7 +126,12 @@ mod tests {
         assert_eq!(e(1e-7), "0.0000001");
         assert_eq!(e(1e21), "1000000000000000000000");
         assert_eq!(e(std::f64::consts::FRAC_PI_2), "1.5707963267948966");
-        for v in [0.1, 1.0 / 3.0, 6.943, -45.0_f64.to_radians()] {
+        for v in [
+            0.1,
+            1.0 / 3.0,
+            6.943,
+            -(45.0_f64 * (core::f64::consts::PI / 180.0)),
+        ] {
             assert_eq!(e(v).parse::<f64>().unwrap_or(f64::NAN), v);
         }
     }

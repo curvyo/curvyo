@@ -31,7 +31,7 @@ fn inside_rect(p: Point) -> bool {
 fn a_straight_guide_at_30_degrees_gives_parallel_rows_anchored_on_it() {
     let area = vec![rect(10.0, 20.0, 50.0, 30.0)];
     // 30 degrees as Tatami's Angle counts it: up and to the right on the page (Y down).
-    let (sin, cos) = 30_f64.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(30_f64 * (std::f64::consts::PI / 180.0));
     let guide = vec![
         Point::new(20.0, 40.0),
         Point::new(20.0 + 20.0 * cos, 40.0 - 20.0 * sin),
@@ -70,7 +70,7 @@ fn copy_rows_of_an_arc_are_the_arc_shifted_along_its_normal() {
     let arc: Vec<Point> = (0..=60)
         .map(|k| {
             let a = -std::f64::consts::FRAC_PI_2 - sweep / 2.0 + sweep * f64::from(k) / 60.0;
-            Point::new(centre.x + r * a.cos(), centre.y + r * a.sin())
+            Point::new(centre.x + r * libm::cos(a), centre.y + r * libm::sin(a))
         })
         .collect();
     let rows = guided_copy_rows(&area, &arc, Mm::new(0.25).unwrap());

@@ -89,8 +89,11 @@ fn fastest_frames(
 }
 
 fn on_circle(i: usize) -> Point {
-    let t = (i as f64).to_radians() * 6.0;
-    Point::new(CENTRE.x + 60.0 * t.cos(), CENTRE.y + 60.0 * t.sin())
+    let t = ((i as f64) * (core::f64::consts::PI / 180.0)) * 6.0;
+    Point::new(
+        CENTRE.x + 60.0 * libm::cos(t),
+        CENTRE.y + 60.0 * libm::sin(t),
+    )
 }
 
 #[test]

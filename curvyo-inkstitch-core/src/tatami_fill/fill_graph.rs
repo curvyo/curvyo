@@ -95,7 +95,7 @@ impl Shape {
         for (i, (line, b)) in self.outlines.iter().zip(&self.bounds).enumerate() {
             let dx = (b.0.x - p.x).max(p.x - b.1.x).max(0.0);
             let dy = (b.0.y - p.y).max(p.y - b.1.y).max(0.0);
-            if dx.hypot(dy) >= best.0 {
+            if libm::hypot(dx, dy) >= best.0 {
                 continue;
             }
             let d = line.nearest(p).1.distance(p);

@@ -49,7 +49,7 @@ fn chamfer(width: f64, angle: f64, tip: f64) -> JobOperation {
 /// not matter.
 fn check_sloped_face(width: f64, angle: f64, tip: f64) {
     let op = chamfer(width, angle, tip);
-    let depth = width / (angle.to_radians() / 2.0).tan();
+    let depth = width / libm::tan((angle * (core::f64::consts::PI / 180.0)) / 2.0);
     let job = build_job_flat(
         std::slice::from_ref(&op),
         Length::from_mm(H),

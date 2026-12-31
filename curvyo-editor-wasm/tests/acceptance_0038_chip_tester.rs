@@ -318,7 +318,7 @@ fn ac52_more_than_2000_nodes_show_the_grown_box_without_a_computed_preview() {
             let a = f64::from(i) / 2100.0 * std::f64::consts::TAU;
             NewAnchor::corner(
                 AnchorId::new(1, u64::from(i) + 1),
-                pt(100.0 + 80.0 * a.cos(), 100.0 + 80.0 * a.sin()),
+                pt(100.0 + 80.0 * libm::cos(a), 100.0 + 80.0 * libm::sin(a)),
             )
         })
         .collect();

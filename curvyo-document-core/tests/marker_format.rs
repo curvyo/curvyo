@@ -342,6 +342,7 @@ fn a_join_keeps_the_survivors_markers_and_closing_keeps_them_too() {
 
 // ---- open-file validation and older files (29) --------------------------------
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container_from_loro(loro_bytes: &[u8]) -> Vec<u8> {
     use std::io::Write;
     let manifest = serde_json::json!({

@@ -30,8 +30,8 @@ fn open_corner_curve_reaches_each_control_and_remains_finite() {
     let result = evaluate_spiro(&controls, false, Tolerance::from_mm(0.001)).unwrap();
     for target in controls {
         assert!(result.iter().any(|span| {
-            (span.start.x - target.point.x).hypot(span.start.y - target.point.y) < 0.001
-                || (span.end.x - target.point.x).hypot(span.end.y - target.point.y) < 0.001
+            libm::hypot(span.start.x - target.point.x, span.start.y - target.point.y) < 0.001
+                || libm::hypot(span.end.x - target.point.x, span.end.y - target.point.y) < 0.001
         }));
     }
 }
@@ -70,15 +70,15 @@ fn sampled_distance(spans: &[curvyo_geometry_core::SpiroCubic], target: Point) -
             (0..=500).map(move |i| {
                 let t = f64::from(i) / 500.0;
                 let u = 1.0 - t;
-                let x = u.powi(3) * span.start.x
+                let x = (u * u * u) * span.start.x
                     + 3.0 * u * u * t * span.control1.x
                     + 3.0 * u * t * t * span.control2.x
-                    + t.powi(3) * span.end.x;
-                let y = u.powi(3) * span.start.y
+                    + (t * t * t) * span.end.x;
+                let y = (u * u * u) * span.start.y
                     + 3.0 * u * u * t * span.control1.y
                     + 3.0 * u * t * t * span.control2.y
-                    + t.powi(3) * span.end.y;
-                (x - target.x).hypot(y - target.y)
+                    + (t * t * t) * span.end.y;
+                libm::hypot(x - target.x, y - target.y)
             })
         })
         .fold(f64::INFINITY, f64::min)
@@ -104,7 +104,7 @@ fn closed_quarter_circle_and_scaled_copy_match() {
             (a.control2, b.control2),
             (a.end, b.end),
         ] {
-            assert!((10.0 * x.x + 7.0 - y.x).hypot(10.0 * x.y - 3.0 - y.y) < 1e-6);
+            assert!(libm::hypot(10.0 * x.x + 7.0 - y.x, 10.0 * x.y - 3.0 - y.y) < 1e-6);
         }
     }
     assert!(sampled_distance(&base, Point::new(2_f64.sqrt() / 2.0, 2_f64.sqrt() / 2.0)) < 0.002);
@@ -124,7 +124,10 @@ fn closed_corner_and_adjacent_corners_keep_every_control() {
         let spans = evaluate_spiro(&controls, true, Tolerance::from_mm(0.001)).unwrap();
         for control in controls {
             assert!(spans.iter().any(|span| {
-                (span.start.x - control.point.x).hypot(span.start.y - control.point.y) < 0.001
+                libm::hypot(
+                    span.start.x - control.point.x,
+                    span.start.y - control.point.y,
+                ) < 0.001
             }));
         }
     }

@@ -303,6 +303,8 @@ mod fragment_group;
 mod fragment_import;
 #[path = "fragment_import_more.rs"]
 mod fragment_import_more;
+#[path = "fresh_save_stable.rs"]
+mod fresh_save_stable;
 #[path = "generated_convert_reopen.rs"]
 mod generated_convert_reopen;
 #[path = "generated_format.rs"]
@@ -576,3 +578,9 @@ mod acceptance_0022_r_tester;
 mod acceptance_bkdk_s2b_tester;
 #[path = "acceptance_x0k2_slice7_tester.rs"]
 mod acceptance_x0k2_slice7_tester;
+#[path = "old_file_whole.rs"]
+mod old_file_whole;
+#[path = "zip_container_golden.rs"]
+mod zip_container_golden;
+#[path = "zip_host_byte.rs"]
+mod zip_host_byte;

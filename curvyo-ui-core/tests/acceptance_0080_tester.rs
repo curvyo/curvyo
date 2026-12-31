@@ -202,7 +202,7 @@ fn assert_same(a: &[Point], b: &[Point], what: &str) {
     let worst = a
         .iter()
         .zip(b)
-        .map(|(p, q)| (p.x - q.x).hypot(p.y - q.y))
+        .map(|(p, q)| libm::hypot(p.x - q.x, p.y - q.y))
         .fold(0.0, f64::max);
     assert!(worst < TOL, "{what}: worst {worst} mm");
 }
@@ -686,7 +686,7 @@ fn c20_rotation_on_an_ellipse_carrier_moves_the_reference_point() {
     let want = m.at(position_at_degrees(&m, &e, 70.0)).point;
     let got = m.at(s).point;
     assert!(
-        (got.x - want.x).hypot(got.y - want.y) < TOL,
+        libm::hypot(got.x - want.x, got.y - want.y) < TOL,
         "parametric 70 degrees: {got:?} vs {want:?}"
     );
 }
@@ -783,9 +783,12 @@ fn c24_text_follows_a_carrier_edit_in_preview_and_commit() {
     let theta = s.as_mm() / 60.0;
     let curve = committed.on_path.as_ref().unwrap().curve.clone().unwrap();
     let sample = measure_of(&curve).at(s);
-    let want = pt(100.0 + 60.0 * theta.cos(), 100.0 + 60.0 * theta.sin());
+    let want = pt(
+        100.0 + 60.0 * libm::cos(theta),
+        100.0 + 60.0 * libm::sin(theta),
+    );
     assert!(
-        (sample.point.x - want.x).hypot(sample.point.y - want.y) < 0.05,
+        libm::hypot(sample.point.x - want.x, sample.point.y - want.y) < 0.05,
         "{:?} vs {want:?}",
         sample.point
     );
@@ -829,7 +832,9 @@ fn c26_overflow_draws_every_letter() {
     let o = lay(&t, &face);
     assert_eq!(o.glyph_outlines.len(), 10);
     assert!(
-        points(&o).iter().all(|p| p.x.hypot(p.y) < 5.0 + 10.0 + 1.0),
+        points(&o)
+            .iter()
+            .all(|p| libm::hypot(p.x, p.y) < 5.0 + 10.0 + 1.0),
         "round and round, near the circle"
     );
 }
@@ -889,7 +894,7 @@ fn c47_kerns_along_tangent_and_normal() {
         pt(sx / n, sy / n)
     };
     let c = centroid(&base[2]);
-    let r = ((c.x - 100.0).powi(2) + (c.y - 100.0).powi(2)).sqrt();
+    let r = ((c.x - 100.0) * (c.x - 100.0) + (c.y - 100.0) * (c.y - 100.0)).sqrt();
     let (ux, uy) = ((c.x - 100.0) / r, (c.y - 100.0) / r);
     let outward: Vec<Point> = base[2]
         .iter()
@@ -921,7 +926,7 @@ fn c47_kerns_along_tangent_and_normal() {
     let angle = |ps: &[Point]| {
         let n = ps.len() as f64;
         let (sx, sy) = ps.iter().fold((0.0, 0.0), |a, p| (a.0 + p.x, a.1 + p.y));
-        (sy / n - 100.0).atan2(sx / n - 100.0)
+        libm::atan2(sy / n - 100.0, sx / n - 100.0)
     };
     // The same glyph turned about the same circle: its centroid's angle is its middle's angle.
     // Position is the text's middle (customer 2026-10-24): the kern widens the text by 3 mm about

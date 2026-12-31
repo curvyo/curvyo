@@ -74,8 +74,11 @@ fn build_v1() -> Vec<u8> {
     let board = d.object(node).unwrap();
     let (lo, hi) = curvyo_ui_core::object_bounds(&board);
     let centre = Point::new(f64::midpoint(lo.x, hi.x), f64::midpoint(lo.y, hi.y));
-    d.rotate_object(&board.rotated(centre, Angle::from_radians(30_f64.to_radians())))
-        .unwrap();
+    d.rotate_object(&board.rotated(
+        centre,
+        Angle::from_radians(30_f64 * (core::f64::consts::PI / 180.0)),
+    ))
+    .unwrap();
     pack(&d, "0.1.0").unwrap()
 }
 

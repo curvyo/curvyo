@@ -96,7 +96,7 @@ fn click(s: &mut Session, p: Point) {
 fn zoom_to_pct(s: &mut Session, percent: i64) {
     let current = s.zoom_percent() as f64;
     let factor = percent as f64 / current;
-    s.wheel(0.0, -400.0 * factor.log2(), 0.0, 0.0, false, true);
+    s.wheel(0.0, -400.0 * libm::log2(factor), 0.0, 0.0, false, true);
     assert!((s.zoom_percent() - percent).abs() <= 1, "zoom {percent} %");
 }
 

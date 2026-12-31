@@ -100,7 +100,7 @@ fn changes(session: &Session) -> usize {
 }
 
 fn rotation_deg(session: &Session) -> f64 {
-    object(session).rotation().as_radians().to_degrees()
+    object(session).rotation().as_radians() * (180.0 / core::f64::consts::PI)
 }
 
 /// Where the rect's handles are, in millimetres (box (10, 20)-(110, 80)).
@@ -287,7 +287,7 @@ fn the_skew_handle_cursor_turns_with_a_rotated_path() {
             .unwrap()
             .rotation()
             .as_radians()
-            .to_degrees()
+            * (180.0 / core::f64::consts::PI)
             - 30.0)
             .abs()
             < 1e-9
@@ -565,7 +565,10 @@ fn a_skew_under_ctrl_reads_a_snapped_angle() {
     session.pointer_hover(start, false, false);
     session.pointer_down(start, false);
     // Lever = box height 60 mm: 22.5 degrees is a 24.85 mm displacement.
-    let to = pt(start.x + 60.0 * 20.0_f64.to_radians().tan(), start.y);
+    let to = pt(
+        start.x + 60.0 * libm::tan(20.0_f64 * (core::f64::consts::PI / 180.0)),
+        start.y,
+    );
     session.pointer_hover(to, false, true);
     assert_eq!(session.live_readout().unwrap().text, "Skew x +22.5°");
     session.escape();
@@ -580,10 +583,10 @@ fn a_rotate_readout_shows_one_decimal_on_a_snap_stop() {
     session.pointer_down(handle, false);
     let center = pt(60.0, 50.0);
     let v = center.vector_to(handle);
-    let angle = v.y.atan2(v.x) + 24.0_f64.to_radians();
+    let angle = libm::atan2(v.y, v.x) + 24.0_f64 * (core::f64::consts::PI / 180.0);
     let to = pt(
-        center.x + v.length() * angle.cos(),
-        center.y + v.length() * angle.sin(),
+        center.x + v.length() * libm::cos(angle),
+        center.y + v.length() * libm::sin(angle),
     );
     session.pointer_hover(to, false, true);
     assert_eq!(session.live_readout().unwrap().text, "22.5°");

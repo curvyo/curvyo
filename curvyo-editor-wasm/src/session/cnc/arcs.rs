@@ -14,7 +14,7 @@ pub(super) fn chords(from: WorkPoint, m: &Move, tolerance: f64) -> Vec<WorkPoint
         return vec![m.to];
     };
     let offset = [arc.centre.x() - from.x(), arc.centre.y() - from.y()];
-    let radius = offset[0].hypot(offset[1]);
+    let radius = libm::hypot(offset[0], offset[1]);
     let start = [from.x(), from.y(), from.z()];
     let target = [m.to.x(), m.to.y(), m.to.z()];
     arc_segments(start, target, offset, radius, arc.clockwise, tolerance)
@@ -75,7 +75,7 @@ mod tests {
         assert!(
             points
                 .iter()
-                .all(|p| (p.x().hypot(p.y()) - 10.0).abs() < 1e-4 && p.y() >= -1e-9)
+                .all(|p| (libm::hypot(p.x(), p.y()) - 10.0).abs() < 1e-4 && p.y() >= -1e-9)
         );
         let half = point_along(from, &m, 0.5);
         assert!(

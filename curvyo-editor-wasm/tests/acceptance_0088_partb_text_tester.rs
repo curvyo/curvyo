@@ -116,7 +116,7 @@ fn text_and_circle() -> Vec<u8> {
     for y in 0..img.height() {
         for x in 0..img.width() {
             let (dx, dy) = (f64::from(x) + 0.5 - 930.0, f64::from(y) + 0.5 - 250.0);
-            if dx.hypot(dy) <= 100.0 {
+            if libm::hypot(dx, dy) <= 100.0 {
                 img.put_pixel(x, y, image::Rgb([0, 0, 0]));
             }
         }

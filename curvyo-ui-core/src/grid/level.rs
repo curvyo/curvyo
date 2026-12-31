@@ -4,6 +4,7 @@
 //! emitted once, at its coarsest level `L`, with opacity `ramp(sp(L))` and emphasis
 //! `ramp(sp(L + 1))` (`adrs.md` decision 4). Levels nest, so a coarser line keeps its document
 //! coordinate at every zoom (criterion 5).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{GridMode, PageGrid};
 
@@ -19,15 +20,16 @@ const MAX_DEPTH: u32 = 64;
 /// The finest level `j` whose screen spacing is at least `threshold`.
 pub(super) fn finest_level(grid: &PageGrid, scale: f64, threshold: ScreenPx) -> Option<i32> {
     let base_px = grid.spacing.as_mm() * scale;
-    let level =
-        ((base_px / threshold.px()).ln() / f64::from(grid.subdivision).ln() + LEVEL_EPS).floor();
+    let level = (libm::log(base_px / threshold.px()) / libm::log(f64::from(grid.subdivision))
+        + LEVEL_EPS)
+        .floor();
     #[allow(clippy::cast_possible_truncation)] // Range-checked just below.
     (level.is_finite() && level.abs() < 1000.0).then_some(level as i32)
 }
 
 /// The spacing of level `j` in millimetres.
 fn spacing_mm(grid: &PageGrid, level: i32) -> f64 {
-    grid.spacing.as_mm() * f64::from(grid.subdivision).powi(-level)
+    grid.spacing.as_mm() * libm::pow(f64::from(grid.subdivision), f64::from(-level))
 }
 
 /// How many times `subdivision` divides `index`, at most `cap`; zero counts as `cap`.

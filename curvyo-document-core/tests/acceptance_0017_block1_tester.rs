@@ -140,6 +140,7 @@ fn manifest_version(container: &[u8]) -> u64 {
     manifest["format_version"].as_u64().unwrap()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container_from_loro(format_version: u32, loro_bytes: &[u8]) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": format_version,

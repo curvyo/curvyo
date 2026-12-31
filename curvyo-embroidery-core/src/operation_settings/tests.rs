@@ -303,7 +303,7 @@ fn the_underlay_angle_counts_from_the_fill_s() {
     )
     .unwrap();
     let u = s.fill_underlay(30).unwrap();
-    assert!((u.angle.radians() - 120.0_f64.to_radians()).abs() < 1e-12);
+    assert!((u.angle.radians() - 120.0_f64 * (std::f64::consts::PI / 180.0)).abs() < 1e-12);
     assert_eq!(u.row_spacing.get(), 0.75);
     assert!(EmbroiderySettings::default().fill_underlay(0).is_none());
 }

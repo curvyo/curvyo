@@ -29,7 +29,7 @@ fn circle(x: f64, y: f64, r: f64) -> ItemOutline {
     let points: Vec<(f64, f64)> = (0..24)
         .map(|k| {
             let a = f64::from(k) * std::f64::consts::TAU / 24.0;
-            (x + r * a.cos(), y + r * a.sin())
+            (x + r * libm::cos(a), y + r * libm::sin(a))
         })
         .collect();
     line(&points, true)
@@ -73,7 +73,7 @@ fn needles(plan: &StitchPlan) -> Vec<(f64, f64)> {
 }
 
 fn near(a: (f64, f64), b: (f64, f64), within: f64) -> bool {
-    (a.0 - b.0).hypot(a.1 - b.1) <= within
+    libm::hypot(a.0 - b.0, a.1 - b.1) <= within
 }
 
 fn count(plan: &StitchPlan, kind: StitchKind) -> usize {
@@ -170,7 +170,7 @@ fn criterion_110_a_square_with_a_hole_is_one_block_with_travel_inside_the_area()
     let hole: Vec<(f64, f64)> = (0..64)
         .map(|k| {
             let a = f64::from(k) * std::f64::consts::TAU / 64.0;
-            (95.0 + 10.0 * a.cos(), 145.0 + 10.0 * a.sin())
+            (95.0 + 10.0 * libm::cos(a), 145.0 + 10.0 * libm::sin(a))
         })
         .collect();
     let mut area = item(square, 0);
@@ -191,14 +191,14 @@ fn criterion_110_a_square_with_a_hole_is_one_block_with_travel_inside_the_area()
         .filter(|s| s.kind != StitchKind::Normal && s.kind != StitchKind::End)
         .collect();
     assert!(inside.is_empty(), "{inside:?}");
-    let inradius = 10.0 * (std::f64::consts::PI / 64.0).cos();
+    let inradius = 10.0 * libm::cos(std::f64::consts::PI / 64.0);
     for p in needles(&plan) {
         assert!(
             p.0 > 70.0 - 0.1 && p.0 < 120.0 + 0.1 && p.1 > 120.0 - 0.1 && p.1 < 170.0 + 0.1,
             "{p:?}"
         );
         assert!(
-            (p.0 - 95.0).hypot(p.1 - 145.0) > inradius - 0.1,
+            libm::hypot(p.0 - 95.0, p.1 - 145.0) > inradius - 0.1,
             "in the hole: {p:?}"
         );
     }

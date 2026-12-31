@@ -131,7 +131,7 @@ fn the_kerf_moves_every_outline_point_by_at_most_half_the_kerf_diagonal() {
         let kerfed = plate.outline(0.2);
         assert_eq!(nominal.segments.len(), kerfed.segments.len());
         for (a, b) in nominal.segments.iter().zip(&kerfed.segments) {
-            let d = (a.to.x - b.to.x).hypot(a.to.y - b.to.y);
+            let d = libm::hypot(a.to.x - b.to.x, a.to.y - b.to.y);
             assert!((d - 0.1 * 2.0_f64.sqrt()).abs() < 1e-9, "{d}");
         }
     }

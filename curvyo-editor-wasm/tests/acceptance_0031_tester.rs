@@ -95,7 +95,7 @@ fn px_to_mm(s: &Session, px: f64) -> f64 {
 }
 
 fn zoom_to(s: &mut Session, factor: f64) {
-    s.wheel(0.0, -400.0 * factor.log2(), 0.0, 0.0, false, true);
+    s.wheel(0.0, -400.0 * libm::log2(factor), 0.0, 0.0, false, true);
 }
 
 fn hover(s: &mut Session, p: Point, shift: bool) {

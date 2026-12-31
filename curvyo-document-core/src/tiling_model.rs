@@ -436,7 +436,7 @@ pub enum TilingError {
 #[must_use]
 #[allow(clippy::many_single_char_names)] // the HSL formula's own names
 pub fn hue_shifted(color: Color, shift: Angle) -> Color {
-    let degrees = shift.as_radians().to_degrees();
+    let degrees = shift.as_radians() * (180.0 / core::f64::consts::PI);
     if degrees == 0.0 {
         return color;
     }
@@ -485,7 +485,10 @@ mod tests {
     fn a_hue_shift_of_120_degrees_turns_red_into_green_and_grey_stays() {
         let red = Color { r: 255, g: 0, b: 0 };
         assert_eq!(
-            hue_shifted(red, Angle::from_radians(120f64.to_radians())),
+            hue_shifted(
+                red,
+                Angle::from_radians(120f64 * (core::f64::consts::PI / 180.0))
+            ),
             Color { r: 0, g: 255, b: 0 }
         );
         let grey = Color {

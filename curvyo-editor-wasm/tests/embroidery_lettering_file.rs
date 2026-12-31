@@ -341,6 +341,7 @@ fn c191_a_character_the_font_lacks_is_named_once() {
 
 /// The golden as a build that does not know `embroidery.lettering` reads it: the manifest's entry
 /// one version above this build's.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn as_older_build_sees_it(bytes: &[u8]) -> Vec<u8> {
     use std::io::{Read, Write};
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();

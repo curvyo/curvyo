@@ -167,7 +167,7 @@ fn glyphs(
     stretch: &dyn Fn(usize) -> (f64, f64),
 ) -> Vec<Vec<BezPath>> {
     let laid = layout(face, text, Mm(setup.size), &LayoutOptions::default()).unwrap();
-    let (sin, cos) = setup.degrees.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(setup.degrees * (std::f64::consts::PI / 180.0));
     let mirror = if setup.mirror { -1.0 } else { 1.0 };
     let placement = Affine::new([cos, sin, -sin, cos, 30.0, 200.0])
         * Affine::new([mirror, 0.0, 0.0, 1.0, 0.0, 0.0]);
@@ -189,8 +189,8 @@ fn glyphs(
         let path = placement * path;
         let path = map_points(&path, &|p| {
             Point::new(
-                p.x + amount * (p.y * 1.9 + p.x * 0.7).sin(),
-                p.y + amount * (p.x * 1.1 - p.y * 0.5).cos(),
+                p.x + amount * libm::sin(p.y * 1.9 + p.x * 0.7),
+                p.y + amount * libm::cos(p.x * 1.1 - p.y * 0.5),
             )
         });
         out.push(subpaths(&path));

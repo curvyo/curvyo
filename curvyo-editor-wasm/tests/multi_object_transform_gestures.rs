@@ -337,12 +337,12 @@ fn a_corner_rotate_drag_turns_the_selection_about_the_box_centre() {
     // the vector from the centre turns by the swept angle.
     let centre = pt(140.0, 50.0);
     let from = (handle.x - centre.x, handle.y - centre.y);
-    let angle = from.1.atan2(from.0);
+    let angle = libm::atan2(from.1, from.0);
     let target_angle = std::f64::consts::FRAC_PI_2;
-    let length = from.0.hypot(from.1);
+    let length = libm::hypot(from.0, from.1);
     let to = pt(
-        centre.x + length * target_angle.cos(),
-        centre.y + length * target_angle.sin(),
+        centre.x + length * libm::cos(target_angle),
+        centre.y + length * libm::sin(target_angle),
     );
     drag(&mut session, handle, to);
     let swept = target_angle - angle;
@@ -364,7 +364,7 @@ fn a_corner_rotate_drag_turns_the_selection_about_the_box_centre() {
         (cx, cy)
     };
     let (c0, c1) = (centre_of(&after[0]), centre_of(&after[1]));
-    assert!(near((c1.0 - c0.0).hypot(c1.1 - c0.1), 140.0));
+    assert!(near(libm::hypot(c1.0 - c0.0, c1.1 - c0.1), 140.0));
     // Their midpoint stays at the group centre.
     assert!(near(f64::midpoint(c0.0, c1.0), 140.0) && near(f64::midpoint(c0.1, c1.1), 50.0));
 }
@@ -377,11 +377,11 @@ fn a_rotate_drag_shows_delta_and_the_box_is_axis_aligned_afterwards() {
     select_rects(&mut session);
     let handle = rotate_ne(&session, pt(260.0, 20.0));
     let centre = pt(140.0, 50.0);
-    let radius = (handle.x - centre.x).hypot(handle.y - centre.y);
-    let start_angle = (handle.y - centre.y).atan2(handle.x - centre.x);
+    let radius = libm::hypot(handle.x - centre.x, handle.y - centre.y);
+    let start_angle = libm::atan2(handle.y - centre.y, handle.x - centre.x);
     let to = pt(
-        centre.x + radius * (start_angle + 0.5).cos(),
-        centre.y + radius * (start_angle + 0.5).sin(),
+        centre.x + radius * libm::cos(start_angle + 0.5),
+        centre.y + radius * libm::sin(start_angle + 0.5),
     );
     hold(&mut session, handle, false, false);
     session.pointer_down(handle, false);
@@ -401,11 +401,11 @@ fn ctrl_snaps_the_rotation() {
     select_rects(&mut session);
     let handle = rotate_ne(&session, pt(260.0, 20.0));
     let centre = pt(140.0, 50.0);
-    let radius = (handle.x - centre.x).hypot(handle.y - centre.y);
-    let start_angle = (handle.y - centre.y).atan2(handle.x - centre.x);
+    let radius = libm::hypot(handle.x - centre.x, handle.y - centre.y);
+    let start_angle = libm::atan2(handle.y - centre.y, handle.x - centre.x);
     let to = pt(
-        centre.x + radius * (start_angle + 0.4).cos(),
-        centre.y + radius * (start_angle + 0.4).sin(),
+        centre.x + radius * libm::cos(start_angle + 0.4),
+        centre.y + radius * libm::sin(start_angle + 0.4),
     );
     hold(&mut session, handle, false, true);
     session.pointer_down(handle, false);

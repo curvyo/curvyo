@@ -304,7 +304,7 @@ impl Session {
         };
         let (sx, sy) = self.sketch_screen(start)?;
         let (ex, ey) = self.sketch_screen(end)?;
-        let length = (ex - sx).hypot(ey - sy);
+        let length = libm::hypot(ex - sx, ey - sy);
         let mut away = if length > DIRECTION_TOLERANCE_PX {
             (-(ey - sy) / length, (ex - sx) / length)
         } else {
@@ -364,8 +364,8 @@ impl Session {
                     }
                     let mid = start_angle.0 + sweep / 2.0;
                     Some(Position::mm(
-                        c.x.0 + radius.0 * mid.cos(),
-                        c.y.0 + radius.0 * mid.sin(),
+                        c.x.0 + radius.0 * libm::cos(mid),
+                        c.y.0 + radius.0 * libm::sin(mid),
                     ))
                 }
                 _ => None,

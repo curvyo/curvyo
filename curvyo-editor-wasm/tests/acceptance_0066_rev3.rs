@@ -93,7 +93,7 @@ fn pos(g: &sk::Sketch, id: &sk::EntityId) -> Pt {
     (p.x.0, p.y.0)
 }
 fn dist(a: Pt, b: Pt) -> f64 {
-    (a.0 - b.0).hypot(a.1 - b.1)
+    libm::hypot(a.0 - b.0, a.1 - b.1)
 }
 fn points(g: &sk::Sketch) -> Vec<(sk::EntityId, Pt)> {
     g.entities
@@ -258,7 +258,7 @@ fn line_and_point() -> (
 /// Distance of `p` from the infinite line through `a` and `b`.
 fn off_line(p: Pt, a: Pt, b: Pt) -> f64 {
     let d = (b.0 - a.0, b.1 - a.1);
-    ((p.0 - a.0) * d.1 - (p.1 - a.1) * d.0).abs() / d.0.hypot(d.1)
+    ((p.0 - a.0) * d.1 - (p.1 - a.1) * d.0).abs() / libm::hypot(d.0, d.1)
 }
 fn line_ends(g: &sk::Sketch, l: &sk::EntityId) -> (Pt, Pt) {
     let (_, a, b) = lines(g).into_iter().find(|x| &x.0 == l).unwrap();
@@ -319,7 +319,10 @@ fn ac37_point_on_line_extent_is_not_enforced_and_survives_drag_save_undo() {
     let q = pos(&g, &p);
     // outside the segment extent: infinite line reading (default R3-Q2 A)
     let (la, lb) = line_ends(&g, &l);
-    let t = ((q.0 - la.0) * (lb.0 - la.0) + (q.1 - la.1) * (lb.1 - la.1)) / dist(la, lb).powi(2);
+    let t = ((q.0 - la.0) * (lb.0 - la.0) + (q.1 - la.1) * (lb.1 - la.1)) / {
+        let v = dist(la, lb);
+        v * v
+    };
     assert!(
         t > 1.0 + 1e-3 || t < -1e-3,
         "not clamped to the segment: t={t}"
@@ -548,7 +551,11 @@ fn ac37_coincident_point_and_ellipse_lies_on_the_curve() {
     };
     let (c, f1) = (pos(&g, &center), pos(&g, &focus));
     let f2 = (2.0 * c.0 - f1.0, 2.0 * c.1 - f1.1);
-    let a = (minor_radius.0.powi(2) + dist(c, f1).powi(2)).sqrt();
+    let a = (minor_radius.0 * minor_radius.0 + {
+        let v = dist(c, f1);
+        v * v
+    })
+    .sqrt();
     assert!(
         (dist(q, f1) + dist(q, f2) - 2.0 * a).abs() < 1e-6,
         "on the ellipse: {q:?}"
@@ -606,7 +613,7 @@ fn ac37_symmetric_two_points_and_a_line() {
     let d = (lb.0 - la.0, lb.1 - la.1);
     let dot = (b.0 - a.0) * d.0 + (b.1 - a.1) * d.1;
     assert!(
-        dot.abs() < 1e-6 * d.0.hypot(d.1),
+        dot.abs() < 1e-6 * libm::hypot(d.0, d.1),
         "joined perpendicular to the mirror line"
     );
     assert_eq!(before - dof(&s), 2);
@@ -1417,7 +1424,7 @@ fn ac36_customer_scenario_centre_arc_refills_the_gap_on_the_two_free_endpoints()
     // pick 1: centre, equidistant from both gap endpoints (on their perpendicular bisector)
     let mid = ((pa.0 + pb.0) / 2.0, (pa.1 + pb.1) / 2.0);
     let dir = (pb.0 - pa.0, pb.1 - pa.1);
-    let n = dir.0.hypot(dir.1);
+    let n = libm::hypot(dir.0, dir.1);
     let perp = (-dir.1 / n, dir.0 / n);
     let centre = (mid.0 + perp.0 * 60.0, mid.1 + perp.1 * 60.0);
     click(&mut s, centre.0, centre.1);

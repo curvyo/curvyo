@@ -113,15 +113,17 @@ pub fn solve(sketch: &Sketch, mode: &SolveMode) -> Result<SolveResult, SketchErr
 fn goal_cost(sketch: &Sketch, mode: &SolveMode) -> f64 {
     match mode {
         SolveMode::Edit => 0.0,
-        SolveMode::Drag { point, target } => sketch
-            .point(point)
-            .map_or(f64::INFINITY, |p| p.distance(*target).0.powi(2)),
+        SolveMode::Drag { point, target } => sketch.point(point).map_or(f64::INFINITY, |p| {
+            let v = p.distance(*target).0;
+            v * v
+        }),
         SolveMode::DragPoints { goals } => goals
             .iter()
             .map(|(point, target)| {
-                sketch
-                    .point(point)
-                    .map_or(f64::INFINITY, |p| p.distance(*target).0.powi(2))
+                sketch.point(point).map_or(f64::INFINITY, |p| {
+                    let v = p.distance(*target).0;
+                    v * v
+                })
             })
             .sum(),
         SolveMode::DragHandle {
@@ -131,7 +133,10 @@ fn goal_cost(sketch: &Sketch, mode: &SolveMode) -> f64 {
         } => crate::handle_positions(sketch, entity)
             .ok()
             .and_then(|p| p.get(handle).copied())
-            .map_or(f64::INFINITY, |p| p.distance(*target).0.powi(2)),
+            .map_or(f64::INFINITY, |p| {
+                let v = p.distance(*target).0;
+                v * v
+            }),
     }
 }
 

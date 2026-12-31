@@ -47,7 +47,7 @@ pub(crate) fn exposed_of(graph: &Sketch, entries: &[ExposedEntry]) -> Vec<Expose
             };
             let default = match kind {
                 InstanceKind::Length => default,
-                InstanceKind::Angle => default.to_degrees(),
+                InstanceKind::Angle => default * (180.0 / core::f64::consts::PI),
             };
             let limit = |value: Option<crate::instance_value::InstanceValue>| {
                 value

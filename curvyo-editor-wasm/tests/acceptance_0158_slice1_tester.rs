@@ -161,7 +161,7 @@ fn s_curve(r: &Rig, n: usize) -> (Vec<S>, Vec<(f64, f64)>) {
     for i in 0..n {
         let f = i as f64 / (n - 1) as f64;
         let x = 20.0 + 150.0 * f; // 150 mm along x (arc slightly longer)
-        let y = 60.0 + 20.0 * (std::f64::consts::TAU * f).sin();
+        let y = 60.0 + 20.0 * libm::sin(std::f64::consts::TAU * f);
         pts.push((x, y));
         let (px, py) = r.px(x, y);
         v.push(contact(px, py, 0.5, 1000.0 + 2.0 * i as f64));
@@ -189,7 +189,7 @@ fn dist_to_polyline_anchor_curve(doc: &Document, id: NodeId, p: (f64, f64)) -> f
                 + 3.0 * u * u * t * h1.y
                 + 3.0 * u * t * t * h2.y
                 + t * t * t * p3.y;
-            best = best.min((x - p.0).hypot(y - p.1));
+            best = best.min(libm::hypot(x - p.0, y - p.1));
         }
     }
     best
@@ -476,7 +476,7 @@ fn c09_higher_smoothing_never_gives_more_nodes_and_zero_stays_within_a_tenth() {
             for i in 0..400 {
                 let f = f64::from(i) / 399.0;
                 let x = 20.0 + 120.0 * f;
-                let y = 60.0 + 8.0 * (f * 17.0).sin() + 0.15 * f64::from((i * 7919) % 13) / 13.0;
+                let y = 60.0 + 8.0 * libm::sin(f * 17.0) + 0.15 * f64::from((i * 7919) % 13) / 13.0;
                 pts.push((x, y));
                 let (px, py) = r.px(x, y);
                 v.push(contact(px, py, NONE, 1000.0 + 3.0 * f64::from(i)));
@@ -732,11 +732,11 @@ fn edge_full_batch_of_256_and_a_loop_stay_one_open_path() {
     let mut v = Vec::new();
     for i in 0..=120 {
         let a = std::f64::consts::TAU * f64::from(i) / 120.0;
-        let (x, y) = r.px(80.0 + 20.0 * a.cos(), 80.0 + 20.0 * a.sin());
+        let (x, y) = r.px(80.0 + 20.0 * libm::cos(a), 80.0 + 20.0 * libm::sin(a));
         v.push(contact(
             x,
             y,
-            0.5 + 0.3 * a.sin(),
+            0.5 + 0.3 * libm::sin(a),
             1000.0 + 8.0 * f64::from(i),
         ));
     }

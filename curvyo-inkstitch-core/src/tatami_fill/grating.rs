@@ -15,7 +15,7 @@ pub(crate) type Segment = (Point, Point);
 
 /// `v` turned by `angle` (upstream `Point.rotate`).
 pub(crate) fn rotate(v: Vec2, angle: f64) -> Vec2 {
-    let (sin, cos) = angle.sin_cos();
+    let (sin, cos) = libm::sincos(angle);
     Vec2::new(v.x * cos - v.y * sin, v.y * cos + v.x * sin)
 }
 
@@ -114,7 +114,7 @@ pub(crate) fn intersect_region_with_grating(
     let normal = rotate(direction, -FRAC_PI_2);
     let centre = lo.midpoint(hi);
     // The bounds of the area turned by `angle` about the centre: how far the rows reach.
-    let (sin, cos) = angle.sin_cos();
+    let (sin, cos) = libm::sincos(angle);
     let turned_y = |p: &Point| centre.y + (p.x - centre.x) * sin + (p.y - centre.y) * cos;
     let (mut start, end) = rings
         .iter()

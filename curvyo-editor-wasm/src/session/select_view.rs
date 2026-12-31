@@ -532,7 +532,7 @@ pub(super) fn glyph_kind(
     handle: EditHandle,
     box_: &curvyo_ui_core::OrientedBox,
 ) -> TransformGlyphKind {
-    let (sin, cos) = box_.angle.as_radians().sin_cos();
+    let (sin, cos) = libm::sincos(box_.angle.as_radians());
     match handle {
         EditHandle::Resize(_) => TransformGlyphKind::Resize,
         EditHandle::Rotate(_) => TransformGlyphKind::Rotate,
@@ -812,10 +812,10 @@ mod tests {
         let center = Point::new(5.0, 5.0);
         let to_handle = center.vector_to(handle);
         let swing = |deg: f64| {
-            let a = to_handle.y.atan2(to_handle.x) + deg.to_radians();
+            let a = libm::atan2(to_handle.y, to_handle.x) + deg * (core::f64::consts::PI / 180.0);
             center.translated(curvyo_document_core::Vec2::new(
-                to_handle.length() * a.cos(),
-                to_handle.length() * a.sin(),
+                to_handle.length() * libm::cos(a),
+                to_handle.length() * libm::sin(a),
             ))
         };
         session.pointer_hover(swing(37.4), false, false);

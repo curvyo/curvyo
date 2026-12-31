@@ -52,7 +52,7 @@ fn hatch_slants(s: &Session) -> (usize, usize) {
             quad[1].position.x - quad[0].position.x,
             quad[1].position.y - quad[0].position.y,
         );
-        if dx.hypot(dy) < 1.0 {
+        if libm::hypot(dx, dy) < 1.0 {
             continue;
         }
         if dx * dy > 0.0 {

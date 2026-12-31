@@ -252,7 +252,7 @@ fn c25_a_circle_drawn_in_shape_mode_is_a_shape_not_a_scribble() {
     let pts: Vec<(f64, f64)> = (0..=360)
         .map(|i| {
             let t = std::f64::consts::TAU * f64::from(i) / 360.0;
-            (40.0 + 25.0 * t.cos(), 30.0 + 25.0 * t.sin())
+            (40.0 + 25.0 * libm::cos(t), 30.0 + 25.0 * libm::sin(t))
         })
         .collect();
     draw(&mut s, &pts);

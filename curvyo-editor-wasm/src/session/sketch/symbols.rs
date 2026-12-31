@@ -316,10 +316,13 @@ fn middle(solution: &Sketch, id: &EntityId, placement: Affine) -> Option<(Point,
                 sweep += std::f64::consts::TAU;
             }
             let m = start_angle.0 + sweep / 2.0;
-            let at = Point::new(c.x.0 + radius.0 * m.cos(), c.y.0 + radius.0 * m.sin());
+            let at = Point::new(
+                c.x.0 + radius.0 * libm::cos(m),
+                c.y.0 + radius.0 * libm::sin(m),
+            );
             Some((
                 placement.apply_point(at),
-                placement.apply_vector(Vec2::new(-m.sin(), m.cos())),
+                placement.apply_vector(Vec2::new(-libm::sin(m), libm::cos(m))),
             ))
         }
         Entity::Ellipse { center, focus, .. } => {

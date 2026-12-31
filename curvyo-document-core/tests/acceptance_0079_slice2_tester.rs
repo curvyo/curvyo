@@ -74,6 +74,7 @@ fn manifest_version(bytes: &[u8]) -> u64 {
 }
 
 /// Opens a raw Loro state as a file of the current format, as a merged document would be.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn reopen(peer: &LoroDoc) -> Document {
     let manifest = serde_json::json!({
         "format_version": CURRENT_FORMAT_VERSION,

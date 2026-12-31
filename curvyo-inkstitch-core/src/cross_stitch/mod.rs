@@ -64,8 +64,8 @@ impl Frame {
         let a = c.angle.radians();
         Self {
             origin: c.origin,
-            cos: a.cos(),
-            sin: a.sin(),
+            cos: libm::cos(a),
+            sin: libm::sin(a),
         }
     }
 

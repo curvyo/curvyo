@@ -17,7 +17,6 @@ mod transform;
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
-pub use archive::stitch_folder_zip;
 pub use glyph::{StitchCommand, StitchElement, StitchElementKind, StitchGlyph};
 pub use tables::{StitchFontTables, StitchGlyphEntry, stitch_font_tables};
 

@@ -32,7 +32,10 @@ fn golden(path: &Path, text: &str) {
 }
 
 fn turn(degrees: f64, about: Point) -> Affine {
-    Affine::rotation_about(about, Angle::from_radians(degrees.to_radians()))
+    Affine::rotation_about(
+        about,
+        Angle::from_radians(degrees * (core::f64::consts::PI / 180.0)),
+    )
 }
 
 /// The project of criterion 20; with `drawing_clone`, also a clone of G on the drawing page

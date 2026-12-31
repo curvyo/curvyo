@@ -287,7 +287,7 @@ fn opening_the_lid_all_the_way_keeps_a_running_gap_from_the_ears_and_clears_the_
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let steps = 360_u32; // the lid turns freely: every half degree up to 180
             for step in 0..steps {
-                let turn = (f64::from(step) * 0.5).to_radians();
+                let turn = f64::from(step) * 0.5 * (core::f64::consts::PI / 180.0);
                 for point in &over {
                     let (y, z) = pivot.turned(*point, turn);
                     assert!(z > -1e-6, "{what}: into the cheek's top at step {step}");

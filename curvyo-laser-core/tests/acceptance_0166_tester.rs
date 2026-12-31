@@ -175,7 +175,7 @@ fn mm(p: (i64, i64)) -> Pt {
 }
 
 fn dist(a: Pt, b: Pt) -> f64 {
-    (a.0 - b.0).hypot(a.1 - b.1)
+    libm::hypot(a.0 - b.0, a.1 - b.1)
 }
 
 fn burn_total(p: &Program) -> f64 {

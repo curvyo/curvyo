@@ -1447,11 +1447,11 @@ fn ac22_move_resize_rotate_of_a_group_equal_the_multi_selection_of_its_leaves() 
                 3 => {
                     let from = gb.rot_corner(1.0, 1.0);
                     let c = gb.centre();
-                    let a = 30.0_f64.to_radians();
+                    let a = 30.0_f64 * (core::f64::consts::PI / 180.0);
                     let (dx, dy) = (from.x - c.x, from.y - c.y);
                     let to = pt(
-                        c.x + dx * a.cos() - dy * a.sin(),
-                        c.y + dx * a.sin() + dy * a.cos(),
+                        c.x + dx * libm::cos(a) - dy * libm::sin(a),
+                        c.y + dx * libm::sin(a) + dy * libm::cos(a),
                     );
                     drag(s, from, to);
                 }
@@ -1473,11 +1473,11 @@ fn ac22_a_group_does_not_remember_a_rotation_the_box_is_axis_aligned_again() {
     let (mut s1, _s2, g) = pair(mixed_scene, pt(60.0, 50.0));
     let from = g.rot_corner(1.0, 1.0);
     let c = g.centre();
-    let a = 45.0_f64.to_radians();
+    let a = 45.0_f64 * (core::f64::consts::PI / 180.0);
     let (dx, dy) = (from.x - c.x, from.y - c.y);
     let to = pt(
-        c.x + dx * a.cos() - dy * a.sin(),
-        c.y + dx * a.sin() + dy * a.cos(),
+        c.x + dx * libm::cos(a) - dy * libm::sin(a),
+        c.y + dx * libm::sin(a) + dy * libm::cos(a),
     );
     drag(&mut s1, from, to);
     // The group is still selected; typing a move shows the axis-aligned bounds of the leaves.
@@ -2403,6 +2403,7 @@ fn ac5_the_32nd_level_can_be_entered_and_a_group_made_there_is_refused() {
     assert_eq!(s.context_depth(), 0);
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn empty_group_file() -> Vec<u8> {
     use loro::{ExportMode, LoroDoc, TreeParentId};
     use std::io::{Cursor, Write};

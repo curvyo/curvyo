@@ -281,6 +281,7 @@ mod tests {
         .unwrap()
     }
 
+    #[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
     fn zip_of(path: &Path, entries: &[(&str, Vec<u8>)]) {
         let mut out = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
         for (name, data) in entries {

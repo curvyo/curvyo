@@ -69,9 +69,9 @@ impl GrblController {
         let clamped = clamp_target(target, wco, within.as_ref());
         self.events.push(Event::GoToTarget { target: clamped });
         let feed = self.capped_both(feed);
-        let distance = self
-            .position
-            .map_or(0.0, |p| (clamped[0].0 - p[0]).hypot(clamped[1].0 - p[1]));
+        let distance = self.position.map_or(0.0, |p| {
+            libm::hypot(clamped[0].0 - p[0], clamped[1].0 - p[1])
+        });
         let line = go_to_line(clamped, feed);
         let seconds = distance / (feed / 60.0);
         if !self.jog_absolute(&line, (seconds, [clamped[0].0, clamped[1].0]), at) {

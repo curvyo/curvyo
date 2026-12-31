@@ -27,13 +27,14 @@ fn controls(points: &[(f64, f64)]) -> Vec<SpiroControl> {
 fn ends(a: (f64, f64), b: (f64, f64), k: [f64; 4]) -> [(f64, f64); 2] {
     let mut xy = [0.0; 2];
     spiro_inner::integrate_spiro(k, &mut xy);
-    let chord = (b.0 - a.0).hypot(b.1 - a.1);
-    let length = chord / xy[0].hypot(xy[1]);
-    let rotation = (b.1 - a.1).atan2(b.0 - a.0) - xy[1].atan2(xy[0]);
-    let theta =
-        |s: f64| k[0] * s + k[1] * s * s / 2.0 + k[2] * s.powi(3) / 6.0 + k[3] * s.powi(4) / 24.0;
+    let chord = libm::hypot(b.0 - a.0, b.1 - a.1);
+    let length = chord / libm::hypot(xy[0], xy[1]);
+    let rotation = libm::atan2(b.1 - a.1, b.0 - a.0) - libm::atan2(xy[1], xy[0]);
+    let theta = |s: f64| {
+        k[0] * s + k[1] * s * s / 2.0 + k[2] * (s * s * s) / 6.0 + k[3] * libm::pow(s, 4.0) / 24.0
+    };
     let curvature =
-        |s: f64| (k[0] + k[1] * s + k[2] * s * s / 2.0 + k[3] * s.powi(3) / 6.0) / length;
+        |s: f64| (k[0] + k[1] * s + k[2] * s * s / 2.0 + k[3] * (s * s * s) / 6.0) / length;
     [
         (rotation + theta(-0.5), curvature(-0.5)),
         (rotation + theta(0.5), curvature(0.5)),
@@ -84,7 +85,12 @@ fn assert_curvature_continuous(points: &[(f64, f64)], closed: bool) {
 fn open_and_closed_curves_are_curvature_continuous_clothoids() {
     for case in 0..12 {
         let points: Vec<_> = (0..5 + case % 3)
-            .map(|i| (20.0 * i as f64, 12.0 * ((case * 17 + i * 11) as f64).sin()))
+            .map(|i| {
+                (
+                    20.0 * i as f64,
+                    12.0 * libm::sin((case * 17 + i * 11) as f64),
+                )
+            })
             .collect();
         assert_curvature_continuous(&points, false);
     }
@@ -93,8 +99,8 @@ fn open_and_closed_curves_are_curvature_continuous_clothoids() {
         let points: Vec<_> = (0..n)
             .map(|i| {
                 let angle = std::f64::consts::TAU * i as f64 / n as f64;
-                let radius = 40.0 + 6.0 * ((case * 13 + i * 7) as f64).sin();
-                (radius * angle.cos(), radius * angle.sin())
+                let radius = 40.0 + 6.0 * libm::sin((case * 13 + i * 7) as f64);
+                (radius * libm::cos(angle), radius * libm::sin(angle))
             })
             .collect();
         assert_curvature_continuous(&points, true);
@@ -126,9 +132,9 @@ fn three_controls_give_their_circle() {
     let points = [(0.0, 0.0), (30.0, 20.0), (60.0, 0.0)];
     // The circle through them: centre (30, y0) with 30² + y0² = (20 - y0)².
     let y0 = (400.0 - 900.0) / 40.0;
-    let radius = 30.0_f64.hypot(y0);
+    let radius = libm::hypot(30.0_f64, y0);
     for (x, y) in samples(&points, false) {
-        let r = (x - 30.0).hypot(y - y0);
+        let r = libm::hypot(x - 30.0, y - y0);
         assert!(
             (r - radius).abs() < 0.01,
             "({x:.2}, {y:.2}) is {r:.4} from the centre"
@@ -142,11 +148,11 @@ fn closed_controls_on_a_circle_give_the_circle() {
     let points: Vec<_> = (0..7)
         .map(|i| {
             let angle = std::f64::consts::TAU * f64::from(i) / 7.0 + 0.3 * f64::from(i % 2);
-            (50.0 * angle.cos(), 50.0 * angle.sin())
+            (50.0 * libm::cos(angle), 50.0 * libm::sin(angle))
         })
         .collect();
     for (x, y) in samples(&points, true) {
-        assert!((x.hypot(y) - 50.0).abs() < 0.01, "({x:.2}, {y:.2})");
+        assert!((libm::hypot(x, y) - 50.0).abs() < 0.01, "({x:.2}, {y:.2})");
     }
 }
 
@@ -164,7 +170,7 @@ fn the_curve_passes_through_its_controls() {
     for p in points {
         let d = curve
             .iter()
-            .map(|q| (p.0 - q.0).hypot(p.1 - q.1))
+            .map(|q| libm::hypot(p.0 - q.0, p.1 - q.1))
             .fold(f64::INFINITY, f64::min);
         assert!(d < 1e-6, "{p:?} is {d} off the curve");
     }
@@ -205,7 +211,7 @@ fn hard_controls_give_a_finite_curve_through_them() {
             let d = spans
                 .iter()
                 .flat_map(|c| [c.start, c.end])
-                .map(|q| (q.x - p.0).hypot(q.y - p.1))
+                .map(|q| libm::hypot(q.x - p.0, q.y - p.1))
                 .fold(f64::INFINITY, f64::min);
             assert!(d < 1e-6, "{points:?}: {p:?} is {d} off the curve");
         }
@@ -228,7 +234,7 @@ fn coincident_controls_are_one_point() {
         a.iter()
             .map(|p| {
                 b.iter()
-                    .map(|q| (p.0 - q.0).hypot(p.1 - q.1))
+                    .map(|q| libm::hypot(p.0 - q.0, p.1 - q.1))
                     .fold(f64::INFINITY, f64::min)
             })
             .fold(0.0, f64::max)

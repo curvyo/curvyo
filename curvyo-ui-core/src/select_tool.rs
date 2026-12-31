@@ -12,6 +12,7 @@
 //! established pattern — ephemeral in-progress drag state (ADR 0009 §2), one
 //! [`curvyo_document_core::Document`] commit on release, a press-and-
 //! release inside the 3 px dead zone writes nothing.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Document, ObjectSnapshot, Point, Tolerance, Vec2};
 
@@ -2316,11 +2317,14 @@ mod tests {
         );
         let center = Point::new(5.0, 5.0);
         let to_rotate_handle = center.vector_to(*rotate_position);
-        let base_angle = to_rotate_handle.y.atan2(to_rotate_handle.x);
+        let base_angle = libm::atan2(to_rotate_handle.y, to_rotate_handle.x);
         let radius = to_rotate_handle.length();
         let ten_degrees_from_start = {
-            let angle = base_angle + 10.0_f64.to_radians();
-            center.translated(Vec2::new(radius * angle.cos(), radius * angle.sin()))
+            let angle = base_angle + 10.0_f64 * (core::f64::consts::PI / 180.0);
+            center.translated(Vec2::new(
+                radius * libm::cos(angle),
+                radius * libm::sin(angle),
+            ))
         };
         tool.pointer_up(
             &document,
@@ -2331,7 +2335,7 @@ mod tests {
             &mut AnchorIdMinter::new(99),
         );
         let snapshot = document.primitive(id).expect("exists");
-        let degrees = snapshot.rotation.as_radians().to_degrees();
+        let degrees = snapshot.rotation.as_radians() * (180.0 / core::f64::consts::PI);
         assert!(
             (degrees - 15.0).abs() < 1e-6,
             "snapped to 15 degrees, got {degrees}"
@@ -2347,7 +2351,7 @@ mod tests {
         use curvyo_document_core::{Angle, outline_of_rotated};
         let document = Document::new(1);
         let id = rect(&document, 0.0);
-        let angle = Angle::from_radians(30.0_f64.to_radians());
+        let angle = Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0));
         document
             .rotate_object(
                 &document

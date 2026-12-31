@@ -67,7 +67,7 @@ fn golden_document() -> Document {
         .unwrap();
     let turned = d.object(ids[1]).unwrap().rotated(
         Point::new(80.0, 30.0),
-        Angle::from_radians(30_f64.to_radians()),
+        Angle::from_radians(30_f64 * (core::f64::consts::PI / 180.0)),
     );
     let ObjectSnapshot::Image(turned) = turned else {
         unreachable!()
@@ -104,6 +104,7 @@ fn members(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
         .collect()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn rezip(members: &[(String, Vec<u8>)]) -> Vec<u8> {
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, bytes) in members {

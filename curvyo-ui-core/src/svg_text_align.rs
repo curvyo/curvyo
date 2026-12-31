@@ -1,6 +1,7 @@
 //! Whether an imported text keeps its file's alignment (`specs/0024-svg-import-export` criterion
 //! 89): a piece of whole lines, each one text chunk anchored at one point, and an aligned layout
 //! whose lines start where the file draws them, all off by one shift that the anchor takes.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::TextSnapshot;
 use curvyo_svg_core::TextAnchor;

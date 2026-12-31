@@ -19,7 +19,7 @@ fn ring(d: &Document, first: u64, x: f64, count: u64) -> NodeId {
             let angle = std::f64::consts::TAU * n as f64 / count as f64;
             NewAnchor::corner(
                 AnchorId::new(1, first + n),
-                Point::new(x + 3.0 * angle.cos(), 3.0 * angle.sin()),
+                Point::new(x + 3.0 * libm::cos(angle), 3.0 * libm::sin(angle)),
             )
         })
         .collect();

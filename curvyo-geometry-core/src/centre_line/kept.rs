@@ -1,5 +1,6 @@
 //! The parts kept filled at Thick parts (ADR 0063 amendment 2026-11-18, K): the region less the
 //! painted strokes, outlined by the subject's own Béziers wherever it runs along them.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Point as DocPoint, Vec2 as DocVec};
 use kurbo::{CubicBez, Point, Vec2};
@@ -120,12 +121,15 @@ fn link_polygon(a: &AxisSample, b: &AxisSample) -> Option<Vec<OutlineTriple>> {
 /// A polygon around the disc of `sample` grown by the reach.
 fn disc_polygon(sample: &AxisSample) -> Vec<OutlineTriple> {
     let n = f64::from(DISC_CORNERS);
-    let r = (sample.radius + REACH_MM) / (std::f64::consts::PI / n).cos();
+    let r = (sample.radius + REACH_MM) / libm::cos(std::f64::consts::PI / n);
     (0..DISC_CORNERS)
         .map(|i| {
             let a = f64::from(i) * std::f64::consts::TAU / n;
             (
-                DocPoint::new(sample.point.x + r * a.cos(), sample.point.y + r * a.sin()),
+                DocPoint::new(
+                    sample.point.x + r * libm::cos(a),
+                    sample.point.y + r * libm::sin(a),
+                ),
                 DocVec::ZERO,
                 DocVec::ZERO,
             )
@@ -333,7 +337,7 @@ mod tests {
             assert!(
                 restored
                     .iter()
-                    .any(|t| (t.0.x - corner.x).hypot(t.0.y - corner.y) < 1e-6),
+                    .any(|t| libm::hypot(t.0.x - corner.x, t.0.y - corner.y) < 1e-6),
                 "{corner:?} missing from {restored:?}"
             );
         }

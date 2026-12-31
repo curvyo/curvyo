@@ -2,6 +2,7 @@
 //! (`specs/0021-ellipse-arcs-and-shaping/` criteria 1, 22 and 40, UX notes "Arc handle
 //! layout" and "Knob displacement"): each at its true position, moved along its own travel
 //! line off any glyph that is closer than 14 px.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Point, Shape, Vec2, curve_handle_position, ellipse_point};
 
@@ -41,14 +42,19 @@ fn arc_knobs(shape: &Shape, pitch_mm: f64) -> Vec<Knob> {
     let (Some(arc), Shape::Ellipse { frame, .. }) = (arc_capable(shape), shape) else {
         return Vec::new();
     };
-    let tangent = |t: f64| Vec2::new(-frame.rx.as_mm() * t.sin(), frame.ry.as_mm() * t.cos());
+    let tangent = |t: f64| {
+        Vec2::new(
+            -frame.rx.as_mm() * libm::sin(t),
+            frame.ry.as_mm() * libm::cos(t),
+        )
+    };
     let (start, end) = arc.map_or_else(
         || {
             let seam = ARC_SEAM.as_radians();
             // Symmetric about the seam with a chord of exactly one pitch:
             // |p(s + δ) − p(s − δ)| = 2 sin δ |p'(s)|.
             let half = (pitch_mm / 2.0 / tangent(seam).length().max(f64::EPSILON)).min(1.0);
-            let step = half.asin();
+            let step = libm::asin(half);
             (seam + step, seam - step)
         },
         |arc| (arc.start().as_radians(), arc.end().as_radians()),
@@ -160,8 +166,8 @@ fn moved(shape: &Shape, knob: Knob, distance: f64) -> Point {
         let offset = frame.center.vector_to(knob.at);
         let (rx, ry) = (frame.rx.as_mm(), frame.ry.as_mm());
         if rx > f64::EPSILON && ry > f64::EPSILON {
-            let t = (offset.y / ry).atan2(offset.x / rx);
-            let speed = Vec2::new(-rx * t.sin(), ry * t.cos()).length();
+            let t = libm::atan2(offset.y / ry, offset.x / rx);
+            let speed = Vec2::new(-rx * libm::sin(t), ry * libm::cos(t)).length();
             if speed > f64::EPSILON {
                 return ellipse_point(*frame, t + distance / speed);
             }

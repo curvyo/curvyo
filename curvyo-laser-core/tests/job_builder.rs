@@ -88,7 +88,7 @@ fn distance_to_polyline(p: Point, points: &[Point]) -> f64 {
             } else {
                 0.0
             };
-            (a.x + t * dx - p.x).hypot(a.y + t * dy - p.y)
+            libm::hypot(a.x + t * dx - p.x, a.y + t * dy - p.y)
         })
         .fold(f64::INFINITY, f64::min)
 }

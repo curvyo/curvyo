@@ -731,7 +731,10 @@ fn c4_c5_a_skewed_image_keeps_every_dot_inside_its_parallelogram() {
 #[test]
 fn c4_a_rotated_image_dots_never_leave_the_frame() {
     let black = grey_png(8, 8, |_, _| 0);
-    let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+    let (c, s) = (
+        libm::cos(30f64 * (core::f64::consts::PI / 180.0)),
+        libm::sin(30f64 * (core::f64::consts::PI / 180.0)),
+    );
     let (mut fx, _, e) = engrave_one(|b| {
         b.image(
             &black,

@@ -4,6 +4,7 @@
 //! [`crate::rectangle_tool`], whose pattern this follows. Mode, point count
 //! and ratio persist across shapes and never change a selected shape; that is
 //! the Select bar's job.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Angle, Document, InnerRatio, Point, PointCount, Shape, StarFrame, Vec2,
@@ -407,9 +408,9 @@ mod tests {
             assert_eq!(preview.expect("a preview").shape, shape);
             let frame = frame_of(shape);
             assert!(
-                (frame.angle.as_radians().to_degrees() - degrees).abs() < 1e-6,
+                (frame.angle.as_radians() * (180.0 / core::f64::consts::PI) - degrees).abs() < 1e-6,
                 "{to:?}: {}",
-                frame.angle.as_radians().to_degrees()
+                frame.angle.as_radians() * (180.0 / core::f64::consts::PI)
             );
         }
     }
@@ -433,11 +434,13 @@ mod tests {
             );
             assert_eq!(preview.expect("a preview").shape, shape);
             let frame = frame_of(shape);
-            assert!((frame.angle.as_radians().to_degrees() + 15.0).abs() < 1e-9);
+            assert!(
+                (frame.angle.as_radians() * (180.0 / core::f64::consts::PI) + 15.0).abs() < 1e-9
+            );
             assert!((frame.radius.as_mm() - 10.198).abs() < 0.005);
             let vertex = (
-                frame.center.x + frame.radius.as_mm() * frame.angle.as_radians().cos(),
-                frame.center.y + frame.radius.as_mm() * frame.angle.as_radians().sin(),
+                frame.center.x + frame.radius.as_mm() * libm::cos(frame.angle.as_radians()),
+                frame.center.y + frame.radius.as_mm() * libm::sin(frame.angle.as_radians()),
             );
             assert!((vertex.0 - 109.85).abs() < 0.01, "{vertex:?}");
             assert!((vertex.1 - 47.36).abs() < 0.01, "{vertex:?}");
@@ -461,8 +464,8 @@ mod tests {
             (0.0, 0.0),
         ] {
             let to = Point::new(
-                50.0 + 20.0 * f64::to_radians(raw).cos(),
-                50.0 + 20.0 * f64::to_radians(raw).sin(),
+                50.0 + 20.0 * libm::cos(raw * (core::f64::consts::PI / 180.0)),
+                50.0 + 20.0 * libm::sin(raw * (core::f64::consts::PI / 180.0)),
             );
             let (_, shape) = dragged(
                 &mut tool,
@@ -471,7 +474,7 @@ mod tests {
                 to,
                 Modifiers::new(false, true),
             );
-            let angle = frame_of(shape).angle.as_radians().to_degrees();
+            let angle = frame_of(shape).angle.as_radians() * (180.0 / core::f64::consts::PI);
             // A half turn is 180 or -180: the same direction.
             let same = (angle - stop).abs() < 1e-6
                 || ((angle.abs() - 180.0).abs() < 1e-6 && (stop.abs() - 180.0).abs() < 1e-6);

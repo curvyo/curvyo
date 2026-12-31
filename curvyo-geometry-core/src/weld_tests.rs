@@ -1,4 +1,5 @@
 //! Weld's kernel against `specs/0068-laserable-lettering` criteria 4 to 10, 12 and 14 to 16.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use super::*;
 use crate::boolean_grid::{normalize, to_millimetres};
@@ -70,11 +71,11 @@ fn length(welded: &Welded) -> f64 {
         .map(|(points, is_closed)| {
             let mut sum: f64 = points
                 .windows(2)
-                .map(|p| (p[1].x - p[0].x).hypot(p[1].y - p[0].y))
+                .map(|p| libm::hypot(p[1].x - p[0].x, p[1].y - p[0].y))
                 .sum();
             if *is_closed {
                 let (first, last) = (points[0], points[points.len() - 1]);
-                sum += (first.x - last.x).hypot(first.y - last.y);
+                sum += libm::hypot(first.x - last.x, first.y - last.y);
             }
             sum
         })
@@ -280,7 +281,7 @@ fn distance_to_segment(p: Point, (a, b): (Point, Point)) -> f64 {
     } else {
         (((p.x - a.x) * dx + (p.y - a.y) * dy) / length_squared).clamp(0.0, 1.0)
     };
-    (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
+    libm::hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
 }
 
 /// Segments bucketed by 1 mm cells, for nearest-segment queries.
@@ -324,7 +325,7 @@ impl Buckets {
 fn samples(segments: &[(Point, Point)]) -> Vec<Point> {
     let mut points = Vec::new();
     for &(a, b) in segments {
-        let length = (b.x - a.x).hypot(b.y - a.y);
+        let length = libm::hypot(b.x - a.x, b.y - a.y);
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let steps = (length / 0.05).ceil().max(1.0) as usize;
         for k in 0..=steps {
@@ -339,7 +340,7 @@ fn samples(segments: &[(Point, Point)]) -> Vec<Point> {
 /// Whether two segments run along each other within 0.001 mm over more than 0.001 mm.
 fn overlap(s: (Point, Point), t: (Point, Point)) -> bool {
     let (dx, dy) = (s.1.x - s.0.x, s.1.y - s.0.y);
-    let length = dx.hypot(dy);
+    let length = libm::hypot(dx, dy);
     if length == 0.0 {
         return false;
     }

@@ -1,6 +1,7 @@
 //! Whether the offset of a rectangle, ellipse, polygon or star is again that primitive, and which
 //! one (`specs/0038-path-offset` criteria 40, 41, 43, 50, 51): computed from the primitive's own
 //! fields, exact, in its own unrotated frame, so the caller keeps its rotation.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     CornerRadii, Curve, EllipseFrame, Length, Point, RectBounds, Shape, StarFrame,
@@ -202,7 +203,7 @@ fn regular_vertices(n: f64, radius: f64) -> Vec<(f64, f64)> {
         .map(|k| {
             #[allow(clippy::cast_precision_loss)]
             let theta = std::f64::consts::TAU * k as f64 / n;
-            (radius * theta.cos(), radius * theta.sin())
+            (radius * libm::cos(theta), radius * libm::sin(theta))
         })
         .collect()
 }
@@ -217,7 +218,7 @@ fn star_vertices(n: f64, ratio: f64) -> Vec<(f64, f64)> {
         vertices.push(vertex);
         #[allow(clippy::cast_precision_loss)]
         let theta = std::f64::consts::TAU * k as f64 / n + step;
-        vertices.push((ratio * theta.cos(), ratio * theta.sin()));
+        vertices.push((ratio * libm::cos(theta), ratio * libm::sin(theta)));
     }
     vertices
 }
@@ -434,7 +435,12 @@ mod tests {
         else {
             panic!("an inset polygon stays one");
         };
-        assert!((frame.radius.as_mm() - (10.0 - 2.0 / 30f64.to_radians().cos())).abs() < 1e-9);
+        assert!(
+            (frame.radius.as_mm()
+                - (10.0 - 2.0 / libm::cos(30f64 * (core::f64::consts::PI / 180.0))))
+            .abs()
+                < 1e-9
+        );
         assert_eq!(
             off(&hexagon, -9.0, OffsetJoin::Round),
             PrimitiveOffset::Vanishes

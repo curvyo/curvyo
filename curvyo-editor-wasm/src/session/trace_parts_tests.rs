@@ -411,7 +411,7 @@ fn grid_picture() -> Vec<u8> {
                 (x / 100.0).floor() * 100.0 + 50.0,
                 (y / 100.0).floor() * 100.0 + 50.0,
             );
-            let ink = (x - cx).hypot(y - cy) <= 30.0 || (497.0..500.0).contains(&y);
+            let ink = libm::hypot(x - cx, y - cy) <= 30.0 || (497.0..500.0).contains(&y);
             let v = if ink { 0 } else { 255 };
             [v, v, v, 255]
         })

@@ -218,7 +218,7 @@ fn c4_the_stock_is_picked_on_its_outline_and_ctrl_a_leaves_it_out() {
 fn c4_a_rotated_stock_warns_a_pocket_leaving_its_outline() {
     let (mut s, _, _) = page("3");
     // 200 x 150 turned 30 degrees about (100, 20).
-    let (sin, cos) = 30_f64.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(30_f64 * (core::f64::consts::PI / 180.0));
     let turned = |u: f64, v: f64| (100.0 + u * cos - v * sin, 20.0 + u * sin + v * cos);
     let stock = polygon(
         &s,

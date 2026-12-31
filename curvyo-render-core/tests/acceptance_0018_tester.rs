@@ -236,7 +236,7 @@ fn run_centres(list: &DrawList, y: f64, x0: f64, x1: f64) -> Vec<f64> {
 /// within 0.5 mm of `centre` along the tangent `dir`? The test points sit 1.0
 /// mm to the side, outside the stroke.
 fn dot_near(list: &DrawList, centre: Point, dir: Vec2) -> bool {
-    let len = dir.x.hypot(dir.y);
+    let len = libm::hypot(dir.x, dir.y);
     let (tx, ty) = (dir.x / len, dir.y / len);
     let (nx, ny) = (-ty, tx);
     let at = |s: f64, side: f64| pt(centre.x + tx * s + nx * side, centre.y + ty * s + ny * side);
@@ -679,7 +679,7 @@ fn a_curve_of_known_length_puts_its_single_marker_at_half_the_arc_length() {
     let mut prev = bez(0.0);
     for i in 1..=steps {
         let c = bez(i as f64 / steps as f64);
-        cum[i] = cum[i - 1] + (c.0 - prev.0).hypot(c.1 - prev.1);
+        cum[i] = cum[i - 1] + libm::hypot(c.0 - prev.0, c.1 - prev.1);
         prev = c;
     }
     let total = cum[steps];
@@ -781,7 +781,7 @@ fn node_counting_uses_the_dot_triangle_oracle() {
     let d = one_dot(0.5);
     assert!(d > 0);
     let pts: Vec<(f64, f64)> = (0..12)
-        .map(|i| (f64::from(i) * 10.0, (f64::from(i) * 7.0).sin() * 5.0))
+        .map(|i| (f64::from(i) * 10.0, libm::sin(f64::from(i) * 7.0) * 5.0))
         .collect();
     // Open at nodes: 10 inner nodes.
     assert_eq!(
@@ -1191,7 +1191,10 @@ fn markers_do_not_move_with_the_dash_phase_or_caps() {
 #[test]
 fn an_arrow_follows_the_direction_of_the_path_for_any_angle() {
     for deg in [0.0_f64, 30.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, -60.0] {
-        let (c, s) = (deg.to_radians().cos(), deg.to_radians().sin());
+        let (c, s) = (
+            libm::cos(deg * (core::f64::consts::PI / 180.0)),
+            libm::sin(deg * (core::f64::consts::PI / 180.0)),
+        );
         let pts = [(10.0, 10.0), (10.0 + 100.0 * c, 10.0 + 100.0 * s)];
         let (_, _, l) = scene(
             &pts,
@@ -1325,9 +1328,9 @@ fn a_zero_length_handle_uses_the_direction_to_the_next_control_point() {
     );
     let l = build_artwork(&[obj(&doc, p)], view());
     let d = (
-        100.0_f64.hypot(30.0),
-        100.0 / 100.0_f64.hypot(30.0),
-        30.0 / 100.0_f64.hypot(30.0),
+        libm::hypot(100.0_f64, 30.0),
+        100.0 / libm::hypot(100.0_f64, 30.0),
+        30.0 / libm::hypot(100.0_f64, 30.0),
     );
     let (c, s) = (d.1, d.2);
     let tip = pt(100.0 + c * 1.9, 30.0 + s * 1.9);

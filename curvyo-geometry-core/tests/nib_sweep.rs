@@ -30,13 +30,13 @@ fn add(p: Point, v: Vec2, f: f64) -> Point {
 }
 
 fn degrees(value: f64) -> Angle {
-    Angle::from_radians(value.to_radians())
+    Angle::from_radians(value * (core::f64::consts::PI / 180.0))
 }
 
 /// A unit vector `phi` degrees counter-clockwise on screen (the document's y grows down).
 fn direction(phi: f64) -> Vec2 {
-    let r = phi.to_radians();
-    Vec2::new(r.cos(), -r.sin())
+    let r = phi * (core::f64::consts::PI / 180.0);
+    Vec2::new(libm::cos(r), -libm::sin(r))
 }
 
 fn sweep(
@@ -96,7 +96,7 @@ fn perimeter(polygons: &[Vec<Point>]) -> f64 {
             (0..p.len())
                 .map(|i| {
                     let (a, b) = (p[i], p[(i + 1) % p.len()]);
-                    (b.x - a.x).hypot(b.y - a.y)
+                    libm::hypot(b.x - a.x, b.y - a.y)
                 })
                 .sum::<f64>()
         })
@@ -171,7 +171,7 @@ fn centre_points(anchors: &[Triple]) -> Vec<(Point, f64)> {
                 w[0] * p0.y + w[1] * p1.y + w[2] * p2.y + w[3] * p3.y,
             );
             let last = out[out.len() - 1];
-            out.push((p, last.1 + (p.x - last.0.x).hypot(p.y - last.0.y)));
+            out.push((p, last.1 + libm::hypot(p.x - last.0.x, p.y - last.0.y)));
         }
     }
     out
@@ -240,7 +240,7 @@ fn wave(min: f64, max: f64) -> FittedStroke {
             let x = f64::from(i) * 0.5;
             let p = 0.1 + 0.8 * x / 100.0;
             StrokeSample {
-                point: Point::new(x, 10.0 * (x * std::f64::consts::TAU / 50.0).sin()),
+                point: Point::new(x, 10.0 * libm::sin(x * std::f64::consts::TAU / 50.0)),
                 width: Length::from_mm(min + (max - min) * p),
             }
         })
@@ -361,7 +361,7 @@ fn figure_eight() -> FittedStroke {
         .map(|i| {
             let t = -0.1 + (std::f64::consts::TAU + 0.2) * f64::from(i) / 1200.0;
             StrokeSample {
-                point: Point::new(60.0 * t.sin(), 25.0 * (2.0 * t).sin()),
+                point: Point::new(60.0 * libm::sin(t), 25.0 * libm::sin(2.0 * t)),
                 width: Length::from_mm(2.0),
             }
         })

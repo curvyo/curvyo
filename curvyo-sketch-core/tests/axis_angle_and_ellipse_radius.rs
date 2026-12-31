@@ -57,15 +57,17 @@ fn an_axis_angle_turns_the_line_to_its_directed_value() {
     for degrees in [20.0_f64, 135.0, -60.0] {
         let angle = Relation::AxisAngle {
             line: "l".into(),
-            value: Expression::Literal(Quantity::angle(degrees.to_radians()).unwrap()),
+            value: Expression::Literal(
+                Quantity::angle(degrees * (core::f64::consts::PI / 180.0)).unwrap(),
+            ),
         };
         let (after, solved) = dof(&with(&s, vec![angle.clone()]));
         assert_eq!(before - after, 1, "{degrees}");
         let (a, b) = solved.line(&"l".into()).unwrap();
-        let actual = (b.y.0 - a.y.0).atan2(b.x.0 - a.x.0).to_degrees();
+        let actual = libm::atan2(b.y.0 - a.y.0, b.x.0 - a.x.0) * (180.0 / core::f64::consts::PI);
         assert!((actual - degrees).abs() < 1e-6, "{degrees}: {actual}");
         let measured = measure(&solved, &angle).unwrap();
-        assert!((measured.value().to_degrees() - degrees).abs() < 1e-6);
+        assert!((measured.value() * (180.0 / core::f64::consts::PI) - degrees).abs() < 1e-6);
     }
 }
 

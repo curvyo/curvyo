@@ -408,11 +408,7 @@ fn ac07_fields_defaults_limits_and_wrap() {
         s.set_text_layout_text(LayoutField::CharacterRotation, "270"),
         LayoutOutcome::Set
     );
-    let r = text_named(&s, "Plate")
-        .layout
-        .rotation
-        .as_radians()
-        .to_degrees();
+    let r = text_named(&s, "Plate").layout.rotation.as_radians() * (180.0 / core::f64::consts::PI);
     assert!((r + 90.0).abs() < 1e-9, "{r}");
     assert_eq!(labels(&s).len(), n + 3);
     assert_eq!(

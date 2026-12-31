@@ -52,6 +52,7 @@ fn manifest_version(bytes: &[u8]) -> u32 {
     u32::try_from(manifest["format_version"].as_u64().unwrap()).unwrap()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn file_from_loro(loro: &LoroDoc) -> Vec<u8> {
     loro.commit();
     let manifest = serde_json::json!({

@@ -55,6 +55,7 @@ fn loro_of(document: &Document) -> LoroDoc {
     loro
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container_from_loro(loro_bytes: &[u8]) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": CURRENT_FORMAT_VERSION,
@@ -527,7 +528,7 @@ fn ac3_the_angle_is_taken_modulo_360_degrees() {
         d.set_page_grid(
             &id,
             PageGrid {
-                angle: Angle::from_radians(degrees.to_radians()),
+                angle: Angle::from_radians(degrees * (core::f64::consts::PI / 180.0)),
                 ..PageGrid::DEFAULT
             },
         )
@@ -538,9 +539,9 @@ fn ac3_the_angle_is_taken_modulo_360_degrees() {
             "{degrees}° stored as {stored} rad"
         );
         assert!(
-            (stored.to_degrees() - expected).abs() < 1e-6,
+            (stored * (180.0 / core::f64::consts::PI) - expected).abs() < 1e-6,
             "{degrees}° -> {}° expected {expected}°",
-            stored.to_degrees()
+            stored * (180.0 / core::f64::consts::PI)
         );
         assert!(!stored.is_sign_negative(), "-0 must store as 0");
         let back = reopen(&d, 9024).page_grid(&id).angle.as_radians();

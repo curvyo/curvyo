@@ -5,7 +5,6 @@
 use std::io::{Cursor, Write};
 use std::sync::Arc;
 
-use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::assets::asset_extension;
@@ -121,14 +120,16 @@ pub fn assemble_recovery_copy(copy: &[u8], assets: &[(&str, &[u8])]) -> Result<V
             .raw_copy_file(member)
             .map_err(|_| SaveError::Container)?;
     }
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     for (name, bytes) in assets {
         if !is_asset_name(name) {
             continue;
         }
-        writer
-            .start_file(format!("{ASSETS_DIR}{name}"), options)
-            .map_err(|_| SaveError::Container)?;
+        crate::zip_entry::start_entry(
+            &mut writer,
+            format!("{ASSETS_DIR}{name}"),
+            CompressionMethod::Stored,
+        )
+        .map_err(|_| SaveError::Container)?;
         writer.write_all(bytes).map_err(|_| SaveError::Container)?;
     }
     Ok(writer

@@ -133,7 +133,7 @@ impl Position {
     /// Euclidean separation in millimetres.
     #[must_use]
     pub fn distance(self, other: Self) -> Length {
-        Length((self.x.0 - other.x.0).hypot(self.y.0 - other.y.0))
+        Length(libm::hypot(self.x.0 - other.x.0, self.y.0 - other.y.0))
     }
 }
 

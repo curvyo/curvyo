@@ -71,7 +71,7 @@ fn near_l1_end(s: &Session, along: f64, across: f64) -> (f64, f64) {
     let px = 1.0 / s.view().scale();
     let (start, end) = ((10.0, 20.0), (40.0, 25.0));
     let (dx, dy) = (end.0 - start.0, end.1 - start.1);
-    let length = f64::hypot(dx, dy);
+    let length = libm::hypot(dx, dy);
     let (ux, uy) = (dx / length, dy / length);
     (
         end.0 - ux * along * px - uy * across * px,
@@ -114,7 +114,7 @@ fn of_two_points_within_reach_the_nearer_wins() {
     let p2 = picked(&mut s, P2);
     let px = 1.0 / s.view().scale();
     let (dx, dy) = (P1.0 - P2.0, P1.1 - P2.1);
-    let length = f64::hypot(dx, dy);
+    let length = libm::hypot(dx, dy);
     assert!(
         length / px < 19.0,
         "both within 10 px of a place between them"

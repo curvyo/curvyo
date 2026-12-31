@@ -52,7 +52,7 @@ fn session_with_source() -> (Session, NodeId) {
             let a = f64::from(n) / 50.0 * std::f64::consts::TAU;
             NewAnchor::corner(
                 AnchorId::new(1, u64::from(n)),
-                Point::new(10.0 + 8.0 * a.cos(), 10.0 + 8.0 * a.sin()),
+                Point::new(10.0 + 8.0 * libm::cos(a), 10.0 + 8.0 * libm::sin(a)),
             )
         })
         .collect();

@@ -20,6 +20,7 @@
 //! such keys on a clone, and a `clone_link` or override flag on any other node, are ignored
 //! residue (ADR 0015 §4, ADR 0016 §5).
 
+use crate::plain_map::plain_map;
 use std::collections::HashMap;
 
 use loro::{LoroMap, LoroValue, TreeID, ValueOrContainer};
@@ -126,7 +127,7 @@ pub(crate) fn write_clone_link(meta: &LoroMap, link: CloneLink) {
     ]);
     // invariant: inserting a plain map value under a known key on an attached map cannot fail.
     #[allow(clippy::unwrap_used)]
-    meta.insert(KEY_CLONE_LINK, LoroValue::from(value)).unwrap();
+    meta.insert(KEY_CLONE_LINK, plain_map(value)).unwrap();
 }
 
 /// The link register, or `None` when it is missing or not of the stored shape. Entries beyond

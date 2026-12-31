@@ -194,7 +194,7 @@ pub fn direction_marks(
     }
     for entry in &mut arrows {
         let (x, y) = view.document_to_screen(entry.1);
-        entry.0 = (x - centre.x).hypot(y - centre.y);
+        entry.0 = libm::hypot(x - centre.x, y - centre.y);
     }
     arrows.sort_by(|a, b| a.0.total_cmp(&b.0));
     arrows.truncate(ARROW_CAP);

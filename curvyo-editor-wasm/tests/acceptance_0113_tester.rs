@@ -1888,6 +1888,7 @@ fn ac40_a_damaged_set_in_a_profile_record_skips_the_whole_record() {
 
 // ---- peer merge and format -----------------------------------------------------------------------
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn merged(a: &[u8], b: &[u8]) -> Document {
     let loro = LoroDoc::new();
     for bytes in [a, b] {

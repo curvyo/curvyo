@@ -41,7 +41,7 @@ fn font(family: &str, hash_digit: char, kind: FontKind) -> FontRef {
 fn golden_document() -> Document {
     let d = Document::new(1);
     let hershey = font("Hershey Sans 1-stroke", 'a', FontKind::SingleLine);
-    let (sin, cos) = 30.0_f64.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(30.0_f64 * (core::f64::consts::PI / 180.0));
     let texts = [
         (
             "Engrave",

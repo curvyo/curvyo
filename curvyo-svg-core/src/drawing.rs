@@ -425,7 +425,7 @@ pub fn rounded_rect(rect: Rect, rx: f64, ry: f64) -> BezPath {
         (Point::new(rect.x0 + rx, rect.y0 + ry), 1.0),
     ];
     let at = |center: Point, turn: f64| {
-        let (sin, cos) = (turn * std::f64::consts::PI).sin_cos();
+        let (sin, cos) = libm::sincos(turn * std::f64::consts::PI);
         Point::new(center.x + rx * cos, center.y + ry * sin)
     };
     let mut path = BezPath::new();

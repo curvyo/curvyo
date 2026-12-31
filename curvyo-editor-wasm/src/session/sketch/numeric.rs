@@ -116,12 +116,12 @@ impl Session {
                     .sketch
                     .picks
                     .get(1)
-                    .map_or(0.0, |p| (p.y.0 - center.y.0).atan2(p.x.0 - center.x.0));
+                    .map_or(0.0, |p| libm::atan2(p.y.0 - center.y.0, p.x.0 - center.x.0));
                 Construction::Ellipse {
                     center,
                     axis_end: Position::mm(
-                        center.x.0 + first * direction.cos(),
-                        center.y.0 + first * direction.sin(),
+                        center.x.0 + first * libm::cos(direction),
+                        center.y.0 + first * libm::sin(direction),
                     ),
                     second_axis: Length(number(second)?),
                 }

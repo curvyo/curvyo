@@ -68,7 +68,7 @@ fn adiff180(a: f64, b: f64) -> f64 {
 }
 
 fn rot(p: Point, c: Point, deg: f64) -> Point {
-    let (s, co) = deg.to_radians().sin_cos();
+    let (s, co) = libm::sincos(deg * (core::f64::consts::PI / 180.0));
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     pt(c.x + dx * co - dy * s, c.y + dx * s + dy * co)
 }
@@ -127,11 +127,11 @@ fn drag(s: &mut Session, a: Point, b: Point, shift: bool, ctrl: bool) {
 /// the angle are then typed into its placement, which gives the same frame.
 fn scene(mode: PolyStarMode, n: u32, ratio: f64, c: Point, r: f64, deg: f64) -> Session {
     let mut s = make_session(mode, n, ratio);
-    let t = deg.to_radians();
+    let t = deg * (core::f64::consts::PI / 180.0);
     drag(
         &mut s,
         c,
-        pt(c.x + r * t.cos(), c.y + r * t.sin()),
+        pt(c.x + r * libm::cos(t), c.y + r * libm::sin(t)),
         false,
         false,
     );
@@ -177,7 +177,7 @@ fn first_vertex(p: &PrimitiveSnapshot) -> Point {
 fn geom_angle(p: &PrimitiveSnapshot) -> f64 {
     let c = frame_of(p).center;
     let v = first_vertex(p);
-    (v.y - c.y).atan2(v.x - c.x).to_degrees()
+    libm::atan2(v.y - c.y, v.x - c.x) * (180.0 / core::f64::consts::PI)
 }
 
 fn k_of(s: &Session) -> f64 {
@@ -278,8 +278,11 @@ fn rect_session(c: Point, r: f64, deg: f64) -> Session {
     if deg != 0.0 {
         let id = d.object_ids()[0];
         let o = d.object(id).unwrap();
-        d.rotate_object(&o.rotated(c, Angle::from_radians(deg.to_radians())))
-            .unwrap();
+        d.rotate_object(&o.rotated(
+            c,
+            Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
+        ))
+        .unwrap();
     }
     let mut s = Session::open(2, &pack(&d, "0.1.0").unwrap()).unwrap();
     s.set_tool(Tool::Select);
@@ -364,7 +367,7 @@ fn ac01_the_box_is_the_same_size_at_every_n_and_angle() {
             let mut s = scene(PolyStarMode::Polygon, n, 0.5, c, 30.0, deg);
             let k = k_of(&s);
             let (h, _) = chip_geometry(&mut s);
-            let dist = (h.x - c.x).hypot(h.y - c.y);
+            let dist = libm::hypot(h.x - c.x, h.y - c.y);
             let want = (30.0 + 32.0 / SQRT_2 / k) * SQRT_2;
             assert!(
                 (dist - want).abs() < 1e-6,
@@ -412,7 +415,7 @@ fn ac02_selection_decoration_of_a_hexagon_is_the_box_decoration_of_a_turned_squa
         // `0145`: and the Rounded knob, 15 px inside vertex 0 on the ray to the centre (it may be
         // displaced along that ray by up to 28 px).
         let rounded_spot = {
-            let (v, len) = (o[0], (o[0].x - c.x).hypot(o[0].y - c.y));
+            let (v, len) = (o[0], libm::hypot(o[0].x - c.x, o[0].y - c.y));
             pt(
                 v.x + (c.x - v.x) / len * 15.0 / k,
                 v.y + (c.y - v.y) / len * 15.0 / k,
@@ -426,8 +429,8 @@ fn ac02_selection_decoration_of_a_hexagon_is_the_box_decoration_of_a_turned_squa
                 .split(',')
                 .map(|x| x.parse().unwrap())
                 .collect();
-            ((xy[0] - spot.x).hypot(xy[1] - spot.y))
-                .min((xy[0] - rounded_spot.x).hypot(xy[1] - rounded_spot.y))
+            (libm::hypot(xy[0] - spot.x, xy[1] - spot.y))
+                .min(libm::hypot(xy[0] - rounded_spot.x, xy[1] - rounded_spot.y))
                 * k
         };
         let extra: Vec<_> = dp.difference(&dr).collect();
@@ -469,7 +472,7 @@ fn ac02_every_shape_of_a_multi_selection_draws_its_own_turned_box() {
     let frame = |c: Point, deg: f64| StarFrame {
         center: c,
         radius: Length::from_mm(r),
-        angle: Angle::from_radians(deg.to_radians()),
+        angle: Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
     };
     let _ = d.create_polygon(frame(c1, 20.0), PointCount::new(6).unwrap());
     let _ = d.create_polygon(frame(c2, -70.0), PointCount::new(5).unwrap());
@@ -495,8 +498,11 @@ fn ac02_every_shape_of_a_multi_selection_draws_its_own_turned_box() {
         });
         let id = *e.object_ids().last().unwrap();
         let o = e.object(id).unwrap();
-        e.rotate_object(&o.rotated(c, Angle::from_radians(f64::to_radians(deg))))
-            .unwrap();
+        e.rotate_object(&o.rotated(
+            c,
+            Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
+        ))
+        .unwrap();
     }
     let mut rect = Session::open(2, &pack(&e, "0.1.0").unwrap()).unwrap();
     rect.set_tool(Tool::Select);
@@ -684,7 +690,7 @@ fn ac05_live_box_equals_the_box_of_the_shape_committed_at_that_angle_at_every_fr
             };
             let rounded_spot = {
                 let o = prim_of(&at, 0).shape_outline();
-                let (v, len) = (o[0], (o[0].x - c.x).hypot(o[0].y - c.y));
+                let (v, len) = (o[0], libm::hypot(o[0].x - c.x, o[0].y - c.y));
                 pt(
                     v.x + (c.x - v.x) / len * 15.0 / k,
                     v.y + (c.y - v.y) / len * 15.0 / k,
@@ -701,7 +707,7 @@ fn ac05_live_box_equals_the_box_of_the_shape_committed_at_that_angle_at_every_fr
                         .map(|x| x.parse().unwrap())
                         .collect();
                     let p = pt(xy[0], xy[1]);
-                    let d = |q: Point| (p.x - q.x).hypot(p.y - q.y) * k;
+                    let d = |q: Point| libm::hypot(p.x - q.x, p.y - q.y) * k;
                     // `0021` criterion 1/40: the curve handle is not drawn during a rotate
                     // drag of the same object either (it may sit up to 14 px from the middle
                     // of the side before vertex 0 by the displacement rule, glyph radius 5 px).
@@ -852,7 +858,7 @@ fn ac07_spec_example_hexagon_r10_alpha30_dragged_5mm_along_the_diagonal() {
     assert!(near(h, pt(13.66, -3.66), 0.02), "{h:?}");
     // `0047` criterion 12: the corner dragged 4 mm each way in the box's own axes is the
     // uniform factor 1.2 about the opposite corner: R = 12 and the angle stays.
-    let (sin, cos) = alpha.to_radians().sin_cos();
+    let (sin, cos) = libm::sincos(alpha * (core::f64::consts::PI / 180.0));
     drag(
         &mut s,
         h,
@@ -929,8 +935,8 @@ fn ac08_star_inner_handle_stays_on_the_inner_vertex_at_every_angle_and_drags_mm_
                 assert_eq!(s.cursor_hint(), "pointer");
                 // drag outwards by 2 mm along the vertex's direction
                 let alpha = geom_angle(&p);
-                let a_in = (inner.y - c.y).atan2(inner.x - c.x);
-                let (ux, uy) = (a_in.cos(), a_in.sin());
+                let a_in = libm::atan2(inner.y - c.y, inner.x - c.x);
+                let (ux, uy) = (libm::cos(a_in), libm::sin(a_in));
                 let ratio0 = match p.shape {
                     Shape::Star { inner_ratio, .. } => inner_ratio.get(),
                     _ => unreachable!(),
@@ -1205,7 +1211,7 @@ fn old_doc() -> Document {
     let f = |cx: f64, deg: f64| StarFrame {
         center: pt(cx, 50.0),
         radius: Length::from_mm(20.0),
-        angle: Angle::from_radians(deg.to_radians()),
+        angle: Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
     };
     let poly = d.create_polygon(f(50.0, 78.7), PointCount::new(5).unwrap());
     let star = d.create_star(
@@ -1214,8 +1220,11 @@ fn old_doc() -> Document {
         InnerRatio::new(0.4).unwrap(),
     );
     let o = d.object(star).unwrap();
-    d.rotate_object(&o.rotated(pt(200.0, 50.0), Angle::from_radians(30f64.to_radians())))
-        .unwrap();
+    d.rotate_object(&o.rotated(
+        pt(200.0, 50.0),
+        Angle::from_radians(30f64 * (core::f64::consts::PI / 180.0)),
+    ))
+    .unwrap();
     let _ = poly;
     d
 }
@@ -1446,14 +1455,17 @@ fn ac14_no_new_stored_key_format_version_5_and_one_commit_per_gesture() {
         StarFrame {
             center: c,
             radius: Length::from_mm(r),
-            angle: Angle::from_radians(78.7f64.to_radians()),
+            angle: Angle::from_radians(78.7f64 * (core::f64::consts::PI / 180.0)),
         },
         PointCount::new(5).unwrap(),
         InnerRatio::new(0.5).unwrap(),
     );
     let o = d.object(id).unwrap();
-    d.rotate_object(&o.rotated(c, Angle::from_radians(-78.7f64.to_radians())))
-        .unwrap();
+    d.rotate_object(&o.rotated(
+        c,
+        Angle::from_radians(-(78.7f64 * (core::f64::consts::PI / 180.0))),
+    ))
+    .unwrap();
     let l = loro::LoroDoc::new();
     l.import(&d.export_loro_snapshot().unwrap()).unwrap();
     let mut ref_keys = BTreeSet::new();
@@ -1567,8 +1579,11 @@ fn ac15_rectangle_and_ellipse_boxes_still_turn_by_rotation_alone() {
         ry: Length::from_mm(12.0),
     });
     let o = d.object(id).unwrap();
-    d.rotate_object(&o.rotated(c, Angle::from_radians(40f64.to_radians())))
-        .unwrap();
+    d.rotate_object(&o.rotated(
+        c,
+        Angle::from_radians(40f64 * (core::f64::consts::PI / 180.0)),
+    ))
+    .unwrap();
     let mut s = Session::open(2, &pack(&d, "0.1.0").unwrap()).unwrap();
     s.set_tool(Tool::Select);
     let p = prim_of(&s, 0);
@@ -1654,7 +1669,7 @@ fn edge_old_style_sums_beyond_a_turn_wrap_into_the_shown_angle_and_the_box() {
     let mk = |cx: f64, deg: f64| StarFrame {
         center: pt(cx, 50.0),
         radius: Length::from_mm(20.0),
-        angle: Angle::from_radians(deg.to_radians()),
+        angle: Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
     };
     let a = d.create_polygon(mk(50.0, -200.0), PointCount::new(7).unwrap());
     let b = d.create_star(
@@ -1664,8 +1679,11 @@ fn edge_old_style_sums_beyond_a_turn_wrap_into_the_shown_angle_and_the_box() {
     );
     for (id, deg, cx) in [(a, -50.0, 50.0), (b, 190.0, 200.0)] {
         let o = d.object(id).unwrap();
-        d.rotate_object(&o.rotated(pt(cx, 50.0), Angle::from_radians(f64::to_radians(deg))))
-            .unwrap();
+        d.rotate_object(&o.rotated(
+            pt(cx, 50.0),
+            Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
+        ))
+        .unwrap();
     }
     let bytes = pack(&d, "0.1.0").unwrap();
     let mut s = Session::open(3, &bytes).unwrap();

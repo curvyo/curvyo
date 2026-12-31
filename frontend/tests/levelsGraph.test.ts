@@ -1,4 +1,5 @@
 // The Levels graph's handles (`specs/0135-image-optimisation` criterion 5, `ux-notes.md` §3.8).
+import "./support/wasm.ts"; // the log curves live in Rust (src/lib/sliderCurve.ts)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { levelsMarks, levelsValueAt, levelsValueStepped } from "../src/lib/levelsGraph.ts";

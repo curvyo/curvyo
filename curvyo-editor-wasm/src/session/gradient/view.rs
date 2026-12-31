@@ -143,7 +143,7 @@ pub(super) fn trimmed(value: f64, decimals: usize) -> String {
 /// The Angle of `shaded` in degrees as the field shows it ("30.0").
 pub(super) fn angle_text(shaded: &Shaded) -> Option<String> {
     let angle = shaded.fill.geometry.angle_in(&shaded.frame)?;
-    let degrees = angle.as_radians().to_degrees();
+    let degrees = angle.as_radians() * (180.0 / core::f64::consts::PI);
     // -0.0 shows as 0.0.
     Some(format!("{:.1}", degrees + 0.0))
 }

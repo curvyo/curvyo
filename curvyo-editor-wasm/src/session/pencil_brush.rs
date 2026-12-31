@@ -41,12 +41,7 @@ impl Session {
     /// The nib angle in whole degrees, 0 to 179.
     #[must_use]
     pub fn pencil_nib_angle(&self) -> f64 {
-        self.pencil
-            .settings
-            .nib_angle
-            .as_radians()
-            .to_degrees()
-            .round()
+        (self.pencil.settings.nib_angle.as_radians() * (180.0 / core::f64::consts::PI)).round()
     }
 
     /// Sets the nib angle in degrees, rounded to whole degrees and clamped to 0 to 179; from the
@@ -56,7 +51,8 @@ impl Session {
             return false;
         }
         let degrees = degrees.round().clamp(0.0, MAX_NIB_ANGLE_DEGREES);
-        self.pencil.settings.nib_angle = Angle::from_radians(degrees.to_radians());
+        self.pencil.settings.nib_angle =
+            Angle::from_radians(degrees * (core::f64::consts::PI / 180.0));
         true
     }
 
@@ -181,7 +177,7 @@ pub(super) fn outline_style() -> Style {
 fn flat_nib(angle: Angle) -> PreviewNib {
     let theta = angle.as_radians();
     PreviewNib::Flat {
-        axis: curvyo_document_core::Vec2::new(theta.cos(), -theta.sin()),
+        axis: curvyo_document_core::Vec2::new(libm::cos(theta), -libm::sin(theta)),
         thickness: curvyo_geometry_core::NIB_THICKNESS,
     }
 }

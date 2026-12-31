@@ -6,6 +6,7 @@
  */
 import type { OperationSettings } from "./operationSettingsView.ts";
 import type { OperationKind } from "./operationsView.ts";
+import { pow10 } from "./powersOfTen.ts";
 
 /** A typed field of the unfolded row: the session's option name and how the field is drawn. */
 export interface OptionField {
@@ -133,7 +134,7 @@ export function optionStep(field: OptionField): (text: string, key: string, shif
     if (text.trim() === "" || !Number.isFinite(value)) return null;
     const amount = shift ? field.shiftStep : field.step;
     const next = value + (key === "ArrowUp" ? 1 : -1) * amount;
-    const scale = 10 ** Math.max(field.decimals, 2);
+    const scale = pow10(Math.max(field.decimals, 2));
     return String(Math.round(next * scale) / scale);
   };
 }

@@ -115,6 +115,7 @@ fn stored_loro(bytes: &[u8]) -> LoroDoc {
     loro
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container(loro: &LoroDoc, version: u64) -> Vec<u8> {
     let manifest = json!({
         "format_version": version,

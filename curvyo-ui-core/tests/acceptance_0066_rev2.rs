@@ -128,7 +128,7 @@ fn ac32_symbol_offsets_keep_constant_screen_size_at_every_zoom() {
         let SymbolPlacement::Badge(c) = l.placements[0] else {
             panic!("badge expected")
         };
-        px.push(((c.x - 100.0) * scale).hypot((c.y - 100.0) * scale));
+        px.push(libm::hypot((c.x - 100.0) * scale, (c.y - 100.0) * scale));
     }
     for v in &px {
         assert!(
@@ -296,6 +296,6 @@ fn review2_a_point_badge_does_not_cover_its_point() {
     let SymbolPlacement::Badge(c) = layout.placements[0] else {
         panic!("kept symbol is a badge");
     };
-    let d = (c.x - at.x).hypot(c.y - at.y) * scale;
+    let d = libm::hypot(c.x - at.x, c.y - at.y) * scale;
     assert!(d >= 8.0, "badge centre only {d:.1} px from its point glyph");
 }

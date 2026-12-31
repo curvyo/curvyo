@@ -228,7 +228,10 @@ fn criterion_3_rect_and_ellipse_stay_primitives_with_radius_and_turn() {
     };
     assert!(close(frame.rx.as_mm(), 15.0) && close(frame.ry.as_mm(), 10.0));
     // A turn of 30° counter-clockwise with y up is 30° the other way with y down.
-    assert!(close(rotation.as_radians(), (-30f64).to_radians()));
+    assert!(close(
+        rotation.as_radians(),
+        (-30f64) * (core::f64::consts::PI / 180.0)
+    ));
 }
 
 #[test]

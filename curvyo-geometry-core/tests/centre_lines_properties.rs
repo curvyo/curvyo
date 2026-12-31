@@ -25,7 +25,7 @@ fn t_shape() -> Vec<Vec<(f64, f64)>> {
 }
 
 fn place(rings: &[Vec<(f64, f64)>], angle: f64, scale: f64, dx: f64, dy: f64) -> Vec<Vec<Triple>> {
-    let (s, c) = angle.sin_cos();
+    let (s, c) = libm::sincos(angle);
     rings
         .iter()
         .map(|ring| {

@@ -108,7 +108,7 @@ pub fn raise_over_fixtures(job: &CncJob, raise: &RaiseOver<'_>) -> CncJob {
     let mut new_index = Vec::with_capacity(job.moves.len());
     let mut at = WorkPoint::mm(0.0, 0.0, 0.0);
     for (i, m) in job.moves.iter().enumerate() {
-        let flat = (m.to.x() - at.x()).hypot(m.to.y() - at.y()) > Tolerance::DEFAULT.get();
+        let flat = libm::hypot(m.to.x() - at.x(), m.to.y() - at.y()) > Tolerance::DEFAULT.get();
         // The start and the spots of the reference marks are written as plain moves, whatever the
         // first operation is (the gcode writer's `in_marks`), so they are lifted like any rapid.
         let in_marks = job.marks.is_some_and(|k| i <= k.last);

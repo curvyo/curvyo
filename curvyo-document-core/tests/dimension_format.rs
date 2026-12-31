@@ -334,6 +334,7 @@ fn damaged(edit: impl Fn(&loro::LoroMap)) -> Vec<u8> {
     replace_loro(&bytes, &loro.export(loro::ExportMode::Snapshot).unwrap())
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn replace_loro(container: &[u8], loro: &[u8]) -> Vec<u8> {
     use std::io::Write;
     let mut archive = zip::ZipArchive::new(Cursor::new(container)).unwrap();

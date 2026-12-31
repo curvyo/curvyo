@@ -47,7 +47,7 @@ struct RecipeJson {
 }
 
 fn degrees(c: Channel<Angle>) -> Triple {
-    [c.random, c.per_row, c.per_column].map(|a| a.as_radians().to_degrees())
+    [c.random, c.per_row, c.per_column].map(|a| a.as_radians() * (180.0 / core::f64::consts::PI))
 }
 
 fn percents(c: Channel<Percent>) -> Triple {
@@ -59,7 +59,7 @@ fn millimetres(c: Channel<Length>) -> Triple {
 }
 
 fn angle_channel([r, row, column]: Triple) -> Channel<Angle> {
-    let a = |d: f64| Angle::from_radians(d.to_radians());
+    let a = |d: f64| Angle::from_radians(d * (core::f64::consts::PI / 180.0));
     Channel {
         random: a(r),
         per_row: a(row),
@@ -112,8 +112,8 @@ fn to_json(recipe: &TilingRecipe, box_centre: curvyo_document_core::Point) -> Re
         shift: g.shift.get(),
         count: c.count,
         radius: c.radius.as_mm(),
-        start: c.start.as_radians().to_degrees(),
-        sweep: c.sweep.as_radians().to_degrees(),
+        start: (c.start.as_radians() * (180.0 / core::f64::consts::PI)),
+        sweep: (c.sweep.as_radians() * (180.0 / core::f64::consts::PI)),
         centre_x: box_centre.x + c.centre.x,
         centre_y: box_centre.y + c.centre.y,
         face_centre: c.face_centre,
@@ -130,7 +130,7 @@ fn to_json(recipe: &TilingRecipe, box_centre: curvyo_document_core::Point) -> Re
 }
 
 fn from_json(json: &RecipeJson, box_centre: curvyo_document_core::Point) -> Option<TilingRecipe> {
-    let deg = |d: f64| Angle::from_radians(d.to_radians());
+    let deg = |d: f64| Angle::from_radians(d * (core::f64::consts::PI / 180.0));
     Some(TilingRecipe {
         layout: match json.layout.as_str() {
             "grid" => TilingLayout::Grid,
@@ -297,10 +297,15 @@ mod tests {
             max: curvyo_document_core::Point::new(10.0, 5.0),
         };
         let mut recipe = curvyo_ui_core::tiling::default_recipe(cell_box, 7);
-        recipe.variance.rotation.random = Angle::from_radians(0.25_f64.to_radians() * 4.0);
+        recipe.variance.rotation.random =
+            Angle::from_radians((0.25_f64 * (core::f64::consts::PI / 180.0)) * 4.0);
         let back = from_json(&to_json(&recipe, centre), centre).unwrap();
         assert_eq!(back.seed, 7);
-        assert!((back.variance.rotation.random.as_radians() - 1f64.to_radians()).abs() < 1e-12);
+        assert!(
+            (back.variance.rotation.random.as_radians() - 1f64 * (core::f64::consts::PI / 180.0))
+                .abs()
+                < 1e-12
+        );
         assert!((back.circle.centre.x - recipe.circle.centre.x).abs() < 1e-12);
     }
 

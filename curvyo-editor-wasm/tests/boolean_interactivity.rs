@@ -91,7 +91,10 @@ fn two_big_operands_are_repainted_within_the_budget() {
                 let angle = std::f64::consts::TAU * i as f64 / NODES as f64;
                 NewAnchor::corner(
                     AnchorId::new(10 + k as u64, i as u64),
-                    pt(centre.x + 50.0 * angle.cos(), centre.y + 50.0 * angle.sin()),
+                    pt(
+                        centre.x + 50.0 * libm::cos(angle),
+                        centre.y + 50.0 * libm::sin(angle),
+                    ),
                 )
             })
             .collect();

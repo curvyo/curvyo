@@ -5,6 +5,7 @@
  * every other rule (ranges, the pipeline place, what a preset derives).
  */
 import type { StepRow } from "./adjustmentsView.ts";
+import { pow10 } from "./powersOfTen.ts";
 
 /** Strength's range: whole percent. */
 export const STRENGTH_RANGE = { min: 0, max: 100, step: 1 } as const;
@@ -112,7 +113,7 @@ export function fieldText(value: number, decimals: number): string {
 
 /** The Up and Down step of a typed field text (Shift: ten steps), at the field's decimals. */
 export function fieldStep(decimals: number): (text: string, key: string, shift: boolean) => string | null {
-  const unit = 10 ** -decimals;
+  const unit = pow10(-decimals);
   return (text, key, shift) => {
     if (key !== "ArrowUp" && key !== "ArrowDown") return null;
     const value = Number(text.trim().replace(",", "."));

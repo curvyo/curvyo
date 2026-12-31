@@ -293,18 +293,18 @@ fn scaled_clone_chain_keeps_circle_error_below_point_zero_one_mm() {
         {
             for t in [0.25_f64, 0.5, 0.75] {
                 let u = 1.0 - t;
-                let x = u.powi(3) * a.point.x
+                let x = (u * u * u) * a.point.x
                     + 3.0 * u * u * t * (a.point.x + a.handle_out.x)
                     + 3.0 * u * t * t * (b.point.x + b.handle_in.x)
-                    + t.powi(3) * b.point.x;
-                let y = u.powi(3) * a.point.y
+                    + (t * t * t) * b.point.x;
+                let y = (u * u * u) * a.point.y
                     + 3.0 * u * u * t * (a.point.y + a.handle_out.y)
                     + 3.0 * u * t * t * (b.point.y + b.handle_in.y)
-                    + t.powi(3) * b.point.y;
+                    + (t * t * t) * b.point.y;
                 assert!(
-                    (x.hypot(y) - 4000.0).abs() <= 0.01,
+                    (libm::hypot(x, y) - 4000.0).abs() <= 0.01,
                     "radial error {}",
-                    (x.hypot(y) - 4000.0).abs()
+                    (libm::hypot(x, y) - 4000.0).abs()
                 );
             }
         }

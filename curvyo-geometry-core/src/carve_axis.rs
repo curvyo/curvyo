@@ -1,6 +1,7 @@
 //! The axis a V-bit carves along (`specs/0161-cnc-output` criterion 52, `adrs.md` CN18, ADR 0063
 //! §3 note of 2026-11-29): the medial axis of each filled region with its runs carried into the
 //! outline's corners, as edges and rings of points with their clearance.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::Point;
 
@@ -73,7 +74,7 @@ mod tests {
     }
 
     fn dist(a: Point, b: Point) -> f64 {
-        (a.x - b.x).hypot(a.y - b.y)
+        libm::hypot(a.x - b.x, a.y - b.y)
     }
 
     fn samples(axis: &CarveAxis) -> impl Iterator<Item = &CarveSample> {
@@ -134,8 +135,8 @@ mod tests {
                 .map(|k| {
                     #[allow(clippy::cast_precision_loss)]
                     let a = k as f64 * std::f64::consts::TAU / n as f64;
-                    let rr = r + wave * (5.0 * a).sin() + 0.4 * wave * (13.0 * a).cos();
-                    corner(12.5 + rr * a.cos(), 12.5 + 1.3 * rr * a.sin())
+                    let rr = r + wave * libm::sin(5.0 * a) + 0.4 * wave * libm::cos(13.0 * a);
+                    corner(12.5 + rr * libm::cos(a), 12.5 + 1.3 * rr * libm::sin(a))
                 })
                 .collect();
             if reverse {
@@ -157,7 +158,7 @@ mod tests {
         let hexagon: Vec<(f64, f64)> = (0..6)
             .map(|k| {
                 let a = f64::from(k) * std::f64::consts::FRAC_PI_3;
-                (50.0 + 20.0 * a.cos(), 50.0 + 20.0 * a.sin())
+                (50.0 + 20.0 * libm::cos(a), 50.0 + 20.0 * libm::sin(a))
             })
             .collect();
         let shapes = [
@@ -191,7 +192,7 @@ mod tests {
         let corners: Vec<(f64, f64)> = (0..6)
             .map(|k| {
                 let a = f64::from(k) * std::f64::consts::FRAC_PI_3;
-                (50.0 + 20.0 * a.cos(), 50.0 + 20.0 * a.sin())
+                (50.0 + 20.0 * libm::cos(a), 50.0 + 20.0 * libm::sin(a))
             })
             .collect();
         let axis = axis_of(&[polygon(&corners)]);

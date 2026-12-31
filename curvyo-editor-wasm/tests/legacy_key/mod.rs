@@ -16,6 +16,7 @@ fn id_text(id: NodeId) -> String {
 
 /// `d` saved with the legacy key of `path` planted on its operation named `operation`, opened
 /// again.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 pub fn with_legacy_key(d: &Document, operation: &str, path: &[NodeId]) -> Document {
     let bytes = pack(d, "legacy key").unwrap();
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();

@@ -143,7 +143,11 @@ fn ac2_open_of_a_real_inkscape_file() {
     let ObjectSnapshot::Primitive(r4) = leaf("r4") else {
         panic!("the rotated rectangle stays a rectangle")
     };
-    assert!(close(r4.rotation.as_radians().to_degrees(), 30.0, 1e-6));
+    assert!(close(
+        r4.rotation.as_radians() * (180.0 / core::f64::consts::PI),
+        30.0,
+        1e-6
+    ));
     assert!(is_prim(leaf("c1"), |s| matches!(s, Shape::Ellipse { .. })));
     assert!(is_prim(leaf("e1"), |s| matches!(s, Shape::Ellipse { .. })));
     assert!(

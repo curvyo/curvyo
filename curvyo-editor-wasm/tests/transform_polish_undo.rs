@@ -134,7 +134,7 @@ fn a_converting_skew_of_a_selection_is_one_skew_step() {
     let before = json(&session);
     let steps = session.undo_len();
     // The top skew handle of the group box: 16 px above the middle of its top side.
-    let max_x = 70.0 + 15.0 * 18.0_f64.to_radians().cos();
+    let max_x = 70.0 + 15.0 * libm::cos(18.0_f64 * (core::f64::consts::PI / 180.0));
     let handle = pt(max_x / 2.0, -16.0 / session.view().scale());
     drag(&mut session, handle, pt(handle.x + 10.0, handle.y));
     assert_eq!(kinds(&session), [true, true]);
@@ -160,7 +160,10 @@ fn a_converting_stretch_is_one_resize_step() {
     assert_eq!(session.selected_object_count(), 2);
     let before = json(&session);
     let steps = session.undo_len();
-    let right = pt(70.0 + 15.0 * 18.0_f64.to_radians().cos(), 20.0);
+    let right = pt(
+        70.0 + 15.0 * libm::cos(18.0_f64 * (core::f64::consts::PI / 180.0)),
+        20.0,
+    );
     drag(&mut session, right, pt(right.x + 20.0, right.y));
     assert_eq!(kinds(&session), [false, true], "the star became a path");
     assert_one_step(&mut session, steps, "Resize", &before);
@@ -186,8 +189,8 @@ fn a_converting_stretch_of_a_lone_star_is_one_resize_step() {
     let steps = session.undo_len();
     // The east edge handle of the star's box.
     let east = pt(
-        50.0 + 20.0 * 18.0_f64.to_radians().cos(),
-        50.0 + (20.0 * (54.0_f64.to_radians().sin()) - 20.0) / 2.0,
+        50.0 + 20.0 * libm::cos(18.0_f64 * (core::f64::consts::PI / 180.0)),
+        50.0 + (20.0 * (libm::sin(54.0_f64 * (core::f64::consts::PI / 180.0))) - 20.0) / 2.0,
     );
     drag(&mut session, east, pt(east.x + 20.0, east.y));
     assert_eq!(kinds(&session), [true], "the star became a path");

@@ -1,7 +1,6 @@
 //! Stars and regular polygons of every count, inner ratio and turn through the tracer and the
 //! shape pass (`specs/0088-trace-recognition` Part B criteria 3, 4 and 7; the customer's 8-point
 //! star of 2026-11-03 that stayed a path), at screen resolution: radius 150 px.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -39,7 +38,7 @@ fn figure_at(n: u32, inner: Option<f64>, turn: f64, radius: f64, side: u32) -> V
                 1.0
             } * radius;
             let t = turn + TAU * f64::from(j) / f64::from(m);
-            (c + r * t.cos(), c + r * t.sin())
+            (c + r * libm::cos(t), c + r * libm::sin(t))
         })
         .collect();
     let inside = |x: f64, y: f64| {
@@ -132,7 +131,7 @@ fn recognised_at(rgba: &[u8], side: u32) -> Option<(&'static str, u32, f64, Opti
 fn turn_off(a: f64, b: f64, n: u32) -> f64 {
     let period = TAU / f64::from(n);
     let d = (a - b).rem_euclid(period);
-    d.min(period - d).to_degrees()
+    d.min(period - d) * (180.0 / core::f64::consts::PI)
 }
 
 const TURNS: [f64; 4] = [-FRAC_PI_2, 0.0, PI / 8.0, 0.3];
@@ -167,7 +166,7 @@ fn stars(counts: std::ops::RangeInclusive<u32>) {
             for turn in TURNS {
                 tried += 1;
                 let got = recognised(&figure(n, Some(ratio), turn));
-                let flat = ((ratio - (PI / f64::from(n)).cos()) * RADIUS_PX).abs() < 2.0;
+                let flat = ((ratio - libm::cos(PI / f64::from(n))) * RADIUS_PX).abs() < 2.0;
                 let ok = match got {
                     Some(("star", c, r, Some(q), a)) => {
                         let off = if k == 2 && n >= 11 {
@@ -187,7 +186,7 @@ fn stars(counts: std::ops::RangeInclusive<u32>) {
                 if !ok {
                     failures.push(format!(
                         "n {n} ratio {ratio} turn {:.1}°: {got:?}",
-                        turn.to_degrees()
+                        turn * (180.0 / core::f64::consts::PI)
                     ));
                 }
             }
@@ -210,7 +209,7 @@ fn every_regular_polygon_is_a_polygon_of_its_count() {
     for n in 3..=16_u32 {
         for turn in TURNS {
             let got = recognised(&figure(n, None, turn));
-            let round = RADIUS_PX * (1.0 - (PI / f64::from(n)).cos()) / 2.0 < 2.5;
+            let round = RADIUS_PX * (1.0 - libm::cos(PI / f64::from(n))) / 2.0 < 2.5;
             let ok = match got {
                 Some(("polygon", c, r, None, a)) => {
                     c == n && (r - RADIUS_PX).abs() <= 2.0 && turn_off(a, turn, n) <= 0.5
@@ -220,7 +219,10 @@ fn every_regular_polygon_is_a_polygon_of_its_count() {
                 _ => false,
             };
             if !ok {
-                failures.push(format!("n {n} turn {:.1}°: {got:?}", turn.to_degrees()));
+                failures.push(format!(
+                    "n {n} turn {:.1}°: {got:?}",
+                    turn * (180.0 / core::f64::consts::PI)
+                ));
             }
         }
     }
@@ -404,15 +406,15 @@ fn stroked_star_area(shape: &TracePrimitive, width: f64) -> f64 {
     let n = f64::from(points);
     let (r, q) = (radius.as_mm(), inner_ratio);
     let h = PI / n;
-    let (tip, valley) = ((r, 0.0), (r * q * h.cos(), r * q * h.sin()));
+    let (tip, valley) = ((r, 0.0), (r * q * libm::cos(h), r * q * libm::sin(h)));
     let (ex, ey) = (valley.0 - tip.0, valley.1 - tip.1);
-    let len = ex.hypot(ey);
+    let len = libm::hypot(ex, ey);
     let normal = (ey / len, -ex / len);
     let p = normal.0 * tip.0;
     let area = |p: f64| {
         let t = p / normal.0;
-        let v = p / (normal.0 * h.cos() + normal.1 * h.sin());
-        n * t * v * h.sin()
+        let v = p / (normal.0 * libm::cos(h) + normal.1 * libm::sin(h));
+        n * t * v * libm::sin(h)
     };
     area(p + width / 2.0) - area(p - width / 2.0)
 }
@@ -536,7 +538,7 @@ fn stroke_cover(shape: &TracePrimitive, width: f64, join: TraceJoin) -> f64 {
     for j in 0..m {
         let r = radius.as_mm() * if j % 2 == 1 { inner_ratio } else { 1.0 };
         let a = angle.as_radians() + TAU * f64::from(j) / f64::from(m);
-        let p = (centre.x + r * a.cos(), centre.y + r * a.sin());
+        let p = (centre.x + r * libm::cos(a), centre.y + r * libm::sin(a));
         if j == 0 {
             path.move_to(p);
         } else {

@@ -161,6 +161,7 @@ fn skew_commit_survives_save_load_and_keeps_every_kind() {
     }
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn merged(a: &Document, b: &Document) -> Document {
     let loro = LoroDoc::new();
     loro.import(&a.export_loro_snapshot().unwrap()).unwrap();

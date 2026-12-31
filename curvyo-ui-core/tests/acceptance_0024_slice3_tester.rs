@@ -213,7 +213,7 @@ const fn p(x: f64, y: f64) -> P {
 }
 
 fn dist(a: P, b: P) -> f64 {
-    (a.x - b.x).hypot(a.y - b.y)
+    libm::hypot(a.x - b.x, a.y - b.y)
 }
 
 /// One drawn piece: a line, a cubic, or an exact ellipse arc from `t0` to `t1`.
@@ -255,10 +255,10 @@ impl Seg {
                 m,
             } => {
                 let th = t0 + (t1 - t0) * t;
-                let (ex, ey) = (rx * th.cos(), ry * th.sin());
+                let (ex, ey) = (rx * libm::cos(th), ry * libm::sin(th));
                 m.apply(p(
-                    c.x + ex * rot.cos() - ey * rot.sin(),
-                    c.y + ex * rot.sin() + ey * rot.cos(),
+                    c.x + ex * libm::cos(rot) - ey * libm::sin(rot),
+                    c.y + ex * libm::sin(rot) + ey * libm::cos(rot),
                 ))
             }
         }
@@ -316,10 +316,24 @@ fn transform(s: &str) -> M {
             "matrix" => M([v[0], v[1], v[2], v[3], v[4], v[5]]),
             "translate" => M([1.0, 0.0, 0.0, 1.0, v[0], *v.get(1).unwrap_or(&0.0)]),
             "scale" => M([v[0], 0.0, 0.0, *v.get(1).unwrap_or(&v[0]), 0.0, 0.0]),
-            "skewX" => M([1.0, 0.0, v[0].to_radians().tan(), 1.0, 0.0, 0.0]),
-            "skewY" => M([1.0, v[0].to_radians().tan(), 0.0, 1.0, 0.0, 0.0]),
+            "skewX" => M([
+                1.0,
+                0.0,
+                libm::tan(v[0] * (core::f64::consts::PI / 180.0)),
+                1.0,
+                0.0,
+                0.0,
+            ]),
+            "skewY" => M([
+                1.0,
+                libm::tan(v[0] * (core::f64::consts::PI / 180.0)),
+                0.0,
+                1.0,
+                0.0,
+                0.0,
+            ]),
             "rotate" => {
-                let (s, c) = v[0].to_radians().sin_cos();
+                let (s, c) = libm::sincos(v[0] * (core::f64::consts::PI / 180.0));
                 let r = M([c, s, -s, c, 0.0, 0.0]);
                 if v.len() == 3 {
                     M([1.0, 0.0, 0.0, 1.0, v[1], v[2]])
@@ -345,8 +359,8 @@ fn svg_arc(from: P, rx: f64, ry: f64, phi_deg: f64, large: bool, sweep: bool, to
     if rx == 0.0 || ry == 0.0 {
         return Seg::Line(from, to);
     }
-    let phi = phi_deg.to_radians();
-    let (s, c) = phi.sin_cos();
+    let phi = phi_deg * (core::f64::consts::PI / 180.0);
+    let (s, c) = libm::sincos(phi);
     let dx = (from.x - to.x) / 2.0;
     let dy = (from.y - to.y) / 2.0;
     let x1 = c * dx + s * dy;
@@ -366,7 +380,7 @@ fn svg_arc(from: P, rx: f64, ry: f64, phi_deg: f64, large: bool, sweep: bool, to
     let cy1 = -k * ry * x1 / rx;
     let cx = c * cx1 - s * cy1 + f64::midpoint(from.x, to.x);
     let cy = s * cx1 + c * cy1 + f64::midpoint(from.y, to.y);
-    let ang = |ux: f64, uy: f64| uy.atan2(ux);
+    let ang = |ux: f64, uy: f64| libm::atan2(uy, ux);
     let t0 = ang((x1 - cx1) / rx, (y1 - cy1) / ry);
     let mut dt = ang((-x1 - cx1) / rx, (-y1 - cy1) / ry) - t0;
     if sweep && dt < 0.0 {
@@ -523,7 +537,7 @@ fn primitive_segs(shape: &Shape, rot: f64) -> Vec<Seg> {
             .map(|k| Seg::Line(pts[k], pts[(k + 1) % pts.len()]))
             .collect()
     };
-    let around = |c: P, r: f64, a: f64| p(c.x + r * a.cos(), c.y + r * a.sin());
+    let around = |c: P, r: f64, a: f64| p(c.x + r * libm::cos(a), c.y + r * libm::sin(a));
     match *shape {
         Shape::Ellipse {
             frame, arc, curve, ..
@@ -616,7 +630,7 @@ fn primitive_segs(shape: &Shape, rot: f64) -> Vec<Seg> {
             let side = dist(pts[0], pts[1]);
             let handle = |v: P, sign: f64| {
                 let (dx, dy) = (v.x - c.x, v.y - c.y);
-                let len = dx.hypot(dy);
+                let len = libm::hypot(dx, dy);
                 p(
                     v.x - sign * rounded.get() * side * dy / len,
                     v.y + sign * rounded.get() * side * dx / len,
@@ -816,12 +830,12 @@ fn arc_of(node: &DrawingNode) -> (ArcKind, f64, f64, P, f64, f64, f64) {
     };
     (
         arc.kind,
-        arc.start().as_radians().to_degrees(),
-        arc.end().as_radians().to_degrees(),
+        arc.start().as_radians() * (180.0 / core::f64::consts::PI),
+        arc.end().as_radians() * (180.0 / core::f64::consts::PI),
         p(frame.center.x, frame.center.y),
         frame.rx.as_mm(),
         frame.ry.as_mm(),
-        rotation.as_radians().to_degrees().rem_euclid(360.0),
+        (rotation.as_radians() * (180.0 / core::f64::consts::PI)).rem_euclid(360.0),
     )
 }
 
@@ -851,7 +865,7 @@ fn ring_of(node: &DrawingNode) -> (u32, f64, P, f64, Option<f64>) {
             point_count.get(),
             frame.radius.as_mm(),
             p(frame.center.x, frame.center.y),
-            (frame.angle.as_radians() + r).to_degrees(),
+            (frame.angle.as_radians() + r) * (180.0 / core::f64::consts::PI),
             None,
         ),
         Shape::Star {
@@ -863,7 +877,7 @@ fn ring_of(node: &DrawingNode) -> (u32, f64, P, f64, Option<f64>) {
             point_count.get(),
             frame.radius.as_mm(),
             p(frame.center.x, frame.center.y),
-            (frame.angle.as_radians() + r).to_degrees(),
+            (frame.angle.as_radians() + r) * (180.0 / core::f64::consts::PI),
             Some(inner_ratio.get()),
         ),
         _ => panic!("not a polygon or star: {}", kind(node)),
@@ -1006,7 +1020,7 @@ fn c111_same_end_points_other_arc_is_a_path() {
 #[test]
 fn c111_c113_gap_wider_than_the_tolerance_stays_a_path() {
     let end = TAU - 0.0015;
-    let (ex, ey) = (65.0 + 15.0 * end.cos(), 65.0 + 15.0 * end.sin());
+    let (ex, ey) = (65.0 + 15.0 * libm::cos(end), 65.0 + 15.0 * libm::sin(end));
     let d = format!("M 80,65 A 15,15 0 1 1 {ex},{ey}");
     let node = real("a_full", |e| {
         with_attr(&with_attr(&e, "sodipodi:end", &end.to_string()), "d", &d)
@@ -1072,8 +1086,8 @@ fn c112_real_arcs_kind_angles_and_frame() {
         (
             "a_big",
             ArcKind::Pie,
-            0.5_f64.to_degrees(),
-            4.5_f64.to_degrees(),
+            0.5_f64 * (180.0 / core::f64::consts::PI),
+            4.5_f64 * (180.0 / core::f64::consts::PI),
             p(145.0, 25.0),
             15.0,
             15.0,
@@ -1081,8 +1095,8 @@ fn c112_real_arcs_kind_angles_and_frame() {
         (
             "a_neg",
             ArcKind::Chord,
-            (-1.0_f64).to_degrees(),
-            1.0_f64.to_degrees(),
+            -(180.0 / core::f64::consts::PI),
+            1.0_f64 * (180.0 / core::f64::consts::PI),
             p(185.0, 25.0),
             15.0,
             15.0,
@@ -1090,8 +1104,8 @@ fn c112_real_arcs_kind_angles_and_frame() {
         (
             "a_ell",
             ArcKind::Arc,
-            0.3_f64.to_degrees(),
-            2.5_f64.to_degrees(),
+            0.3_f64 * (180.0 / core::f64::consts::PI),
+            2.5_f64 * (180.0 / core::f64::consts::PI),
             p(105.0, 65.0),
             15.0,
             8.0,
@@ -1118,15 +1132,21 @@ fn c112_real_arcs_kind_angles_and_frame() {
 #[test]
 fn c112_end_raised_by_whole_turns() {
     let (s, e) = (0.5_f64, -12.0_f64 + 2.0 * TAU);
-    let at = |t: f64| (50.0 + 20.0 * t.cos(), 50.0 + 20.0 * t.sin());
+    let at = |t: f64| (50.0 + 20.0 * libm::cos(t), 50.0 + 20.0 * libm::sin(t));
     let ((x0, y0), (x1, y1)) = (at(s), at(e));
     let node = one(&format!(
         r#"<path sodipodi:type="arc" sodipodi:cx="50" sodipodi:cy="50" sodipodi:rx="20" sodipodi:ry="20" sodipodi:start="0.5" sodipodi:end="-12" sodipodi:arc-type="slice" d="M {x0},{y0} A 20,20 0 0 1 {x1},{y1} L 50,50 Z"/>"#
     ));
     let (kind, start, end, ..) = arc_of(&node);
     assert_eq!(kind, ArcKind::Pie);
-    assert!(near_deg(start, s.to_degrees(), 1e-6), "{start}");
-    assert!(near_deg(end, e.to_degrees(), 1e-6), "{end}");
+    assert!(
+        near_deg(start, s * (180.0 / core::f64::consts::PI), 1e-6),
+        "{start}"
+    );
+    assert!(
+        near_deg(end, e * (180.0 / core::f64::consts::PI), 1e-6),
+        "{end}"
+    );
 }
 
 /// Criterion 112 (`0021` criterion 4): an open arc keeps its fill and stroke (the real open arc,
@@ -1233,7 +1253,10 @@ fn c114_inherited_uniform_scale_keeps_the_arc() {
     let (k, s, e, c, rx, ry, _) = arc_of(&one(&body));
     assert_eq!(k, ArcKind::Arc);
     assert!(near(rx, 30.0, 1e-9) && near(ry, 16.0, 1e-9) && dist(c, p(210.0, 130.0)) < 1e-9);
-    assert!(near_deg(s, 0.3_f64.to_degrees(), 1e-6) && near_deg(e, 2.5_f64.to_degrees(), 1e-6));
+    assert!(
+        near_deg(s, 0.3_f64 * (180.0 / core::f64::consts::PI), 1e-6)
+            && near_deg(e, 2.5_f64 * (180.0 / core::f64::consts::PI), 1e-6)
+    );
 }
 
 // ---------------------------------------------------------------- criterion 115
@@ -1274,7 +1297,12 @@ fn c115_elliptic_corners_are_a_path_single_radius_is_a_rectangle() {
 fn c116_real_polygons() {
     for (id, n, c, angle) in [
         ("p3", 3, p(65.0, 105.0), -90.0),
-        ("p5", 5, p(105.0, 105.0), 0.4_f64.to_degrees()),
+        (
+            "p5",
+            5,
+            p(105.0, 105.0),
+            0.4_f64 * (180.0 / core::f64::consts::PI),
+        ),
         ("p6", 6, p(145.0, 105.0), 0.0),
     ] {
         let (gn, r, gc, ga, ratio) = ring_of(&real_as_is(id));
@@ -1504,7 +1532,7 @@ fn c122_transforms_on_box_and_spiral() {
 fn moved_node(d: &str, at: &str, centre: P, by: f64) -> String {
     let v = numbers(at);
     let (x, y) = (v[0], v[1]);
-    let len = (x - centre.x).hypot(y - centre.y);
+    let len = libm::hypot(x - centre.x, y - centre.y);
     let (nx, ny) = (x + by * (x - centre.x) / len, y + by * (y - centre.y) / len);
     assert!(d.contains(at));
     d.replacen(at, &format!("{nx},{ny}"), 1)

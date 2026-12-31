@@ -104,6 +104,7 @@ fn mk(d: &Document, of: NodeId) -> NodeId {
 }
 
 /// Rezips `d` with a Loro snapshot in which the matrix of each listed clone is replaced.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn forge(d: &Document, edits: &[(NodeId, [f64; 6])]) -> Document {
     use std::io::{Read, Write};
     let l = LoroDoc::new();
@@ -1152,6 +1153,7 @@ fn ac36_undo_of_linked_clone_and_of_unlink() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn ac35_open_removes_orphans_in_one_step_and_says_so() {
     let d = Document::new(1);
     let p = path_square(&d, 10.0, 10.0, 10.0);

@@ -29,6 +29,7 @@
 //! dangling source ids, duplicate and missing keys, keyed children of a group without a recipe,
 //! unkeyed children of a tiling.
 
+use crate::plain_map::plain_map;
 use std::collections::HashMap;
 
 use loro::{LoroMap, LoroValue, TreeID, ValueOrContainer};
@@ -81,7 +82,7 @@ fn map(entries: Vec<(&str, LoroValue)>) -> LoroValue {
         .into_iter()
         .map(|(k, v)| (k.to_owned(), v))
         .collect();
-    LoroValue::Map(map.into())
+    plain_map(map)
 }
 
 fn triple(values: [f64; 3]) -> LoroValue {

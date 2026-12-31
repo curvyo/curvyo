@@ -416,7 +416,7 @@ impl TextSnapshot {
     /// The angle of the text's baseline in the document: the direction of the placement's x-axis.
     #[must_use]
     pub fn rotation(&self) -> Angle {
-        Angle::from_radians(self.placement.b.atan2(self.placement.a))
+        Angle::from_radians(libm::atan2(self.placement.b, self.placement.a))
     }
 
     /// The name a text without a stored name shows: its first [`TEXT_NAME_CHARS`] characters,
@@ -486,12 +486,15 @@ mod tests {
         let start = text(10.0, Affine::translation(Vec2::new(5.0, 7.0)));
         let uniform = Affine::rotation_about(
             Point::new(1.0, 2.0),
-            Angle::from_radians(30.0_f64.to_radians()),
+            Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
         )
         .compose(Affine::scale(2.0, 2.0));
         let scaled = start.mapped_by(uniform);
         assert!((scaled.size.as_mm() - 20.0).abs() < 1e-9);
-        assert!((scaled.rotation().as_radians() - 30.0_f64.to_radians()).abs() < 1e-9);
+        assert!(
+            (scaled.rotation().as_radians() - 30.0_f64 * (core::f64::consts::PI / 180.0)).abs()
+                < 1e-9
+        );
         draws_alike(&start, &scaled, uniform);
 
         let stretch = Affine::scale(2.0, 1.0);

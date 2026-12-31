@@ -5,6 +5,7 @@
 //! Split out of [`crate::transform_handle_layout`], which keeps handle
 //! layout and hit-testing; [`crate::transform_drag`] is this module's
 //! caller.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, Length, ObjectSnapshot, Point, PrimitiveSnapshot, Shape, Vec2};
 
@@ -579,8 +580,8 @@ fn swept_angle(pivot: Point, down_at: Point, current: Point) -> Option<Angle> {
     if !usable(from) || !usable(to) {
         return None;
     }
-    let from_angle = from.y.atan2(from.x);
-    let to_angle = to.y.atan2(to.x);
+    let from_angle = libm::atan2(from.y, from.x);
+    let to_angle = libm::atan2(to.y, to.x);
     Some(Angle::from_radians(to_angle - from_angle).normalized())
 }
 
@@ -881,13 +882,13 @@ mod tests {
     fn rotate_delta_angle_snaps_to_15_degrees_under_ctrl() {
         let pivot = Point::new(0.0, 0.0);
         // A swept angle of 10 degrees should snap to 15.
-        let ten_degrees = 10.0_f64.to_radians();
-        let current = Point::new(ten_degrees.cos(), ten_degrees.sin());
+        let ten_degrees = 10.0_f64 * (core::f64::consts::PI / 180.0);
+        let current = Point::new(libm::cos(ten_degrees), libm::sin(ten_degrees));
         let delta = rotate_delta_angle(pivot, Point::new(1.0, 0.0), current, true);
         assert!(
-            (delta.as_radians() - 15.0_f64.to_radians()).abs() < 1e-9,
+            (delta.as_radians() - 15.0_f64 * (core::f64::consts::PI / 180.0)).abs() < 1e-9,
             "got {} degrees",
-            delta.as_radians().to_degrees()
+            delta.as_radians() * (180.0 / core::f64::consts::PI)
         );
     }
 
@@ -898,13 +899,13 @@ mod tests {
             StarFrame {
                 center: Point::new(0.0, 0.0),
                 radius: Length::from_mm(10.0),
-                angle: Angle::from_radians(frame_angle_deg.to_radians()),
+                angle: Angle::from_radians(frame_angle_deg * (core::f64::consts::PI / 180.0)),
             },
             PointCount::new(5).expect("count"),
         );
         let turned = document.object(id).expect("exists").rotated(
             Point::new(0.0, 0.0),
-            Angle::from_radians(rotation_deg.to_radians()),
+            Angle::from_radians(rotation_deg * (core::f64::consts::PI / 180.0)),
         );
         document.rotate_object(&turned).expect("rotates");
         document.object(id).expect("exists")
@@ -913,8 +914,8 @@ mod tests {
     /// The point `degrees` clockwise from straight right, one unit from the
     /// origin.
     fn at_degrees(degrees: f64) -> Point {
-        let radians = degrees.to_radians();
-        Point::new(radians.cos(), radians.sin())
+        let radians = degrees * (core::f64::consts::PI / 180.0);
+        Point::new(libm::cos(radians), libm::sin(radians))
     }
 
     /// `edit-interaction-polish` criterion 7: Ctrl rotate of a polygon snaps
@@ -929,10 +930,12 @@ mod tests {
         {
             let object = polygon_at(orientation, 0.0);
             let delta = rotate_delta_for(&object, pivot, at_degrees(0.0), at_degrees(raw), true);
-            let landed = Angle::from_radians(orientation.to_radians() + delta.as_radians())
-                .normalized()
-                .as_radians()
-                .to_degrees();
+            let landed = Angle::from_radians(
+                orientation * (core::f64::consts::PI / 180.0) + delta.as_radians(),
+            )
+            .normalized()
+            .as_radians()
+                * (180.0 / core::f64::consts::PI);
             assert!(
                 (landed - expected).abs() < 1e-9,
                 "orientation {orientation}, raw {raw}: landed {landed}, expected {expected}"
@@ -948,7 +951,7 @@ mod tests {
         let object = polygon_at(10.0, 30.0);
         // Raw 3: shown 43, nearest stop 45.
         let delta = rotate_delta_for(&object, pivot, at_degrees(0.0), at_degrees(3.0), true);
-        assert!((delta.as_radians().to_degrees() - 5.0).abs() < 1e-9);
+        assert!((delta.as_radians() * (180.0 / core::f64::consts::PI) - 5.0).abs() < 1e-9);
     }
 
     /// Without Ctrl, and for every other kind, the delta is the relative
@@ -959,7 +962,7 @@ mod tests {
         let pivot = Point::new(0.0, 0.0);
         let polygon = polygon_at(78.7, 0.0);
         let free = rotate_delta_for(&polygon, pivot, at_degrees(0.0), at_degrees(37.0), false);
-        assert!((free.as_radians().to_degrees() - 37.0).abs() < 1e-9);
+        assert!((free.as_radians() * (180.0 / core::f64::consts::PI) - 37.0).abs() < 1e-9);
         let document = Document::new(1);
         let id = document.create_path(
             &[NewAnchor {
@@ -971,14 +974,14 @@ mod tests {
             }],
             false,
         );
-        let turned = document
-            .object(id)
-            .expect("exists")
-            .rotated(pivot, Angle::from_radians(10.0_f64.to_radians()));
+        let turned = document.object(id).expect("exists").rotated(
+            pivot,
+            Angle::from_radians(10.0_f64 * (core::f64::consts::PI / 180.0)),
+        );
         document.rotate_object(&turned).expect("rotates");
         let path = document.object(id).expect("exists");
         let relative = rotate_delta_for(&path, pivot, at_degrees(0.0), at_degrees(10.0), true);
-        assert!((relative.as_radians().to_degrees() - 15.0).abs() < 1e-9);
+        assert!((relative.as_radians() * (180.0 / core::f64::consts::PI) - 15.0).abs() < 1e-9);
     }
 
     /// A press at the pivot has no direction to turn through: no snap to an

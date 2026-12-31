@@ -321,7 +321,8 @@ fn c13_nothing_lies_inside_either_hole() {
         let ps = pieces(&r, &fill(kind, &[], 0.0, PatternMode::Shapes));
         for piece in &ps {
             for q in piece_points(piece) {
-                let in_round = ((q.x - 25.0).powi(2) + (q.y - 15.0).powi(2)).sqrt() < 8.0 - SLACK;
+                let in_round = ((q.x - 25.0) * (q.x - 25.0) + (q.y - 15.0) * (q.y - 15.0)).sqrt()
+                    < 8.0 - SLACK;
                 let in_square = q.x > 75.0 + SLACK
                     && q.x < 90.0 - SLACK
                     && q.y > 40.0 + SLACK
@@ -398,19 +399,19 @@ fn line_dirs(ps: &[PatternPiece]) -> Vec<(f64, f64)> {
         for (a, _) in &piece.outlines {
             for w in a.windows(2) {
                 let (s, e) = (w[0].0, w[1].0);
-                let len = ((e.x - s.x).powi(2) + (e.y - s.y).powi(2)).sqrt();
+                let len = ((e.x - s.x) * (e.x - s.x) + (e.y - s.y) * (e.y - s.y)).sqrt();
                 if len < 3.0 {
                     continue;
                 }
-                let mut deg = (e.y - s.y).atan2(e.x - s.x).to_degrees();
+                let mut deg = libm::atan2(e.y - s.y, e.x - s.x) * (180.0 / core::f64::consts::PI);
                 deg = deg.rem_euclid(180.0);
                 if deg > 179.95 {
                     deg -= 180.0;
                 }
                 // Offsets at the nominal angle (cut ends are snapped to the 0.001 mm grid).
-                let th = ((deg * 2.0).round() / 2.0).to_radians(); // test angles are multiples of 0.5
+                let th = ((deg * 2.0).round() / 2.0) * (core::f64::consts::PI / 180.0); // test angles are multiples of 0.5
                 let (mx, my) = (f64::midpoint(s.x, e.x), f64::midpoint(s.y, e.y));
-                let offset = -mx * th.sin() + my * th.cos();
+                let offset = -mx * libm::sin(th) + my * libm::cos(th);
                 out.push((deg, offset));
             }
         }
@@ -602,7 +603,7 @@ fn c6_dots_are_round_of_the_diameter_on_a_staggered_lattice() {
             }
             let (cx, cy) = (f64::midpoint(b.0, b.2), f64::midpoint(b.1, b.3));
             for q in &pts {
-                let rr = ((q.x - cx).powi(2) + (q.y - cy).powi(2)).sqrt();
+                let rr = ((q.x - cx) * (q.x - cx) + (q.y - cy) * (q.y - cy)).sqrt();
                 assert!((rr - d / 2.0).abs() < 0.002, "dot radius {rr}");
             }
             centres.push((cy, cx));
@@ -656,7 +657,7 @@ fn c7_honeycomb_cells_are_regular_hexagons_with_the_wall_between() {
             let edges: Vec<f64> = (0..6)
                 .map(|i| {
                     let (s, e) = (v[i], v[(i + 1) % 6]);
-                    ((e.x - s.x).powi(2) + (e.y - s.y).powi(2)).sqrt()
+                    ((e.x - s.x) * (e.x - s.x) + (e.y - s.y) * (e.y - s.y)).sqrt()
                 })
                 .collect();
             for e in &edges {
@@ -677,7 +678,7 @@ fn c7_honeycomb_cells_are_regular_hexagons_with_the_wall_between() {
         let nearest = centres
             .iter()
             .filter(|c| **c != c0)
-            .map(|c| ((c.x - c0.x).powi(2) + (c.y - c0.y).powi(2)).sqrt())
+            .map(|c| ((c.x - c0.x) * (c.x - c0.x) + (c.y - c0.y) * (c.y - c0.y)).sqrt())
             .fold(f64::INFINITY, f64::min);
         assert!((nearest - cell).abs() < 2e-3, "centre distance {nearest}");
     }
@@ -854,7 +855,10 @@ fn circumcircle(a: Point, b: Point, c: Point) -> Option<(Point, f64)> {
     let c2 = c.x * c.x + c.y * c.y;
     let ux = (a2 * (b.y - c.y) + b2 * (c.y - a.y) + c2 * (a.y - b.y)) / d;
     let uy = (a2 * (c.x - b.x) + b2 * (a.x - c.x) + c2 * (b.x - a.x)) / d;
-    Some((p(ux, uy), ((a.x - ux).powi(2) + (a.y - uy).powi(2)).sqrt()))
+    Some((
+        p(ux, uy),
+        ((a.x - ux) * (a.x - ux) + (a.y - uy) * (a.y - uy)).sqrt(),
+    ))
 }
 
 #[test]
@@ -897,7 +901,7 @@ fn c10_sea_waves_are_concentric_arcs_of_the_ring_radii_in_offset_rows() {
                 );
                 for t in [0.25, 0.75] {
                     let q = cubic(s0, c1, c2, e0, t);
-                    let d = ((q.x - c.x).powi(2) + (q.y - c.y).powi(2)).sqrt();
+                    let d = ((q.x - c.x) * (q.x - c.x) + (q.y - c.y) * (q.y - c.y)).sqrt();
                     assert!((d - rr).abs() < 0.01, "a segment on one circle");
                 }
                 if k.round() == 0.0 {
@@ -1019,7 +1023,11 @@ fn covered_near(ps: &[PatternPiece], target: &[Point], within: f64) -> f64 {
             if near {
                 total += pts
                     .windows(2)
-                    .map(|w| ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt())
+                    .map(|w| {
+                        ((w[1].x - w[0].x) * (w[1].x - w[0].x)
+                            + (w[1].y - w[0].y) * (w[1].y - w[0].y))
+                            .sqrt()
+                    })
                     .sum::<f64>();
             }
         }
@@ -1029,7 +1037,9 @@ fn covered_near(ps: &[PatternPiece], target: &[Point], within: f64) -> f64 {
 
 fn arc_len(pts: &[Point]) -> f64 {
     pts.windows(2)
-        .map(|w| ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt())
+        .map(|w| {
+            ((w[1].x - w[0].x) * (w[1].x - w[0].x) + (w[1].y - w[0].y) * (w[1].y - w[0].y)).sqrt()
+        })
         .sum()
 }
 
@@ -1096,7 +1106,7 @@ fn c12_interpolation_lines_in_an_ellipse_are_concentric_half_ellipses() {
                 let curve: Vec<Point> = (0..=2000)
                     .map(|i| {
                         let th = std::f64::consts::PI * f64::from(i) / 2000.0;
-                        p(cx - rx * th.cos(), cy + side * ry2 * th.sin())
+                        p(cx - rx * libm::cos(th), cy + side * ry2 * libm::sin(th))
                     })
                     .collect();
                 let ok = pts
@@ -1403,7 +1413,7 @@ fn edge_rotated_shape_rotates_the_pattern_frame() {
     );
     let ps = pattern_pieces_of(
         &r,
-        Angle::from_radians(30f64.to_radians()),
+        Angle::from_radians(30f64 * (core::f64::consts::PI / 180.0)),
         &f,
         Length::from_mm(W),
         TOL,

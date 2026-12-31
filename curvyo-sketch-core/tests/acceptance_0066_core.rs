@@ -326,12 +326,16 @@ fn ac14_three_point_curves_pass_actual_non_axis_third_pick() {
     let circle = ellipse.point(center).unwrap();
     let focus_position = ellipse.point(focus).unwrap();
     let minor_axis = minor_radius.0;
-    let major_axis = (circle.distance(focus_position).0.powi(2) + minor_axis * minor_axis).sqrt();
+    let major_axis = ({
+        let v = circle.distance(focus_position).0;
+        v * v
+    } + minor_axis * minor_axis)
+        .sqrt();
     near(major_axis, 5.0);
     near(minor_axis, 3.0);
     near(
-        (third.x.0 - circle.x.0).powi(2) / (major_axis * major_axis)
-            + (third.y.0 - circle.y.0).powi(2) / (minor_axis * minor_axis),
+        ((third.x.0 - circle.x.0) * (third.x.0 - circle.x.0)) / (major_axis * major_axis)
+            + ((third.y.0 - circle.y.0) * (third.y.0 - circle.y.0)) / (minor_axis * minor_axis),
         1.0,
     );
     assert!(ellipse.constraints.is_empty());
@@ -901,8 +905,8 @@ fn ac3_angle_crosses_signed_pi_boundary_without_false_conflict() {
         point(
             &mut g,
             "end",
-            10.0 * initial.cos(),
-            10.0 * initial.sin(),
+            10.0 * libm::cos(initial),
+            10.0 * libm::sin(initial),
             false,
         );
         line(&mut g, "line", "origin", "end");
@@ -925,7 +929,7 @@ fn ac3_angle_crosses_signed_pi_boundary_without_false_conflict() {
         );
         let solved = expected(&g, &SolveStatus::FullyConstrained);
         let p = solved.point(&"end".into()).unwrap();
-        near(p.x.0, 10.0 * target.cos());
-        near(p.y.0, 10.0 * target.sin());
+        near(p.x.0, 10.0 * libm::cos(target));
+        near(p.y.0, 10.0 * libm::sin(target));
     }
 }

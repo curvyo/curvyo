@@ -1,4 +1,5 @@
 import type { UnitSymbol } from "@/hooks/useDocumentPanel";
+import { pow10 } from "./powersOfTen.ts";
 
 /** Millimetres per display unit. */
 const MM_PER: Record<UnitSymbol, number> = { mm: 1, cm: 10, in: 25.4 };
@@ -6,7 +7,7 @@ const MM_PER: Record<UnitSymbol, number> = { mm: 1, cm: 10, in: 25.4 };
 const DECIMALS: Record<UnitSymbol, number> = { mm: 3, cm: 4, in: 4 };
 
 function length(mm: number, unit: UnitSymbol): string {
-  const scale = 10 ** DECIMALS[unit];
+  const scale = pow10(DECIMALS[unit]);
   return String(Math.round((mm / MM_PER[unit]) * scale) / scale);
 }
 

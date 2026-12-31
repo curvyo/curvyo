@@ -1232,7 +1232,7 @@ proptest! {
             let dx = (x0 - point.x).max(point.x - x1).max(0.0);
             let dy = (y0 - point.y).max(point.y - y1).max(0.0);
             if dx > 0.0 || dy > 0.0 {
-                dx.hypot(dy)
+                libm::hypot(dx, dy)
             } else {
                 (point.x - x0).min(x1 - point.x).min(point.y - y0).min(y1 - point.y)
             }
@@ -1275,7 +1275,7 @@ proptest! {
             let (x0, y0, x1, y1) = (f64::from(x), f64::from(y), f64::from(x + w), f64::from(y + h));
             let dx = (x0 - p.x).max(p.x - x1).max(0.0);
             let dy = (y0 - p.y).max(p.y - y1).max(0.0);
-            if dx > 0.0 || dy > 0.0 { dx.hypot(dy) } else { (p.x - x0).min(x1 - p.x).min(p.y - y0).min(y1 - p.y) }
+            if dx > 0.0 || dy > 0.0 { libm::hypot(dx, dy) } else { (p.x - x0).min(x1 - p.x).min(p.y - y0).min(y1 - p.y) }
         };
         for (i, r) in rects.iter().enumerate() {
             let mut min_d = f64::INFINITY;
@@ -1399,7 +1399,7 @@ fn many_pointer_moves_in_one_lasso_are_cheap() {
     within(60, move || {
         for i in 0..20_000 {
             let x = -10.0 + f64::from(i) * 0.01;
-            rig.moved(pt(x, 100.0 + (f64::from(i) * 0.1).sin()), ALT);
+            rig.moved(pt(x, 100.0 + libm::sin(f64::from(i) * 0.1)), ALT);
             if i % 2000 == 0 {
                 let _ = rig.tool.live_gesture(pt(x, 100.0), ALT);
             }

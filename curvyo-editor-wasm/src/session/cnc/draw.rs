@@ -26,7 +26,7 @@ const DOT_PX: f64 = 2.5;
 fn push_disc(list: &mut DrawList, centre: Point, radius: f64, color: RgbaColor) {
     const STEPS: u32 = 12;
     let a = |k: u32| f64::from(k) * std::f64::consts::TAU / f64::from(STEPS);
-    let p = |a: f64| centre.translated(Vec2::new(radius * a.cos(), radius * a.sin()));
+    let p = |a: f64| centre.translated(Vec2::new(radius * libm::cos(a), radius * libm::sin(a)));
     for k in 0..STEPS {
         for position in [centre, p(a(k)), p(a(k + 1))] {
             list.triangles.push(Vertex { position, color });
@@ -46,21 +46,21 @@ fn push_join(
 ) {
     let cross = d_in.x * d_out.y - d_in.y * d_out.x;
     let dot = d_in.x * d_out.x + d_in.y * d_out.y;
-    let turn = cross.atan2(dot);
+    let turn = libm::atan2(cross, dot);
     if turn.abs() < 1e-6 {
         return;
     }
     // The outer side: right of the direction for a left turn, left for a right turn.
     let side = -turn.signum();
     let normal = |d: Vec2| Vec2::new(-d.y * side, d.x * side);
-    let a0 = normal(d_in).y.atan2(normal(d_in).x);
+    let a0 = libm::atan2(normal(d_in).y, normal(d_in).x);
     let steps = (turn.abs() / (std::f64::consts::PI / 18.0)).ceil().max(1.0);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     // invariant: at most 18 steps, a turn is within pi
     let n = steps as u32;
     let p = |k: u32| {
         let a = a0 + turn * f64::from(k) / f64::from(n);
-        at.translated(Vec2::new(r * a.cos(), r * a.sin()))
+        at.translated(Vec2::new(r * libm::cos(a), r * libm::sin(a)))
     };
     for k in 0..n {
         for position in [at, p(k), p(k + 1)] {
@@ -277,7 +277,10 @@ impl Session {
             const STEPS: u32 = 32;
             for k in 0..STEPS {
                 let a = |k: u32| f64::from(k) * std::f64::consts::TAU / f64::from(STEPS);
-                let p = |a: f64| head.at.translated(Vec2::new(r * a.cos(), r * a.sin()));
+                let p = |a: f64| {
+                    head.at
+                        .translated(Vec2::new(r * libm::cos(a), r * libm::sin(a)))
+                };
                 list.extend(thick_line(p(a(k)), p(a(k + 1)), px, INK));
             }
         }

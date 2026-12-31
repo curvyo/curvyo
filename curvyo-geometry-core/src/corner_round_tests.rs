@@ -71,9 +71,9 @@ fn a_tiny_fit_is_skipped_and_counted() {
 fn the_arc_is_a_circle_within_three_ten_thousandths() {
     for interior in [150.0_f64, 120.0, 90.0, 60.0, 30.0] {
         let r = 3.0;
-        let a = interior.to_radians();
+        let a = interior * (core::f64::consts::PI / 180.0);
         let anchors = vec![
-            corner(100.0 * a.cos(), 100.0 * a.sin()),
+            corner(100.0 * libm::cos(a), 100.0 * libm::sin(a)),
             corner(0.0, 0.0),
             corner(100.0, 0.0),
         ];
@@ -81,18 +81,22 @@ fn the_arc_is_a_circle_within_three_ten_thousandths() {
         assert_eq!(result.stats.rounded, 1, "interior {interior}");
         // The centre sits on the bisector at r / sin(a / 2).
         let half = a / 2.0;
-        let centre = (r / half.sin() * half.cos(), r / half.sin() * half.sin());
-        let d = r / half.tan();
+        let centre = (
+            r / libm::sin(half) * libm::cos(half),
+            r / libm::sin(half) * libm::sin(half),
+        );
+        let d = r / libm::tan(half);
         let nodes = &result.nodes;
         assert!(
-            (nodes[1].point.x - d).abs() < 1e-9 || (nodes[1].point.x - d * a.cos()).abs() < 1e-9
+            (nodes[1].point.x - d).abs() < 1e-9
+                || (nodes[1].point.x - d * libm::cos(a)).abs() < 1e-9
         );
         let mut worst: f64 = 0.0;
         for pair in nodes[1..nodes.len() - 1].windows(2) {
             let cubic = cubic_between(&pair[0], &pair[1]);
             for i in 0..=40 {
                 let q = cubic.eval(f64::from(i) / 40.0);
-                let off = ((q.x - centre.0).hypot(q.y - centre.1) - r).abs() / r;
+                let off = (libm::hypot(q.x - centre.0, q.y - centre.1) - r).abs() / r;
                 worst = worst.max(off);
             }
         }
@@ -163,11 +167,11 @@ fn skips_are_counted_and_untouched() {
     assert_eq!(result.stats.not_corners, 1);
     // 0.4 degrees of deflection is a straight pass, 0.6 degrees is a corner.
     let bend = |deg: f64| {
-        let a = deg.to_radians();
+        let a = deg * (core::f64::consts::PI / 180.0);
         vec![
             corner(0.0, 0.0),
             corner(10.0, 0.0),
-            corner(10.0 + 10.0 * a.cos(), 10.0 * a.sin()),
+            corner(10.0 + 10.0 * libm::cos(a), 10.0 * libm::sin(a)),
         ]
     };
     let result = round_outline(&bend(0.4), false, &[false, true, false], 1.0, false);
@@ -175,9 +179,9 @@ fn skips_are_counted_and_untouched() {
     let result = round_outline(&bend(0.6), false, &[false, true, false], 1.0, false);
     assert_eq!(result.stats.rounded, 1);
     // Interior 20 degrees is sharper than 30.
-    let a = 20.0_f64.to_radians();
+    let a = 20.0_f64 * (core::f64::consts::PI / 180.0);
     let sharp = vec![
-        corner(10.0 * a.cos(), 10.0 * a.sin()),
+        corner(10.0 * libm::cos(a), 10.0 * libm::sin(a)),
         corner(0.0, 0.0),
         corner(10.0, 0.0),
     ];
@@ -219,7 +223,7 @@ fn a_curved_neighbour_is_trimmed_at_arc_length_d() {
     let nodes = &result.nodes;
     assert_eq!(nodes.len(), 4);
     let trimmed = cubic_between(&nodes[0], &nodes[1]);
-    let cut = 4.0 / (45.0_f64.to_radians()).tan();
+    let cut = 4.0 / libm::tan(45.0_f64 * (core::f64::consts::PI / 180.0));
     let total = original.arclen(1e-9);
     let t = original.inv_arclen(total - cut, 1e-9);
     // The trimmed piece is a part of the original: same points.
@@ -227,13 +231,13 @@ fn a_curved_neighbour_is_trimmed_at_arc_length_d() {
         let s = f64::from(i) / 10.0;
         let a = trimmed.eval(s);
         let b = original.eval(t * s);
-        assert!((a.x - b.x).hypot(a.y - b.y) < 1e-7, "{s}");
+        assert!(libm::hypot(a.x - b.x, a.y - b.y) < 1e-7, "{s}");
     }
     // G1: the blend's first handle is parallel to the trimmed piece's arrival tangent.
     let into = nodes[1].handle_in;
     let out = nodes[1].handle_out;
     let cross = into.x * out.y - into.y * out.x;
-    let norms = (into.x.hypot(into.y)) * (out.x.hypot(out.y));
+    let norms = (libm::hypot(into.x, into.y)) * (libm::hypot(out.x, out.y));
     assert!((cross / norms).abs() < 1e-9, "{cross}");
     assert!(into.x * out.x + into.y * out.y < 0.0 || nodes[1].kind == AnchorKind::Asymmetric);
 }
@@ -275,7 +279,7 @@ fn two_corners_on_one_curve_cut_the_original_once() {
     for i in 0..=10 {
         let s = f64::from(i) / 10.0;
         let (a, b) = (middle.eval(s), expected.eval(s));
-        assert!((a.x - b.x).hypot(a.y - b.y) < 1e-7, "{s}");
+        assert!(libm::hypot(a.x - b.x, a.y - b.y) < 1e-7, "{s}");
     }
 }
 
@@ -348,12 +352,12 @@ fn the_square_at_and_beyond_the_limit_is_a_circle_without_artefacts() {
             assert_eq!(result.nodes[0].source, Some(0));
             for node in &result.nodes {
                 assert!(
-                    node.handle_in.x.hypot(node.handle_in.y) > 10.0,
+                    libm::hypot(node.handle_in.x, node.handle_in.y) > 10.0,
                     "r = {radius}"
                 );
             }
             for node in &flatten(&result.nodes) {
-                let from_centre = (node.x - 20.0).hypot(node.y - 20.0);
+                let from_centre = libm::hypot(node.x - 20.0, node.y - 20.0);
                 assert!(
                     (from_centre - 20.0).abs() < 0.05,
                     "r = {radius}: {from_centre}"

@@ -88,6 +88,7 @@ fn read_member(bytes: &[u8], name: &str) -> Vec<u8> {
     out
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn rebuild_zip(bytes: &[u8], manifest: &serde_json::Value, loro: Option<&[u8]>) -> Vec<u8> {
     use zip::write::SimpleFileOptions;
     let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));

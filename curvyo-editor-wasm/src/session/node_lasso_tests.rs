@@ -142,7 +142,7 @@ fn a_node_in_the_hole_of_overlapping_loops_is_taken_and_the_lasso_stays_red() {
             let t = f64::from(i) / 600.0;
             let a = std::f64::consts::FRAC_PI_2 + 3.0 * std::f64::consts::TAU * t;
             let r = 20.0 + 60.0 * t;
-            pt(r * a.cos(), r * a.sin())
+            pt(r * libm::cos(a), r * libm::sin(a))
         })
         .collect();
     let path = session.document.create_path(

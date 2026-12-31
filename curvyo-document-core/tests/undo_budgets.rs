@@ -31,7 +31,7 @@ fn a_boolean_result_of_five_thousand_anchors_is_one_step_and_one_press() {
                 let a = n as f64 / 2_500.0 * std::f64::consts::TAU;
                 NewAnchor::corner(
                     AnchorId::new(1, first + n),
-                    Point::new(radius * a.cos(), radius * a.sin()),
+                    Point::new(radius * libm::cos(a), radius * libm::sin(a)),
                 )
             })
             .collect()

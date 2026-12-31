@@ -106,7 +106,7 @@ fn measure(job: &Job) -> Analysis {
 }
 
 fn dist_mm(a: PointUm, b: PointUm) -> f64 {
-    ((a.x - b.x) as f64).hypot((a.y - b.y) as f64) / 1000.0
+    libm::hypot((a.x - b.x) as f64, (a.y - b.y) as f64) / 1000.0
 }
 
 fn burn_points(job: &Job) -> Vec<(NodeId, PointUm)> {

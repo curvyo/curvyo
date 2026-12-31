@@ -187,7 +187,7 @@ fn criterion_17_a_pin_circle_runs_within_0_01_mm_of_the_true_circle_in_the_file_
     assert!(points.len() > 32, "flattened finer than the fixture look");
     let radius = 20.0;
     for pair in points.windows(2) {
-        let d = |p: Point| (p.x - centre.x).hypot(p.y - centre.y);
+        let d = |p: Point| libm::hypot(p.x - centre.x, p.y - centre.y);
         assert!((d(pair[0]) - radius).abs() <= 0.01, "{}", d(pair[0]));
         let mid = Point::new(
             f64::midpoint(pair[0].x, pair[1].x),

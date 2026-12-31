@@ -3,6 +3,7 @@
 // (`specs/0135-image-optimisation`). The Rust contract test
 // `curvyo-editor-wasm/src/session/image_adjust/contract_tests.rs` builds the same states and
 // compares them with these files, so a drift fails on both sides.
+import "./support/wasm.ts"; // the log curves live in Rust (src/lib/sliderCurve.ts)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";

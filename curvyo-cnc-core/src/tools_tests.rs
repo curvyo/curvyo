@@ -48,7 +48,7 @@ fn c48_a_ball_end_mill_and_a_v_bit_are_named_stored_and_cut_their_width() {
     assert!((v.cut_width_at(2.0) - 4.0).abs() < 1e-9);
     assert!((v.cut_width_at(20.0) - 12.7).abs() < 1e-9);
     let r = ball.radius_mm();
-    let chord = 2.0 * (r * r - (r - 0.5).powi(2)).sqrt();
+    let chord = 2.0 * (r * r - (r - 0.5) * (r - 0.5)).sqrt();
     assert!((ball.cut_width_at(0.5) - chord).abs() < 1e-9);
     assert!((ball.cut_width_at(5.0) - 3.175).abs() < 1e-9);
     // Damage: Angle 0 reads as 90 degrees.

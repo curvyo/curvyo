@@ -86,13 +86,13 @@ fn near(a: f64, b: f64, within: f64) -> bool {
 /// The angle `a` minus `b`, folded into a period of `period` radians, in degrees.
 fn degrees_off(a: f64, b: f64, period: f64) -> f64 {
     let d = (a - b).rem_euclid(period);
-    d.min(period - d).to_degrees()
+    d.min(period - d) * (180.0 / core::f64::consts::PI)
 }
 
 fn rounded_box(x: f64, y: f64, cx: f64, cy: f64, w: f64, h: f64, r: f64) -> bool {
     let qx = (x - cx).abs() - (w / 2.0 - r);
     let qy = (y - cy).abs() - (h / 2.0 - r);
-    qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) <= r
+    libm::hypot(qx.max(0.0), qy.max(0.0)) + qx.max(qy).min(0.0) <= r
 }
 
 /// Criteria 1 and 7: a 200 x 100 mm rectangle with 10 mm corners is one rounded rectangle.
@@ -118,7 +118,7 @@ fn c1_a_rounded_rectangle_is_a_rectangle_with_its_corners() {
     assert!(near(height.as_mm(), 100.0, 0.2), "{width:?} {height:?}");
     assert!(near(corner_radius.as_mm(), 10.0, 0.2), "{corner_radius:?}");
     assert!(near(origin.x, 10.0, 0.2) && near(origin.y, 10.0, 0.2));
-    assert!(turn.as_radians().abs().to_degrees() < 0.5);
+    assert!(turn.as_radians().abs() * (180.0 / core::f64::consts::PI) < 0.5);
 }
 
 /// Criterion 7: a square-cornered rectangle is not a rounded one.
@@ -145,7 +145,7 @@ fn c7_a_square_cornered_rectangle_has_no_corner_radius() {
 /// Criteria 2 and 7: a 50 mm circle is a circle (not an ellipse).
 #[test]
 fn c2_a_circle_is_a_circle() {
-    let rgba = picture(600, 600, |x, y| (x - 30.0).hypot(y - 30.0) <= 25.0);
+    let rgba = picture(600, 600, |x, y| libm::hypot(x - 30.0, y - 30.0) <= 25.0);
     let (_, read) = traced(&rgba, 600, 600, true);
     let (_, (shape, _)) = only(&read);
     let TracePrimitive::Ellipse { centre, rx, ry } = *shape else {
@@ -160,11 +160,11 @@ fn c2_a_circle_is_a_circle() {
 /// Criterion 2: a 60 x 40 mm ellipse turned by 25 degrees keeps its radii and turn.
 #[test]
 fn c2_a_turned_ellipse_has_its_radii_and_turn() {
-    let (s, c) = 25_f64.to_radians().sin_cos();
+    let (s, c) = libm::sincos(25_f64 * (core::f64::consts::PI / 180.0));
     let rgba = picture(800, 800, |x, y| {
         let (dx, dy) = (x - 40.0, y - 40.0);
         let (u, v) = (dx * c + dy * s, -dx * s + dy * c);
-        (u / 30.0).powi(2) + (v / 20.0).powi(2) <= 1.0
+        (u / 30.0) * (u / 30.0) + (v / 20.0) * (v / 20.0) <= 1.0
     });
     let (_, read) = traced(&rgba, 800, 800, true);
     let (_, (shape, turn)) = only(&read);
@@ -173,10 +173,16 @@ fn c2_a_turned_ellipse_has_its_radii_and_turn() {
     };
     eprintln!(
         "{centre:?} {rx:?} {ry:?} {}",
-        turn.as_radians().to_degrees()
+        turn.as_radians() * (180.0 / core::f64::consts::PI)
     );
     assert!(near(rx.as_mm(), 30.0, 0.2) && near(ry.as_mm(), 20.0, 0.2));
-    assert!(degrees_off(turn.as_radians(), 25_f64.to_radians(), std::f64::consts::PI) < 0.5);
+    assert!(
+        degrees_off(
+            turn.as_radians(),
+            25_f64 * (core::f64::consts::PI / 180.0),
+            std::f64::consts::PI
+        ) < 0.5
+    );
 }
 
 fn regular(x: f64, y: f64, n: u32, outer: f64, inner: Option<f64>, turn: f64) -> bool {
@@ -189,7 +195,7 @@ fn regular(x: f64, y: f64, n: u32, outer: f64, inner: Option<f64>, turn: f64) ->
             outer
         };
         let t = turn + std::f64::consts::TAU * f64::from(j) / f64::from(m);
-        (40.0 + r * t.cos(), 40.0 + r * t.sin())
+        (40.0 + r * libm::cos(t), 40.0 + r * libm::sin(t))
     };
     let mut inside = false;
     for j in 0..m {
@@ -253,9 +259,9 @@ fn c3_a_five_point_star_has_its_radii_and_turn() {
 fn c5_a_wobbly_circle_stays_a_path() {
     let rgba = picture(600, 600, |x, y| {
         let (dx, dy) = (x - 30.0, y - 30.0);
-        let t = dy.atan2(dx);
-        let wobble = 0.018 * (3.0 * t + 0.4).sin() + 0.012 * (5.0 * t + 1.9).sin();
-        dx.hypot(dy) <= 25.0 * (1.0 + wobble)
+        let t = libm::atan2(dy, dx);
+        let wobble = 0.018 * libm::sin(3.0 * t + 0.4) + 0.012 * libm::sin(5.0 * t + 1.9);
+        libm::hypot(dx, dy) <= 25.0 * (1.0 + wobble)
     });
     let (on_wire, on) = traced(&rgba, 600, 600, true);
     let (off_wire, off) = traced(&rgba, 600, 600, false);
@@ -268,7 +274,7 @@ fn c5_a_wobbly_circle_stays_a_path() {
 #[test]
 fn c8_holes_are_kept() {
     let ring = picture(700, 700, |x, y| {
-        let r = (x - 35.0).hypot(y - 35.0);
+        let r = libm::hypot(x - 35.0, y - 35.0);
         (15.0..=30.0).contains(&r)
     });
     let (_, read) = traced(&ring, 700, 700, true);
@@ -336,8 +342,8 @@ fn c8_holes_are_kept() {
 /// frame with borders of 20 and 10 mm) stay two clean outlines.
 #[test]
 fn c16_bands_of_constant_width_are_stroked_primitives() {
-    let apothem = 30.0 * (std::f64::consts::PI / 6.0).cos();
-    let inner = (apothem - 3.0) / (std::f64::consts::PI / 6.0).cos();
+    let apothem = 30.0 * libm::cos(std::f64::consts::PI / 6.0);
+    let inner = (apothem - 3.0) / libm::cos(std::f64::consts::PI / 6.0);
     let hexagons = picture(800, 800, |x, y| {
         regular(x, y, 6, 30.0, None, 0.2) && !regular(x, y, 6, inner, None, 0.2)
     });
@@ -348,12 +354,12 @@ fn c16_bands_of_constant_width_are_stroked_primitives() {
         panic!("{band:?}");
     };
     assert_eq!(points, 6);
-    let mid = (apothem - 1.5) / (std::f64::consts::PI / 6.0).cos();
+    let mid = (apothem - 1.5) / libm::cos(std::f64::consts::PI / 6.0);
     assert!(near(radius.as_mm(), mid, 0.2), "{band:?}");
     assert!(near(band.width.as_mm(), 3.0, 0.2), "{band:?}");
     assert_eq!(region.primitives(), 1);
     let off_centre = picture(700, 700, |x, y| {
-        (x - 35.0).hypot(y - 35.0) <= 30.0 && (x - 39.0).hypot(y - 35.0) > 15.0
+        libm::hypot(x - 35.0, y - 35.0) <= 30.0 && libm::hypot(x - 39.0, y - 35.0) > 15.0
     });
     let uneven = picture(1400, 1000, |x, y| {
         let outer = (10.0..130.0).contains(&x) && (10.0..90.0).contains(&y);
@@ -385,7 +391,7 @@ fn c9_the_0025_ring_and_dot_grid() {
             .collect()
     };
     let ring = grey(200, 200, &|x, y| {
-        let r = (x - 100.0).hypot(y - 100.0);
+        let r = libm::hypot(x - 100.0, y - 100.0);
         r < 60.0 && r > 20.0
     });
     let dots = grey(800, 800, &|x, y| {
@@ -431,7 +437,7 @@ fn c9_the_0025_ring_and_dot_grid() {
 fn c10_multicolour_keeps_each_colour() {
     let (red, blue) = ([208, 34, 42], [35, 78, 184]);
     let rgba = picture_rgb(1000, 600, |x, y| {
-        if (x - 25.0).hypot(y - 30.0) <= 15.0 {
+        if libm::hypot(x - 25.0, y - 30.0) <= 15.0 {
             Some(red)
         } else if (50.0..90.0).contains(&x) && (10.0..50.0).contains(&y) {
             Some(blue)
@@ -529,25 +535,28 @@ fn c11_c13_off_is_today_and_runs_repeat() {
 /// of `n` points with tip radius `r` and inner ratio `q`.
 fn offset_radii(n: u32, r: f64, q: f64, s: f64) -> (f64, f64) {
     let h = std::f64::consts::PI / f64::from(n);
-    let (tip, valley) = ((r, 0.0), (r * q * h.cos(), r * q * h.sin()));
+    let (tip, valley) = ((r, 0.0), (r * q * libm::cos(h), r * q * libm::sin(h)));
     let (ex, ey) = (valley.0 - tip.0, valley.1 - tip.1);
-    let len = ex.hypot(ey);
+    let len = libm::hypot(ex, ey);
     let normal = (ey / len, -ex / len);
     let p = normal.0 * tip.0 + s;
-    (p / normal.0, p / (normal.0 * h.cos() + normal.1 * h.sin()))
+    (
+        p / normal.0,
+        p / (normal.0 * libm::cos(h) + normal.1 * libm::sin(h)),
+    )
 }
 
 /// Whether (`x`, `y`) lies in the star of `n` points about `c` with radii `tip` and `valley`.
 fn in_star(x: f64, y: f64, c: (f64, f64), n: u32, tip: f64, valley: f64) -> bool {
     let (dx, dy) = (x - c.0, y - c.1);
-    if dx.hypot(dy) > tip {
+    if libm::hypot(dx, dy) > tip {
         return false;
     }
     let m = 2 * n;
     let corner = |j: u32| {
         let r = if j % 2 == 1 { valley } else { tip };
         let a = std::f64::consts::TAU * f64::from(j) / f64::from(m);
-        (r * a.cos(), r * a.sin())
+        (r * libm::cos(a), r * libm::sin(a))
     };
     let mut inside = false;
     for j in 0..m {
@@ -588,7 +597,7 @@ fn c16_touching_outline_stars_are_one_stroked_star_each() {
     assert_eq!(region.primitives(), 3);
     let drawn = |s: f64| {
         let (a, b) = offset_radii(n, r, q, s);
-        8.0 * a * b * (std::f64::consts::PI / 8.0).sin()
+        8.0 * a * b * libm::sin(std::f64::consts::PI / 8.0)
     };
     let truth = drawn(t) - drawn(-t);
     for (band, c) in region.bands.iter().zip(centres) {
@@ -613,7 +622,7 @@ fn c16_touching_outline_stars_are_one_stroked_star_each() {
         assert!(near(inner_ratio, q, 0.02), "{band:?}");
         let (a, b) = offset_radii(n, radius.as_mm(), inner_ratio, band.width.as_mm() / 2.0);
         let (c2, d) = offset_radii(n, radius.as_mm(), inner_ratio, -band.width.as_mm() / 2.0);
-        let sin = (std::f64::consts::PI / 8.0).sin();
+        let sin = libm::sin(std::f64::consts::PI / 8.0);
         let stroked = 8.0 * sin * (a * b - c2 * d);
         assert!(
             (stroked - truth).abs() <= 0.02 * truth,

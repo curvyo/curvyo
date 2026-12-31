@@ -106,7 +106,7 @@ impl SlotOutline {
                     .map(|k| {
                         #[allow(clippy::cast_precision_loss)] // k < 48
                         let a = std::f64::consts::TAU * k as f64 / CIRCLE_SEGMENTS as f64;
-                        Point::new(centre.x + r * a.cos(), centre.y + r * a.sin())
+                        Point::new(centre.x + r * libm::cos(a), centre.y + r * libm::sin(a))
                     })
                     .collect()
             }

@@ -127,7 +127,7 @@ fn off_axis_ellipse_circle_tangency_uses_one_contact_and_original_identity() {
     );
     let q = Position::mm(5.0 / 2.0_f64.sqrt(), 3.0 / 2.0_f64.sqrt());
     let normal = (q.x.0 / 25.0, q.y.0 / 9.0);
-    let norm = normal.0.hypot(normal.1);
+    let norm = libm::hypot(normal.0, normal.1);
     let center = Position::mm(q.x.0 + 2.0 * normal.0 / norm, q.y.0 + 2.0 * normal.1 / norm);
     s.entities.insert(
         "center".into(),

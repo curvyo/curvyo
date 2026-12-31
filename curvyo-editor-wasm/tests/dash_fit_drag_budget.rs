@@ -38,15 +38,15 @@ fn ring() -> (Document, NodeId) {
     let anchors: Vec<NewAnchor> = (0..NODES)
         .map(|i| {
             let angle = i as f64 * step;
-            let (sin, cos) = angle.sin_cos();
+            let (sin, cos) = libm::sincos(angle);
             let reach = RADIUS_MM * step / 3.0;
             let mut anchor = NewAnchor::corner(
                 AnchorId::new(1, i + 1),
                 Point::new(RADIUS_MM * cos, RADIUS_MM * sin),
             );
             // Handles along the tangent, turned outwards by a fifth of a radian.
-            let (out_sin, out_cos) = (angle + std::f64::consts::FRAC_PI_2 - 0.2).sin_cos();
-            let (in_sin, in_cos) = (angle - std::f64::consts::FRAC_PI_2 + 0.2).sin_cos();
+            let (out_sin, out_cos) = libm::sincos(angle + std::f64::consts::FRAC_PI_2 - 0.2);
+            let (in_sin, in_cos) = libm::sincos(angle - std::f64::consts::FRAC_PI_2 + 0.2);
             anchor.handle_out = Vec2::new(reach * out_cos, reach * out_sin);
             anchor.handle_in = Vec2::new(reach * in_cos, reach * in_sin);
             anchor.kind = AnchorKind::Corner;

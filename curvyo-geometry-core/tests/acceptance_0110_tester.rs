@@ -269,10 +269,10 @@ fn c9_closed_bspline_is_periodic_with_n_spans_and_a_smooth_seam() {
         for step in 0..=8 {
             let t = f64::from(step) / 8.0;
             let b = [
-                (1.0 - t).powi(3) / 6.0,
-                (3.0 * t.powi(3) - 6.0 * t * t + 4.0) / 6.0,
-                (-3.0 * t.powi(3) + 3.0 * t * t + 3.0 * t + 1.0) / 6.0,
-                t.powi(3) / 6.0,
+                ((1.0 - t) * (1.0 - t) * (1.0 - t)) / 6.0,
+                (3.0 * (t * t * t) - 6.0 * t * t + 4.0) / 6.0,
+                (-3.0 * (t * t * t) + 3.0 * t * t + 3.0 * t + 1.0) / 6.0,
+                (t * t * t) / 6.0,
             ];
             let want = (0..4).fold((0.0, 0.0), |acc, j| {
                 let p = q(j as isize - 1);

@@ -53,6 +53,7 @@ fn tid(id: NodeId) -> TreeID {
     )
 }
 /// Rezips `d` with the matrix of each listed clone replaced.
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn forge(d: &Document, edits: &[(NodeId, [f64; 6])]) -> Document {
     use std::io::{Read, Write};
     let l = LoroDoc::new();

@@ -1,4 +1,5 @@
 //! The map between document and grid coordinates of one page.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Page, Point, Vec2};
 
@@ -18,7 +19,7 @@ impl GridFrame {
     /// The frame of `page`'s grid.
     pub fn of(page: &Page) -> Self {
         let angle = page.grid.angle.as_radians();
-        let (cos, sin) = (angle.cos(), angle.sin());
+        let (cos, sin) = (libm::cos(angle), libm::sin(angle));
         let (sx, sy) = page.grid.origin.signs();
         Self {
             origin: page.zero_point(),

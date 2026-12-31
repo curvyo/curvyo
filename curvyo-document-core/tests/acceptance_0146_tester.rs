@@ -49,7 +49,7 @@ fn round_engrave_mark_is_within_tolerance_at_cell_sizes_3_10_and_50_mm() {
 
         let worst_radial = pts
             .iter()
-            .map(|(x, y)| (((x - r).powi(2) + (y - r).powi(2)).sqrt() - r).abs() / r)
+            .map(|(x, y)| (((x - r) * (x - r) + (y - r) * (y - r)).sqrt() - r).abs() / r)
             .fold(0.0_f64, f64::max);
         assert!(
             worst_radial <= 0.0003,

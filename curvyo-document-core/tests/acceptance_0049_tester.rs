@@ -801,6 +801,7 @@ fn ac37_save_and_reopen_keeps_links_matrices_to_the_last_bit_and_order() {
     }
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn rezip_manifest(bytes: &[u8], version: u32) -> Vec<u8> {
     use std::io::{Read, Write};
     let mut zin = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
@@ -1304,6 +1305,7 @@ fn copy_ok(d: &Document, ids: &[NodeId]) -> Option<Vec<NodeId>> {
     d.duplicate_objects(&src, Vec2::new(1.0, 1.0)).ok()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn reopen(peer: u64, loro_bytes: &[u8]) -> Result<Document, OpenError> {
     use std::io::{Read, Write};
     let packed = pack(&Document::new(1), "0.1.0").unwrap();

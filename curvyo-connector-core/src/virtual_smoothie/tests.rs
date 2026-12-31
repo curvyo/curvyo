@@ -70,7 +70,12 @@ fn expected_points(lines: &[String]) -> Vec<[f64; 3]> {
                 _ => continue,
             };
             for p in chain {
-                if (0..3).map(|i| (p[i] - at[i]).powi(2)).sum::<f64>().sqrt() >= 1e-3 {
+                if (0..3)
+                    .map(|i| (p[i] - at[i]) * (p[i] - at[i]))
+                    .sum::<f64>()
+                    .sqrt()
+                    >= 1e-3
+                {
                     points.push(p);
                 }
                 at = p;

@@ -170,7 +170,7 @@ pub fn build_hold_ring(centre: Point, share: f64, view: ViewTransform) -> DrawLi
         .map(|k| {
             #[allow(clippy::cast_precision_loss)]
             let degrees = -90.0 + sweep * k as f64 / steps as f64;
-            let (sin, cos) = degrees.to_radians().sin_cos();
+            let (sin, cos) = libm::sincos(degrees * (core::f64::consts::PI / 180.0));
             Point::new(centre.x + radius * cos, centre.y + radius * sin)
         })
         .collect();

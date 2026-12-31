@@ -1,4 +1,5 @@
 //! The area rule of the Select lasso (`specs/s4h2-select-lasso-area/` criteria 7 to 14).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -279,7 +280,7 @@ fn spiral(turns: f64, from: f64, to: f64, steps: usize) -> Vec<Point> {
             let t = i as f64 / steps as f64;
             let a = turns * std::f64::consts::TAU * t;
             let r = from + (to - from) * t;
-            pt(r * a.cos(), r * a.sin())
+            pt(r * libm::cos(a), r * libm::sin(a))
         })
         .collect()
 }

@@ -68,7 +68,7 @@ pub fn push_wave_line(
     let step = a.vector_to(b).scaled(1.0 / length);
     let normal = curvyo_document_core::Vec2::new(-step.y, step.x);
     let at = |t: f64| {
-        let wave = (std::f64::consts::TAU * (phase + t) / wavelength).sin() * amplitude;
+        let wave = libm::sin(std::f64::consts::TAU * (phase + t) / wavelength) * amplitude;
         a.translated(step.scaled(t)).translated(normal.scaled(wave))
     };
     let piece = wavelength / 8.0;

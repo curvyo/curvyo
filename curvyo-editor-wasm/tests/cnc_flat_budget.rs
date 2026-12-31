@@ -40,7 +40,7 @@ fn ngon(cx: f64, cy: f64, r: f64, n: u32) -> ItemOutline {
     let pts: Vec<(f64, f64)> = (0..n)
         .map(|k| {
             let a = std::f64::consts::TAU * f64::from(k) / f64::from(n);
-            (cx + r * a.cos(), cy + r * a.sin())
+            (cx + r * libm::cos(a), cy + r * libm::sin(a))
         })
         .collect();
     polygon(&pts)

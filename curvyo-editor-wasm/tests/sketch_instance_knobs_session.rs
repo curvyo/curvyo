@@ -39,7 +39,9 @@ fn graph() -> sk::Sketch {
             format!("ang_{line}").as_str().into(),
             sk::Constraint::driving(sk::Relation::AxisAngle {
                 line: line.into(),
-                value: sk::Expression::Literal(sk::Quantity::angle(f64::to_radians(deg)).unwrap()),
+                value: sk::Expression::Literal(
+                    sk::Quantity::angle(deg * (core::f64::consts::PI / 180.0)).unwrap(),
+                ),
             }),
         );
     }

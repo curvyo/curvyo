@@ -192,7 +192,7 @@ fn an_o_in_satin_column_is_one_closed_column() {
     let n = points.len();
     let mid = |a: (f64, f64), b: (f64, f64)| (f64::midpoint(a.0, b.0), f64::midpoint(a.1, b.1));
     let (first, last) = (mid(points[4], points[5]), mid(points[n - 6], points[n - 5]));
-    let gap = (first.0 - last.0).hypot(first.1 - last.1);
+    let gap = libm::hypot(first.0 - last.0, first.1 - last.1);
     assert!(gap <= 1.0, "the column closes: {gap}");
 }
 

@@ -16,6 +16,8 @@ path = "tests/all.rs"
 workspace = true
 
 [dependencies]
+# `libm` for every float function (ADR vtqk): the same bits on every target.
+libm.workspace = true
 curvyo-connector-core = { path = "../curvyo-connector-core", version = "0.1.0" }
 # The connector's outbound cloud link (`specs/yccg-cloud` adrs.md §d.2.5): relay frames,
 # `check_encrypted`, the channel layer and the machine member session (`curvyo-sync-core`), the

@@ -45,6 +45,7 @@ export type GestureEvent =
   /** The second click of a double-click. The value is the one the first click set. */
   | { kind: "double-click" };
 
+// oxlint-disable-next-line no-restricted-properties -- a pointer distance against a pixel threshold, nothing is stored
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 interface Press {

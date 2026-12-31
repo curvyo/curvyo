@@ -119,7 +119,7 @@ fn total_length(r: &BooleanResult) -> f64 {
             (0..o.len())
                 .map(|i| {
                     let (a, b) = (o[i], o[(i + 1) % o.len()]);
-                    ((a.x - b.x).powi(2) + (a.y - b.y).powi(2)).sqrt()
+                    ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)).sqrt()
                 })
                 .sum::<f64>()
         })
@@ -186,7 +186,8 @@ fn seg_dist(p: (f64, f64), a: Point, b: Point) -> f64 {
     } else {
         (((p.0 - a.x) * dx + (p.1 - a.y) * dy) / len2).clamp(0.0, 1.0)
     };
-    ((p.0 - a.x - t * dx).powi(2) + (p.1 - a.y - t * dy).powi(2)).sqrt()
+    ((p.0 - a.x - t * dx) * (p.0 - a.x - t * dx) + (p.1 - a.y - t * dy) * (p.1 - a.y - t * dy))
+        .sqrt()
 }
 
 fn edge_dist(polys: &[Vec<Point>], p: (f64, f64)) -> f64 {
@@ -236,7 +237,7 @@ fn check_invariants(res: &BooleanResult) {
         assert!(signed_area_mm2(o) != 0.0, "zero-area outline");
         for i in 0..o.len() {
             let (a, b) = (o[i], o[(i + 1) % o.len()]);
-            let d = ((a.x - b.x).powi(2) + (a.y - b.y).powi(2)).sqrt();
+            let d = ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)).sqrt();
             assert!(d >= GRID - 1e-9, "nodes {d} apart");
         }
     }
@@ -287,7 +288,7 @@ fn seg_dist_line(p: (f64, f64), a: Point, b: Point) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len = (dx * dx + dy * dy).sqrt();
     if len == 0.0 {
-        return ((p.0 - a.x).powi(2) + (p.1 - a.y).powi(2)).sqrt();
+        return ((p.0 - a.x) * (p.0 - a.x) + (p.1 - a.y) * (p.1 - a.y)).sqrt();
     }
     ((p.0 - a.x) * dy - (p.1 - a.y) * dx).abs() / len
 }
@@ -398,12 +399,13 @@ fn ac07_self_intersecting_pentagram_paints_its_centre() {
         .iter()
         .map(|&k| {
             let a = -PI / 2.0 + 2.0 * PI * k as f64 / 5.0;
-            (50.0 + r * a.cos(), 50.0 + r * a.sin())
+            (50.0 + r * libm::cos(a), 50.0 + r * libm::sin(a))
         })
         .collect();
     let star_op = one(poly(&star));
-    let inner = r * (72f64.to_radians()).cos() / (36f64.to_radians()).cos();
-    let painted = 10.0 * 0.5 * r * inner * (36f64.to_radians()).sin();
+    let inner = r * libm::cos(72f64 * (core::f64::consts::PI / 180.0))
+        / libm::cos(36f64 * (core::f64::consts::PI / 180.0));
+    let painted = 10.0 * 0.5 * r * inner * libm::sin(36f64 * (core::f64::consts::PI / 180.0));
     // Alone.
     let single = run(BooleanOp::Union, &[star_op.clone()]).unwrap();
     assert!(
@@ -520,16 +522,16 @@ fn ac06_rounded_rectangle_minus_circle_across_a_corner_matches_analytic_shapes()
     let in_rr = |p: (f64, f64)| {
         let (cx, cy) = (p.0.clamp(c, w - c), p.1.clamp(c, h - c));
         (p.0 >= 0.0 && p.0 <= w && p.1 >= 0.0 && p.1 <= h)
-            && ((p.0 - cx).powi(2) + (p.1 - cy).powi(2)).sqrt() <= c
+            && ((p.0 - cx) * (p.0 - cx) + (p.1 - cy) * (p.1 - cy)).sqrt() <= c
     };
     let mut rng = Rng(7);
     let mut n = 0;
     for _ in 0..20_000 {
         let p = (rng.unit() * 34.0 - 2.0, rng.unit() * 24.0 - 2.0);
         // distance to boundaries (analytic)
-        let d_circle = (((p.0 - 2.0).powi(2) + (p.1 - 1.5).powi(2)).sqrt() - 8.0).abs();
+        let d_circle = (((p.0 - 2.0) * (p.0 - 2.0) + (p.1 - 1.5) * (p.1 - 1.5)).sqrt() - 8.0).abs();
         let (cx, cy) = (p.0.clamp(c, w - c), p.1.clamp(c, h - c));
-        let dr = (((p.0 - cx).powi(2) + (p.1 - cy).powi(2)).sqrt() - c).abs();
+        let dr = (((p.0 - cx) * (p.0 - cx) + (p.1 - cy) * (p.1 - cy)).sqrt() - c).abs();
         let d_rr = if (p.0 >= c && p.0 <= w - c) || (p.1 >= c && p.1 <= h - c) {
             [p.0.abs(), (p.0 - w).abs(), p.1.abs(), (p.1 - h).abs()]
                 .iter()
@@ -542,7 +544,7 @@ fn ac06_rounded_rectangle_minus_circle_across_a_corner_matches_analytic_shapes()
         if d_circle.min(d_rr) < 0.05 {
             continue;
         }
-        let want = in_rr(p) && ((p.0 - 2.0).powi(2) + (p.1 - 1.5).powi(2)).sqrt() > 8.0;
+        let want = in_rr(p) && ((p.0 - 2.0) * (p.0 - 2.0) + (p.1 - 1.5) * (p.1 - 1.5)).sqrt() > 8.0;
         assert_eq!(winding_sum(res.outlines(), p) != 0, want, "at {p:?}");
         n += 1;
     }
@@ -609,7 +611,7 @@ fn ac12_intersection_of_three_discs_is_the_lens_common_to_all() {
         let p = (rng.unit() * 24.0 - 6.0, rng.unit() * 24.0 - 6.0);
         let d: Vec<f64> = cs
             .iter()
-            .map(|c| ((p.0 - c.0).powi(2) + (p.1 - c.1).powi(2)).sqrt() - 10.0)
+            .map(|c| ((p.0 - c.0) * (p.0 - c.0) + (p.1 - c.1) * (p.1 - c.1)).sqrt() - 10.0)
             .collect();
         if d.iter().any(|x| x.abs() < 0.05) {
             continue;
@@ -656,7 +658,7 @@ fn ac13_exclusion_is_odd_coverage_for_three_operands() {
         let p = (rng.unit() * 26.0 - 7.0, rng.unit() * 26.0 - 7.0);
         let d: Vec<f64> = cs
             .iter()
-            .map(|c| ((p.0 - c.0).powi(2) + (p.1 - c.1).powi(2)).sqrt() - 10.0)
+            .map(|c| ((p.0 - c.0) * (p.0 - c.0) + (p.1 - c.1) * (p.1 - c.1)).sqrt() - 10.0)
             .collect();
         if d.iter().any(|x| x.abs() < 0.05) {
             continue;
@@ -729,8 +731,8 @@ fn rand_star_shaped(r: &mut Rng) -> Operand {
             let th = 2.0 * PI * (k as f64 + 0.9 * r.unit()) / n as f64;
             let rad = 1.0 + r.unit() * 4.0;
             (
-                ((cx + rad * th.cos()) * 1000.0).round() / 1000.0,
-                ((cy + rad * th.sin()) * 1000.0).round() / 1000.0,
+                ((cx + rad * libm::cos(th)) * 1000.0).round() / 1000.0,
+                ((cy + rad * libm::sin(th)) * 1000.0).round() / 1000.0,
             )
         })
         .collect();
@@ -1072,8 +1074,8 @@ fn ac24_collinear_and_duplicate_input_nodes_do_not_survive() {
 }
 
 fn sd_union_two_discs(p: (f64, f64), c1: (f64, f64), c2: (f64, f64), r: f64) -> f64 {
-    let d1 = ((p.0 - c1.0).powi(2) + (p.1 - c1.1).powi(2)).sqrt() - r;
-    let d2 = ((p.0 - c2.0).powi(2) + (p.1 - c2.1).powi(2)).sqrt() - r;
+    let d1 = ((p.0 - c1.0) * (p.0 - c1.0) + (p.1 - c1.1) * (p.1 - c1.1)).sqrt() - r;
+    let d2 = ((p.0 - c2.0) * (p.0 - c2.0) + (p.1 - c2.1) * (p.1 - c2.1)).sqrt() - r;
     d1.min(d2)
 }
 
@@ -1700,8 +1702,8 @@ fn ac43_documented_orientation_and_ordering() {
 fn wobble(cx: f64, cy: f64, r: f64, n: usize, phase: f64) -> Anchors {
     let pos = |i: usize| {
         let th = 2.0 * PI * (i % n) as f64 / n as f64;
-        let rr = r * (1.0 + 0.1 * (7.0 * th + phase).sin());
-        (cx + rr * th.cos(), cy + rr * th.sin())
+        let rr = r * (1.0 + 0.1 * libm::sin(7.0 * th + phase));
+        (cx + rr * libm::cos(th), cy + rr * libm::sin(th))
     };
     (0..n)
         .map(|i| {
@@ -1794,7 +1796,7 @@ fn noisy(cx: f64, cy: f64, r: f64, n: usize, seed: u64) -> Anchors {
         .map(|i| {
             let th = 2.0 * PI * i as f64 / n as f64;
             let rr = r + (rng.unit() - 0.5) * spacing * 0.8;
-            (cx + rr * th.cos(), cy + rr * th.sin())
+            (cx + rr * libm::cos(th), cy + rr * libm::sin(th))
         })
         .collect();
     poly(&pts)
@@ -1853,7 +1855,7 @@ fn white_dense_polyline_circle_stays_within_tolerance_of_its_input() {
         let pts: Vec<(f64, f64)> = (0..n)
             .map(|i| {
                 let th = 2.0 * PI * i as f64 / n as f64;
-                (r * th.cos(), r * th.sin())
+                (r * libm::cos(th), r * libm::sin(th))
             })
             .collect();
         let input: Vec<Point> = pts.iter().map(|&(x, y)| Point::new(x, y)).collect();

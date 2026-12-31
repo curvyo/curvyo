@@ -114,7 +114,7 @@ fn passes(job: &CncJob, top: f64) -> Vec<(Vec<f64>, Vec<f64>)> {
             }
             let lifted = (at.z() - top).abs() < 1e-9 && (m.to.z() - top).abs() < 1e-9;
             if lifted {
-                run += (m.to.x() - at.x()).hypot(m.to.y() - at.y());
+                run += libm::hypot(m.to.x() - at.x(), m.to.y() - at.y());
             } else if run > 0.0 {
                 stretches.push(run);
                 run = 0.0;

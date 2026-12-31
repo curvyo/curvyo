@@ -52,7 +52,7 @@ fn values() -> [TextLayoutValues; 7] {
             ..d
         },
         TextLayoutValues {
-            rotation: Angle::from_radians(-12.5_f64.to_radians()),
+            rotation: Angle::from_radians(-(12.5_f64 * (core::f64::consts::PI / 180.0))),
             ..d
         },
         TextLayoutValues {
@@ -60,7 +60,7 @@ fn values() -> [TextLayoutValues; 7] {
             letter_spacing: 0.1,
             word_spacing: 0.3,
             line_spacing: Some(0.0),
-            rotation: Angle::from_radians(90.0_f64.to_radians()),
+            rotation: Angle::from_radians(90.0_f64 * (core::f64::consts::PI / 180.0)),
             ..TextLayoutValues::DEFAULT
         },
         d,

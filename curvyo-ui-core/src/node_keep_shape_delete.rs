@@ -1,5 +1,6 @@
 //! The rewrites of Delete, keep shape: the selected nodes go and each joined run is replaced by
 //! one cubic (`specs/0172-node-edit-overhaul` criterion 86, ADR note N14).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::collections::HashSet;
 
@@ -175,14 +176,14 @@ mod tests {
     fn arc(document: &Document) -> NodeId {
         let r = 50.0;
         let step: f64 = 22.5;
-        let k = 4.0 / 3.0 * (step.to_radians() / 4.0).tan() * r;
+        let k = 4.0 / 3.0 * libm::tan((step * (core::f64::consts::PI / 180.0)) / 4.0) * r;
         let anchors: Vec<NewAnchor> = (0..5)
             .map(|i| {
-                let a = (step * f64::from(i)).to_radians();
-                let t = Vec2::new(-a.sin() * k, a.cos() * k);
+                let a = (step * f64::from(i)) * (core::f64::consts::PI / 180.0);
+                let t = Vec2::new(-libm::sin(a) * k, libm::cos(a) * k);
                 NewAnchor {
                     id: AnchorId::new(1, u64::try_from(i).unwrap() + 1),
-                    point: Point::new(r * a.cos(), r * a.sin()),
+                    point: Point::new(r * libm::cos(a), r * libm::sin(a)),
                     handle_in: Vec2::new(-t.x, -t.y),
                     handle_out: t,
                     kind: AnchorKind::Symmetric,

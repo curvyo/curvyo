@@ -410,7 +410,7 @@ mod tests {
         for k in 1..=n {
             #[allow(clippy::cast_precision_loss)]
             let a = std::f64::consts::TAU * k as f64 / n as f64;
-            moves.push(cut(50.0 + r * a.cos(), 50.0 + r * a.sin()));
+            moves.push(cut(50.0 + r * libm::cos(a), 50.0 + r * libm::sin(a)));
         }
         moves
     }

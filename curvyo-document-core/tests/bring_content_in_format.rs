@@ -163,6 +163,7 @@ fn the_golden_reads_back_every_clone_placed_page_and_own_item() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn a_build_of_format_37_refuses_the_golden_as_saved_by_a_newer_version() {
     // A format-37 build checks `format_version` against its own 37: the golden's 38 is newer,
     // so it is refused before its clones could be read as orphans and deleted (ADR 0045 §9).

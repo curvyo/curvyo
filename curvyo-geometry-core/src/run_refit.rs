@@ -1,6 +1,6 @@
 //! The cubic that replaces a run of deleted nodes (`specs/0172-node-edit-overhaul` criterion 86,
 //! ADR note N14).
-
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 // Segment counts are far below 2^52.
 #![allow(clippy::cast_precision_loss)]
 
@@ -87,13 +87,13 @@ mod tests {
     /// A node on a circle of radius 50 at `degrees`, handles 4/3 tan(step/4) r along the tangent.
     fn arc_nodes(count: usize, step_degrees: f64) -> Vec<(Point, Vec2, Vec2)> {
         let r = 50.0;
-        let k = 4.0 / 3.0 * (step_degrees.to_radians() / 4.0).tan() * r;
+        let k = 4.0 / 3.0 * libm::tan((step_degrees * (core::f64::consts::PI / 180.0)) / 4.0) * r;
         (0..count)
             .map(|i| {
-                let a = (step_degrees * i as f64).to_radians();
-                let tangent = Vec2::new(-a.sin(), a.cos());
+                let a = (step_degrees * i as f64) * (core::f64::consts::PI / 180.0);
+                let tangent = Vec2::new(-libm::sin(a), libm::cos(a));
                 (
-                    Point::new(r * a.cos(), r * a.sin()),
+                    Point::new(r * libm::cos(a), r * libm::sin(a)),
                     Vec2::new(-tangent.x * k, -tangent.y * k),
                     Vec2::new(tangent.x * k, tangent.y * k),
                 )
@@ -117,7 +117,7 @@ mod tests {
         ];
         for j in 0..=20 {
             let p = eval(control, f64::from(j) / 20.0);
-            assert!((p.x.hypot(p.y) - 50.0).abs() < 0.05);
+            assert!((libm::hypot(p.x, p.y) - 50.0).abs() < 0.05);
         }
     }
 

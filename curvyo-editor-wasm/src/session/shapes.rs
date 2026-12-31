@@ -313,7 +313,9 @@ impl Session {
             Shape::Polygon { frame, .. } => format!(
                 "r {:.1} mm, {}",
                 frame.radius.as_mm(),
-                format_degrees(frame.angle.normalized().as_radians().to_degrees())
+                format_degrees(
+                    frame.angle.normalized().as_radians() * (180.0 / core::f64::consts::PI)
+                )
             ),
             Shape::Star {
                 frame, inner_ratio, ..
@@ -321,7 +323,9 @@ impl Session {
                 "r {:.1} mm, ratio {:.2}, {}",
                 frame.radius.as_mm(),
                 inner_ratio.get(),
-                format_degrees(frame.angle.normalized().as_radians().to_degrees())
+                format_degrees(
+                    frame.angle.normalized().as_radians() * (180.0 / core::f64::consts::PI)
+                )
             ),
         };
         Some(LiveReadout { text, anchor })

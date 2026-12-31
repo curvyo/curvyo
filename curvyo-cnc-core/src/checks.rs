@@ -48,7 +48,7 @@ fn reaches(from: WorkPoint, m: &Move, outside: impl Fn(WorkPoint) -> bool) -> bo
         return false;
     };
     let (cx, cy) = (arc.centre.x(), arc.centre.y());
-    let r = (from.x() - cx).hypot(from.y() - cy);
+    let r = libm::hypot(from.x() - cx, from.y() - cy);
     let z = m.to.z();
     let pole = |dx: f64, dy: f64| WorkPoint::mm(cx + dx, cy + dy, z);
     // The whole circle inside: so is the arc (most arcs; no angles read).
@@ -59,8 +59,8 @@ fn reaches(from: WorkPoint, m: &Move, outside: impl Fn(WorkPoint) -> bool) -> bo
         return false;
     }
     let tau = std::f64::consts::TAU;
-    let a0 = (from.y() - cy).atan2(from.x() - cx);
-    let a1 = (m.to.y() - cy).atan2(m.to.x() - cx);
+    let a0 = libm::atan2(from.y() - cy, from.x() - cx);
+    let a1 = libm::atan2(m.to.y() - cy, m.to.x() - cx);
     // Angles turned from the start in the arc's sense.
     let turned = |a: f64| {
         if arc.clockwise {
@@ -72,7 +72,7 @@ fn reaches(from: WorkPoint, m: &Move, outside: impl Fn(WorkPoint) -> bool) -> bo
     let sweep = turned(a1);
     [0.0, 0.25, 0.5, 0.75].into_iter().any(|q: f64| {
         let a = q * tau;
-        turned(a) <= sweep && outside(pole(r * a.cos(), r * a.sin()))
+        turned(a) <= sweep && outside(pole(r * libm::cos(a), r * libm::sin(a)))
     })
 }
 
@@ -108,9 +108,9 @@ fn all_chords(
 ) -> bool {
     let tau = std::f64::consts::TAU;
     let (cx, cy) = (arc.centre.x(), arc.centre.y());
-    let radius = (from.x() - cx).hypot(from.y() - cy);
-    let a0 = (from.y() - cy).atan2(from.x() - cx);
-    let a1 = (m.to.y() - cy).atan2(m.to.x() - cx);
+    let radius = libm::hypot(from.x() - cx, from.y() - cy);
+    let a0 = libm::atan2(from.y() - cy, from.x() - cx);
+    let a1 = libm::atan2(m.to.y() - cy, m.to.x() - cx);
     let mut sweep = if arc.clockwise {
         -(a0 - a1).rem_euclid(tau)
     } else {
@@ -120,7 +120,7 @@ fn all_chords(
     if sweep.abs() < 1e-9 && radius > 0.0 {
         sweep = if arc.clockwise { -tau } else { tau };
     }
-    let step = 2.0 * (1.0 - CHORD_TOLERANCE / radius.max(CHORD_TOLERANCE)).acos();
+    let step = 2.0 * libm::acos(1.0 - CHORD_TOLERANCE / radius.max(CHORD_TOLERANCE));
     // invariant: the count is a small positive whole number
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let count = (sweep.abs() / step.max(1e-6)).ceil().max(1.0) as usize;
@@ -131,7 +131,10 @@ fn all_chords(
         let end = if index == count {
             Point::new(m.to.x(), m.to.y())
         } else {
-            Point::new(cx + radius * angle.cos(), cy + radius * angle.sin())
+            Point::new(
+                cx + radius * libm::cos(angle),
+                cy + radius * libm::sin(angle),
+            )
         };
         if !chord(start, end) {
             return false;
@@ -335,7 +338,7 @@ mod tests {
 
     /// A stock `degrees` turned about `(x, y)`, `w` by `h` mm, 10 mm thick.
     fn board(x: f64, y: f64, width: f64, length: f64, degrees: f64) -> Stock {
-        let (sin, cos) = degrees.to_radians().sin_cos();
+        let (sin, cos) = libm::sincos(degrees * (core::f64::consts::PI / 180.0));
         let at = |u: f64, v: f64| Point::new(x + u * cos - v * sin, y + u * sin + v * cos);
         let (w, h) = (width, length);
         Stock {
@@ -413,7 +416,7 @@ mod tests {
             ..CncJob::default()
         };
         // A small square around the board's centre stays inside.
-        let (s, c) = 30_f64.to_radians().sin_cos();
+        let (s, c) = libm::sincos(30_f64 * (core::f64::consts::PI / 180.0));
         let (cx, cy) = (100.0 + 100.0 * c - 75.0 * s, 20.0 + 100.0 * s + 75.0 * c);
         let inside = job(&[
             (cx - 10.0, cy - 10.0),

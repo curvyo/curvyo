@@ -78,7 +78,9 @@ fn ac107_text_inkscape() {
         TextWritingMode::VerticalRl
     );
     let turned = text_named(&all, "Rotated").placement.to_array();
-    assert!((turned[1].atan2(turned[0]).to_degrees() - 30.0).abs() < 1e-6);
+    assert!(
+        (libm::atan2(turned[1], turned[0]) * (180.0 / core::f64::consts::PI) - 30.0).abs() < 1e-6
+    );
     assert!(text_named(&all, "Mirrored").placement.to_array()[0] < 0.0);
     assert_eq!(text_named(&all, "world").font.style, "Bold");
     assert!(!text_named(&all, "KERNED pair").chars.is_empty());

@@ -34,9 +34,9 @@ fn pressure_wave(length: f64) -> FittedStroke {
         .map(|i| {
             let f = i as f64 / count as f64;
             let x = f * length;
-            let pressure = 0.5 + 0.4 * (std::f64::consts::TAU * 2.0 * f).sin();
+            let pressure = 0.5 + 0.4 * libm::sin(std::f64::consts::TAU * 2.0 * f);
             StrokeSample {
-                point: Point::new(x, 8.0 * (x * std::f64::consts::TAU / 40.0).sin()),
+                point: Point::new(x, 8.0 * libm::sin(x * std::f64::consts::TAU / 40.0)),
                 width: Length::from_mm(0.2 + 1.8 * pressure),
             }
         })
@@ -68,7 +68,7 @@ fn calligraphy(fitted: &FittedStroke, theta: f64) -> Vec<Vec<OffsetAnchor>> {
         Outline::new(&fitted.anchors, false),
         fitted.width,
         fitted.profile.as_ref(),
-        Angle::from_radians(theta.to_radians()),
+        Angle::from_radians(theta * (core::f64::consts::PI / 180.0)),
         KERNEL_TOLERANCE,
     )
     .unwrap()
@@ -114,7 +114,7 @@ fn perimeter(polygons: &[Vec<Point>]) -> f64 {
             (0..p.len())
                 .map(|i| {
                     let (a, b) = (p[i], p[(i + 1) % p.len()]);
-                    (b.x - a.x).hypot(b.y - a.y)
+                    libm::hypot(b.x - a.x, b.y - a.y)
                 })
                 .sum::<f64>()
         })
@@ -133,7 +133,7 @@ fn segment_distance(p: Point, a: Point, b: Point) -> f64 {
     } else {
         (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0)
     };
-    (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
+    libm::hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
 }
 
 /// The largest distance from a point of `from` to the closed polylines `to`.
@@ -271,7 +271,7 @@ fn disc(cx: f64, cy: f64, r: f64, count: usize) -> Vec<(Point, Vec2, Vec2)> {
         .map(|k| {
             let t = std::f64::consts::TAU * k as f64 / count as f64;
             (
-                Point::new(cx + r * t.cos(), cy + r * t.sin()),
+                Point::new(cx + r * libm::cos(t), cy + r * libm::sin(t)),
                 Vec2::ZERO,
                 Vec2::ZERO,
             )

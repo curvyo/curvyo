@@ -1,6 +1,7 @@
 //! What the Select bar's ellipse group and "Curve" field show
 //! (`specs/0021-ellipse-arcs-and-shaping/` criteria 3, 26, 31, 44, 52, 65 and 66): always
 //! complete while they apply, greyed with a reason where they would do nothing.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     ArcKind, Curve, NodeId, ObjectSnapshot, PrimitiveSnapshot, Randomized, Rounded, Shape,
@@ -330,7 +331,7 @@ mod tests {
     }
 
     fn deg(v: f64) -> Angle {
-        Angle::from_radians(v.to_radians())
+        Angle::from_radians(v * (core::f64::consts::PI / 180.0))
     }
 
     /// Criterion 3: a whole ellipse shows the resting angles and a greyed kind; an arc

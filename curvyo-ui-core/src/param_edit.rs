@@ -6,6 +6,7 @@
 //! parameter"). Writing the result is [`commit_param`] and
 //! [`commit_param_batch`], over the `Document` commands the shape tools
 //! already used.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Angle, ArcKind, CopySource, CornerRadii, Document, InnerRatio, Length, NodeId, ObjectSnapshot,
@@ -182,7 +183,7 @@ pub fn value_from_pointer(
         ) => {
             let step = std::f64::consts::TAU / f64::from(point_count.get());
             let theta = step / 2.0;
-            let projected = local_delta.x * theta.cos() + local_delta.y * theta.sin();
+            let projected = local_delta.x * libm::cos(theta) + local_delta.y * libm::sin(theta);
             let start_distance = frame.radius.as_mm() * inner_ratio.get();
             let outer = frame.radius.as_mm().max(f64::EPSILON);
             Some(ParamValue::Ratio(clamped_ratio(
@@ -730,7 +731,7 @@ mod tests {
         let document = Document::new(1);
         let start = star(&document, 0.5);
         let theta = std::f64::consts::PI / 5.0;
-        let outward = Vec2::new(theta.cos(), theta.sin());
+        let outward = Vec2::new(libm::cos(theta), libm::sin(theta));
         let value = value_from_pointer(
             &start,
             ParamHandle::InnerRadius,

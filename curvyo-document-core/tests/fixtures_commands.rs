@@ -151,7 +151,7 @@ fn a_move_and_a_turn_write_the_matrix_alone() {
     assert!(!d.set_fixture_matrix(id, moved, FixtureTurn::Move).unwrap());
     let turned = moved.compose(Affine::rotation_about(
         Point::new(0.0, 0.0),
-        Angle::from_radians(30.0_f64.to_radians()),
+        Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
     ));
     assert!(
         d.set_fixture_matrix(id, turned, FixtureTurn::Rotate)

@@ -595,10 +595,12 @@ fn clone_matrices_compose_to_the_copy() {
         panic!()
     };
     let expected = Affine::translate((40.0, 0.0))
-        * Affine::rotate(45_f64.to_radians())
+        * Affine::rotate(45_f64 * (core::f64::consts::PI / 180.0))
         * Affine::translate((2.0, 0.0))
         * Affine::translate((1.0, 2.0));
-    let local = BezPath::from_svg("M0 0 C 1 2 3 4 5 0").unwrap();
+    let mut local = BezPath::new();
+    local.move_to((0.0, 0.0));
+    local.curve_to((1.0, 2.0), (3.0, 4.0), (5.0, 0.0));
     let copy = expected * local;
     for (a, b) in (matrix * path.clone())
         .elements()

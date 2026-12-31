@@ -16,6 +16,8 @@ path = "tests/all.rs"
 workspace = true
 
 [dependencies]
+# `libm` for every float function (ADR vtqk): the same bits on every target.
+libm.workspace = true
 curvyo-document-core = { path = "../curvyo-document-core", version = "0.1.0" }
 # The fitted dashes of `specs/0180-dash-corners` come from one function shared with Stroke to path
 # and the laser job (ADR 0011 §3, note of 2026-12-07); `kurbo` is the type of its pieces.

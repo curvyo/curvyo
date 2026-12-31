@@ -187,7 +187,7 @@ fn pockets(config: &MachineConfig) -> Result<(), ConfigRefusal> {
         for (earlier, other) in changer.pockets.iter().enumerate().take(later) {
             let dx = pocket.at_mm.x.get() - other.at_mm.x.get();
             let dy = pocket.at_mm.y.get() - other.at_mm.y.get();
-            if dx.hypot(dy) + TOLERANCE_MM < POCKET_GAP_MM {
+            if libm::hypot(dx, dy) + TOLERANCE_MM < POCKET_GAP_MM {
                 // Pockets are list indices from 0, as in every other path of a refusal.
                 return Err(refused(format!(
                     "spindle.changer.pockets.{later}: within 1 mm of pocket {earlier}",

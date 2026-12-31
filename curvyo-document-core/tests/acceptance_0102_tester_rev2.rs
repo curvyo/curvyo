@@ -192,6 +192,7 @@ fn ac34_older_goldens_still_open_after_the_screw_kind() {
 }
 
 /// Rewrites a saved file so its format is `to` (the manifest text and the root map carry it).
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn with_format(bytes: &[u8], to: i64) -> Vec<u8> {
     use loro::{ExportMode, LoroDoc};
     use std::io::{Cursor, Read, Write};

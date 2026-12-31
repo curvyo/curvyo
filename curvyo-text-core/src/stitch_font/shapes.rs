@@ -53,10 +53,30 @@ fn closed(path: &BezPath) -> BezPath {
     out
 }
 
-/// The area between the two longest subpaths of a satin, rails turned to run alike.
+/// The length of `path` as the chords of 32 equal parameter steps per segment: only `+ - * /` and
+/// `sqrt`, so it is the same on every system, and a mirrored copy gets bit-identical length.
+fn rail_length(path: &BezPath) -> f64 {
+    const STEPS: u32 = 32;
+    let mut total = 0.0;
+    for seg in path.segments() {
+        let mut last = seg.start();
+        for k in 1..=STEPS {
+            let at = seg.eval(f64::from(k) / f64::from(STEPS));
+            total += (at - last).hypot();
+            last = at;
+        }
+    }
+    total
+}
+
+/// The area between the two longest subpaths of a satin, rails turned to run alike. Rails of equal
+/// length (a mirrored pair is the usual case) keep their order: the sort is stable.
 fn satin_area(path: &BezPath) -> Vec<BezPath> {
     let mut parts = subpaths(path);
-    parts.sort_by(|a, b| b.perimeter(1e-6).total_cmp(&a.perimeter(1e-6)));
+    let keys: Vec<f64> = parts.iter().map(rail_length).collect();
+    let mut order: Vec<usize> = (0..parts.len()).collect();
+    order.sort_by(|a, b| keys[*b].total_cmp(&keys[*a]));
+    parts = order.into_iter().map(|i| parts[i].clone()).collect();
     let [first, second, ..] = parts.as_slice() else {
         return parts.iter().map(closed).collect();
     };
@@ -148,5 +168,68 @@ pub(super) fn glyph_shapes(glyph: &StitchGlyph, run_width: f64) -> GlyphOutline 
     });
     GlyphOutline {
         path: if finite { path } else { BezPath::new() },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rail(sign: f64, y0: f64) -> BezPath {
+        let mut p = BezPath::new();
+        p.move_to((sign * 1.0, y0));
+        p.curve_to(
+            (sign * 3.0, y0 + 2.0),
+            (sign * 1.5, y0 + 6.0),
+            (sign * 4.0, y0 + 9.0),
+        );
+        p
+    }
+
+    fn two(a: &BezPath, b: &BezPath) -> BezPath {
+        let mut p = a.clone();
+        p.extend(b.elements().iter().copied());
+        p
+    }
+
+    fn start(area: &[BezPath]) -> kurbo::Point {
+        match area[0].elements()[0] {
+            PathEl::MoveTo(p) => p,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn mirrored_rails_have_the_same_length_to_the_bit() {
+        assert_eq!(
+            rail_length(&rail(1.0, 0.0)).to_bits(),
+            rail_length(&rail(-1.0, 0.0)).to_bits()
+        );
+    }
+
+    #[test]
+    fn mirrored_rails_keep_their_order_whichever_comes_first() {
+        let (left, right) = (rail(-1.0, 0.0), rail(1.0, 0.0));
+        assert_eq!(
+            start(&satin_area(&two(&left, &right))),
+            kurbo::Point::new(-1.0, 0.0)
+        );
+        assert_eq!(
+            start(&satin_area(&two(&right, &left))),
+            kurbo::Point::new(1.0, 0.0)
+        );
+    }
+
+    #[test]
+    fn the_longer_rail_comes_first_and_a_line_is_measured_exactly() {
+        let mut line = BezPath::new();
+        line.move_to((0.0, 0.0));
+        line.line_to((3.0, 4.0));
+        assert!((rail_length(&line) - 5.0).abs() < 1e-12);
+        let (short, long) = (rail(1.0, 0.0), rail(5.0, 0.0));
+        assert_eq!(
+            start(&satin_area(&two(&short, &long))),
+            kurbo::Point::new(5.0, 0.0)
+        );
     }
 }

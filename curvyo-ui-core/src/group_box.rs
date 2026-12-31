@@ -4,6 +4,7 @@
 //! layout over the box (the same handles whatever kinds the selection holds,
 //! `specs/0047-transform-polish/` criterion 1), which is the single-object layout of [`crate::transform_handle_layout`]
 //! on an angle-0 [`OrientedBox`].
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::collections::HashSet;
 
@@ -293,7 +294,7 @@ mod tests {
         });
         let object = document.object(turned).expect("exists").rotated(
             Point::new(10.0, 5.0),
-            Angle::from_radians(30.0_f64.to_radians()),
+            Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
         );
         document.rotate_object(&object).expect("rotates");
         let group = group_of(&document, &[turned, circle]).expect("two objects");

@@ -116,7 +116,10 @@ fn criterion_8_a_tatami_rectangle_stays_inside_with_short_stitches() {
         );
     }
     for pair in points.windows(2) {
-        let d = f64::from(pair[1].0 - pair[0].0).hypot(f64::from(pair[1].1 - pair[0].1));
+        let d = libm::hypot(
+            f64::from(pair[1].0 - pair[0].0),
+            f64::from(pair[1].1 - pair[0].1),
+        );
         assert!(d <= 31.5, "criterion 8: {d}");
     }
 }

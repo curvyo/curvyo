@@ -34,8 +34,8 @@ pub(crate) fn build(
             },
         )?;
     }
-    let a = (start.y.0 - center.y.0).atan2(start.x.0 - center.x.0);
-    let b = (end.y.0 - center.y.0).atan2(end.x.0 - center.x.0);
+    let a = libm::atan2(start.y.0 - center.y.0, start.x.0 - center.x.0);
+    let b = libm::atan2(end.y.0 - center.y.0, end.x.0 - center.x.0);
     crate::construction::insert(
         &mut graph,
         format!("{prefix}:curve").into(),

@@ -202,7 +202,7 @@ impl Fine {
                                 continue;
                             }
                             if b.bits[r2 as usize * b.cols + c2 as usize] {
-                                best = best.min((dr as f64).hypot(dc as f64) * a.cell);
+                                best = best.min(libm::hypot(dr as f64, dc as f64) * a.cell);
                             }
                         }
                     }
@@ -230,7 +230,7 @@ pub fn capsule_span(a: (f64, f64), b: (f64, f64), r: f64, y: f64) -> Option<(f64
     join(disc(a));
     join(disc(b));
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-    let len = dx.hypot(dy);
+    let len = libm::hypot(dx, dy);
     if len > 0.0 && dy.abs() > 1e-12 {
         let (ux, uy) = (dx / len, dy / len);
         // Along: ux (x - ax) + uy (y - ay) in [0, len]; across: -uy (x - ax) + ux (y - ay) in
@@ -269,7 +269,7 @@ pub fn segment_distance(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     } else {
         0.0
     };
-    (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+    libm::hypot(p.0 - a.0 - t * dx, p.1 - a.1 - t * dy)
 }
 
 /// Whether `p` lies inside `ring` (even-odd).

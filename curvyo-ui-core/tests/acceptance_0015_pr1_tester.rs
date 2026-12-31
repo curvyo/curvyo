@@ -423,10 +423,24 @@ fn content_bounds_of_a_rotated_ellipse_use_the_true_extremes() {
         ry: mm(12.0),
     });
     assert_box(content_bounds(&d).unwrap(), (70.0, 38.0, 130.0, 62.0), 1e-6);
-    let th = 30.0_f64.to_radians();
+    let th = 30.0_f64 * (core::f64::consts::PI / 180.0);
     rotate(&d, id, pt(100.0, 50.0), th);
-    let hx = (30.0_f64.powi(2) * th.cos().powi(2) + 12.0_f64.powi(2) * th.sin().powi(2)).sqrt();
-    let hy = (30.0_f64.powi(2) * th.sin().powi(2) + 12.0_f64.powi(2) * th.cos().powi(2)).sqrt();
+    let hx = ((30.0_f64 * 30.0_f64) * {
+        let v = libm::cos(th);
+        v * v
+    } + (12.0_f64 * 12.0_f64) * {
+        let v = libm::sin(th);
+        v * v
+    })
+    .sqrt();
+    let hy = ((30.0_f64 * 30.0_f64) * {
+        let v = libm::sin(th);
+        v * v
+    } + (12.0_f64 * 12.0_f64) * {
+        let v = libm::cos(th);
+        v * v
+    })
+    .sqrt();
     // the ellipse outline is four Beziers (KAPPA): exact to about 3e-4 of a radius
     assert_box(
         content_bounds(&d).unwrap(),
@@ -456,7 +470,7 @@ fn content_bounds_of_polygon_and_star_cover_their_vertices() {
             let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
             for k in 0..n {
                 let a = ang + rot + f64::from(k) * std::f64::consts::TAU / f64::from(n);
-                let (x, y) = (10.0 + r * a.cos(), 20.0 + r * a.sin());
+                let (x, y) = (10.0 + r * libm::cos(a), 20.0 + r * libm::sin(a));
                 x0 = x0.min(x);
                 x1 = x1.max(x);
                 y0 = y0.min(y);
@@ -477,11 +491,9 @@ fn content_bounds_of_polygon_and_star_cover_their_vertices() {
         InnerRatio::new(0.4).unwrap(),
     );
     let b = content_bounds(&d).unwrap();
-    let lower = 40.0 * (std::f64::consts::PI / 5.0).cos(); // bottom vertices
+    let lower = 40.0 * libm::cos(std::f64::consts::PI / 5.0); // bottom vertices
     let side = 40.0
-        * (2.0 * std::f64::consts::PI / 5.0)
-            .sin()
-            .max((std::f64::consts::PI / 5.0).sin());
+        * libm::sin(2.0 * std::f64::consts::PI / 5.0).max(libm::sin(std::f64::consts::PI / 5.0));
     assert_box(
         b,
         (

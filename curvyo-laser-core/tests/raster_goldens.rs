@@ -40,32 +40,97 @@ fn raster_dot_map(leaf: &LeafGeometry, options: &OperationOptions, interval: Int
     )
 }
 
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen_test::wasm_bindgen_test as test;
+
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+/// Every golden file this test reads, embedded so the same comparison runs in Node on
+/// `wasm32-unknown-unknown` (`wasm-bindgen-test-runner`; specs/s3ax criterion 20, ADR vtqk
+/// decision 12). A new golden needs a row here.
+#[cfg(target_arch = "wasm32")]
+macro_rules! embedded {
+    ($($rel:literal,)*) => {
+        &[$(($rel, include_bytes!(concat!("fixtures/", $rel)).as_slice())),*]
+    };
+}
+
+#[cfg(target_arch = "wasm32")]
+const EMBEDDED: &[(&str, &[u8])] = embedded![
+    "raster/alpha_edge.txt",
+    "raster/alpha_edge_16.png",
+    "raster/halftone_dots_ramp_0.txt",
+    "raster/halftone_dots_ramp_45.txt",
+    "raster/line_screen_ramp_0.txt",
+    "raster/line_screen_ramp_45.txt",
+    "raster/ramp_16.png",
+    "raster/ramp_adjusted_stack.txt",
+    "raster/ramp_atkinson.txt",
+    "raster/ramp_brightness_gamma_invert.txt",
+    "raster/ramp_clip_circle.txt",
+    "raster/ramp_clip_ring.txt",
+    "raster/ramp_floyd_steinberg.txt",
+    "raster/ramp_grey.txt",
+    "raster/ramp_jarvis.txt",
+    "raster/ramp_ordered.txt",
+    "raster/ramp_stucki.txt",
+    "raster/ramp_threshold_50.txt",
+    "raster/scan_angle_30.txt",
+    "output/grbl/raster_atkinson.gcode",
+    "output/grbl/raster_floyd_steinberg.gcode",
+    "output/grbl/raster_gradient_shape.gcode",
+    "output/grbl/raster_grey_m3.gcode",
+    "output/grbl/raster_grey_m4.gcode",
+    "output/grbl/raster_image_and_cut.gcode",
+    "output/grbl/raster_image_frame_kinds.gcode",
+    "output/grbl/raster_jarvis.gcode",
+    "output/grbl/raster_m3_constant_power.gcode",
+    "output/grbl/raster_ordered.gcode",
+    "output/grbl/raster_origin_corner_tl.gcode",
+    "output/grbl/raster_overscan.gcode",
+    "output/grbl/raster_passes.gcode",
+    "output/grbl/raster_scan_angle.gcode",
+    "output/grbl/raster_stucki.gcode",
+    "output/grbl/raster_threshold.gcode",
+    "output/grbl/raster_unidirectional.gcode",
+    "output/grbl/raster_white_skipped.gcode",
+];
+
+/// The stored file `rel` (relative to `tests/fixtures/`).
+#[cfg(not(target_arch = "wasm32"))]
+fn stored(rel: &str) -> Option<Vec<u8>> {
+    std::fs::read(fixtures().join(rel)).ok()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn stored(rel: &str) -> Option<Vec<u8>> {
+    EMBEDDED
+        .iter()
+        .find(|(n, _)| *n == rel)
+        .map(|(_, b)| b.to_vec())
 }
 
 fn updating() -> bool {
     std::env::var_os("CURVYO_UPDATE_GOLDEN").is_some()
 }
 
-/// `bytes` against the stored file `path` (written first when updating).
-fn check(path: &PathBuf, bytes: &[u8]) {
+/// `bytes` against the stored file `rel` (written first when updating).
+fn check(rel: &str, bytes: &[u8]) {
     if updating() {
+        let path = fixtures().join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, bytes).unwrap();
     }
-    let stored =
-        std::fs::read(path).unwrap_or_else(|_| panic!("missing golden {}", path.display()));
-    assert!(
-        stored == bytes,
-        "{} differs from its golden",
-        path.display()
-    );
+    let stored = stored(rel).unwrap_or_else(|| panic!("missing golden {rel}"));
+    assert!(stored == bytes, "{rel} differs from its golden");
 }
 
 /// The PNG input `name` (16 x 16), written from `make` when updating, read back and decoded.
 fn png(name: &str, make: impl Fn() -> WorkingImage) -> WorkingImage {
-    let path = fixtures().join("raster").join(format!("{name}.png"));
+    let rel = format!("raster/{name}.png");
+    let path = fixtures().join(&rel);
     let expected = make();
     if updating() {
         // Tests run in parallel: write once, atomically, so no test reads a half-written file.
@@ -77,7 +142,7 @@ fn png(name: &str, make: impl Fn() -> WorkingImage) -> WorkingImage {
             std::fs::rename(&temp, &path).unwrap();
         }
     }
-    let decoded = decode_working(&std::fs::read(&path).unwrap()).unwrap();
+    let decoded = decode_working(&stored(&rel).unwrap()).unwrap();
     assert_eq!(
         decoded.pixels, expected.pixels,
         "{name}.png holds the fixture"
@@ -126,10 +191,7 @@ fn mode(dither: Dither) -> OperationOptions {
 
 fn dot_map(name: &str, leaf: &LeafGeometry, options: &OperationOptions) -> String {
     let text = raster_dot_map(leaf, options, Interval::from_hundredths(10).unwrap());
-    check(
-        &fixtures().join("raster").join(format!("{name}.txt")),
-        text.as_bytes(),
-    );
+    check(&format!("raster/{name}.txt"), text.as_bytes());
     text
 }
 
@@ -301,7 +363,7 @@ fn gcode(name: &str, input: &JobInput) -> String {
         text.lines().count() < 2_000,
         "{name}: never one line per dot"
     );
-    check(&fixtures().join("output/grbl").join(name), text.as_bytes());
+    check(&format!("output/grbl/{name}"), text.as_bytes());
     text
 }
 
@@ -552,7 +614,7 @@ mod reader {
                     let (Some(nx), Some(ny)) = (word(line, 'X'), word(line, 'Y')) else {
                         continue;
                     };
-                    let length = (nx - x).hypot(ny - y);
+                    let length = libm::hypot(nx - x, ny - y);
                     if g == "G1" && s > 0.0 && on {
                         out.burn_mm += length;
                     } else {
@@ -604,10 +666,7 @@ fn criterion_27_a_clipped_ramp_keeps_the_unclipped_dots_inside_only() {
             interval,
             &area,
         );
-        check(
-            &fixtures().join("raster").join(format!("{name}.txt")),
-            text.as_bytes(),
-        );
+        check(&format!("raster/{name}.txt"), text.as_bytes());
         let mut burned = 0;
         for (row, (clipped, unclipped)) in text.lines().zip(whole.lines()).enumerate() {
             for (column, (c, u)) in clipped.bytes().zip(unclipped.bytes()).enumerate() {
@@ -700,8 +759,7 @@ fn criterion_27_the_job_burns_the_dots_of_the_clipped_goldens() {
         ("ramp_clip_circle", vec![circle(0.8, 0.8, 0.75)]),
         ("ramp_clip_ring", ring),
     ] {
-        let golden =
-            std::fs::read_to_string(fixtures().join("raster").join(format!("{name}.txt"))).unwrap();
+        let golden = String::from_utf8(stored(&format!("raster/{name}.txt")).unwrap()).unwrap();
         assert_eq!(
             job_centres(&leaf, options, Some(clip_area(&clip))),
             golden_centres(&golden),

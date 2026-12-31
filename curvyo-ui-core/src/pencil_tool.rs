@@ -4,6 +4,7 @@
 //! The session converts each sample's position to document space and hands the samples over in
 //! order, one at a time; the tool answers what the sample did. Samples split over batches give
 //! the same answers as one batch, because the tool keeps no batch state.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 mod hold;
 mod rope;
@@ -68,7 +69,9 @@ impl Default for PencilSettings {
             curve: PressureCurve::default(),
             rope: Length::from_mm(0.0),
             brush: Brush::Round,
-            nib_angle: Angle::from_radians(DEFAULT_NIB_ANGLE_DEGREES.to_radians()),
+            nib_angle: Angle::from_radians(
+                DEFAULT_NIB_ANGLE_DEGREES * (core::f64::consts::PI / 180.0),
+            ),
             profile: DrawProfile::Pressure,
         }
     }

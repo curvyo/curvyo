@@ -1,5 +1,6 @@
 //! The words of the Pen entry chip: field labels and names, the live-region sentences and the
 //! canvas notices (`specs/0072-pen-angle-snap-and-typed-values/` criteria 13, 24 to 29, 34).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{DisplayUnit, Length};
 
@@ -51,7 +52,10 @@ pub fn pen_entry_added_sentence(placed: &PenEntryPlaced, unit: DisplayUnit) -> S
         "Node added, {} {} at {} degrees.",
         sentence_number(placed.length, unit),
         unit_words(unit),
-        decimal_text(placed.angle.as_radians().to_degrees(), 1)
+        decimal_text(
+            placed.angle.as_radians() * (180.0 / core::f64::consts::PI),
+            1
+        )
     )
 }
 
@@ -65,7 +69,7 @@ pub fn pen_entry_notice(notice: PenEntryNotice, unit: DisplayUnit) -> String {
         PenEntryNotice::AngleNotANumber(used) => {
             format!(
                 "Not a number. Used {}°.",
-                decimal_text(used.as_radians().to_degrees(), 1)
+                decimal_text(used.as_radians() * (180.0 / core::f64::consts::PI), 1)
             )
         }
         PenEntryNotice::NegativeLength => {
@@ -105,7 +109,9 @@ mod tests {
         );
         let notices = [
             PenEntryNotice::LengthNotANumber(Length::from_mm(31.62)),
-            PenEntryNotice::AngleNotANumber(Angle::from_radians(-18.43f64.to_radians())),
+            PenEntryNotice::AngleNotANumber(Angle::from_radians(
+                -(18.43f64 * (core::f64::consts::PI / 180.0)),
+            )),
             PenEntryNotice::NegativeLength,
             PenEntryNotice::TooFar,
         ]

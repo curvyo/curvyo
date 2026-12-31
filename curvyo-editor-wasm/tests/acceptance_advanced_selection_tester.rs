@@ -742,7 +742,7 @@ fn ac16_the_lasso_line_is_always_green_and_dashed() {
         .chunks(3)
         .filter(|t| (t[0].color.r, t[0].color.g, t[0].color.b) == GREEN && t[0].color.a == 255)
         .count();
-    let line_len_px = 40.0 * (5.0f64.hypot(2.0)) * k(&s);
+    let line_len_px = 40.0 * (libm::hypot(5.0f64, 2.0)) * k(&s);
     assert!(
         dash_tris as f64 > line_len_px / 7.0,
         "at least one dash (2 triangles) per 7 px: {dash_tris} triangles over {line_len_px} px"
@@ -1193,7 +1193,7 @@ fn a_long_lasso_with_many_points_keeps_every_frame_cheap() {
             let x = -100.0 + f64::from(i) * 0.3;
             hold(
                 &mut s,
-                pt(x, 700.0 + (f64::from(i) * 0.05).sin() * 30.0),
+                pt(x, 700.0 + libm::sin(f64::from(i) * 0.05) * 30.0),
                 ALT,
             );
             if i % 250 == 0 {

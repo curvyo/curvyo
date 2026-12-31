@@ -354,7 +354,7 @@ fn angle_diff(a: f64, b: f64) -> f64 {
 }
 
 fn rot(p: Point, c: Point, a: f64) -> Point {
-    let (s, co) = a.sin_cos();
+    let (s, co) = libm::sincos(a);
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     pt(c.x + dx * co - dy * s, c.y + dx * s + dy * co)
 }
@@ -411,7 +411,7 @@ fn ac1_group_box_of_a_rotated_rectangle_and_a_circle() {
         rx: Length::from_mm(5.0),
         ry: Length::from_mm(5.0),
     });
-    rotate_about_centre(&d, r, 30.0_f64.to_radians());
+    rotate_about_centre(&d, r, 30.0_f64 * (core::f64::consts::PI / 180.0));
     let mut s = open(&d);
     select_all(&mut s);
     // Size chip prefill: the group box size (W 46.16, H 18.66 to 0.01 mm).
@@ -681,7 +681,7 @@ fn ac20_every_kind_under_a_non_uniform_scale() {
         rx: Length::from_mm(6.0),
         ry: Length::from_mm(6.0),
     });
-    rotate_about_centre(&d, circ, 30.0_f64.to_radians());
+    rotate_about_centre(&d, circ, 30.0_f64 * (core::f64::consts::PI / 180.0));
     let el90 = d.create_ellipse(EllipseFrame {
         center: pt(70.0, 65.0),
         rx: Length::from_mm(8.0),
@@ -773,7 +773,7 @@ fn rotate_drag(
     shift: bool,
     ctrl: bool,
 ) -> Point {
-    let to = rot(from, pivot, degrees.to_radians());
+    let to = rot(from, pivot, degrees * (core::f64::consts::PI / 180.0));
     drag_mod(s, from, to, shift, ctrl);
     to
 }
@@ -911,7 +911,7 @@ fn ac26_every_kind_turns_rigidly_with_rotation_added() {
     select_all(&mut s);
     let g = GBox::new(&s, pt(40.0, 40.0), pt(100.0, 90.0));
     let degrees: f64 = 37.0;
-    let delta = degrees.to_radians();
+    let delta = degrees * (core::f64::consts::PI / 180.0);
     let pivot = g.centre();
     rotate_drag(
         &mut s,
@@ -1000,8 +1000,8 @@ fn ac26_every_kind_turns_rigidly_with_rotation_added() {
         for j in (i + 1)..5 {
             let (a0, a1) = (centre_of(&before[i]), centre_of(&before[j]));
             let (b0, b1) = (centre_of(&after[i]), centre_of(&after[j]));
-            let d0 = ((a0.x - a1.x).powi(2) + (a0.y - a1.y).powi(2)).sqrt();
-            let d1 = ((b0.x - b1.x).powi(2) + (b0.y - b1.y).powi(2)).sqrt();
+            let d0 = ((a0.x - a1.x) * (a0.x - a1.x) + (a0.y - a1.y) * (a0.y - a1.y)).sqrt();
+            let d1 = ((b0.x - b1.x) * (b0.x - b1.x) + (b0.y - b1.y) * (b0.y - b1.y)).sqrt();
             assert!(near(d0, d1, 1e-6));
         }
     }
@@ -1102,9 +1102,13 @@ fn ac27_ctrl_snaps_the_delta() {
         let o = objects(&s);
         let (_, r0) = rect_of(&o[0]);
         assert!(
-            near(angle_diff(r0, snapped.to_radians()), 0.0, 1e-6),
+            near(
+                angle_diff(r0, snapped * (core::f64::consts::PI / 180.0)),
+                0.0,
+                1e-6
+            ),
             "raw {raw}: got {}, want {snapped}",
-            r0.to_degrees()
+            r0 * (180.0 / core::f64::consts::PI)
         );
     }
 }
@@ -1123,28 +1127,36 @@ fn ac28_rotate_readout() {
     assert!(s.live_readout().is_none() || s.live_readout().is_some());
     hold(
         &mut s,
-        rot(from, g.centre(), 37.4_f64.to_radians()),
+        rot(from, g.centre(), 37.4_f64 * (core::f64::consts::PI / 180.0)),
         false,
         false,
     );
     assert_eq!(s.live_readout().unwrap().text, "Δ 37.4°");
     hold(
         &mut s,
-        rot(from, g.centre(), 40.0_f64.to_radians()),
+        rot(from, g.centre(), 40.0_f64 * (core::f64::consts::PI / 180.0)),
         false,
         true,
     );
     assert_eq!(s.live_readout().unwrap().text, "Δ 45°");
     hold(
         &mut s,
-        rot(from, g.centre(), (-22.5_f64).to_radians()),
+        rot(
+            from,
+            g.centre(),
+            (-22.5_f64) * (core::f64::consts::PI / 180.0),
+        ),
         false,
         false,
     );
     assert_eq!(s.live_readout().unwrap().text, "Δ \u{2212}22.5°");
     hold(
         &mut s,
-        rot(from, g.centre(), 200.0_f64.to_radians()),
+        rot(
+            from,
+            g.centre(),
+            200.0_f64 * (core::f64::consts::PI / 180.0),
+        ),
         false,
         false,
     );
@@ -1766,12 +1778,15 @@ fn ac41_ac42_skew_angle_cap_and_readout() {
     let h = g.skew(0.0, -1.0);
     hold(&mut s, h, false, false);
     s.pointer_down(h, false);
-    let dx = 10.0 * 12.5_f64.to_radians().tan();
+    let dx = 10.0 * libm::tan(12.5_f64 * (core::f64::consts::PI / 180.0));
     hold(&mut s, pt(h.x + dx, h.y), false, false);
     assert_eq!(s.live_readout().unwrap().text, "Skew x +12.5°");
     hold(
         &mut s,
-        pt(h.x - 10.0 * 8.0_f64.to_radians().tan(), h.y),
+        pt(
+            h.x - 10.0 * libm::tan(8.0_f64 * (core::f64::consts::PI / 180.0)),
+            h.y,
+        ),
         false,
         false,
     );
@@ -1779,7 +1794,10 @@ fn ac41_ac42_skew_angle_cap_and_readout() {
     // Ctrl: 22.5 degrees shows as "22.5°".
     hold(
         &mut s,
-        pt(h.x + 10.0 * 23.0_f64.to_radians().tan(), h.y),
+        pt(
+            h.x + 10.0 * libm::tan(23.0_f64 * (core::f64::consts::PI / 180.0)),
+            h.y,
+        ),
         false,
         true,
     );
@@ -1790,7 +1808,7 @@ fn ac41_ac42_skew_angle_cap_and_readout() {
     s.pointer_up(pt(h.x + 100000.0, h.y), false, true);
     // After release: x' = x + tan(75) * (60 - y): finite, shape not degenerate.
     let after = objects(&s);
-    let t = 75.0_f64.to_radians().tan();
+    let t = libm::tan(75.0_f64 * (core::f64::consts::PI / 180.0));
     let p = path_points(&after[0]);
     assert!(near(p[0].x, 50.0 + t * 10.0, 1e-6), "{:?}", p[0]);
     // Without Ctrl a huge drag stays finite, below 90 degrees.
@@ -2391,7 +2409,11 @@ fn ac33_angle_chip_text_rules() {
         );
         let (_, r) = rect_of(&objects(&s)[0]);
         assert!(
-            near(angle_diff(r, f64::to_radians(degrees)), 0.0, 1e-9),
+            near(
+                angle_diff(r, degrees * (core::f64::consts::PI / 180.0)),
+                0.0,
+                1e-9
+            ),
             "{text}: {r}"
         );
     }
@@ -2722,7 +2744,7 @@ fn ac35_absolute_move_uses_the_outline_bounds_of_a_rotated_rectangle() {
         rx: Length::from_mm(5.0),
         ry: Length::from_mm(5.0),
     });
-    rotate_about_centre(&d, r, 30.0_f64.to_radians());
+    rotate_about_centre(&d, r, 30.0_f64 * (core::f64::consts::PI / 180.0));
     let mut s = open(&d);
     select_everything(&mut s);
     key(&mut s, "m", false);
@@ -3002,12 +3024,16 @@ fn ac32_the_preview_is_drawn_during_the_drag_and_gone_after() {
 fn ac6_ac52_dropping_to_one_object_restores_the_single_object_box() {
     let d = Document::new(1);
     let r = d.create_rect(rect_bounds(50.0, 50.0, 40.0, 20.0));
-    rotate_about_centre(&d, r, 30.0_f64.to_radians());
+    rotate_about_centre(&d, r, 30.0_f64 * (core::f64::consts::PI / 180.0));
     let _ = d.create_rect(rect_bounds(150.0, 50.0, 20.0, 20.0));
     let mut s = open(&d);
     select_everything(&mut s);
     // Oriented SE corner of the rotated rectangle: centre (70, 60) + R(30)*(20, 10).
-    let se = rot(pt(90.0, 70.0), pt(70.0, 60.0), 30.0_f64.to_radians());
+    let se = rot(
+        pt(90.0, 70.0),
+        pt(70.0, 60.0),
+        30.0_f64 * (core::f64::consts::PI / 180.0),
+    );
     hold(&mut s, se, false, false);
     assert_eq!(
         s.handle_hint(),
@@ -3249,12 +3275,15 @@ fn ac26_rotation_is_normalised_to_minus_pi_exclusive_pi_inclusive() {
     key(&mut s, "r", false);
     s.commit_transform_entry("20", "", 0);
     let (_, r) = rect_of(&objects(&s)[0]);
-    assert!(near(r, -PI + 20.0_f64.to_radians(), 1e-9), "{r}");
+    assert!(
+        near(r, -PI + 20.0_f64 * (core::f64::consts::PI / 180.0), 1e-9),
+        "{r}"
+    );
     key(&mut s, "r", false);
     s.commit_transform_entry("-30", "", 0);
     let (_, r) = rect_of(&objects(&s)[0]);
     assert!(
-        near(r, PI - 10.0_f64.to_radians(), 1e-9),
+        near(r, PI - 10.0_f64 * (core::f64::consts::PI / 180.0), 1e-9),
         "wraps through pi: {r}"
     );
 }
@@ -4031,7 +4060,7 @@ fn stroked_straight_segments_have_the_exact_extent() {
         assert!(n > 0, "something is drawn");
         // Butt caps, stroke width 0.25: half-width 0.125 across the line.
         let (dx, dy) = (b.x - a.x, b.y - a.y);
-        let len = dx.hypot(dy);
+        let len = libm::hypot(dx, dy);
         let (nx, ny) = (-dy / len * 0.125, dx / len * 0.125);
         let xs = [a.x + nx, a.x - nx, b.x + nx, b.x - nx];
         let ys = [a.y + ny, a.y - ny, b.y + ny, b.y - ny];
@@ -4096,13 +4125,19 @@ fn ac1_bounds_follow_the_drawn_outline() {
         rx: Length::from_mm(10.0),
         ry: Length::from_mm(5.0),
     });
-    rotate_about_centre(&d, e, 30.0_f64.to_radians());
+    rotate_about_centre(&d, e, 30.0_f64 * (core::f64::consts::PI / 180.0));
     let _ = d.create_path(&[anchor(1, 100.0, 58.0), anchor(2, 110.0, 62.0)], false);
     let (w, h) = size_of(&d);
-    let half_h =
-        ((10.0_f64 * 0.5).powi(2) + (5.0_f64 * 30.0_f64.to_radians().cos()).powi(2)).sqrt();
-    let half_w =
-        ((10.0_f64 * 30.0_f64.to_radians().cos()).powi(2) + (5.0_f64 * 0.5).powi(2)).sqrt();
+    let half_h = ((10.0_f64 * 0.5) * (10.0_f64 * 0.5) + {
+        let v = 5.0_f64 * libm::cos(30.0_f64 * (core::f64::consts::PI / 180.0));
+        v * v
+    })
+    .sqrt();
+    let half_w = ({
+        let v = 10.0_f64 * libm::cos(30.0_f64 * (core::f64::consts::PI / 180.0));
+        v * v
+    } + (5.0_f64 * 0.5) * (5.0_f64 * 0.5))
+        .sqrt();
     assert!(near(h, 2.0 * half_h, 0.06), "H {h} vs {}", 2.0 * half_h);
     assert!(near(w, 110.0 - (60.0 - half_w), 0.06), "W {w}");
     // A star: the outer vertices, not the radius circle.
@@ -4121,7 +4156,11 @@ fn ac1_bounds_follow_the_drawn_outline() {
     // A five-pointed star with a vertex up: top 10 above the centre, bottom
     // vertices at 10 cos(36 deg) below it.
     assert!(
-        near(h, 10.0 + 10.0 * 36.0_f64.to_radians().cos(), 0.06),
+        near(
+            h,
+            10.0 + 10.0 * libm::cos(36.0_f64 * (core::f64::consts::PI / 180.0)),
+            0.06
+        ),
         "star H {h}"
     );
 }

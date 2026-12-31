@@ -470,12 +470,12 @@ proptest! {
         let pts = ReferencePoint::ALL.map(|m| to(m.point(b)));
         for i in 0..9 {
             for j in (i + 1)..9 {
-                let d = (pts[i].0 - pts[j].0).hypot(pts[i].1 - pts[j].1);
+                let d = libm::hypot(pts[i].0 - pts[j].0, pts[i].1 - pts[j].1);
                 prop_assert!(d >= 2.0 * r - 1e-9, "marks {i} and {j} are {d} apart, radius {r}");
             }
         }
         let on: Vec<usize> = (0..9)
-            .filter(|&i| (pts[i].0 - px).hypot(pts[i].1 - py) <= r)
+            .filter(|&i| libm::hypot(pts[i].0 - px, pts[i].1 - py) <= r)
             .collect();
         prop_assert!(on.len() <= 1, "a press is on at most one target");
         let marks = visible_marks(b, k, (1e9, 1e9), &to);

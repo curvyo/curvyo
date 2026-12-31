@@ -194,7 +194,7 @@ impl Session {
         let Some(camera) = self.cnc_panel_camera() else {
             return false;
         };
-        camera.zoom_at(1.25_f64.powf(notches), (x, y), size);
+        camera.zoom_at(libm::pow(1.25_f64, notches), (x, y), size);
         true
     }
 

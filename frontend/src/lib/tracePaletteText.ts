@@ -90,7 +90,11 @@ export function sameColour(palette: readonly string[], hex: string): string | nu
   const [r, g, b] = hexChannels(hex);
   for (const other of palette) {
     const [r2, g2, b2] = hexChannels(other);
-    if (Math.hypot(r - r2, g - g2, b - b2) < MERGE_DISTANCE_BYTES) {
+    // The squared distance: only `+ - *`, so every engine decides the same (ADR vtqk decision 7).
+    const dr = r - r2;
+    const dg = g - g2;
+    const db = b - b2;
+    if (dr * dr + dg * dg + db * db < MERGE_DISTANCE_BYTES * MERGE_DISTANCE_BYTES) {
       return other;
     }
   }

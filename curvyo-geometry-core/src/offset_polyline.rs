@@ -1,6 +1,7 @@
 //! The polyline route of the first build, kept as the fallback of the offset kernel
 //! (`specs/0038-path-offset` criterion 39): the operand flattened onto the 0.001 mm grid and offset
 //! by `i_overlay`'s own integer offsetter, with the join angles computed from `sqrt` only.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use i_overlay::i_float::int::angle::Angle;
 use i_overlay::mesh::int::arc::ArcOptions;
@@ -158,7 +159,7 @@ mod tests {
 
     #[test]
     fn the_miter_limit_constant_is_two_arcsines_of_a_quarter() {
-        let expected = 2.0 * 0.25_f64.asin() / std::f64::consts::TAU * UNITS_PER_TURN;
+        let expected = 2.0 * libm::asin(0.25_f64) / std::f64::consts::TAU * UNITS_PER_TURN;
         assert!((f64::from(MITER_LIMIT_ANGLE.bits()) - expected).abs() <= 0.5);
     }
 
@@ -167,7 +168,7 @@ mod tests {
         for radius in [0.5, 2.0, 5.0, 50.0, 1000.0] {
             let step = f64::from(arc_options(radius, 0.008).max_step.bits()) / UNITS_PER_TURN
                 * std::f64::consts::TAU;
-            let sagitta = radius * (1.0 - (step / 2.0).cos());
+            let sagitta = radius * (1.0 - libm::cos(step / 2.0));
             assert!(sagitta <= 0.008 + 1e-9, "radius {radius}: {sagitta}");
         }
     }

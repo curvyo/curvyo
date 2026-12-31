@@ -24,7 +24,7 @@ fn profile(shape: ToolShape) -> Vec<(f64, f64)> {
             for k in 1..=ARC {
                 #[allow(clippy::cast_precision_loss)] // a handful of points
                 let a = k as f64 / ARC as f64 * std::f64::consts::FRAC_PI_2;
-                out.push((r * a.sin(), r * (1.0 - a.cos())));
+                out.push((r * libm::sin(a), r * (1.0 - libm::cos(a))));
             }
         }
         ToolShape::Vee { tip_r, .. } => {
@@ -45,7 +45,11 @@ pub(in crate::session) fn tool_triangles(shape: ToolShape, tip: Vec3) -> Vec<Too
     let mut out = Vec::with_capacity(rings.len() * AROUND * 6);
     let point = |(r, h): (f64, f64), k: usize| {
         let a = k as f64 / AROUND as f64 * std::f64::consts::TAU;
-        [tip.x + r * a.cos(), tip.y + r * a.sin(), tip.z + h]
+        [
+            tip.x + r * libm::cos(a),
+            tip.y + r * libm::sin(a),
+            tip.z + h,
+        ]
     };
     let mut face = |a: [f64; 3], b: [f64; 3], c: [f64; 3]| {
         let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];

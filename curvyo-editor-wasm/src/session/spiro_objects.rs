@@ -83,11 +83,11 @@ impl super::Session {
                     if clone.chain.root_outline.curve_kind == CurveKind::Spiro =>
                 {
                     let matrix = clone.chain.composed;
-                    let stretch = matrix
-                        .a
-                        .hypot(matrix.b)
-                        .hypot(matrix.c.hypot(matrix.d))
-                        .max(1.0);
+                    let stretch = libm::hypot(
+                        libm::hypot(matrix.a, matrix.b),
+                        libm::hypot(matrix.c, matrix.d),
+                    )
+                    .max(1.0);
                     if let Some(root) = self.spiro_cache.borrow_mut().ready(
                         &self.document,
                         &clone.chain.root_outline,
@@ -148,11 +148,11 @@ impl super::Session {
                     if clone.chain.root_outline.curve_kind == CurveKind::Spiro =>
                 {
                     let matrix = clone.chain.composed;
-                    let stretch = matrix
-                        .a
-                        .hypot(matrix.b)
-                        .hypot(matrix.c.hypot(matrix.d))
-                        .max(1.0);
+                    let stretch = libm::hypot(
+                        libm::hypot(matrix.a, matrix.b),
+                        libm::hypot(matrix.c, matrix.d),
+                    )
+                    .max(1.0);
                     if let Some(root) = self.spiro_cache.borrow_mut().lookup_with_tolerance(
                         &self.document,
                         &clone.chain.root_outline,

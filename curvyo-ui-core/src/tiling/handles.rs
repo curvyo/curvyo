@@ -2,6 +2,7 @@
 //! where each one sits, which one a press picks, and the angle a start or sweep drag gives.
 //!
 //! Angles run counterclockwise on screen (Y down), 0 pointing right, as in the layout.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::f64::consts::{PI, TAU};
 
@@ -68,8 +69,8 @@ impl CircleView {
     #[must_use]
     pub fn on_circle(&self, angle: f64) -> Point {
         Point::new(
-            self.radius_mm.mul_add(angle.cos(), self.centre.x),
-            self.radius_mm.mul_add(-angle.sin(), self.centre.y),
+            self.radius_mm.mul_add(libm::cos(angle), self.centre.x),
+            self.radius_mm.mul_add(-libm::sin(angle), self.centre.y),
         )
     }
 
@@ -127,7 +128,7 @@ impl CircleView {
     fn pointer_angle(&self, point: Point) -> f64 {
         let d = self.centre.vector_to(point);
         // `0.0 - y`, not `-y`: a pointer on the axis to the left is +180°, never -180°.
-        (0.0 - d.y).atan2(d.x)
+        libm::atan2(0.0 - d.y, d.x)
     }
 
     /// The start angle a start drag to `point` gives, normalised to -180° to 180°; with
@@ -185,7 +186,7 @@ mod tests {
     use super::*;
 
     fn deg(d: f64) -> Angle {
-        Angle::from_radians(d.to_radians())
+        Angle::from_radians(d * (core::f64::consts::PI / 180.0))
     }
 
     fn view(start: f64, sweep: f64) -> CircleView {
@@ -203,7 +204,7 @@ mod tests {
     }
 
     fn assert_deg(angle: Angle, expected: f64) {
-        let got = angle.as_radians().to_degrees();
+        let got = angle.as_radians() * (180.0 / core::f64::consts::PI);
         assert!((got - expected).abs() < 1e-9, "{got} != {expected}");
     }
 
@@ -235,7 +236,7 @@ mod tests {
         let full = view(0.0, 360.0);
         let at = full.handle_point(CircleHandle::Sweep);
         let start = full.handle_point(CircleHandle::Start);
-        let arc = (at.vector_to(start).length() / 200.0).asin() * 200.0;
+        let arc = libm::asin(at.vector_to(start).length() / 200.0) * 200.0;
         assert!((arc - 14.0).abs() < 1e-6, "arc {arc}");
         // Before the start: just below the x axis (clockwise of it).
         assert!(at.y > 0.0);
@@ -270,7 +271,10 @@ mod tests {
     fn a_start_drag_follows_the_pointer_and_snaps_with_ctrl() {
         let v = view(0.0, 120.0);
         assert_deg(v.dragged_start(Point::new(0.0, -50.0), false), 90.0);
-        let near_30 = Point::new(31f64.to_radians().cos(), -(31f64.to_radians().sin()));
+        let near_30 = Point::new(
+            libm::cos(31f64 * (core::f64::consts::PI / 180.0)),
+            -(libm::sin(31f64 * (core::f64::consts::PI / 180.0))),
+        );
         assert_deg(v.dragged_start(near_30, true), 30.0);
         assert_deg(v.dragged_start(Point::new(-10.0, 0.0), false), 180.0);
     }
@@ -279,7 +283,12 @@ mod tests {
     fn a_sweep_drag_unwraps_clamps_and_snaps_to_the_full_turn() {
         // From 350°, a pointer at -5° (just below the axis) means 355°, not -5°.
         let v = view(0.0, 350.0);
-        let at = |d: f64| Point::new(100.0 * d.to_radians().cos(), -100.0 * d.to_radians().sin());
+        let at = |d: f64| {
+            Point::new(
+                100.0 * libm::cos(d * (core::f64::consts::PI / 180.0)),
+                -100.0 * libm::sin(d * (core::f64::consts::PI / 180.0)),
+            )
+        };
         assert_deg(v.dragged_sweep(at(-5.0), false), 355.0);
         // 2° short of the full turn is 3.5 px of arc at radius 100: snaps to 360.
         assert_deg(v.dragged_sweep(at(-2.0), false), 360.0);

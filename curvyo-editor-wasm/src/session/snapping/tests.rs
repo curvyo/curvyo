@@ -300,7 +300,7 @@ fn rotated_mirrored_aspect_resize_reaches_a_node_on_its_allowed_ray() {
     use curvyo_document_core::{AnchorId, Angle, NewAnchor};
     let mut s = Session::new(1);
     let center = Point::new(60.0, 60.0);
-    let angle = Angle::from_radians(30.0_f64.to_radians());
+    let angle = Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0));
     let turn = |p: Point| p.rotated_around(center, angle);
     let id = s.document.create_rect(RectBounds::from_corners(
         Point::new(50.0, 50.0),

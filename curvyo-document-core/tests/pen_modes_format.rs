@@ -90,6 +90,7 @@ fn read_golden() -> Vec<u8> {
     std::fs::read(fixture_path()).unwrap()
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn with_manifest_version(bytes: &[u8], version: u32) -> Vec<u8> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));

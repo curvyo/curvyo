@@ -15,7 +15,7 @@ fn s_curve(n: usize) -> Vec<StrokeSample> {
     (0..n)
         .map(|i| {
             let f = i as f64 / (n - 1) as f64;
-            sample(150.0 * f, 20.0 * (std::f64::consts::TAU * f).sin(), 1.0)
+            sample(150.0 * f, 20.0 * libm::sin(std::f64::consts::TAU * f), 1.0)
         })
         .collect()
 }

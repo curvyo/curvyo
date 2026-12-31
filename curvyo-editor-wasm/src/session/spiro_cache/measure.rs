@@ -109,7 +109,7 @@ fn reach(a: &[Point], b: &[Point]) -> f64 {
     a.iter()
         .map(|p| {
             b.iter()
-                .map(|q| (p.x - q.x).hypot(p.y - q.y))
+                .map(|q| libm::hypot(p.x - q.x, p.y - q.y))
                 .fold(f64::INFINITY, f64::min)
         })
         .fold(0.0, f64::max)
@@ -125,7 +125,7 @@ fn walk(path: &[Point], step: f64) -> Vec<Point> {
     for pair in path.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let n = ((b.x - a.x).hypot(b.y - a.y) / step).ceil().max(1.0) as u32;
+        let n = (libm::hypot(b.x - a.x, b.y - a.y) / step).ceil().max(1.0) as u32;
         for i in 1..=n {
             let t = f64::from(i) / f64::from(n);
             out.push(Point::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
@@ -137,8 +137,9 @@ fn walk(path: &[Point], step: f64) -> Vec<Point> {
 fn circle(c: Point, r: f64, from_deg: f64, to_deg: f64) -> Vec<Point> {
     (0..=72)
         .map(|i| {
-            let a = (from_deg + (to_deg - from_deg) * f64::from(i) / 72.0).to_radians();
-            Point::new(c.x + r * a.cos(), c.y + r * a.sin())
+            let a = (from_deg + (to_deg - from_deg) * f64::from(i) / 72.0)
+                * (core::f64::consts::PI / 180.0);
+            Point::new(c.x + r * libm::cos(a), c.y + r * libm::sin(a))
         })
         .collect()
 }
@@ -170,7 +171,9 @@ fn pen_walk(placed: &[Point], path: &[Point], step: f64) -> Figures {
         let closing = matches!(
             s.pen_target(),
             Some(curvyo_ui_core::PenTarget::Close { .. })
-        ) || placed.iter().any(|q| (q.x - p.x).hypot(q.y - p.y) < 1.0);
+        ) || placed
+            .iter()
+            .any(|q| libm::hypot(q.x - p.x, q.y - p.y) < 1.0);
         let cache = s.spiro_cache.borrow();
         let Some(entry) = cache.preview.as_ref() else {
             continue;
@@ -184,7 +187,7 @@ fn pen_walk(placed: &[Point], path: &[Point], step: f64) -> Figures {
         figures.times.push(spent);
         let live = (entry.controls.len() == placed.len() + 1)
             .then(|| entry.controls.last().unwrap().point);
-        if live.is_none_or(|q| (q.x - p.x).hypot(q.y - p.y) > 0.5) {
+        if live.is_none_or(|q| libm::hypot(q.x - p.x, q.y - p.y) > 0.5) {
             figures.stalls += 1;
         }
         let Some(output) = entry.output.as_deref() else {
@@ -212,7 +215,7 @@ fn pen_walk(placed: &[Point], path: &[Point], step: f64) -> Figures {
         if let Some((before, at)) = &last {
             let moved = hausdorff(before, &curve);
             figures.max_move = figures.max_move.max(moved);
-            let pointer = (at.x - p.x).hypot(at.y - p.y);
+            let pointer = libm::hypot(at.x - p.x, at.y - p.y);
             if moved > NOT_SMOOTH_FACTOR * pointer + NOT_SMOOTH_SLACK_MM {
                 figures.not_smooth += 1;
             }
@@ -292,7 +295,7 @@ fn wave_of(n: u32) -> (Vec<Point>, Vec<Point>) {
     let placed: Vec<_> = (0..n)
         .map(|i| {
             let x = 5.0 * f64::from(i);
-            Point::new(10.0 + x, 100.0 + 15.0 * (x / 15.0).sin())
+            Point::new(10.0 + x, 100.0 + 15.0 * libm::sin(x / 15.0))
         })
         .collect();
     let last = *placed.last().unwrap();

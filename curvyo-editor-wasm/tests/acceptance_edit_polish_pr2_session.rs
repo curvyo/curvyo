@@ -364,14 +364,17 @@ fn skew_doc(deg: f64) -> Document {
     if deg != 0.0 {
         let o = d.object(id).unwrap();
         // the tight box of the three anchors is (100,100)-(140,130)
-        d.rotate_object(&o.rotated(pt(120.0, 115.0), Angle::from_radians(deg.to_radians())))
-            .unwrap();
+        d.rotate_object(&o.rotated(
+            pt(120.0, 115.0),
+            Angle::from_radians(deg * (core::f64::consts::PI / 180.0)),
+        ))
+        .unwrap();
     }
     d
 }
 
 fn rotate_pt(p: Point, c: Point, deg: f64) -> Point {
-    let (s, co) = deg.to_radians().sin_cos();
+    let (s, co) = libm::sincos(deg * (core::f64::consts::PI / 180.0));
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     pt(c.x + dx * co - dy * s, c.y + dx * s + dy * co)
 }
@@ -387,7 +390,7 @@ fn guide_intervals(
 ) -> (Vec<(f64, f64)>, Vec<(f64, f64)>) {
     let (ax, ay) = view.document_to_screen(a);
     let (bx, by) = view.document_to_screen(b);
-    let l = (bx - ax).hypot(by - ay);
+    let l = libm::hypot(bx - ax, by - ay);
     let u = ((bx - ax) / l, (by - ay) / l);
     let n = (-u.1, u.0);
     let mut before: Vec<(f64, f64)> = Vec::new();

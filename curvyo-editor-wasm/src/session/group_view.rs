@@ -422,12 +422,12 @@ impl Session {
                 let delta = self.select.live_group_rotation(anchor, shift, ctrl)?;
                 format!(
                     "\u{394} {}",
-                    signed_degrees(delta.as_radians().to_degrees())
+                    signed_degrees(delta.as_radians() * (180.0 / core::f64::consts::PI))
                 )
             }
             EditHandle::Skew(side) => {
                 let angle = self.select.live_skew_angle(anchor, shift, ctrl)?;
-                skew_readout(side, angle.as_radians().to_degrees())
+                skew_readout(side, angle.as_radians() * (180.0 / core::f64::consts::PI))
             }
             EditHandle::Move | EditHandle::Param(_) => return None,
         };

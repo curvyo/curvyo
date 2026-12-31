@@ -99,8 +99,8 @@ mod tests {
     fn circle(r: f64) -> Vec<Point> {
         (0..=360)
             .map(|k| {
-                let a = f64::from(k).to_radians();
-                Point::new(r + r * a.cos(), r + r * a.sin())
+                let a = f64::from(k) * (std::f64::consts::PI / 180.0);
+                Point::new(r + r * libm::cos(a), r + r * libm::sin(a))
             })
             .collect()
     }

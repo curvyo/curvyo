@@ -40,8 +40,11 @@ pub fn outline(s: &Sketch, tolerance: Length) -> Result<BezPath, SketchError> {
                 let dy = focus.y.0 - center.y.0;
                 let path = Ellipse::new(
                     (center.x.0, center.y.0),
-                    (minor_radius.0.hypot(dx.hypot(dy)), minor_radius.0),
-                    dy.atan2(dx),
+                    (
+                        libm::hypot(minor_radius.0, libm::hypot(dx, dy)),
+                        minor_radius.0,
+                    ),
+                    libm::atan2(dy, dx),
                 )
                 .to_path(tolerance.0);
                 result.extend(path);

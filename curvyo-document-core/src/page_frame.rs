@@ -5,6 +5,7 @@
 //! page's size in the root's `size_width_mm`/`size_height_mm`); a page without a frame is read
 //! from them, and nothing is rewritten until the page is next edited.
 
+use crate::plain_map::plain_map;
 use loro::{LoroDoc, LoroMap, LoroValue, ValueOrContainer};
 
 use crate::document::ROOT_MAP;
@@ -52,8 +53,7 @@ pub(crate) fn write_frame(root: &LoroMap, id: &str, frame: Frame) {
         .collect();
     // invariant: attached root map, a plain map value.
     #[allow(clippy::unwrap_used)]
-    root.insert(&frame_key(id), LoroValue::Map(map.into()))
-        .unwrap();
+    root.insert(&frame_key(id), plain_map(map)).unwrap();
 }
 
 /// The frame register of page `id` when it holds a valid frame; `None` when there is none (a

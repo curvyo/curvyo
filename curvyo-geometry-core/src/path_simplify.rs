@@ -614,7 +614,7 @@ pub(crate) fn through(outline: &SimplifyOutline, index: usize) -> Option<Vec2> {
         (Some(only), None) | (None, Some(only)) => (only.x, only.y),
         (None, None) => return None,
     };
-    let length = dx.hypot(dy);
+    let length = libm::hypot(dx, dy);
     (length > 1e-12).then(|| Vec2::new(dx / length, dy / length))
 }
 
@@ -894,7 +894,7 @@ fn keeps_area(outline: &SimplifyOutline, nodes: &[SimplifiedNode], tolerance: f6
     let length: f64 = (0..old.len())
         .map(|i| {
             let (a, b) = (old[i], old[(i + 1) % old.len()]);
-            (b.x - a.x).hypot(b.y - a.y)
+            libm::hypot(b.x - a.x, b.y - a.y)
         })
         .sum();
     before.signum() == after.signum() && (after - before).abs() <= tolerance * length

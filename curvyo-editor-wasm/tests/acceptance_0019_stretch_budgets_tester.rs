@@ -33,7 +33,7 @@ fn scene(turn_rects: bool) -> Document {
                 let a = n as f64 / 50.0 * std::f64::consts::TAU;
                 NewAnchor::corner(
                     AnchorId::new(1, (i * 50 + n) as u64),
-                    pt(cx + 5.0 * a.cos(), cy + 5.0 * a.sin()),
+                    pt(cx + 5.0 * libm::cos(a), cy + 5.0 * libm::sin(a)),
                 )
             })
             .collect();
@@ -48,8 +48,11 @@ fn scene(turn_rects: bool) -> Document {
         });
         if turn_rects {
             let o = d.object(id).unwrap();
-            d.rotate_object(&o.rotated(pt(cx, cy), Angle::from_radians(30.0_f64.to_radians())))
-                .unwrap();
+            d.rotate_object(&o.rotated(
+                pt(cx, cy),
+                Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
+            ))
+            .unwrap();
         }
     }
     d

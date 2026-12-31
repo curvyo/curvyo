@@ -135,7 +135,7 @@ impl Scene {
         self.solids.iter().any(|s| match *s {
             Solid::Edge { axis, face, plus } if plus => p[axis] >= face - self.tip - 1e-9,
             Solid::Edge { axis, face, .. } => p[axis] <= face + self.tip + 1e-9,
-            Solid::Hole { cx, cy, r } => (p[0] - cx).hypot(p[1] - cy) >= r - self.tip - 1e-9,
+            Solid::Hole { cx, cy, r } => libm::hypot(p[0] - cx, p[1] - cy) >= r - self.tip - 1e-9,
         })
     }
 }
@@ -163,7 +163,7 @@ pub fn probe(kind: ProbeKind, from: [f64; 3], target: [f64; 3], scene: &Scene) -
         contact: false,
     };
     let length = (0..3)
-        .map(|i| (target[i] - from[i]).powi(2))
+        .map(|i| (target[i] - from[i]) * (target[i] - from[i]))
         .sum::<f64>()
         .sqrt();
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a bounded count

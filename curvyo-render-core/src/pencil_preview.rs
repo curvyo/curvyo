@@ -182,7 +182,7 @@ pub(crate) fn normals(points: &[Point]) -> Vec<Vec2> {
     for i in 0..n {
         let (a, b) = (points[i.saturating_sub(1)], points[(i + 1).min(n - 1)]);
         let (dx, dy) = (b.x - a.x, b.y - a.y);
-        let length = dx.hypot(dy);
+        let length = libm::hypot(dx, dy);
         if length > COINCIDENT_MM {
             last = Vec2::new(-dy / length, dx / length);
         }
@@ -230,7 +230,7 @@ pub(crate) fn cap(out: &mut Vec<Point>, centre: Point, normal: Vec2, radius: f64
     let forward = Vec2::new(normal.y, -normal.x);
     for k in 1..CAP_STEPS {
         let angle = std::f64::consts::PI * f64::from(k) / f64::from(CAP_STEPS);
-        let (side, along) = (angle.cos() * ahead, angle.sin() * ahead);
+        let (side, along) = (libm::cos(angle) * ahead, libm::sin(angle) * ahead);
         let r = radius.max(0.0);
         out.push(Point::new(
             centre.x + (normal.x * side + forward.x * along) * r,

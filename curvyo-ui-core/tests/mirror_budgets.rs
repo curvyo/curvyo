@@ -41,7 +41,7 @@ fn build() -> Document {
                 let a = f64::from(n) / 20.0 * std::f64::consts::TAU;
                 NewAnchor::corner(
                     AnchorId::new(1, u64::from(i) * 20 + u64::from(n)),
-                    pt(cx + 10.0 * a.cos(), cy + 10.0 * (1.3 * a).sin()),
+                    pt(cx + 10.0 * libm::cos(a), cy + 10.0 * libm::sin(1.3 * a)),
                 )
             })
             .collect();
@@ -71,7 +71,7 @@ fn build() -> Document {
             let (min, max) = object_outline_bounds(&object);
             let turned = object.rotated(
                 pt(f64::midpoint(min.x, max.x), f64::midpoint(min.y, max.y)),
-                Angle::from_radians(30.0_f64.to_radians()),
+                Angle::from_radians(30.0_f64 * (core::f64::consts::PI / 180.0)),
             );
             document.rotate_object(&turned).unwrap();
         }

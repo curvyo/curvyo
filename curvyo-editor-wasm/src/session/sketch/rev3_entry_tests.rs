@@ -207,7 +207,7 @@ fn a_typed_line_angle_becomes_a_direction_dimension_and_removes_one_freedom() {
         })
         .collect();
     assert_eq!(angles.len(), 1);
-    assert!((angles[0].to_degrees() - 30.0).abs() < 1e-9);
+    assert!((angles[0] * (180.0 / core::f64::consts::PI) - 30.0).abs() < 1e-9);
     assert_eq!(dof(&s), 2, "length and angle typed: the start stays free");
 }
 

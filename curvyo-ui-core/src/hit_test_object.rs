@@ -6,6 +6,7 @@
 //! applies the same measure to "any object, selected as a whole" (a path
 //! through its own anchors, a primitive through its outline). It is the one
 //! definition of "near an outline"; the shape tools no longer hit-test at all.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     NodeId, ObjectSnapshot, Point, Tolerance, Vec2, outline_of_rotated, shape_frame_bounds,
@@ -112,7 +113,7 @@ fn certainly_farther_than(object: &ObjectSnapshot, point: Point, margin: f64) ->
         ObjectSnapshot::Primitive(primitive) => {
             let (min, max) = shape_frame_bounds(&primitive.shape);
             let centre = Point::new(f64::midpoint(min.x, max.x), f64::midpoint(min.y, max.y));
-            let radius = (max.x - min.x).hypot(max.y - min.y) / 2.0;
+            let radius = libm::hypot(max.x - min.x, max.y - min.y) / 2.0;
             point.vector_to(centre).length() > radius + margin
         }
     }

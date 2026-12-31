@@ -95,6 +95,7 @@ export function ringTarget(status: StatusMessage | null, pressed: boolean): [num
 export const CLICK_TOLERANCE_PX = 4;
 
 export function isClick(down: { x: number; y: number }, up: { x: number; y: number }): boolean {
+  // oxlint-disable-next-line no-restricted-properties -- a pointer distance against a pixel threshold, nothing is stored
   return Math.hypot(up.x - down.x, up.y - down.y) <= CLICK_TOLERANCE_PX;
 }
 

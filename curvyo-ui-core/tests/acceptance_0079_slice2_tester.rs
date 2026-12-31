@@ -6,7 +6,6 @@
 //!
 //! Written from the specification, `adrs.md` and the public names before the implementation was
 //! read.
-
 #![allow(
     clippy::unwrap_used,
     clippy::float_cmp,
@@ -228,7 +227,7 @@ fn stem_xs(pts: &[Point], y: f64) -> (f64, f64) {
 fn miss(a: Point, b: Point) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let (cx, cy) = (100.0 - a.x, 100.0 - a.y);
-    (cx * dy - cy * dx).abs() / dx.hypot(dy)
+    (cx * dy - cy * dx).abs() / libm::hypot(dx, dy)
 }
 
 /// Criterion 19 with `0080` criterion 10: an "H" of Size 10 mm on the circle of radius 50 about

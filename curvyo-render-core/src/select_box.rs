@@ -275,8 +275,8 @@ pub(crate) fn guide_cover(
     guide: (Screen, Screen),
     tolerance_px: f64,
 ) -> Option<(f64, f64)> {
-    let length = (to.0 - from.0).hypot(to.1 - from.1);
-    let guide_length = (guide.1.0 - guide.0.0).hypot(guide.1.1 - guide.0.1);
+    let length = libm::hypot(to.0 - from.0, to.1 - from.1);
+    let guide_length = libm::hypot(guide.1.0 - guide.0.0, guide.1.1 - guide.0.1);
     if length <= f64::EPSILON || guide_length <= f64::EPSILON {
         return None;
     }
@@ -307,7 +307,7 @@ pub(crate) fn dashed_edge(
     thickness_factor: f64,
 ) -> DrawList {
     let mut list = DrawList::default();
-    let length = (to.0 - from.0).hypot(to.1 - from.1);
+    let length = libm::hypot(to.0 - from.0, to.1 - from.1);
     if length <= f64::EPSILON {
         return list;
     }
@@ -642,7 +642,7 @@ mod tests {
 
     /// A box of `w` by `h` screen pixels turned `degrees`, its first corner at `(x, y)`.
     fn turned_box(x: f64, y: f64, w: f64, h: f64, degrees: f64, scale: f64) -> SelectionBox {
-        let (sin, cos) = degrees.to_radians().sin_cos();
+        let (sin, cos) = libm::sincos(degrees * (core::f64::consts::PI / 180.0));
         let corner = |u: f64, v: f64| {
             Point::new(
                 (x + u * cos - v * sin) / scale,
@@ -717,7 +717,7 @@ mod tests {
                         let along = screen[(i + 1) % 4];
                         let back = screen[(i + 3) % 4];
                         let edge = |to: Pt| {
-                            let len = (to.0 - corner.0).hypot(to.1 - corner.1);
+                            let len = libm::hypot(to.0 - corner.0, to.1 - corner.1);
                             lerp(corner, to, 0.25 / len)
                         };
                         assert!(
@@ -727,7 +727,7 @@ mod tests {
                         // The corner pixel itself, outside both edges' own ends:
                         // only the half-width extension of an end dash covers it.
                         let outward = |to: Pt| {
-                            let len = (to.0 - corner.0).hypot(to.1 - corner.1);
+                            let len = libm::hypot(to.0 - corner.0, to.1 - corner.1);
                             ((to.0 - corner.0) / len, (to.1 - corner.1) / len)
                         };
                         let (a, b) = (outward(along), outward(back));
@@ -840,7 +840,7 @@ mod tests {
         let distance_to_edge = |p: Pt, a: Pt, b: Pt| {
             let (ex, ey) = (b.0 - a.0, b.1 - a.1);
             let t = (((p.0 - a.0) * ex + (p.1 - a.1) * ey) / (ex * ex + ey * ey)).clamp(0.0, 1.0);
-            (p.0 - a.0 - t * ex).hypot(p.1 - a.1 - t * ey)
+            libm::hypot(p.0 - a.0 - t * ex, p.1 - a.1 - t * ey)
         };
         for vertex in triangles.iter().flatten() {
             let nearest = (0..4)
@@ -1074,7 +1074,7 @@ mod tests {
     ) {
         let screen = corners.map(|c| view.document_to_screen(c));
         let (a, b) = (screen[edge], screen[(edge + 1) % 4]);
-        let length = (b.0 - a.0).hypot(b.1 - a.1);
+        let length = libm::hypot(b.0 - a.0, b.1 - a.1);
         let plain = screen_triangles(&build_lines(view, &selected_input(corners)), view);
         let cut_list = screen_triangles(&build_lines(view, &with_guide(corners, guide, 1.0)), view);
         let mut inside_seen = false;
@@ -1124,7 +1124,7 @@ mod tests {
         let corners = turned_box(80.0, 60.0, 120.0, 70.0, 25.0, 1.0);
         let (a, b) = (corners[1], corners[2]);
         let (dx, dy) = (b.x - a.x, b.y - a.y);
-        let length = dx.hypot(dy);
+        let length = libm::hypot(dx, dy);
         let (ux, uy) = (dx / length, dy / length);
         let guide = (
             Point::new(a.x - ux * 16.0, a.y - uy * 16.0),
@@ -1281,7 +1281,7 @@ mod tests {
             if v <= 0.03928 {
                 v / 12.92
             } else {
-                ((v + 0.055) / 1.055).powf(2.4)
+                libm::pow((v + 0.055) / 1.055, 2.4)
             }
         };
         0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])

@@ -26,7 +26,7 @@ const MM_TOLERANCE: f64 = 1e-9;
 const LINEAR_TOLERANCE: f64 = 1e-12;
 
 fn deg(d: f64) -> Angle {
-    Angle::from_radians(d.to_radians())
+    Angle::from_radians(d * (core::f64::consts::PI / 180.0))
 }
 
 fn cell_box() -> CellBox {

@@ -366,16 +366,21 @@ fn ac35_rotating_by_the_handle_turns_every_outline_and_keeps_the_hole() {
     let centre = pt(20.0, 20.0);
     let handle = corner_rotate_handle(&s, pt(40.0, 0.0));
     let v = (handle.x - centre.x, handle.y - centre.y);
-    let dist = v.0.hypot(v.1);
-    let end = v.1.atan2(v.0) + 37.0_f64.to_radians();
-    let to = pt(centre.x + dist * end.cos(), centre.y + dist * end.sin());
+    let dist = libm::hypot(v.0, v.1);
+    let end = libm::atan2(v.1, v.0) + 37.0_f64 * (core::f64::consts::PI / 180.0);
+    let to = pt(
+        centre.x + dist * libm::cos(end),
+        centre.y + dist * libm::sin(end),
+    );
     drag(&mut s, handle, to, false, false);
     let after = compound_of(&s);
-    assert!((after.rotation.as_radians() - 37.0_f64.to_radians()).abs() < 1e-6);
+    assert!(
+        (after.rotation.as_radians() - 37.0_f64 * (core::f64::consts::PI / 180.0)).abs() < 1e-6
+    );
     // Both outlines turned about the centre by 37 degrees; spot-check hole anchor 0.
     let a0 = before.extra_subpaths[0].anchors[0].point;
     let a1 = after.extra_subpaths[0].anchors[0].point;
-    let (sn, cs) = 37.0_f64.to_radians().sin_cos();
+    let (sn, cs) = libm::sincos(37.0_f64 * (core::f64::consts::PI / 180.0));
     let (dx, dy) = (a0.x - centre.x, a0.y - centre.y);
     let want = pt(centre.x + dx * cs - dy * sn, centre.y + dx * sn + dy * cs);
     assert!(
@@ -414,19 +419,21 @@ fn ac35_scale_then_rotate_ring_centre_is_still_not_painted() {
     let c = pt(f64::midpoint(x0, x1), f64::midpoint(y0, y1));
     let handle = corner_rotate_handle(&s, pt(x1, y0));
     let v = (handle.x - c.x, handle.y - c.y);
-    let dist = v.0.hypot(v.1);
-    let end = v.1.atan2(v.0) + 37.0_f64.to_radians();
+    let dist = libm::hypot(v.0, v.1);
+    let end = libm::atan2(v.1, v.0) + 37.0_f64 * (core::f64::consts::PI / 180.0);
     drag(
         &mut s,
         handle,
-        pt(c.x + dist * end.cos(), c.y + dist * end.sin()),
+        pt(c.x + dist * libm::cos(end), c.y + dist * libm::sin(end)),
         false,
         false,
     );
     let after = compound_of(&s);
-    assert!((after.rotation.as_radians() - 37.0_f64.to_radians()).abs() < 1e-6);
+    assert!(
+        (after.rotation.as_radians() - 37.0_f64 * (core::f64::consts::PI / 180.0)).abs() < 1e-6
+    );
     let rotate = |p: Point| {
-        let (sn, cs) = 37.0_f64.to_radians().sin_cos();
+        let (sn, cs) = libm::sincos(37.0_f64 * (core::f64::consts::PI / 180.0));
         let (dx, dy) = (p.x - c.x, p.y - c.y);
         pt(c.x + dx * cs - dy * sn, c.y + dx * sn + dy * cs)
     };

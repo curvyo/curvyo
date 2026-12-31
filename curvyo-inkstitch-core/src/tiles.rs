@@ -67,7 +67,7 @@ fn centre_and_size(points: impl Iterator<Item = Point>) -> (Point, f64, f64) {
 
 /// `v` turned by `angle` (upstream `Point.rotate`).
 fn rotate(v: Vec2, angle: f64) -> Vec2 {
-    let (sin, cos) = angle.sin_cos();
+    let (sin, cos) = libm::sincos(angle);
     Vec2::new(v.x * cos - v.y * sin, v.y * cos + v.x * sin)
 }
 

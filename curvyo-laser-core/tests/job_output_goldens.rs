@@ -571,7 +571,7 @@ mod reader {
                         (Some(a), Some(b)) => (a, b),
                         _ => continue,
                     };
-                    let length = (nx - x).hypot(ny - y);
+                    let length = libm::hypot(nx - x, ny - y);
                     if g == "G1" && s > 0.0 && on {
                         out.burn_mm += length;
                     } else {

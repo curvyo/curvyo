@@ -142,8 +142,8 @@ fn ring_anchors(
             curvyo_document_core::NewAnchor::corner(
                 curvyo_document_core::AnchorId::new(0, u64::from(k)),
                 curvyo_document_core::Point::new(
-                    radius.mul_add(angle.cos(), centre.x),
-                    radius.mul_add(angle.sin(), centre.y),
+                    radius.mul_add(libm::cos(angle), centre.x),
+                    radius.mul_add(libm::sin(angle), centre.y),
                 ),
             )
         })

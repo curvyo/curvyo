@@ -233,6 +233,7 @@ fn c28_a_format_41_file_opens_with_no_settings_no_grid_and_saves_back_unchanged(
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn c28_an_unknown_operation_keeps_its_settings_untouched() {
     let (d, m, ids) = laser(&["cut"]);
     write(&d, SettingsStep::UseMaterial, ids[0], birch());

@@ -208,11 +208,11 @@ fn locked_session(degrees: f64) -> Session {
     s.set_sketch_tool(SketchTool::Polyline);
     click(&mut s, 30.0, 30.0, false);
     // 3 degrees off the stop and 25 mm away; Ctrl locks it.
-    let raw = (degrees + 3.0).to_radians();
+    let raw = (degrees + 3.0) * (core::f64::consts::PI / 180.0);
     click(
         &mut s,
-        30.0 + 25.0 * raw.cos(),
-        30.0 + 25.0 * raw.sin(),
+        30.0 + 25.0 * libm::cos(raw),
+        30.0 + 25.0 * libm::sin(raw),
         true,
     );
     s
@@ -240,7 +240,7 @@ fn ctrl_lock_commits_horizontal_or_vertical_only_at_the_axis_stops() {
             .unwrap();
         let a = snapshot.solution.point(&start).unwrap();
         let b = snapshot.solution.point(&end).unwrap();
-        let angle = (b.y.0 - a.y.0).atan2(b.x.0 - a.x.0).to_degrees();
+        let angle = libm::atan2(b.y.0 - a.y.0, b.x.0 - a.x.0) * (180.0 / core::f64::consts::PI);
         let diff = (angle - degrees).rem_euclid(360.0);
         assert!(diff.min(360.0 - diff) < 1e-6, "{degrees}: drawn at {angle}");
         assert!((a.distance(b).0 - 25.0).abs() < 1e-6, "length kept");

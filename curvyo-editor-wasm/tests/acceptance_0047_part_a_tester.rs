@@ -319,12 +319,12 @@ fn add(d: &Document, kind: Kind, n0: u64, cx: f64, cy: f64) -> NodeId {
         Kind::Ellipse => ellipse(d, cx, cy, 10.0, 6.0),
         Kind::Circle33 => {
             let id = ellipse(d, cx, cy, 6.0, 6.0);
-            rotate_about_centre(d, id, 33.0_f64.to_radians());
+            rotate_about_centre(d, id, 33.0_f64 * (core::f64::consts::PI / 180.0));
             id
         }
         Kind::RotRect30 => {
             let id = d.create_rect(rect_bounds(cx - 10.0, cy - 6.0, 20.0, 12.0));
-            rotate_about_centre(d, id, 30.0_f64.to_radians());
+            rotate_about_centre(d, id, 30.0_f64 * (core::f64::consts::PI / 180.0));
             id
         }
         Kind::RotRect90 => {
@@ -334,7 +334,7 @@ fn add(d: &Document, kind: Kind, n0: u64, cx: f64, cy: f64) -> NodeId {
         }
         Kind::RotEllipse25 => {
             let id = ellipse(d, cx, cy, 10.0, 6.0);
-            rotate_about_centre(d, id, 25.0_f64.to_radians());
+            rotate_about_centre(d, id, 25.0_f64 * (core::f64::consts::PI / 180.0));
             id
         }
         Kind::Polygon5 => polygon(d, cx, cy, 8.0, -FRAC_PI_2, 5),
@@ -451,7 +451,7 @@ fn dist_to_polyline(p: Point, poly: &[Point], closed: bool) -> f64 {
             (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0)
         };
         let q = pt(a.x + t * dx, a.y + t * dy);
-        best = best.min((p.x - q.x).hypot(p.y - q.y));
+        best = best.min(libm::hypot(p.x - q.x, p.y - q.y));
     }
     best
 }
@@ -534,7 +534,11 @@ impl Aff {
     }
     /// The Frobenius norm of the linear part minus the identity.
     fn frob_minus_identity(&self) -> f64 {
-        ((self.a - 1.0).powi(2) + self.b.powi(2) + self.c.powi(2) + (self.d - 1.0).powi(2)).sqrt()
+        ((self.a - 1.0) * (self.a - 1.0)
+            + self.b * self.b
+            + self.c * self.c
+            + (self.d - 1.0) * (self.d - 1.0))
+            .sqrt()
     }
     /// `(A - I)^2` must vanish for a shear.
     fn nilpotency(&self) -> f64 {
@@ -809,7 +813,11 @@ fn ac02_every_kind_skews_to_the_exact_image() {
         let after = objects(&s);
         assert_eq!(after.len(), 1);
         let m = fitted_image(&otp[0], &after[0], &format!("{kind:?}"));
-        assert_pure_shear(&m, 30.0_f64.to_radians().tan(), &format!("{kind:?}"));
+        assert_pure_shear(
+            &m,
+            libm::tan(30.0_f64 * (core::f64::consts::PI / 180.0)),
+            &format!("{kind:?}"),
+        );
     }
 }
 
@@ -829,7 +837,11 @@ fn ac02_shift_k_every_kind() {
         );
         let after = objects(&s);
         let m = fitted_image(&otp[0], &after[0], &format!("shift {kind:?}"));
-        assert_pure_shear(&m, 20.0_f64.to_radians().tan(), &format!("shift {kind:?}"));
+        assert_pure_shear(
+            &m,
+            libm::tan(20.0_f64 * (core::f64::consts::PI / 180.0)),
+            &format!("shift {kind:?}"),
+        );
     }
 }
 
@@ -870,7 +882,7 @@ fn ac02_mixed_selection_common_shear() {
         let m = fitted_image(o, n, &format!("object {i} {:?}", ALL_KINDS[i]));
         assert_pure_shear(
             &m,
-            35.0_f64.to_radians().tan(),
+            libm::tan(35.0_f64 * (core::f64::consts::PI / 180.0)),
             &format!("{:?}", ALL_KINDS[i]),
         );
         match first {
@@ -1003,7 +1015,7 @@ fn ac02_sweep_random_polygons_and_stars_shear_exactly() {
         let m = fitted_image(&otp[0], &after[0], &format!("n={n} r={r} deg={shear_deg}"));
         assert_pure_shear(
             &m,
-            shear_deg.to_radians().tan(),
+            libm::tan(shear_deg * (core::f64::consts::PI / 180.0)),
             &format!("n={n} deg={shear_deg}"),
         );
     }
@@ -1371,7 +1383,7 @@ fn ac06_typed_angle_equals_the_drag_of_that_angle() {
         let otp = otp_objects(&d);
         let m = fitted_image(&otp[0], &da[0], "drag");
         let tan = -m.b; // x' = x + t * (y0 - y)
-        let deg = tan.atan().to_degrees();
+        let deg = libm::atan(tan) * (180.0 / core::f64::consts::PI);
         let mut b = open(&d);
         select_everything(&mut b);
         key(&mut b, "k", false);
@@ -2145,7 +2157,7 @@ fn ac12_corner_ctrl_shift_and_rect_ellipse_never_convert() {
 fn ac12_rotated_lone_polygon_uses_box_axes() {
     let d = Document::new(1);
     let id = polygon(&d, 120.0, 100.0, 8.0, -FRAC_PI_2, 4);
-    rotate_about_centre(&d, id, 30.0_f64.to_radians());
+    rotate_about_centre(&d, id, 30.0_f64 * (core::f64::consts::PI / 180.0));
     let otp = otp_objects(&d);
     let mut s = open(&d);
     select_everything(&mut s);
@@ -2174,9 +2186,12 @@ fn ac12_rotated_lone_polygon_uses_box_axes() {
     // Along one of the box axes (30 degrees, or 120 when the polygon's own quarter turn
     // makes the box width the vertical one).
     let stretch_on = |deg: f64| {
-        let (cs, sn) = (deg.to_radians().cos(), deg.to_radians().sin());
+        let (cs, sn) = (
+            libm::cos(deg * (core::f64::consts::PI / 180.0)),
+            libm::sin(deg * (core::f64::consts::PI / 180.0)),
+        );
         let (ux, uy) = (m.a * cs + m.b * sn, m.c * cs + m.d * sn);
-        ux.hypot(uy)
+        libm::hypot(ux, uy)
     };
     assert!(
         near(stretch_on(30.0), 2.0, 1e-6) || near(stretch_on(120.0), 2.0, 1e-6),
@@ -2315,7 +2330,11 @@ fn compound_path_with_primitives_skew_and_stretch() {
     for (i, (o, n)) in otp.iter().zip(&after).enumerate() {
         assert!(is_path(n), "object {i}");
         let m = fitted_image(o, n, &format!("compound scene {i}"));
-        assert_pure_shear(&m, 25.0_f64.to_radians().tan(), &format!("compound {i}"));
+        assert_pure_shear(
+            &m,
+            libm::tan(25.0_f64 * (core::f64::consts::PI / 180.0)),
+            &format!("compound {i}"),
+        );
     }
     assert!(
         anchors_of(&after[0]).len() >= 8,
@@ -2687,7 +2706,11 @@ fn many_nodes_convert_without_an_extra_commit() {
     assert_eq!(anchors_of(&after[1]).len(), 1024);
     for (i, (o, n)) in otp.iter().zip(&after).enumerate() {
         let m = fitted_image(o, n, &format!("big {i}"));
-        assert_pure_shear(&m, 12.0_f64.to_radians().tan(), "big");
+        assert_pure_shear(
+            &m,
+            libm::tan(12.0_f64 * (core::f64::consts::PI / 180.0)),
+            "big",
+        );
     }
     assert_ids_unique(&s, "1024-point shapes");
 }
@@ -2733,7 +2756,7 @@ fn ac01_ac02_turned_single_objects_skew_by_drag() {
         select_everything(&mut s);
         let k = s.view().scale();
         // The oriented box: centre (120, 100), half sizes (10, 6), turned by `deg`.
-        let (sn, cs) = deg.to_radians().sin_cos();
+        let (sn, cs) = libm::sincos(deg * (core::f64::consts::PI / 180.0));
         // Top skew handle: 16 px out along the box's own -y axis from the top side's middle.
         let out = 6.0 + 16.0 / k;
         let h = pt(120.0 + out * sn, 100.0 - out * cs);

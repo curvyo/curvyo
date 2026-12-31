@@ -166,7 +166,7 @@ impl AngleDeg {
     /// The tangent of half the angle.
     #[must_use]
     pub fn half_tan(self) -> f64 {
-        (f64::from(self.0).to_radians() / 2.0).tan()
+        libm::tan((f64::from(self.0) * (core::f64::consts::PI / 180.0)) / 2.0)
     }
 }
 

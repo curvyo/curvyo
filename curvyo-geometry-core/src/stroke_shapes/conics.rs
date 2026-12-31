@@ -1,5 +1,6 @@
 //! Circles and ellipses fitted to drawn points (ADR 0095 amendment H1; the maths of 0088's
 //! classifier, duplicated because vectrace keeps its fit private, `docs/technical-debt.md`).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, Length, Point};
 
@@ -74,12 +75,12 @@ fn moment_ellipse(ring: &[Point]) -> Option<(Point, f64, f64, f64)> {
     let cyy = iyy / (12.0 * area) - cy * cy;
     let cxy = ixy / (24.0 * area) - cx * cy;
     let mean = f64::midpoint(cxx, cyy);
-    let spread = ((cxx - cyy) / 2.0).hypot(cxy);
+    let spread = libm::hypot((cxx - cyy) / 2.0, cxy);
     let (l1, l2) = (mean + spread, mean - spread);
     if l2 <= 0.0 {
         return None;
     }
-    let rotation = 0.5 * (2.0 * cxy).atan2(cxx - cyy);
+    let rotation = 0.5 * libm::atan2(2.0 * cxy, cxx - cyy);
     Some((
         Point::new(cx + ox, cy + oy),
         2.0 * l1.sqrt(),
@@ -92,13 +93,13 @@ fn moment_ellipse(ring: &[Point]) -> Option<(Point, f64, f64, f64)> {
 /// `centre` (Newton on the nearest parameter, from the point's own angle).
 fn ellipse_distance(point: Point, centre: Point, axes: (f64, f64), rotation: f64) -> f64 {
     let (major, minor) = axes;
-    let (sin, cos) = rotation.sin_cos();
+    let (sin, cos) = libm::sincos(rotation);
     let (dx, dy) = (point.x - centre.x, point.y - centre.y);
     let (along, across) = ((dx * cos + dy * sin).abs(), (-dx * sin + dy * cos).abs());
     let spread = major * major - minor * minor;
-    let mut param = (major * across).atan2(minor * along);
+    let mut param = libm::atan2(major * across, minor * along);
     for _ in 0..NEAREST_STEPS {
-        let (st, ct) = param.sin_cos();
+        let (st, ct) = libm::sincos(param);
         let value = spread * st * ct - along * major * st + across * minor * ct;
         let slope = spread * (ct * ct - st * st) - along * major * ct - across * minor * st;
         if slope.abs() <= f64::EPSILON {
@@ -106,35 +107,37 @@ fn ellipse_distance(point: Point, centre: Point, axes: (f64, f64), rotation: f64
         }
         param = (param - value / slope).clamp(0.0, std::f64::consts::FRAC_PI_2);
     }
-    let (st, ct) = param.sin_cos();
-    (along - major * ct).hypot(across - minor * st)
+    let (st, ct) = libm::sincos(param);
+    libm::hypot(along - major * ct, across - minor * st)
 }
 
 /// The fourfold part of the ring's radial residual about the ellipse, mm: a rounded rectangle
 /// lies outside at its four diagonals and inside on its axes, a hand's jitter does not.
 fn squareness(ring: &[Point], centre: Point, (major, minor): (f64, f64), rotation: f64) -> f64 {
-    let (sin, cos) = rotation.sin_cos();
+    let (sin, cos) = libm::sincos(rotation);
     let (mut re, mut im) = (0.0, 0.0);
     for p in ring {
         let (dx, dy) = (p.x - centre.x, p.y - centre.y);
         let (along, across) = (dx * cos + dy * sin, -dx * sin + dy * cos);
-        let param = (across / minor).atan2(along / major);
-        let (st, ct) = param.sin_cos();
+        let param = libm::atan2(across / minor, along / major);
+        let (st, ct) = libm::sincos(param);
         // The radial residual along the ray at `param`, signed outward.
-        let residual = along.hypot(across) - (major * ct).hypot(minor * st);
-        re += residual * (4.0 * param).cos();
-        im += residual * (4.0 * param).sin();
+        let residual = libm::hypot(along, across) - libm::hypot(major * ct, minor * st);
+        re += residual * libm::cos(4.0 * param);
+        im += residual * libm::sin(4.0 * param);
     }
     #[allow(clippy::cast_precision_loss)]
     let n = ring.len().max(1) as f64;
-    2.0 * re.hypot(im) / n
+    2.0 * libm::hypot(re, im) / n
 }
 
 /// The least-squares circle through `ring` when it holds the ring within its bands.
 fn closed_circle(ring: &[Point]) -> Option<DrawnShape> {
     let (centre, r) = circle_fit(ring)?;
     let bands = Bands::of(2.0 * r, FIT_SHARE);
-    let fits = bands.hold(ring, |p| ((p.x - centre.x).hypot(p.y - centre.y) - r).abs());
+    let fits = bands.hold(ring, |p| {
+        (libm::hypot(p.x - centre.x, p.y - centre.y) - r).abs()
+    });
     let area = std::f64::consts::PI * r * r;
     let perimeter = std::f64::consts::TAU * r;
     (fits && area_agrees(ring, area, perimeter, bands.max)).then_some(DrawnShape::Ellipse {
@@ -153,16 +156,19 @@ fn residuals(
     (major, minor): (f64, f64),
     rotation: f64,
 ) -> Vec<(f64, f64)> {
-    let (sin, cos) = rotation.sin_cos();
+    let (sin, cos) = libm::sincos(rotation);
     closing::resampled(ring)
         .0
         .iter()
         .map(|p| {
             let (dx, dy) = (p.x - centre.x, p.y - centre.y);
             let (along, across) = (dx * cos + dy * sin, -dx * sin + dy * cos);
-            let param = (across / minor).atan2(along / major);
-            let (st, ct) = param.sin_cos();
-            (param, along.hypot(across) - (major * ct).hypot(minor * st))
+            let param = libm::atan2(across / minor, along / major);
+            let (st, ct) = libm::sincos(param);
+            (
+                param,
+                libm::hypot(along, across) - libm::hypot(major * ct, minor * st),
+            )
         })
         .collect()
 }
@@ -173,19 +179,19 @@ fn residuals(
 fn asymmetry(ring: &[Point], centre: Point, axes: (f64, f64), rotation: f64) -> f64 {
     let samples = residuals(ring, centre, axes, rotation);
     let n = samples.len();
-    let wrap = |d: f64| d.sin().atan2(d.cos());
+    let wrap = |d: f64| libm::atan2(libm::sin(d), libm::cos(d));
     let mut largest = 0.0_f64;
     for k in [1.0, 3.0] {
         let (mut re, mut im, mut total) = (0.0, 0.0, 0.0);
         for i in 0..n {
             let step = wrap(samples[(i + 1) % n].0 - samples[(i + n - 1) % n].0).abs() / 2.0;
             let (param, residual) = samples[i];
-            re += residual * (k * param).cos() * step;
-            im += residual * (k * param).sin() * step;
+            re += residual * libm::cos(k * param) * step;
+            im += residual * libm::sin(k * param) * step;
             total += step;
         }
         if total > 0.0 {
-            largest = largest.max(2.0 * re.hypot(im) / total);
+            largest = largest.max(2.0 * libm::hypot(re, im) / total);
         }
     }
     largest
@@ -244,7 +250,7 @@ fn bow_share(local: &[(f64, f64)], share: f64, (along_u, along_v): (f64, f64)) -
             .map(|&(u, _)| {
                 (
                     u,
-                    side * along_v * (1.0 - (u / along_u).powi(2)).max(0.0).sqrt(),
+                    side * along_v * (1.0 - (u / along_u) * (u / along_u)).max(0.0).sqrt(),
                 )
             })
             .collect();
@@ -268,7 +274,7 @@ fn bows_as_an_ellipse(
     (major, minor): (f64, f64),
     rotation: f64,
 ) -> bool {
-    let (sin, cos) = rotation.sin_cos();
+    let (sin, cos) = libm::sincos(rotation);
     let local: Vec<(f64, f64)> = closing::resampled(ring)
         .0
         .iter()
@@ -290,7 +296,10 @@ fn ellipse_rms(ring: &[Point], centre: Point, axes: (f64, f64), rotation: f64) -
     let n = points.len().max(1) as f64;
     (points
         .iter()
-        .map(|&p| ellipse_distance(p, centre, axes, rotation).powi(2))
+        .map(|&p| {
+            let v = ellipse_distance(p, centre, axes, rotation);
+            v * v
+        })
         .sum::<f64>()
         / n)
         .sqrt()
@@ -317,7 +326,7 @@ pub(super) fn closed_conic(ring: &[Point]) -> Option<DrawnShape> {
         && bows_as_an_ellipse(ring, centre, axes, rotation);
     let area = std::f64::consts::PI * a * b;
     // Ramanujan's perimeter.
-    let h = ((a - b) / (a + b)).powi(2);
+    let h = ((a - b) / (a + b)) * ((a - b) / (a + b));
     let perimeter =
         std::f64::consts::PI * (a + b) * (1.0 + 3.0 * h / (10.0 + (4.0 - 3.0 * h).sqrt()));
     if !fits || !area_agrees(ring, area, perimeter, bands.max) {

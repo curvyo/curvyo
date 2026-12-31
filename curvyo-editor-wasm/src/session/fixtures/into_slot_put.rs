@@ -119,7 +119,7 @@ fn fit_angle(fit: SlotFit, target: &SlotTarget) -> Angle {
     } else {
         0.0
     };
-    Angle::from_radians(turn + target.board.b.atan2(target.board.a))
+    Angle::from_radians(turn + libm::atan2(target.board.b, target.board.a))
 }
 
 /// The move that takes the mapped unit's centre onto the slot's centre.

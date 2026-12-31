@@ -65,7 +65,7 @@ mod tests {
             one.triangles
                 .iter()
                 .filter(|v| v.color == OP_INK)
-                .all(|v| (v.position.x.hypot(v.position.y)) >= 1.9)
+                .all(|v| (libm::hypot(v.position.x, v.position.y)) >= 1.9)
         );
     }
 }

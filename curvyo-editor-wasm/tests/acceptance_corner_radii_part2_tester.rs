@@ -1204,6 +1204,7 @@ fn a_move_leaves_the_radii_alone() {
 
 // ---------------------------------- peers -----------------------------------
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn merged(a: &Session, b: &Session) -> Document {
     let l = loro::LoroDoc::new();
     l.import(&doc_of(a).export_loro_snapshot().unwrap())

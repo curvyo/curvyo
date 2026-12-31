@@ -91,7 +91,12 @@ pub(crate) fn create_slot(
             },
         )?;
     }
-    slot_caps(&mut s, prefix, radius, direction.1.atan2(direction.0))?;
+    slot_caps(
+        &mut s,
+        prefix,
+        radius,
+        libm::atan2(direction.1, direction.0),
+    )?;
     slot_relations(&mut s, prefix, radius, length)?;
     Ok(s)
 }

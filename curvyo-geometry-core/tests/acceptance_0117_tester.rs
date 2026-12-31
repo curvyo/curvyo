@@ -47,11 +47,11 @@ fn corner(x: f64, y: f64) -> Triple {
 }
 
 fn dist(a: Point, b: Point) -> f64 {
-    (a.x - b.x).hypot(a.y - b.y)
+    libm::hypot(a.x - b.x, a.y - b.y)
 }
 
 fn rot(pt: (f64, f64), deg: f64) -> (f64, f64) {
-    let (s, c) = deg.to_radians().sin_cos();
+    let (s, c) = libm::sincos(deg * (core::f64::consts::PI / 180.0));
     (pt.0 * c - pt.1 * s, pt.0 * s + pt.1 * c)
 }
 
@@ -95,10 +95,10 @@ fn arc_pieces(pieces: &[((f64, f64), f64, f64, f64)], deg: f64) -> Curve {
     for &((cx, cy), r, a0, a1) in pieces {
         let n = ((a1 - a0).abs() / 30.0).ceil().max(1.0) as usize;
         let step = (a1 - a0) / n as f64;
-        let k = 4.0 / 3.0 * (step.to_radians() / 4.0).tan() * r;
+        let k = 4.0 / 3.0 * libm::tan((step * (core::f64::consts::PI / 180.0)) / 4.0) * r;
         for i in 0..=n {
-            let a = (a0 + step * i as f64).to_radians();
-            let (s, c) = a.sin_cos();
+            let a = (a0 + step * i as f64) * (core::f64::consts::PI / 180.0);
+            let (s, c) = libm::sincos(a);
             let pt = rot((cx + r * c, cy + r * s), deg);
             let tangent = rot((-s * k, c * k), deg);
             let handle_in = Vec2::new(-tangent.0, -tangent.1);
@@ -117,8 +117,8 @@ fn arc_pieces(pieces: &[((f64, f64), f64, f64, f64)], deg: f64) -> Curve {
             }
         }
         for k in 0..=4000 {
-            let a = (a0 + (a1 - a0) * f64::from(k) / 4000.0).to_radians();
-            let pt = rot((cx + r * a.cos(), cy + r * a.sin()), deg);
+            let a = (a0 + (a1 - a0) * f64::from(k) / 4000.0) * (core::f64::consts::PI / 180.0);
+            let pt = rot((cx + r * libm::cos(a), cy + r * libm::sin(a)), deg);
             dense.push(p(pt.0, pt.1));
         }
     }
@@ -592,7 +592,7 @@ fn c7_stroked_circle_outline_is_one_closed_path() {
         dense: (0..=4000)
             .map(|k| {
                 let a = 2.0 * PI * f64::from(k) / 4000.0;
-                p(12.0 * a.cos(), 12.0 * a.sin())
+                p(12.0 * libm::cos(a), 12.0 * libm::sin(a))
             })
             .collect(),
     };
@@ -780,7 +780,7 @@ fn c9_t_main_is_the_bar_at_rotations_and_widths() {
 #[test]
 fn c9_y_main_takes_the_straight_wide_arm() {
     let stem_arm = polyline(&[(0.0, -20.0), (0.0, 20.0)], 0.0);
-    let (s, c) = 60f64.to_radians().sin_cos();
+    let (s, c) = libm::sincos(60f64 * (core::f64::consts::PI / 180.0));
     let side = polyline(&[(0.0, 0.0), (18.0 * s, 18.0 * c)], 0.0);
     let subject = union(&[uniform(&stem_arm, 2.0), uniform(&side, 1.0)]);
     let lines = run(&subject);
@@ -1540,12 +1540,12 @@ fn opt_accuracy_is_bounded_at_0_50_75_and_100_percent() {
 #[test]
 fn opt_corners_keep_anchors_and_tight_fit_at_default_and_100_percent() {
     let bent = |turn: f64| {
-        let t = turn.to_radians();
+        let t = turn * (core::f64::consts::PI / 180.0);
         polyline(
             &[
                 (0.0, 0.0),
                 (30.0, 0.0),
-                (30.0 + 30.0 * t.cos(), 30.0 * t.sin()),
+                (30.0 + 30.0 * libm::cos(t), 30.0 * libm::sin(t)),
             ],
             0.0,
         )

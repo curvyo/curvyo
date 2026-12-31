@@ -8,6 +8,7 @@
 //! (acceptance criterion 14). Reaches `curvyo-render-core` as plain
 //! rectangles in the decoration input, the same way `primitive-shapes`
 //! passes handle positions.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use crate::hit_test::segment_pairs;
 use curvyo_document_core::{
@@ -447,11 +448,11 @@ mod tests {
         );
         let object = document.object(id).expect("exists");
         let (min, max) = object_outline_bounds(&object);
-        let want_bottom = 50.0 + 10.0 * 36.0_f64.to_radians().cos();
+        let want_bottom = 50.0 + 10.0 * libm::cos(36.0_f64 * (core::f64::consts::PI / 180.0));
         assert!((min.y - 40.0).abs() < 1e-9, "tip at the top: {min:?}");
         assert!((max.y - want_bottom).abs() < 1e-9, "{max:?}");
         assert!(max.y < 60.0, "smaller than the circumscribed square");
-        let half_width = 10.0 * 18.0_f64.to_radians().cos();
+        let half_width = 10.0 * libm::cos(18.0_f64 * (core::f64::consts::PI / 180.0));
         assert!((min.x - (100.0 - half_width)).abs() < 1e-9, "{min:?}");
         assert!((max.x - (100.0 + half_width)).abs() < 1e-9, "{max:?}");
     }

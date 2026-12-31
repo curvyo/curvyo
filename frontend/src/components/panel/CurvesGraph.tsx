@@ -54,6 +54,7 @@ export function CurvesGraph({
     event.preventDefault();
     svg.current?.focus();
     const [x, y] = at(event);
+    // oxlint-disable-next-line no-restricted-properties -- a pointer distance against a pixel threshold, nothing is stored
     const near = points.findIndex((p) => Math.hypot(p[0] - x, p[1] - y) * (SIDE / 100) <= PICK_PX);
     if (near < 0) {
       // The new point is picked, so In and Out show it and the arrows move it.

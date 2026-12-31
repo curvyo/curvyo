@@ -206,7 +206,7 @@ fn ac29_ac30_the_drawn_shape_is_identical_for_open_and_closed() {
         for q in &before {
             let best = after
                 .iter()
-                .map(|s| (s.0 - q.0).hypot(s.1 - q.1))
+                .map(|s| libm::hypot(s.0 - q.0, s.1 - q.1))
                 .fold(f64::INFINITY, f64::min);
             assert!(best < 1e-9, "closed {closed}: point {q:?} moved by {best}");
         }

@@ -132,7 +132,7 @@ fn ac33_examples_of_transformed_rectangles() {
     else {
         panic!()
     };
-    assert!((rotation.as_radians() - 30_f64.to_radians()).abs() < 1e-12);
+    assert!((rotation.as_radians() - 30_f64 * (core::f64::consts::PI / 180.0)).abs() < 1e-12);
     let center = (bounds.origin.x + 10.0, bounds.origin.y + 5.0);
     assert!(
         (center.0 - 6.160_254_037_844_386).abs() < 1e-9
@@ -213,7 +213,7 @@ fn ac47_clones_and_copies_of_the_inkscape_fixture() {
     );
     let (_, rotated) = clone(2).unwrap();
     assert!(
-        (rotated[0] - 30_f64.to_radians().cos()).abs() < 1e-12,
+        (rotated[0] - libm::cos(30_f64 * (core::f64::consts::PI / 180.0))).abs() < 1e-12,
         "rotated by 30°"
     );
     let (_, mirrored) = clone(3).unwrap();

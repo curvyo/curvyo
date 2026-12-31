@@ -50,7 +50,7 @@ fn layer_of_blobs() -> Document {
                     next += 1;
                     NewAnchor::corner(
                         AnchorId::new(70, next),
-                        Point::new(centre.x + 4.0 * a.cos(), centre.y + 4.0 * a.sin()),
+                        Point::new(centre.x + 4.0 * libm::cos(a), centre.y + 4.0 * libm::sin(a)),
                     )
                 })
                 .collect();

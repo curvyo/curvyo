@@ -267,7 +267,11 @@ fn ac26_to_ac28_ac33_inkscape_primitives() {
     // Inkscape wrote rotate(30); the rectangle is still 30 x 20.
     assert!(close(rect.width(), 30.0, 1e-9) && close(rect.height(), 20.0, 1e-9));
     let [a, b, ..] = matrix.as_coeffs();
-    assert!(close(b.atan2(a).to_degrees(), 30.0, 1e-9));
+    assert!(close(
+        libm::atan2(b, a) * (180.0 / core::f64::consts::PI),
+        30.0,
+        1e-9
+    ));
     assert!(
         matches!(by_name(&all, "c1").1.kind, LeafKind::Ellipse { rx, ry, .. } if rx == 10.0 && ry == 10.0)
     );

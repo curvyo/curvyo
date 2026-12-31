@@ -17,6 +17,7 @@ workspace = true
 
 [dependencies]
 kurbo.workspace = true
+libm.workspace = true
 roxmltree.workspace = true
 svgtypes.workspace = true
 simplecss.workspace = true

@@ -91,7 +91,7 @@ fn intersection_of_three_discs_is_their_common_lens() {
             let p = Point::new(f64::from(ix) * 0.7, f64::from(iy) * 0.7);
             let depth = [(0.0, 0.0), (6.0, 0.0), (3.0, 5.0)]
                 .iter()
-                .map(|&(cx, cy)| 10.0 - (p.x - cx).hypot(p.y - cy))
+                .map(|&(cx, cy)| 10.0 - libm::hypot(p.x - cx, p.y - cy))
                 .fold(f64::INFINITY, f64::min);
             if depth.abs() > 0.05 {
                 assert_eq!(covers(&result, p), depth > 0.0, "at {p:?}");
@@ -162,15 +162,17 @@ fn a_self_intersecting_star_includes_its_centre() {
     let radius = 10.0;
     let vertex = |k: i32| {
         let angle = std::f64::consts::TAU * f64::from(k) / 5.0 - std::f64::consts::FRAC_PI_2;
-        (radius * angle.cos(), radius * angle.sin())
+        (radius * libm::cos(angle), radius * libm::sin(angle))
     };
     let star = polygon(&[vertex(0), vertex(2), vertex(4), vertex(1), vertex(3)]);
     let square = rect(100.0, 0.0, 120.0, 20.0);
     let result = ok(BooleanOp::Union, &[single(star), single(square)]);
     assert!(covers(&result, Point::new(0.0, 0.0)));
     // Ten-sided star outline: R = 10, r = R cos(72 deg) / cos(36 deg).
-    let inner = radius * (72.0_f64.to_radians().cos() / 36.0_f64.to_radians().cos());
-    let star_area = 5.0 * radius * inner * 36.0_f64.to_radians().sin();
+    let inner = radius
+        * (libm::cos(72.0_f64 * (core::f64::consts::PI / 180.0))
+            / libm::cos(36.0_f64 * (core::f64::consts::PI / 180.0)));
+    let star_area = 5.0 * radius * inner * libm::sin(36.0_f64 * (core::f64::consts::PI / 180.0));
     assert_close(
         area(&result),
         star_area + 400.0,
@@ -346,13 +348,13 @@ fn the_union_of_two_discs_follows_the_true_outline() {
     let outline = &result.outlines()[0];
     // Distance to the boundary of the union of the two true discs.
     let boundary_distance = |p: Point| {
-        let d1 = (p.x.hypot(p.y) - 10.0).abs();
-        let d2 = ((p.x - 5.0).hypot(p.y) - 10.0).abs();
-        let inside1 = p.x.hypot(p.y) < 10.0 + allowance;
-        let inside2 = (p.x - 5.0).hypot(p.y) < 10.0 + allowance;
+        let d1 = (libm::hypot(p.x, p.y) - 10.0).abs();
+        let d2 = (libm::hypot(p.x - 5.0, p.y) - 10.0).abs();
+        let inside1 = libm::hypot(p.x, p.y) < 10.0 + allowance;
+        let inside2 = libm::hypot(p.x - 5.0, p.y) < 10.0 + allowance;
         // A point of circle 1 only counts if it is not buried inside disc 2, and vice versa.
-        let buried1 = (p.x - 5.0).hypot(p.y) < 10.0 - allowance;
-        let buried2 = p.x.hypot(p.y) < 10.0 - allowance;
+        let buried1 = libm::hypot(p.x - 5.0, p.y) < 10.0 - allowance;
+        let buried2 = libm::hypot(p.x, p.y) < 10.0 - allowance;
         let mut best = f64::INFINITY;
         if inside1 && !buried1 {
             best = best.min(d1);
@@ -448,7 +450,7 @@ fn distance_to_polyline(p: Point, polyline: &[Point]) -> f64 {
             } else {
                 (((p.x - a.x) * dx + (p.y - a.y) * dy) / length_squared).clamp(0.0, 1.0)
             };
-            (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
+            libm::hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
         })
         .fold(f64::INFINITY, f64::min)
 }
@@ -475,10 +477,11 @@ fn random_curved_operands_stay_within_the_kernel_tolerance() {
                     * (f64::from(i32::try_from(i).unwrap()) + 0.3 * next())
                     / f64::from(i32::try_from(count).unwrap());
                 let r = radius * (0.6 + 0.4 * next());
-                let handle = |scale: f64| Vec2::new(-angle.sin() * scale, angle.cos() * scale);
+                let handle =
+                    |scale: f64| Vec2::new(-libm::sin(angle) * scale, libm::cos(angle) * scale);
                 let reach = r * (0.1 + 0.4 * next());
                 (
-                    Point::new(r * angle.cos(), r * angle.sin()),
+                    Point::new(r * libm::cos(angle), r * libm::sin(angle)),
                     handle(-reach),
                     handle(reach),
                 )
@@ -538,7 +541,7 @@ fn a_dense_polyline_circle_keeps_its_shape() {
     let input: Vec<Point> = (0..count)
         .map(|i| {
             let angle = std::f64::consts::TAU * f64::from(i) / f64::from(count);
-            Point::new(radius * angle.cos(), radius * angle.sin())
+            Point::new(radius * libm::cos(angle), radius * libm::sin(angle))
         })
         .collect();
     let pairs: Vec<(f64, f64)> = input.iter().map(|p| (p.x, p.y)).collect();

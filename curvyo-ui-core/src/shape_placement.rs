@@ -5,6 +5,7 @@
 //! shape with the active tool's `shape_for` and passes it in; the placement shows its values,
 //! freezes them on the first edit, and resolves the typed and kept values into the shape to
 //! commit.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 mod fields;
 mod resolve;
@@ -419,7 +420,9 @@ impl ShapePlacement {
             })?,
             None => untouched_degrees(kept),
         };
-        Ok(Angle::from_radians(degrees.to_radians()))
+        Ok(Angle::from_radians(
+            degrees * (core::f64::consts::PI / 180.0),
+        ))
     }
 
     const fn not_positive(&self, field: PlacementField) -> PlacementError {
@@ -476,7 +479,7 @@ fn positive(length: Length) -> bool {
 fn untouched_degrees(shape: Option<&Shape>) -> f64 {
     match shape {
         Some(Shape::Polygon { frame, .. } | Shape::Star { frame, .. }) => {
-            frame.angle.normalized().as_radians().to_degrees()
+            frame.angle.normalized().as_radians() * (180.0 / core::f64::consts::PI)
         }
         _ => 0.0,
     }

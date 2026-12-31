@@ -1,6 +1,7 @@
 //! Curves for closed outline rings that came out of a union or a rebuild as polylines or as dense
 //! pieces (`specs/0158-pen-display` slice 4 criteria 3 and 17): each ring is cut at its corners and
 //! every corner-free run is fitted with the shared piece fit of [`crate::cubic_fit`].
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 pub(crate) mod crossings;
 mod ring;
@@ -151,7 +152,7 @@ fn perimeter(points: &[DocPoint]) -> f64 {
     (0..n)
         .map(|i| {
             let (a, b) = (points[i], points[(i + 1) % n]);
-            (b.x - a.x).hypot(b.y - a.y)
+            libm::hypot(b.x - a.x, b.y - a.y)
         })
         .sum()
 }

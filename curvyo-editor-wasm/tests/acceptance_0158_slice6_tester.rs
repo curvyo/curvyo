@@ -94,7 +94,7 @@ fn along(pts: &[(f64, f64)], step: f64) -> Vec<(f64, f64)> {
     let mut out = vec![pts[0]];
     for w in pts.windows(2) {
         let (a, b) = (w[0], w[1]);
-        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        let len = libm::hypot(b.0 - a.0, b.1 - a.1);
         let n = ((len / step).ceil() as usize).max(1);
         for k in 1..=n {
             let f = k as f64 / n as f64;
@@ -231,7 +231,7 @@ fn seg_dist(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     } else {
         (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / l2).clamp(0.0, 1.0)
     };
-    (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+    libm::hypot(p.0 - a.0 - t * dx, p.1 - a.1 - t * dy)
 }
 
 fn dist_poly(p: (f64, f64), poly: &[(f64, f64)]) -> f64 {
@@ -243,7 +243,7 @@ fn dist_poly(p: (f64, f64), poly: &[(f64, f64)]) -> f64 {
 fn cum_len(poly: &[(f64, f64)]) -> Vec<f64> {
     let mut c = vec![0.0];
     for w in poly.windows(2) {
-        c.push(c.last().unwrap() + (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1));
+        c.push(c.last().unwrap() + libm::hypot(w[1].0 - w[0].0, w[1].1 - w[0].1));
     }
     c
 }
@@ -521,7 +521,7 @@ fn stack(
 
 /// A shear that rises the written line by `deg` (clockwise positive on screen: y grows with x).
 fn rise(strokes: &mut [Vec<[f64; 3]>], deg: f64) {
-    let k = deg.to_radians().tan();
+    let k = libm::tan(deg * (core::f64::consts::PI / 180.0));
     for st in strokes.iter_mut() {
         for p in st.iter_mut() {
             p[1] += (p[0] - 20.0) * k;
@@ -957,16 +957,16 @@ fn c5_c10_a_sloped_line_is_one_line_and_the_baseline_follows_the_slope() {
             let l = &lines[0];
             let left = span(l, &pts);
             let by = l.baseline.y_at(left);
-            let angle = l.baseline.angle.as_radians().to_degrees();
+            let angle = l.baseline.angle.as_radians() * (180.0 / core::f64::consts::PI);
             report += &format!(
                 "face {face} rise {deg}: {} lines, H {:.2}, baseline {by:.2} (truth {:.2}) angle {angle:.1}\n",
                 lines.len(),
                 l.h.as_mm(),
-                20.0 + (left - 20.0) * deg.to_radians().tan()
+                20.0 + (left - 20.0) * libm::tan(deg * (core::f64::consts::PI / 180.0))
             );
             if deg.abs() <= 8.0 {
                 assert_eq!(lines.len(), 1, "{report}");
-                let truth = 20.0 + (left - 20.0) * deg.to_radians().tan();
+                let truth = 20.0 + (left - 20.0) * libm::tan(deg * (core::f64::consts::PI / 180.0));
                 assert!((by - truth).abs() <= 0.15 * H, "{report}");
                 assert!(
                     (angle - deg).abs() <= 2.5,
@@ -1140,7 +1140,7 @@ fn c10_the_text_origin_follows_the_first_baseline_at_the_left_edge() {
         let left = span(&lines[0], &pts);
         let o = text_origin(&lines[0], left, Length::from_mm(0.4));
         assert!((o.x - (left - 0.4)).abs() < 1e-9);
-        let truth = 20.0 + (left - 20.0) * deg.to_radians().tan();
+        let truth = 20.0 + (left - 20.0) * libm::tan(deg * (core::f64::consts::PI / 180.0));
         assert!(
             (o.y - truth).abs() <= 0.15 * H,
             "origin y {} vs {truth}",
@@ -1301,7 +1301,7 @@ fn c2_continue_redraw_shape_scribble_and_hold_are_off_in_the_mode() {
     let circle: Vec<(f64, f64)> = (0..=60)
         .map(|i| {
             let a = f64::from(i) / 60.0 * std::f64::consts::TAU;
-            (40.0 + 6.0 * a.cos(), 40.0 + 6.0 * a.sin())
+            (40.0 + 6.0 * libm::cos(a), 40.0 + 6.0 * libm::sin(a))
         })
         .collect();
     feed(&mut s, &circle, Pr::Const(0.5), true);
@@ -1977,7 +1977,7 @@ fn c10_size_baseline_and_left_edge_of_the_converted_text_for_a_straight_a_rising
         let t = &texts(&s)[0];
         assert_eq!(t.string, word, "read as written");
         let (left, ..) = ink_bbox(&st);
-        let truth_y = 20.0 + (left - 20.0) * f64::to_radians(deg).tan();
+        let truth_y = 20.0 + (left - 20.0) * libm::tan(deg * (core::f64::consts::PI / 180.0));
         let origin = t.placement.apply_point(Point::new(0.0, 0.0));
         eprintln!(
             "{word} {deg}: size {:.2} origin ({:.2}, {:.2}) truth baseline {truth_y:.2} left {left:.2}",
@@ -2587,11 +2587,11 @@ fn c11_ui_routing_the_press_that_ends_the_edit_writes_its_whole_stroke() {
     // It has all its samples: its length is the written length (+-5 %).
     let written: f64 = one[0]
         .windows(2)
-        .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+        .map(|w| libm::hypot(w[1][0] - w[0][0], w[1][1] - w[0][1]))
         .sum();
     let got: f64 = flatten(&p[0], 16)
         .windows(2)
-        .map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1))
+        .map(|w| libm::hypot(w[1].0 - w[0].0, w[1].1 - w[0].1))
         .sum();
     eprintln!("samples {full_len}, written length {written:.2}, committed {got:.2}");
     assert!(

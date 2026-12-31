@@ -576,7 +576,7 @@ fn s2_c23_white_text_on_a_coloured_box_is_white_above_the_whole_box() {
             "{settings}: white text"
         );
         let boxed = px_rect_to_mm(r.host.map, BOX_PX);
-        let px = (r.host.map[0].powi(2) + r.host.map[1].powi(2)).sqrt();
+        let px = (r.host.map[0] * r.host.map[0] + r.host.map[1] * r.host.map[1]).sqrt();
         let inside: Vec<(TraceRgb, Rect)> = layer_outlines(&w)
             .into_iter()
             .flat_map(|(c, o)| {

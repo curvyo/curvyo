@@ -157,10 +157,6 @@ fn exported_path(source: &Path) -> PathBuf {
 /// Criteria 63 and 64 (b): export(open(f)) is its golden, and export(open(export(open(f)))) is
 /// byte-identical to it.
 #[test]
-#[cfg_attr(
-    windows,
-    ignore = "a frame differs in its last digit: the platform's sin and cos (Frage jaa6)"
-)]
 fn ac63_ac64_every_fixture_exports_its_golden_and_is_stable() {
     let fixtures = import_fixtures();
     assert!(fixtures.len() >= 10, "fixtures found: {}", fixtures.len());

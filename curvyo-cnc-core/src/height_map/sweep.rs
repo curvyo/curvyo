@@ -141,7 +141,10 @@ pub(crate) fn sweep(map: &mut HeightMap, from: [f64; 3], to: [f64; 3], shape: To
     let length = (len2 + rise * rise).sqrt();
     let level = len2 < 1e-18 || rise.abs() < 1e-12;
     let reach2 = reach * reach;
-    let inner2 = (reach - grid.cell_mm() / 2.0).max(0.0).powi(2);
+    let inner2 = {
+        let v = (reach - grid.cell_mm() / 2.0).max(0.0);
+        v * v
+    };
     for row in rows {
         for col in cols.clone() {
             let centre = grid.centre(col, row);
@@ -202,7 +205,7 @@ mod tests {
                 from[0] + t * (to[0] - from[0]),
                 from[1] + t * (to[1] - from[1]),
             );
-            if let Some(h) = shape.profile((p.0 - c.0).hypot(p.1 - c.1)) {
+            if let Some(h) = shape.profile(libm::hypot(p.0 - c.0, p.1 - c.1)) {
                 best = best.min(from[2] + t * (to[2] - from[2]) + h);
             }
         }

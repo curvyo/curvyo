@@ -283,13 +283,13 @@ impl FixtureEntry {
     }
 
     fn angle(&self, degrees: f64) -> FixtureEdit {
-        let now = self.start.matrix.b.atan2(self.start.matrix.a);
+        let now = libm::atan2(self.start.matrix.b, self.start.matrix.a);
         let (min, max) = self.start.local_box(&self.page);
         let pivot = Point::new(f64::midpoint(min.x, max.x), f64::midpoint(min.y, max.y));
         edit::rotate(
             &self.start,
             pivot,
-            Angle::from_radians(degrees.to_radians() - now),
+            Angle::from_radians(degrees * (core::f64::consts::PI / 180.0) - now),
         )
     }
 

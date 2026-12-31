@@ -35,6 +35,7 @@ fn round_trip(d: &Document) -> Document {
 
 /// Rewrites the format of a saved file to `to`, in the manifest text and in the root map of the
 /// snapshot, as the reader checks both (the helper of `acceptance_0102_tester`).
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn with_format(bytes: &[u8], to: i64) -> Vec<u8> {
     let mut zin = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));

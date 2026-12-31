@@ -2,6 +2,7 @@
 //! stored, each a sentence with a severity (`specs/0170-qr-studio` criteria 54 to 57, ADR 0108
 //! amendment A6). The numbers are constants, never options; they are rules of thumb and the
 //! sentences say so. No sentence quotes a value of the content.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_codes_core::scan::{Ink, SymbolFacts, contrast_ratio, ink_anchors};
 use curvyo_document_core::{Color, Point};
@@ -51,7 +52,11 @@ fn module_contrast(ink: &Ink, centres: &[(f64, f64)], ground: Color) -> (f64, bo
                 .iter()
                 .map(|&(x, y)| {
                     let q = gradient.map.apply_point(Point::new(x, y));
-                    let t = if gradient.radial { q.x.hypot(q.y) } else { q.x };
+                    let t = if gradient.radial {
+                        libm::hypot(q.x, q.y)
+                    } else {
+                        q.x
+                    };
                     #[allow(clippy::cast_precision_loss)]
                     let at = if t.is_nan() {
                         0.0

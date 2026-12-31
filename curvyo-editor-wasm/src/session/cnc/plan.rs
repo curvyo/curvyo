@@ -77,7 +77,7 @@ fn plan(from: [i64; 3], moves: &[Move], settings: &GrblSettings) -> Vec<f64> {
             (Some(ij), Some(arc)) => {
                 let [i, j, _] = mm([ij[0], ij[1], 0]);
                 let tolerance = settings.arc_tolerance();
-                arc_segments(at, to, [i, j], i.hypot(j), arc.clockwise, tolerance)
+                arc_segments(at, to, [i, j], libm::hypot(i, j), arc.clockwise, tolerance)
             }
             _ => vec![to],
         };

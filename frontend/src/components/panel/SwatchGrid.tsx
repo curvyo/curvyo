@@ -261,6 +261,7 @@ export function SwatchGrid({
         return;
       }
       if (drag === null) {
+        // oxlint-disable-next-line no-restricted-properties -- a pointer distance against a pixel threshold, nothing is stored
         const far = Math.hypot(event.clientX - held.x, event.clientY - held.y) > 4;
         if (far && editable && event.pointerType !== "touch") {
           startDrag(held.index, event.clientX, event.clientY);

@@ -451,8 +451,8 @@ fn circular_centre_of(item: &PlanItem, rings: &[Ring]) -> kurbo::Point {
 /// whose rows are not straight; the sign does not matter.
 fn row_axis(kind: OpKind, degrees: i32) -> Option<kurbo::Vec2> {
     matches!(kind, OpKind::Tatami | OpKind::Gradient).then(|| {
-        let a = f64::from(degrees).to_radians();
-        kurbo::Vec2::new(a.cos(), a.sin())
+        let a = f64::from(degrees) * (std::f64::consts::PI / 180.0);
+        kurbo::Vec2::new(libm::cos(a), libm::sin(a))
     })
 }
 

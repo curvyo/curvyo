@@ -158,6 +158,7 @@ fn c30_a_closed_register_that_is_not_a_boolean_is_damaged() {
     assert!(matches!(r, Err(OpenError::Damaged)), "absent");
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn container(format_version: u32, loro_bytes: &[u8]) -> Vec<u8> {
     let manifest = serde_json::json!({
         "format_version": format_version,

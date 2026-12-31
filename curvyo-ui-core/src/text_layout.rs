@@ -4,6 +4,7 @@
 //! stroke and never filled (`specs/0076-single-line-fonts` criteria 7, 16, 17). The text's layout
 //! values become the engine's options here, once, for drawing, editing, hit test and Object to
 //! path alike (`specs/0079-text-layout-controls/adrs.md` decision 4).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{
     Affine, AnchorId, AnchorKind, FontKind, Length, NewAnchor, PathSnapshot, Point,
@@ -34,7 +35,7 @@ pub fn layout_options(size: Length, values: &TextLayoutValues, chars: &TextChars
                 index: *index,
                 along: Mm(values.kern_x * size),
                 across: Mm(values.kern_y * size),
-                rotation_rad: values.rotation.to_radians(),
+                rotation_rad: (values.rotation * (core::f64::consts::PI / 180.0)),
             })
             .collect(),
         align: match values.align {
@@ -391,7 +392,7 @@ mod tests {
         let turned = text(
             "I",
             TextLayoutValues {
-                rotation: Angle::from_radians(90_f64.to_radians()),
+                rotation: Angle::from_radians(90_f64 * (core::f64::consts::PI / 180.0)),
                 letter_spacing: 0.1,
                 ..TextLayoutValues::DEFAULT
             },

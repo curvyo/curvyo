@@ -8,7 +8,6 @@
 //! The pictures are drawn at 200 to 500 px (M1's own 1000 px frame sampled at pixel centres) to
 //! keep each case well under 20 s in debug; the bounds are relative or in mm and do not depend on
 //! the resolution.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

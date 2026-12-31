@@ -1,4 +1,5 @@
 //! Unit tests of the recogniser's parts; the labelled set is `tests/stroke_shapes.rs`.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use super::*;
 
@@ -7,7 +8,7 @@ fn circle(centre: Point, r: f64, n: usize) -> Vec<Point> {
         .map(|i| {
             #[allow(clippy::cast_precision_loss)]
             let t = std::f64::consts::TAU * i as f64 / n as f64;
-            Point::new(centre.x + r * t.cos(), centre.y + r * t.sin())
+            Point::new(centre.x + r * libm::cos(t), centre.y + r * libm::sin(t))
         })
         .collect()
 }
@@ -45,7 +46,7 @@ fn a_circle_has_no_corners_and_a_square_has_four() {
 
 #[test]
 fn the_minimum_area_box_of_a_turned_rectangle_has_its_turn() {
-    let (sin, cos) = 0.3_f64.sin_cos();
+    let (sin, cos) = libm::sincos(0.3_f64);
     let points: Vec<Point> = [(-20.0, -10.0), (20.0, -10.0), (20.0, 10.0), (-20.0, 10.0)]
         .iter()
         .map(|&(u, v)| Point::new(u * cos - v * sin + 5.0, u * sin + v * cos))

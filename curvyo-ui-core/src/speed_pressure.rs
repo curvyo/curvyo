@@ -1,5 +1,6 @@
 //! Pressure simulated from drawing speed for a stroke without pen pressure (`specs/0158-pen-display`
 //! slice 1 criterion 8, ADR 0095 decision 6): `p = clamp(1 − v / 300 mm/s, 0, 1)`.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::Point;
 
@@ -23,7 +24,7 @@ fn speed_into(points: &[Point], times: &[f64], index: usize) -> f64 {
         let dt = times[i] - times[i - 1];
         if dt > 0.0 && dt.is_finite() {
             let (a, b) = (points[i - 1], points[i]);
-            return (b.x - a.x).hypot(b.y - a.y) / dt * 1000.0;
+            return libm::hypot(b.x - a.x, b.y - a.y) / dt * 1000.0;
         }
         i -= 1;
     }

@@ -76,7 +76,7 @@ fn along(pts: &[(f64, f64)], step: f64) -> Vec<(f64, f64)> {
     let mut out = vec![pts[0]];
     for w in pts.windows(2) {
         let (a, b) = (w[0], w[1]);
-        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        let len = libm::hypot(b.0 - a.0, b.1 - a.1);
         let n = ((len / step).ceil() as usize).max(1);
         for k in 1..=n {
             let f = k as f64 / n as f64;
@@ -213,7 +213,7 @@ fn seg_dist(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     } else {
         (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / l2).clamp(0.0, 1.0)
     };
-    (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+    libm::hypot(p.0 - a.0 - t * dx, p.1 - a.1 - t * dy)
 }
 
 fn dist_poly(p: (f64, f64), poly: &[(f64, f64)]) -> f64 {
@@ -225,7 +225,7 @@ fn dist_poly(p: (f64, f64), poly: &[(f64, f64)]) -> f64 {
 fn cum_len(poly: &[(f64, f64)]) -> Vec<f64> {
     let mut c = vec![0.0];
     for w in poly.windows(2) {
-        c.push(c.last().unwrap() + (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1));
+        c.push(c.last().unwrap() + libm::hypot(w[1].0 - w[0].0, w[1].1 - w[0].1));
     }
     c
 }
@@ -467,11 +467,11 @@ fn c01_stabiliser_zero_is_the_identity_a_stroke_stays_within_the_slice1_toleranc
     let worst = pts.iter().map(|&q| dist_poly(q, &poly)).fold(0.0, f64::max);
     assert!(worst <= 0.45, "worst {worst}");
     assert!(
-        (poly[0].0 - pts[0].0).hypot(poly[0].1 - pts[0].1) < 1e-9,
+        libm::hypot(poly[0].0 - pts[0].0, poly[0].1 - pts[0].1) < 1e-9,
         "the stroke starts at the first sample"
     );
     let e = poly.last().unwrap();
-    assert!((e.0 - pts.last().unwrap().0).hypot(e.1 - pts.last().unwrap().1) < 0.01);
+    assert!(libm::hypot(e.0 - pts.last().unwrap().0, e.1 - pts.last().unwrap().1) < 0.01);
 }
 
 #[test]
@@ -666,7 +666,7 @@ fn c04_corner_is_rounded_and_never_farther_than_l_from_the_pen_path() {
     // rounded: nothing within 1 mm of the sharp corner point
     let nearest = poly
         .iter()
-        .map(|p| (p.0 - 80.0).hypot(p.1 - 50.0))
+        .map(|p| libm::hypot(p.0 - 80.0, p.1 - 50.0))
         .fold(f64::MAX, f64::min);
     assert!(nearest > 1.0, "corner survives: {nearest}");
 }
@@ -695,7 +695,7 @@ fn wiggly() -> Vec<(f64, f64)> {
             let t = i as f64;
             (
                 20.0 + t,
-                60.0 + 8.0 * (t / 12.0).sin() + 0.7 * ((i * 7) % 5) as f64,
+                60.0 + 8.0 * libm::sin(t / 12.0) + 0.7 * ((i * 7) % 5) as f64,
             )
         })
         .collect()
@@ -772,7 +772,7 @@ fn c06_rope_length_is_fixed_in_mm_at_the_first_sample_zoom() {
         );
         feed(&mut s, &pts, Pr::Const(0.5), false);
         let (tip, pen) = s.pencil_rope().unwrap();
-        let d = (pen.x - tip.x).hypot(pen.y - tip.y);
+        let d = libm::hypot(pen.x - tip.x, pen.y - tip.y);
         let expect = 20.0 / s.view().scale();
         println!("C06 zoom {zoom} %: rope {d:.4} mm (expected {expect:.4})");
         assert!((d - expect).abs() < 0.01, "zoom {zoom}: {d} vs {expect}");
@@ -789,7 +789,7 @@ fn c06_a_zoom_change_during_the_stroke_does_not_change_the_rope() {
     feed(&mut s, &pts[..30], Pr::Const(0.5), false);
     let d0 = s
         .pencil_rope()
-        .map(|(t, p)| (p.x - t.x).hypot(p.y - t.y))
+        .map(|(t, p)| libm::hypot(p.x - t.x, p.y - t.y))
         .unwrap();
     s.zoom_step(true, 800.0, 450.0);
     s.zoom_step(true, 800.0, 450.0);
@@ -798,7 +798,7 @@ fn c06_a_zoom_change_during_the_stroke_does_not_change_the_rope() {
     feed(&mut s, pts2, Pr::Const(0.5), false);
     let d1 = s
         .pencil_rope()
-        .map(|(t, p)| (p.x - t.x).hypot(p.y - t.y))
+        .map(|(t, p)| libm::hypot(p.x - t.x, p.y - t.y))
         .unwrap();
     assert!((d0 - d1).abs() < 0.01, "{d0} vs {d1}");
 }
@@ -812,7 +812,7 @@ fn c07_rope_readout_exists_only_while_a_stroke_runs_and_the_hairline_shows_beyon
     let pts = along(&[(20.0, 50.0), (60.0, 50.0)], 0.5);
     feed(&mut s, &pts, Pr::Const(0.5), false);
     let (t, p) = s.pencil_rope().unwrap();
-    let apart_px = (p.x - t.x).hypot(p.y - t.y) / mm_per_px(&s);
+    let apart_px = libm::hypot(p.x - t.x, p.y - t.y) / mm_per_px(&s);
     assert!((apart_px - 3.0).abs() < 0.05, "{apart_px}");
     let with_rope = s.draw_list().triangle_count();
     let mut u = blank();
@@ -826,7 +826,7 @@ fn c07_rope_readout_exists_only_while_a_stroke_runs_and_the_hairline_shows_beyon
         feed(&mut z, &pts, Pr::Const(0.5), false);
         let rope = z
             .pencil_rope()
-            .map(|(t, p)| (p.x - t.x).hypot(p.y - t.y) / mm_per_px(&z));
+            .map(|(t, p)| libm::hypot(p.x - t.x, p.y - t.y) / mm_per_px(&z));
         println!(
             "C07 L {l} px: triangles {} rope px {rope:?}",
             z.draw_list().triangle_count()
@@ -836,7 +836,7 @@ fn c07_rope_readout_exists_only_while_a_stroke_runs_and_the_hairline_shows_beyon
         let l = s.draw_list();
         l.triangles[l.overlay_start()..]
             .iter()
-            .any(|v| (v.position.x - at.x).hypot(v.position.y - at.y) < 0.6 * mm_per_px(s))
+            .any(|v| libm::hypot(v.position.x - at.x, v.position.y - at.y) < 0.6 * mm_per_px(s))
     };
     let (_, pen3) = s.pencil_rope().unwrap();
     let (_, pen1) = u.pencil_rope().unwrap();
@@ -863,7 +863,7 @@ fn c08_fit_stroke_prefixes_meet_the_slice1_rules_at_every_prefix() {
             let f = f64::from(i) / 399.0;
             (
                 20.0 + 150.0 * f,
-                60.0 + 20.0 * (std::f64::consts::TAU * f).sin() + 0.03 * ((i * 13) % 7) as f64
+                60.0 + 20.0 * libm::sin(std::f64::consts::TAU * f) + 0.03 * ((i * 13) % 7) as f64
                     - 0.09,
             )
         })
@@ -963,7 +963,7 @@ fn c08_c09_the_session_preview_covers_the_samples_and_the_released_stroke_sits_o
             let f = f64::from(i) / 199.0;
             (
                 20.0 + 150.0 * f,
-                60.0 + 20.0 * (std::f64::consts::TAU * f).sin(),
+                60.0 + 20.0 * libm::sin(std::f64::consts::TAU * f),
             )
         })
         .collect();
@@ -1036,7 +1036,7 @@ fn c09_with_the_stabiliser_the_catch_up_is_in_the_preview_too() {
     let (_, pen) = (0, pts[pts.len() - 1]);
     let off = poly
         .iter()
-        .filter(|q| (q.0 - pen.0).hypot(q.1 - pen.1) > 8.5)
+        .filter(|q| libm::hypot(q.0 - pen.0, q.1 - pen.1) > 8.5)
         .map(|&q| dist_tris(q, &tris_before))
         .fold(0.0, f64::max);
     println!(
@@ -1095,7 +1095,7 @@ fn c10_far_part_of_the_preview_is_frozen_live_fit_batches_of_eight() {
                 let f = i as f64 / (n - 1) as f64;
                 (
                     20.0 + total_mm * f,
-                    80.0 + 30.0 * (std::f64::consts::TAU * f * 1.5).sin(),
+                    80.0 + 30.0 * libm::sin(std::f64::consts::TAU * f * 1.5),
                 )
             })
             .collect();
@@ -1482,7 +1482,10 @@ fn c17_a_stroke_that_ends_on_the_other_end_closes_the_same_object() {
     let n = p.anchors.len();
     for i in 0..n {
         let (a, b) = (p.anchors[i].point, p.anchors[(i + 1) % n].point);
-        assert!((a.x - b.x).hypot(a.y - b.y) > 0.001, "zero segment at {i}");
+        assert!(
+            libm::hypot(a.x - b.x, a.y - b.y) > 0.001,
+            "zero segment at {i}"
+        );
     }
 }
 
@@ -1612,7 +1615,7 @@ fn c19_redraw_on_a_line_replaces_the_part_between_the_cut_points_either_directio
         assert_eq!(s.selected_object_count(), 1);
         let p = &paths(&s)[0];
         assert!(!p.closed);
-        let near = |q: Point, x: f64, y: f64| (q.x - x).hypot(q.y - y) < 1e-3;
+        let near = |q: Point, x: f64, y: f64| libm::hypot(q.x - x, q.y - y) < 1e-3;
         let pts: Vec<Point> = p.anchors.iter().map(|a| a.point).collect();
         assert!(
             near(pts[0], 0.0, 50.0) && near(*pts.last().unwrap(), 100.0, 50.0),
@@ -1635,7 +1638,10 @@ fn c19_redraw_on_a_line_replaces_the_part_between_the_cut_points_either_directio
         assert_eq!(p.anchors[ib].kind, AnchorKind::Corner);
         // the bump: a point near (50,60)
         let poly = flatten(p, 40);
-        assert!(poly.iter().any(|q| (q.0 - 50.0).hypot(q.1 - 60.0) < 0.5));
+        assert!(
+            poly.iter()
+                .any(|q| libm::hypot(q.0 - 50.0, q.1 - 60.0) < 0.5)
+        );
         // the rest stays on the line
         assert!(
             poly.iter()
@@ -2114,7 +2120,7 @@ fn c26_segment_erase_cuts_at_the_crossings_and_leaves_the_crossing_lines() {
         })
         .collect();
     ends.sort_by(|a, b| a.0.0.total_cmp(&b.0.0));
-    let near = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).hypot(a.1 - b.1) < 1e-6;
+    let near = |a: (f64, f64), b: (f64, f64)| libm::hypot(a.0 - b.0, a.1 - b.1) < 1e-6;
     assert!(
         near(ends[0].0, (20.0, 50.0)) && near(ends[0].1, (50.0, 50.0)),
         "{ends:?}"
@@ -2778,7 +2784,7 @@ fn c36_zigzag_as_n_strokes_is_n_paths_and_one_stroke_is_one_path_in_both_windows
 // ================================================================ 7 monotonicity of the node count
 
 fn jit(i: usize, a: f64) -> f64 {
-    let x = ((i as f64) * 12.9898).sin() * 43_758.545_3;
+    let x = libm::sin((i as f64) * 12.9898) * 43_758.545_3;
     (x - x.floor() - 0.5) * 2.0 * a
 }
 
@@ -2789,7 +2795,7 @@ fn strokes() -> Vec<(&'static str, Vec<(f64, f64)>)> {
                 let f = i as f64 / (n - 1) as f64;
                 (
                     20.0 + len * f,
-                    60.0 + 15.0 * (std::f64::consts::TAU * f).sin() + jit(i, tremor),
+                    60.0 + 15.0 * libm::sin(std::f64::consts::TAU * f) + jit(i, tremor),
                 )
             })
             .collect()
@@ -2798,8 +2804,8 @@ fn strokes() -> Vec<(&'static str, Vec<(f64, f64)>)> {
         .map(|i| {
             let a = 1.5 * std::f64::consts::PI * f64::from(i) / 299.0;
             (
-                80.0 + 40.0 * a.cos() + jit(i as usize, 0.05),
-                80.0 + 40.0 * a.sin() + jit(i as usize + 999, 0.05),
+                80.0 + 40.0 * libm::cos(a) + jit(i as usize, 0.05),
+                80.0 + 40.0 * libm::sin(a) + jit(i as usize + 999, 0.05),
             )
         })
         .collect();
@@ -2822,8 +2828,8 @@ fn strokes() -> Vec<(&'static str, Vec<(f64, f64)>)> {
             let a = 6.0 * f64::from(i) / 100.0;
             let r = 5.0 + 3.0 * a;
             (
-                80.0 + r * a.cos() + jit(i as usize, 0.1),
-                80.0 + r * a.sin() + jit(i as usize + 77, 0.1),
+                80.0 + r * libm::cos(a) + jit(i as usize, 0.1),
+                80.0 + r * libm::sin(a) + jit(i as usize + 77, 0.1),
             )
         })
         .collect();

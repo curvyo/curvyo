@@ -124,7 +124,7 @@ fn alt_places_at_real_size_and_a_turned_holder_turns_the_placed_page() {
     s.place_page_into_slot(&page, slots[1], FitMode::Fit, false)
         .unwrap();
     let c = corners(&s, only_placement(&s));
-    let along = (c[1].y - c[0].y).atan2(c[1].x - c[0].x);
+    let along = libm::atan2(c[1].y - c[0].y, c[1].x - c[0].x);
     assert!(
         (along - 0.5).abs() < 1e-6,
         "turned with the holder: {along}"

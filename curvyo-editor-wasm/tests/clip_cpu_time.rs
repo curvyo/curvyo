@@ -33,7 +33,10 @@ fn ring(cx: f64, cy: f64, r: f64, nodes: usize) -> Vec<Point> {
         .map(|i| {
             let angle = std::f64::consts::TAU * i as f64 / nodes as f64;
             let radius = if i % 2 == 0 { r } else { r * 0.9 };
-            Point::new(cx + radius * angle.cos(), cy + radius * angle.sin())
+            Point::new(
+                cx + radius * libm::cos(angle),
+                cy + radius * libm::sin(angle),
+            )
         })
         .collect()
 }

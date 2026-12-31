@@ -30,18 +30,18 @@ pub(crate) fn fillet(
     }
     let da = ((pa.x.0 - center.x.0) / la, (pa.y.0 - center.y.0) / la);
     let db = ((pb.x.0 - center.x.0) / lb, (pb.y.0 - center.y.0) / lb);
-    let half = ((da.0 * db.0 + da.1 * db.1).clamp(-1.0, 1.0).acos()) / 2.0;
-    if half.sin().abs() <= 1e-9 || half.cos().abs() <= 1e-9 {
+    let half = (libm::acos((da.0 * db.0 + da.1 * db.1).clamp(-1.0, 1.0))) / 2.0;
+    if libm::sin(half).abs() <= 1e-9 || libm::cos(half).abs() <= 1e-9 {
         return Err(invalid());
     }
-    let trim = radius.0 / half.tan();
+    let trim = radius.0 / libm::tan(half);
     if trim >= la - 1e-9 || trim >= lb - 1e-9 {
         return Err(invalid());
     }
     let start = Position::mm(center.x.0 + trim * da.0, center.y.0 + trim * da.1);
     let end = Position::mm(center.x.0 + trim * db.0, center.y.0 + trim * db.1);
-    let norm = (da.0 + db.0).hypot(da.1 + db.1);
-    let offset = radius.0 / half.sin();
+    let norm = libm::hypot(da.0 + db.0, da.1 + db.1);
+    let offset = radius.0 / libm::sin(half);
     let arc_center = Position::mm(
         center.x.0 + offset * (da.0 + db.0) / norm,
         center.y.0 + offset * (da.1 + db.1) / norm,
@@ -74,8 +74,8 @@ pub(crate) fn fillet(
             end: b,
         },
     )?;
-    let first_angle = (start.y.0 - arc_center.y.0).atan2(start.x.0 - arc_center.x.0);
-    let second_angle = (end.y.0 - arc_center.y.0).atan2(end.x.0 - arc_center.x.0);
+    let first_angle = libm::atan2(start.y.0 - arc_center.y.0, start.x.0 - arc_center.x.0);
+    let second_angle = libm::atan2(end.y.0 - arc_center.y.0, end.x.0 - arc_center.x.0);
     let reverse =
         (second_angle - first_angle).rem_euclid(std::f64::consts::TAU) > std::f64::consts::PI;
     insert(

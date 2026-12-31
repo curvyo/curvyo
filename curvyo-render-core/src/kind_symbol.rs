@@ -242,7 +242,7 @@ fn cnc_symbol(
             let ring: Vec<(f64, f64)> = (0..=32)
                 .map(|k| {
                     let a = f64::from(k) * std::f64::consts::TAU / 32.0;
-                    (8.0 + 5.5 * a.cos(), 8.0 + 5.5 * a.sin())
+                    (8.0 + 5.5 * libm::cos(a), 8.0 + 5.5 * libm::sin(a))
                 })
                 .collect();
             list.extend(polyline(at, &ring, thin, ink, None));
@@ -313,7 +313,7 @@ pub(crate) fn polyline(
     let mut list = DrawList::default();
     for pair in points.windows(2) {
         let (from, to) = (pair[0], pair[1]);
-        let length = (to.0 - from.0).hypot(to.1 - from.1);
+        let length = libm::hypot(to.0 - from.0, to.1 - from.1);
         let Some((on, off, phase)) = dash else {
             list.extend(thick_line(
                 at(from.0, from.1),

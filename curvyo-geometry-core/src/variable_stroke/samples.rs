@@ -1,6 +1,7 @@
 //! Samples a centre line adaptively for the variable-width outline (ADR 0053, amendment of
 //! 2026-11-10, item 2): de Casteljau subdivision until each piece is flat and turns little, then
 //! forced samples at every width point and refinement until the linear width is close enough.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use kurbo::{CubicBez, ParamCurve, ParamCurveDeriv, Point, Vec2};
 
@@ -140,7 +141,7 @@ fn turn(piece: &CubicBez) -> f64 {
             continue;
         }
         if let Some(before) = previous {
-            total += before.cross(leg).atan2(before.dot(leg)).abs();
+            total += libm::atan2(before.cross(leg), before.dot(leg)).abs();
         }
         previous = Some(leg);
     }

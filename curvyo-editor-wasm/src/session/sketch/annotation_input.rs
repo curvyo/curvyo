@@ -332,7 +332,7 @@ pub(super) fn edit_value(
     match expression {
         curvyo_sketch_core::Expression::Literal(q) => {
             super::entry::entry_number(if q.dimension() == curvyo_sketch_core::Dimension::Angle {
-                q.value().to_degrees()
+                q.value() * (180.0 / core::f64::consts::PI)
             } else {
                 q.value()
             })

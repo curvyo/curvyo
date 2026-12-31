@@ -1,5 +1,6 @@
 //! The checks a fitted closed shape passes after its band (ADR 0095 amendment H1, Proposals
 //! beyond criterion 4): its gap hides no dent, and a conic lacks almost nothing of its hull.
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Angle, Point};
 
@@ -14,7 +15,7 @@ const CONIC_OUTLINE_POINTS: usize = 360;
 
 /// The point `(along, across)` of a frame turned by `rotation` about `centre`.
 fn turned(centre: Point, rotation: Angle, along: f64, across: f64) -> Point {
-    let (sin, cos) = rotation.as_radians().sin_cos();
+    let (sin, cos) = libm::sincos(rotation.as_radians());
     Point::new(
         centre.x + along * cos - across * sin,
         centre.y + along * sin + across * cos,
@@ -40,7 +41,7 @@ pub(super) fn bridges_its_gap(ring: &[Point], shape: &DrawnShape) -> bool {
     let (w, h) = closing::extent(&outline);
     let band = GAP_BANDS * Bands::of(w.max(h), FIT_SHARE).max;
     let (from, to) = (ring[ring.len() - 1], ring[0]);
-    let gap = (to.x - from.x).hypot(to.y - from.y);
+    let gap = libm::hypot(to.x - from.x, to.y - from.y);
     // invariant: the gap is shorter than the stroke, so the count is small and positive.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let steps = (gap / GAP_STEP_MM).ceil().max(1.0) as usize;
@@ -78,8 +79,8 @@ pub(super) fn outline_points(shape: &DrawnShape) -> Vec<Point> {
             turned(
                 centre,
                 rotation,
-                rx.as_mm() * param.cos(),
-                ry.as_mm() * param.sin(),
+                rx.as_mm() * libm::cos(param),
+                ry.as_mm() * libm::sin(param),
             )
         }),
         DrawnShape::Rect {
@@ -104,8 +105,8 @@ pub(super) fn outline_points(shape: &DrawnShape) -> Vec<Point> {
             ring(points as usize, &|param| {
                 let towards = angle.as_radians() + param;
                 Point::new(
-                    centre.x + reach * towards.cos(),
-                    centre.y + reach * towards.sin(),
+                    centre.x + reach * libm::cos(towards),
+                    centre.y + reach * libm::sin(towards),
                 )
             })
         }
@@ -123,8 +124,8 @@ pub(super) fn outline_points(shape: &DrawnShape) -> Vec<Point> {
                         angle.as_radians() + std::f64::consts::PI * k as f64 / STAR_POINTS as f64;
                     let reach = radius.as_mm() * if k % 2 == 0 { 1.0 } else { ratio };
                     Point::new(
-                        centre.x + reach * towards.cos(),
-                        centre.y + reach * towards.sin(),
+                        centre.x + reach * libm::cos(towards),
+                        centre.y + reach * libm::sin(towards),
                     )
                 })
                 .collect()

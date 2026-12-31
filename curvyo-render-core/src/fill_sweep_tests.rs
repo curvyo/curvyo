@@ -20,8 +20,8 @@ fn ellipse(
         #[allow(clippy::cast_precision_loss)]
         let angle = sign * std::f32::consts::TAU * step as f32 / points as f32;
         let at = lyon::math::point(
-            centre.0 + radii.0 * angle.cos(),
-            centre.1 + radii.1 * angle.sin(),
+            centre.0 + radii.0 * libm::cosf(angle),
+            centre.1 + radii.1 * libm::sinf(angle),
         );
         if step == 0 {
             builder.begin(at);

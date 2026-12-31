@@ -28,7 +28,7 @@ fn c22_a_helical_arc_runs_its_turns_on_the_circle_and_drops_evenly() {
     assert!(helix.len() > 100, "{} chords", helix.len());
     let mut z = 0.0;
     for p in &helix {
-        let r = (p[0] - 50.0).hypot(p[1] - 50.0);
+        let r = libm::hypot(p[0] - 50.0, p[1] - 50.0);
         assert!((r - 7.0).abs() < 1e-4, "{p:?}");
         assert!(p[2] <= z + 1e-9 && p[2] >= -1.5 - 1e-9, "{p:?}");
         z = p[2];

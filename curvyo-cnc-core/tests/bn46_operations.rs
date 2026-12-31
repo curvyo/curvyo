@@ -43,7 +43,7 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> ItemOutline {
 
 /// The rectangle `w` x `h` with its corner at (`x`, `y`) turned by `deg` degrees about it.
 fn turned(x: f64, y: f64, w: f64, h: f64, deg: f64) -> ItemOutline {
-    let (s, c) = deg.to_radians().sin_cos();
+    let (s, c) = libm::sincos(deg * (core::f64::consts::PI / 180.0));
     let at = |u: f64, v: f64| Point::new(x + u * c - v * s, y + u * s + v * c);
     ItemOutline {
         anchors: [at(0.0, 0.0), at(w, 0.0), at(w, h), at(0.0, h)]
@@ -330,7 +330,7 @@ fn c10_a_ramp_descends_19_081_mm_then_the_line_is_cut_flat() {
         .find(|m| m.kind == MoveKind::Plunge)
         .unwrap()
         .to;
-    let len = (ramps[0].to.x() - start.x()).hypot(ramps[0].to.y() - start.y());
+    let len = libm::hypot(ramps[0].to.x() - start.x(), ramps[0].to.y() - start.y());
     assert!((len - 19.081).abs() < 0.05, "{len}");
     assert_eq!(ramps[0].to.z(), -1.0);
     assert_eq!(ramps[0].feed, Some(o.tool.plunge));
@@ -381,7 +381,7 @@ fn expected_face(
         let c: Vec<(f64, f64)> = (0..720)
             .map(|k| {
                 let a = f64::from(k) * std::f64::consts::TAU / 720.0;
-                (cx + ir * a.cos(), H - (cy + ir * a.sin()))
+                (cx + ir * libm::cos(a), H - (cy + ir * libm::sin(a)))
             })
             .collect();
         fine.polygon(&c, false);
@@ -420,9 +420,10 @@ fn check_face_area(got: &Fine, r: f64, b: (f64, f64, f64, f64), island: Option<(
             let (px, py) = (x - 6.0 + 0.1 * f64::from(i), y - 6.0 + 0.1 * f64::from(j));
             let wy = H - py;
             let inside = px >= x && px <= x + w && py >= y && py <= y + h;
-            let in_island = island.is_some_and(|(cx, cy, ir)| (px - cx).hypot(py - cy) < ir + 0.05);
-            let on_island =
-                island.is_some_and(|(cx, cy, ir)| ((px - cx).hypot(py - cy) - ir).abs() < 0.05);
+            let in_island =
+                island.is_some_and(|(cx, cy, ir)| libm::hypot(px - cx, py - cy) < ir + 0.05);
+            let on_island = island
+                .is_some_and(|(cx, cy, ir)| (libm::hypot(px - cx, py - cy) - ir).abs() < 0.05);
             if inside && !in_island && !on_island {
                 let near_edge =
                     px - x < 0.05 || x + w - px < 0.05 || py - y < 0.05 || y + h - py < 0.05;
@@ -435,7 +436,7 @@ fn check_face_area(got: &Fine, r: f64, b: (f64, f64, f64, f64), island: Option<(
                 );
             }
             if let Some((cx, cy, ir)) = island
-                && (px - cx).hypot(py - cy) < ir - 0.05
+                && libm::hypot(px - cx, py - cy) < ir - 0.05
             {
                 assert!(!got.at(px, wy), "the island is entered at ({px}, {py})");
             }
@@ -447,7 +448,7 @@ fn check_face_area(got: &Fine, r: f64, b: (f64, f64, f64, f64), island: Option<(
 fn near_band(px: f64, py: f64, r: f64, (x, y, w, h): (f64, f64, f64, f64)) -> bool {
     let dx = (x - px).max(px - (x + w)).max(0.0);
     let dy = (y - py).max(py - (y + h)).max(0.0);
-    dx.hypot(dy) <= r + 0.03
+    libm::hypot(dx, dy) <= r + 0.03
 }
 
 #[test]
@@ -596,8 +597,8 @@ fn c19_c20_a_bore_runs_helical_half_turns_down_the_wall_ring_then_the_rings_in()
         if let Some(arc) = m.arc {
             let (cx, cy) = (arc.centre.x(), arc.centre.y());
             assert!((cx - 50.0).abs() < 5e-4 && (cy - (H - 50.0)).abs() < 5e-4);
-            let r = (from.x() - cx).hypot(from.y() - cy);
-            let r2 = (m.to.x() - cx).hypot(m.to.y() - cy);
+            let r = libm::hypot(from.x() - cx, from.y() - cy);
+            let r2 = libm::hypot(m.to.x() - cx, m.to.y() - cy);
             assert!((r - r2).abs() < 1e-9, "the written radii are equal");
             assert!([7.0, 4.6, 2.2].iter().any(|w| (r - w).abs() < 1e-3), "{r}");
         }
@@ -618,7 +619,7 @@ fn c19_c20_a_bore_runs_helical_half_turns_down_the_wall_ring_then_the_rings_in()
     let ring: Vec<(f64, f64)> = (0..720)
         .map(|k| {
             let a = f64::from(k) * std::f64::consts::TAU / 720.0;
-            (50.0 + 10.0 * a.cos(), H - (50.0 + 10.0 * a.sin()))
+            (50.0 + 10.0 * libm::cos(a), H - (50.0 + 10.0 * libm::sin(a)))
         })
         .collect();
     disc.polygon(&ring, true);
@@ -827,11 +828,11 @@ fn c35_c37_a_dogbone_reaches_its_reliefs_and_ramps_along_the_longest_side() {
         .to;
     let mut path = 0.0;
     for m in &ramps {
-        path += (m.to.x() - from.x()).hypot(m.to.y() - from.y());
+        path += libm::hypot(m.to.x() - from.x(), m.to.y() - from.y());
         from = m.to;
     }
     assert!(
-        (path - 3.0 / 3.0_f64.to_radians().tan()).abs() < 0.05,
+        (path - 3.0 / libm::tan(3.0_f64 * (core::f64::consts::PI / 180.0))).abs() < 0.05,
         "{path}"
     );
     // The corner of the page rectangle at (20, 26) in work y = 150 - 26: the tool centre reaches it.
@@ -1031,7 +1032,7 @@ fn c19_a_bore_with_a_wall_ring_under_half_a_millimetre_helixes_in_straight_moves
     for m in &j.moves {
         if m.kind == MoveKind::Ramp {
             ramps += 1;
-            let run = (m.to.x() - from.x()).hypot(m.to.y() - from.y());
+            let run = libm::hypot(m.to.x() - from.x(), m.to.y() - from.y());
             assert!(
                 (from.z() - m.to.z()) / run <= slope,
                 "{from:?} to {:?}",

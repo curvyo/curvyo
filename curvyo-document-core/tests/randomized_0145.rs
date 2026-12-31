@@ -262,10 +262,10 @@ fn the_box_holds_the_outline_and_touches_its_extremes() {
                     f64::from(u32::try_from(k).unwrap()) / f64::from(u32::try_from(per).unwrap());
                 let u = 1.0 - t;
                 let pt = |f: fn(Point) -> f64| {
-                    u.powi(3) * f(a.point)
+                    (u * u * u) * f(a.point)
                         + 3.0 * u * u * t * f(a.point.translated(a.handle_out))
                         + 3.0 * u * t * t * f(b.point.translated(b.handle_in))
-                        + t.powi(3) * f(b.point)
+                        + (t * t * t) * f(b.point)
                 };
                 let (x, y) = (pt(|p| p.x), pt(|p| p.y));
                 assert!(
@@ -360,6 +360,7 @@ fn zero_stores_no_register() {
     assert!(meta.get("randomized").is_none() && meta.get("seed").is_none());
 }
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn with_registers(d: &Document, id: NodeId, put: impl Fn(&loro::LoroMap)) -> Vec<u8> {
     let loro = LoroDoc::new();
     loro.import(&d.export_loro_snapshot().unwrap()).unwrap();

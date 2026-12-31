@@ -105,10 +105,8 @@ impl Reader<'_, '_, '_> {
             let (ancestors, parent_style, units) = self.natural_context(node)?;
             let style = self.cascade.computed(node, &parent_style, &units);
             let own = attr(node, "transform")
-                .and_then(|t| t.parse::<svgtypes::Transform>().ok())
-                .map_or(Affine::IDENTITY, |t| {
-                    Affine::new([t.a, t.b, t.c, t.d, t.e, t.f])
-                });
+                .and_then(crate::transform::parse)
+                .unwrap_or(Affine::IDENTITY);
             let x = attr(node, "x")
                 .and_then(|t| units.parse(t, Axis::X))
                 .unwrap_or(0.0);
@@ -142,10 +140,8 @@ impl Reader<'_, '_, '_> {
                 return None;
             }
             style = self.cascade.computed(*container, &style, &units);
-            if let Some(t) =
-                attr(*container, "transform").and_then(|t| t.parse::<svgtypes::Transform>().ok())
-            {
-                matrix *= Affine::new([t.a, t.b, t.c, t.d, t.e, t.f]);
+            if let Some(t) = attr(*container, "transform").and_then(crate::transform::parse) {
+                matrix *= t;
             }
             if name == "svg" {
                 let (map, viewport) = crate::reader::viewport_map(*container, &units);

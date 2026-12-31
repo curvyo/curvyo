@@ -92,7 +92,11 @@ impl EllipseArc {
         let (start, end) = (wrapped_angle(start), wrapped_angle(end));
         let gap = (end.as_radians() - start.as_radians()).abs();
         let around = gap.min(std::f64::consts::TAU - gap);
-        (around > WHOLE_ARC_TOLERANCE_DEG.to_radians()).then_some(Self { start, end, kind })
+        (around > (WHOLE_ARC_TOLERANCE_DEG * (core::f64::consts::PI / 180.0))).then_some(Self {
+            start,
+            end,
+            kind,
+        })
     }
 
     /// The start angle, in `[0, 2π)`.
@@ -148,14 +152,14 @@ impl EllipseArc {
 /// The point at parametric angle `t` of `frame`, without rotation.
 #[must_use]
 pub fn ellipse_point(frame: EllipseFrame, t: f64) -> Point {
-    let (sin, cos) = t.sin_cos();
+    let (sin, cos) = libm::sincos(t);
     frame
         .center
         .translated(Vec2::new(frame.rx.as_mm() * cos, frame.ry.as_mm() * sin))
 }
 
 fn ellipse_tangent(frame: EllipseFrame, t: f64) -> Vec2 {
-    let (sin, cos) = t.sin_cos();
+    let (sin, cos) = libm::sincos(t);
     Vec2::new(-frame.rx.as_mm() * sin, frame.ry.as_mm() * cos)
 }
 
@@ -174,7 +178,7 @@ pub(crate) fn arc_outline(
     let pieces = ((sweep / piece - 1e-9).ceil().max(1.0)) as usize;
     #[allow(clippy::cast_precision_loss)]
     let delta = sweep / pieces as f64;
-    let handle = 4.0 / 3.0 * (delta / 4.0).tan();
+    let handle = 4.0 / 3.0 * libm::tan(delta / 4.0);
     let start = arc.start.as_radians();
     let mut anchors = Vec::with_capacity(pieces + 2);
     for i in 0..=pieces {
@@ -244,9 +248,9 @@ pub fn arc_bounds(frame: EllipseFrame, arc: EllipseArc) -> (Point, Point) {
 #[must_use]
 pub fn rotated_arc_bounds(frame: EllipseFrame, arc: EllipseArc, rotation: Angle) -> (Point, Point) {
     let (rx, ry) = (frame.rx.as_mm(), frame.ry.as_mm());
-    let (sin, cos) = rotation.as_radians().sin_cos();
+    let (sin, cos) = libm::sincos(rotation.as_radians());
     let point = |t: f64| {
-        let (st, ct) = t.sin_cos();
+        let (st, ct) = libm::sincos(t);
         let (x, y) = (rx * ct, ry * st);
         Point::new(
             frame.center.x + x * cos - y * sin,
@@ -258,7 +262,10 @@ pub fn rotated_arc_bounds(frame: EllipseFrame, arc: EllipseArc, rotation: Angle)
     let mut points = vec![point(start), point(start + sweep)];
     // x(t) = rx cos t cos θ − ry sin t sin θ is extreme at atan2(−ry sin θ, rx cos θ);
     // y(t) = rx cos t sin θ + ry sin t cos θ at atan2(ry cos θ, rx sin θ); each also + π.
-    for base in [(-ry * sin).atan2(rx * cos), (ry * cos).atan2(rx * sin)] {
+    for base in [
+        libm::atan2(-ry * sin, rx * cos),
+        libm::atan2(ry * cos, rx * sin),
+    ] {
         for t in [base, base + std::f64::consts::PI] {
             if (t - start).rem_euclid(std::f64::consts::TAU) <= sweep {
                 points.push(point(t));
@@ -294,7 +301,7 @@ fn multiply(p: Linear, q: Linear) -> Linear {
 }
 
 fn rotation_matrix(angle: f64) -> Linear {
-    let (sin, cos) = angle.sin_cos();
+    let (sin, cos) = libm::sincos(angle);
     [[cos, -sin], [sin, cos]]
 }
 
@@ -338,7 +345,7 @@ pub fn arc_after_linear_map(
             multiply(m, multiply(rotation_matrix(before.rotation), scale)),
         ),
     );
-    let beta = q[1][0].atan2(q[0][0]);
+    let beta = libm::atan2(q[1][0], q[0][0]);
     let determinant = q[0][0] * q[1][1] - q[0][1] * q[1][0];
     if determinant >= 0.0 {
         if beta.abs() <= ANGLE_IDENTITY_EPSILON {
@@ -373,11 +380,11 @@ pub fn ellipse_after_linear_map(before: EllipseAxes, m: Linear) -> EllipseAxes {
     let p = a[0][0] * a[0][0] + a[0][1] * a[0][1];
     let q = a[0][0] * a[1][0] + a[0][1] * a[1][1];
     let r = a[1][0] * a[1][0] + a[1][1] * a[1][1];
-    let principal = 0.5 * (2.0 * q).atan2(p - r);
+    let principal = 0.5 * libm::atan2(2.0 * q, p - r);
     let radius_along = |angle: f64| {
-        let (sin, cos) = angle.sin_cos();
+        let (sin, cos) = libm::sincos(angle);
         // |Aᵀ u| for the unit vector u at `angle`.
-        (a[0][0] * cos + a[1][0] * sin).hypot(a[0][1] * cos + a[1][1] * sin)
+        libm::hypot(a[0][0] * cos + a[1][0] * sin, a[0][1] * cos + a[1][1] * sin)
     };
     let (major, minor) = (
         radius_along(principal),
@@ -428,7 +435,7 @@ mod tests {
     }
 
     fn deg(value: f64) -> Angle {
-        Angle::from_radians(value.to_radians())
+        Angle::from_radians(value * (core::f64::consts::PI / 180.0))
     }
 
     fn arc(start: f64, end: f64, kind: ArcKind) -> EllipseArc {
@@ -440,15 +447,17 @@ mod tests {
     #[test]
     fn angles_wrap_and_close_angles_are_whole() {
         let a = arc(-90.0, 450.0, ArcKind::Arc);
-        assert!((a.start().as_radians().to_degrees() - 270.0).abs() < 1e-9);
-        assert!((a.end().as_radians().to_degrees() - 90.0).abs() < 1e-9);
-        assert!((a.sweep().as_radians().to_degrees() - 180.0).abs() < 1e-9);
+        assert!((a.start().as_radians() * (180.0 / core::f64::consts::PI) - 270.0).abs() < 1e-9);
+        assert!((a.end().as_radians() * (180.0 / core::f64::consts::PI) - 90.0).abs() < 1e-9);
+        assert!((a.sweep().as_radians() * (180.0 / core::f64::consts::PI) - 180.0).abs() < 1e-9);
         assert!(EllipseArc::new(deg(360.0), deg(0.05), ArcKind::Pie).is_none());
         assert!(EllipseArc::new(deg(359.95), deg(0.0), ArcKind::Pie).is_none());
         assert!(EllipseArc::new(deg(10.0), deg(10.2), ArcKind::Pie).is_some());
         // An end that crosses the start makes a sliver, never a negative sweep.
         let sliver = arc(45.0, 40.0, ArcKind::Arc);
-        assert!((sliver.sweep().as_radians().to_degrees() - 355.0).abs() < 1e-9);
+        assert!(
+            (sliver.sweep().as_radians() * (180.0 / core::f64::consts::PI) - 355.0).abs() < 1e-9
+        );
         assert!(EllipseArc::new(Angle::from_radians(f64::NAN), deg(1.0), ArcKind::Arc).is_none());
     }
 
@@ -480,16 +489,16 @@ mod tests {
                 let mt = 1.0 - t;
                 let c1 = a.point.translated(a.handle_out);
                 let c2 = b.point.translated(b.handle_in);
-                let x = mt.powi(3) * a.point.x
+                let x = (mt * mt * mt) * a.point.x
                     + 3.0 * mt * mt * t * c1.x
                     + 3.0 * mt * t * t * c2.x
-                    + t.powi(3) * b.point.x;
-                let y = mt.powi(3) * a.point.y
+                    + (t * t * t) * b.point.x;
+                let y = (mt * mt * mt) * a.point.y
                     + 3.0 * mt * mt * t * c1.y
                     + 3.0 * mt * t * t * c2.y
-                    + t.powi(3) * b.point.y;
+                    + (t * t * t) * b.point.y;
                 let (u, v) = ((x - 3.0) / 20.0, (y + 2.0) / 12.0);
-                let off = (u.hypot(v) - 1.0).abs() * 20.0;
+                let off = (libm::hypot(u, v) - 1.0).abs() * 20.0;
                 assert!(off < 0.001 * 20.0, "deviation {off}");
             }
         }
@@ -502,7 +511,7 @@ mod tests {
         let a = arc(0.0, 180.0, ArcKind::Arc);
         let (min, max) = rotated_arc_bounds(f, a, Angle::from_radians(0.0));
         assert_eq!((min, max), arc_bounds(f, a));
-        let turned = Angle::from_radians(30_f64.to_radians());
+        let turned = Angle::from_radians(30_f64 * (core::f64::consts::PI / 180.0));
         let (min, max) = rotated_arc_bounds(f, a, turned);
         let mut lo = Point::new(f64::INFINITY, f64::INFINITY);
         let mut hi = Point::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
@@ -564,7 +573,7 @@ mod tests {
         let before = EllipseAxes {
             rx: 20.0,
             ry: 20.0,
-            rotation: 30_f64.to_radians(),
+            rotation: (30_f64 * (core::f64::consts::PI / 180.0)),
         };
         let half = arc(0.0, 180.0, ArcKind::Arc);
         let m = [[2.0, 0.0], [0.0, 0.5]];
@@ -579,7 +588,7 @@ mod tests {
         let ellipse = EllipseAxes {
             rx: 20.0,
             ry: 8.0,
-            rotation: 30_f64.to_radians(),
+            rotation: (30_f64 * (core::f64::consts::PI / 180.0)),
         };
         let a = arc(15.0, 200.0, ArcKind::Pie);
         let once = ellipse_after_linear_map(ellipse, m);
@@ -593,7 +602,10 @@ mod tests {
             let off = (x.as_radians() - y.as_radians() + std::f64::consts::PI)
                 .rem_euclid(std::f64::consts::TAU)
                 - std::f64::consts::PI;
-            assert!(off.to_degrees().abs() < 1e-9, "{off}");
+            assert!(
+                (off * (180.0 / core::f64::consts::PI)).abs() < 1e-9,
+                "{off}"
+            );
         }
     }
 
@@ -611,22 +623,27 @@ mod tests {
         };
         let flip_y = [[1.0, 0.0], [0.0, -1.0]];
         let m = arc_after_linear_map(a, axes, axes, flip_y);
-        assert!((m.start().as_radians().to_degrees() - (360.0 - 130.0)).abs() < 1e-9);
-        assert!((m.end().as_radians().to_degrees() - (360.0 - 20.0)).abs() < 1e-9);
+        assert!(
+            (m.start().as_radians() * (180.0 / core::f64::consts::PI) - (360.0 - 130.0)).abs()
+                < 1e-9
+        );
+        assert!(
+            (m.end().as_radians() * (180.0 / core::f64::consts::PI) - (360.0 - 20.0)).abs() < 1e-9
+        );
         let flip_x = [[-1.0, 0.0], [0.0, 1.0]];
         let m = arc_after_linear_map(a, axes, axes, flip_x);
-        assert!((m.start().as_radians().to_degrees() - 50.0).abs() < 1e-9);
-        assert!((m.end().as_radians().to_degrees() - 160.0).abs() < 1e-9);
+        assert!((m.start().as_radians() * (180.0 / core::f64::consts::PI) - 50.0).abs() < 1e-9);
+        assert!((m.end().as_radians() * (180.0 / core::f64::consts::PI) - 160.0).abs() < 1e-9);
         let twice = arc_after_linear_map(m, axes, axes, flip_x);
         assert!((twice.start().as_radians() - a.start().as_radians()).abs() < 1e-9);
         for rotation in [0.0_f64, 30.0, 90.0] {
             let turned = EllipseAxes {
-                rotation: rotation.to_radians(),
+                rotation: (rotation * (core::f64::consts::PI / 180.0)),
                 ..axes
             };
             // A document-axes horizontal flip: rotation becomes −θ.
             let image = EllipseAxes {
-                rotation: -rotation.to_radians(),
+                rotation: -(rotation * (core::f64::consts::PI / 180.0)),
                 ..axes
             };
             let mirrored = arc_after_linear_map(a, turned, image, flip_x);

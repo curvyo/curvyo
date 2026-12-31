@@ -323,7 +323,7 @@ fn c3_angle_wraps_radius_must_be_positive_positions_clamp_and_reverse_mirrors() 
         (f64::midpoint(sx, ex) - 60.0).abs() < 1e-6 && (f64::midpoint(sy, ey) - 30.0).abs() < 1e-6
     );
     assert!(
-        ((ex - sx).hypot(ey - sy) - 100.0).abs() < 1e-6,
+        (libm::hypot(ex - sx, ey - sy) - 100.0).abs() < 1e-6,
         "length kept"
     );
     assert!((ex - sx).abs() < 1e-6, "vertical");
@@ -533,8 +533,8 @@ fn c6_shift_locks_to_angle_stops_and_ctrl_moves_the_whole_line() {
     let b = handle_doc(&s, 1);
     // Aim at about 37 degrees from the Start at (10, 30) with Shift.
     let aim = pt(
-        10.0 + 80.0 * 37f64.to_radians().cos(),
-        30.0 - 80.0 * 37f64.to_radians().sin(),
+        10.0 + 80.0 * libm::cos(37f64 * (core::f64::consts::PI / 180.0)),
+        30.0 - 80.0 * libm::sin(37f64 * (core::f64::consts::PI / 180.0)),
     );
     drag_mod(&mut s, b, aim, true, false);
     let v = view(&s);
@@ -944,7 +944,7 @@ fn c15_a_rotated_primitive_keeps_its_picture_through_rotate_and_object_to_path()
         .unwrap();
     let r = d.object(id).unwrap();
     let after = placed(&r);
-    let (sn, cs) = 0.7f64.sin_cos();
+    let (sn, cs) = libm::sincos(0.7f64);
     let rot = |p: Point| {
         pt(
             c.x + (p.x - c.x) * cs - (p.y - c.y) * sn,

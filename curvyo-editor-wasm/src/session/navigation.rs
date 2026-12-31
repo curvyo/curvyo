@@ -30,7 +30,7 @@ const ZOOM_WHEEL_SENSITIVITY_PX: f64 = 400.0;
 /// 1`), scrolling down zooms out (`factor < 1`), continuously rather than
 /// in fixed steps.
 fn zoom_factor_from_wheel_delta(delta_y: f64) -> f64 {
-    (-delta_y / ZOOM_WHEEL_SENSITIVITY_PX).exp2()
+    libm::exp2(-delta_y / ZOOM_WHEEL_SENSITIVITY_PX)
 }
 
 /// The pen rail's zoom step: two wheel notches (`specs/0158-pen-display` UX 9.3).

@@ -31,6 +31,7 @@ mod shape;
 mod stitch_font;
 mod svg_font;
 mod taper;
+mod turn;
 mod unicode_blocks;
 mod unicode_names;
 mod units;
@@ -60,8 +61,7 @@ pub use preview::{preview_path, preview_path_within};
 pub use recognise::{LineMatch, NearestFace, RecognisedRun, Recogniser, StrokeFit};
 pub use stitch_font::{
     StitchCommand, StitchElement, StitchElementKind, StitchFontError, StitchFontInfo,
-    StitchFontTables, StitchGlyph, StitchGlyphEntry, stitch_folder_zip, stitch_font_info,
-    stitch_font_tables,
+    StitchFontTables, StitchGlyph, StitchGlyphEntry, stitch_font_info, stitch_font_tables,
 };
 pub use unicode_blocks::{BLOCKS, UNICODE_VERSION, block_of};
 pub use unicode_names::UnicodeNames;

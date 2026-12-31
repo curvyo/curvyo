@@ -35,7 +35,7 @@ fn close(a: f64, b: f64) -> bool {
 
 /// Own rotation formula (y-down, positive = clockwise on screen).
 fn rot(p: Point, c: Point, a: f64) -> Point {
-    let (s, co) = a.sin_cos();
+    let (s, co) = libm::sincos(a);
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     pt(c.x + dx * co - dy * s, c.y + dx * s + dy * co)
 }
@@ -814,6 +814,7 @@ fn ac31_every_handle_scales_the_radius_the_same_in_both_modes() {
 // Peers: a concurrent edit survives a resize with the switch off
 // ---------------------------------------------------------------------
 
+#[expect(clippy::disallowed_methods, reason = "vtqk: test input")]
 fn merged(a: &Document, b: &Document) -> Document {
     let loro = loro::LoroDoc::new();
     loro.import(&a.export_loro_snapshot().unwrap()).unwrap();

@@ -47,11 +47,14 @@ fn circular(s: &mut Session) -> (NodeId, NodeId) {
 fn radial_drift(s: &Session, centre: (f64, f64)) -> f64 {
     let page = s.active_embroidery().unwrap();
     let checked = s.embroidery_effects(&page, None).unwrap();
-    let r = |p: StitchPoint| (p.x.mm() - centre.0).hypot(p.y.mm() - centre.1);
+    let r = |p: StitchPoint| libm::hypot(p.x.mm() - centre.0, p.y.mm() - centre.1);
     let (mut drift, mut length) = (0.0, 0.0);
     for run in &checked.ops[0][0].effect.runs {
         for pair in run.windows(2) {
-            let step = (pair[1].x.mm() - pair[0].x.mm()).hypot(pair[1].y.mm() - pair[0].y.mm());
+            let step = libm::hypot(
+                pair[1].x.mm() - pair[0].x.mm(),
+                pair[1].y.mm() - pair[0].y.mm(),
+            );
             if step > 0.5 {
                 drift += (r(pair[1]) - r(pair[0])).abs();
                 length += step;

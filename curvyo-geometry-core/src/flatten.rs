@@ -6,6 +6,7 @@
 //! libraries may round differently, and `specs/0016-boolean-operations` criterion 43 asks for the
 //! same result on Linux, Windows, macOS and in the browser. The price is a few more points than
 //! an adaptive scheme would give (about 6 % more on a circle).
+#![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use curvyo_document_core::{Point, Tolerance};
 
@@ -220,7 +221,7 @@ mod tests {
         for (index, a) in points.iter().enumerate() {
             let b = points[(index + 1) % points.len()];
             let mid = Point::new(f64::midpoint(a.x, b.x), f64::midpoint(a.y, b.y));
-            let deviation = radius - mid.x.hypot(mid.y);
+            let deviation = radius - libm::hypot(mid.x, mid.y);
             assert!(
                 deviation <= tolerance + 0.003,
                 "chord {index} deviates by {deviation}"
