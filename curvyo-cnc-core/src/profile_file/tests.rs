@@ -237,7 +237,7 @@ fn another_family_a_damaged_and_a_newer_record_are_skipped() {
     assert_eq!(read_text(&name, &cutter), Err(RecordError::OtherFamily));
     let damaged = write_text(&user()).replace("\"grbl\"", "\"fanuc\"");
     assert_eq!(read_text(&name, &damaged), Err(RecordError::Damaged));
-    let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 22");
+    let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 23");
     assert_eq!(read_text(&name, &newer), Err(RecordError::Newer));
 }
 
@@ -296,6 +296,6 @@ fn cac8_c41_a_tool_table_below_format_21_or_not_an_object_is_damaged() {
         read_text(&name, &write_text(&profile)),
         Err(RecordError::Damaged)
     );
-    let newer = text.replacen("\"format_version\": 21", "\"format_version\": 22", 1);
+    let newer = text.replacen("\"format_version\": 21", "\"format_version\": 23", 1);
     assert_eq!(read_text(&name, &newer), Err(RecordError::Newer));
 }

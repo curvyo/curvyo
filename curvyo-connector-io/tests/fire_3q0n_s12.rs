@@ -409,13 +409,16 @@ fn s12_c12_a_members_fire_test_is_refused_with_owner_required_and_writes_nothing
     let svc = service();
     let mut setup = svc.insecure();
     let mut config = fake_config(20);
-    config.controller = ControllerConfig::GrblSerial {
+    config.machines[0].controller = ControllerConfig::GrblSerial {
         port: slave_path,
         baud: 115_200,
         spindle: false,
         homing_timeout_s: 120,
     };
-    let Message::ConfigApplied { token: Some(token) } = svc.apply(&mut setup, config) else {
+    let Message::ConfigApplied {
+        token: Some(token), ..
+    } = svc.apply(&mut setup, config)
+    else {
         panic!("not applied")
     };
     let mut owner =

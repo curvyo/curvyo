@@ -101,7 +101,7 @@ mod on_linux {
         assert_eq!(
             adds_of(&calls),
             [format!(
-                "AddService workshop-pi|_curvyo-conn._tcp|{port}|txtvers=1,proto=1,name=workshop-pi,setup=open"
+                "AddService workshop-pi|_curvyo-conn._tcp|{port}|txtvers=1,proto=2,name=workshop-pi,setup=open"
             )]
         );
         assert_eq!(calls.iter().filter(|c| *c == "Commit").count(), 1);
@@ -174,7 +174,7 @@ mod on_linux {
         assert_eq!(
             adds_of(&calls)[1],
             format!(
-                "AddService workshop-laser|_curvyo-conn._tcp|{port}|txtvers=1,proto=1,name=workshop-laser"
+                "AddService workshop-laser|_curvyo-conn._tcp|{port}|txtvers=1,proto=2,name=workshop-laser"
             ),
             "criterion 21: the configured record has no setup key"
         );

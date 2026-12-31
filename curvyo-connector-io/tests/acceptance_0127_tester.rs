@@ -602,7 +602,8 @@ struct Rig {
     conn: Option<Connection>,
     /// Every message received, with arrival time.
     history: Vec<(Instant, Message)>,
-    welcome: Option<Message>,
+    /// The login showed the controller identified (`Machines`).
+    identified: bool,
     started_at: Instant,
     first_code_used: bool,
 }
@@ -663,7 +664,7 @@ impl Rig {
             pty,
             conn: None,
             history: Vec::new(),
-            welcome: None,
+            identified: false,
             started_at: Instant::now(),
             first_code_used: false,
         };
@@ -727,15 +728,7 @@ impl Rig {
 
     fn connect(&mut self) {
         let (c, g) = self.pair_client("Tester");
-        self.welcome = Some(Message::Welcome {
-            formats: None,
-            connector_name: g.name.clone(),
-            controller: g.controller.clone(),
-            mode: None,
-            log_heads: None,
-            cloud: None,
-            frame: None,
-        });
+        self.identified = g.controller.is_some();
         self.conn = Some(c);
     }
 
@@ -801,7 +794,11 @@ impl Rig {
     }
 
     fn jobs_log(&self) -> String {
-        std::fs::read_to_string(self.dir.path().join("state").join("jobs.log")).unwrap_or_default()
+        std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+            &self.dir.path().join("state"),
+            "jobs.log",
+        ))
+        .unwrap_or_default()
     }
 
     /// Whether the terminal printed exactly `line` (UX notes section 10).
@@ -925,13 +922,7 @@ fn connected(cfg: Cfg) -> Rig {
     let mut r = Rig::start(cfg);
     r.connect();
     // wait for Idle after identify
-    if !matches!(
-        r.welcome,
-        Some(Message::Welcome {
-            controller: Some(_),
-            ..
-        })
-    ) {
+    if !r.identified {
         r.wait_state(10.0, |s| matches!(s, State::Idle | State::Alarm));
     }
     r
@@ -960,7 +951,21 @@ const CUT: &str = "G21\nG90\nM3 S500\nG1 X10 Y10 F600\nG1 X20 Y20\nM5\n";
 
 /// The goldens protocol 1 re-cut (`specs/0159` criterion 94): jobs and controllers carry their
 /// dialect and mode, the close names protocol 1, `connector.toml` format 2 is valid.
-const PROTOCOL_ONE_RECUTS: [&str; 7] = [
+const PROTOCOL_ONE_RECUTS: [&str; 22] = [
+    // 0177: protocol 2 (the machine is named; `Welcome` has no controller).
+    "messages/hello.json",
+    "messages/hello_keyring_heads.json",
+    "messages/log_lines.json",
+    "messages/welcome_cloud.json",
+    "messages/welcome_configured.json",
+    "messages/welcome_foreground.json",
+    "messages/welcome_formats.json",
+    "messages/welcome_frame.json",
+    "messages/welcome_formats_config.json",
+    "messages/welcome_hpgl.json",
+    "messages/welcome_log_heads.json",
+    "messages/welcome_maintenance.json",
+    "messages/welcome_no_controller.json",
     "config_failures.txt",
     "messages/submit_job.json",
     "messages/submit_job_frame.json",
@@ -968,6 +973,9 @@ const PROTOCOL_ONE_RECUTS: [&str; 7] = [
     "messages/welcome.json",
     "messages/welcome_grbl.json",
     "errors/unsupported_protocol.json",
+    // 0177 (MM16): a configuration is written with its machine list, format 12.
+    "messages/apply_config.json",
+    "messages/config.json",
 ];
 
 #[test]
@@ -1055,7 +1063,8 @@ fn g2_g17_g19_identify_reads_banner_i_and_dollar_dollar_and_reports_the_controll
     let c = g.controller.expect("Welcome carries the controller");
     assert_eq!(c.name, "GRBL");
     assert_eq!(c.firmware, "1.1h");
-    assert_eq!(c.port.as_deref(), Some(r.pty.path().as_str()));
+    // `specs/0177` criterion 22 took the port out of what every client is told.
+    assert_eq!(c.port, None);
     assert_eq!(c.baud, Some(115_200));
     let s = c.settings.expect("settings");
     assert_eq!(s.laser_mode, Some(true));
@@ -2616,7 +2625,7 @@ fn wire_old_golden_messages_decode_and_encode_unchanged() {
 fn protocol_stays_zero() {
     // Protocol 1 since `specs/0159` criterion 94.
     let mut r = idle_rig(Cfg::default());
-    assert_eq!(r.conn().greeting.protocol, 1);
+    assert_eq!(r.conn().greeting.protocol, 2);
 }
 
 // ---------------------------------------------------------------------------------------------

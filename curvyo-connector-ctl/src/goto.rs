@@ -6,8 +6,8 @@ use curvyo_connector_core::{FALLBACK_FEED, Here, Millimetres, position_legs, tra
 use crate::connect::{self, Owner};
 use crate::context::Context;
 use crate::error::CtlError;
+use crate::help::usage_of;
 use crate::points::{run_path, settings, status};
-use crate::texts::usage_of;
 
 fn usage(text: impl Into<String>) -> CtlError {
     CtlError::Usage {
@@ -71,9 +71,10 @@ fn go(owner: &mut Owner, typed: [Option<Millimetres>; 3]) -> Result<(), CtlError
 pub fn goto(
     ctx: &mut Context,
     connector: Option<&str>,
+    machine: Option<&str>,
     typed: [Option<Millimetres>; 3],
 ) -> Result<(String, Option<CtlError>), CtlError> {
-    let mut owner = connect::owner(ctx, connector)?;
+    let mut owner = connect::machine_owner(ctx, connector, machine)?;
     go(&mut owner, typed)?;
     Ok((String::new(), None))
 }

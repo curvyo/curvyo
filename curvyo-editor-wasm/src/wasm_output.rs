@@ -420,7 +420,7 @@ impl WasmSession {
     }
 
     /// The canonical versions the page connector reads, joined by commas
-    /// (`Welcome.formats.canonical`, `specs/bkdk` S1b-C36); `""` while unknown.
+    /// (`formats.canonical` of the machine in `Machines`, `specs/bkdk` S1b-C36); `""` while unknown.
     pub fn set_send_canonical(&mut self, versions: &str) {
         self.session.set_send_canonical(versions);
     }

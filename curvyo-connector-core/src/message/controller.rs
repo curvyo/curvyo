@@ -58,7 +58,8 @@ pub struct ControllerInfo {
     /// What a G-code controller drives; absent for the others.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<JobMode>,
-    /// The serial port the connector uses; absent for the fake controller.
+    /// The serial port or network address the connector uses, for itself: `Machines` never carries
+    /// it (`specs/0177` criterion 22). Absent for the fake controller.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub port: Option<String>,
     /// The baud rate the connector uses.
@@ -74,7 +75,7 @@ pub struct ControllerInfo {
     pub dialect_keys: Option<Vec<String>>,
 }
 
-/// What the connector's frames take (`Welcome.frame`, ADR zc4t decision 1).
+/// What the machine's frames take (`frame` of the machine in `Machines`, ADR zc4t decision 1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FrameTakes {
     /// The connector loops a frame (`SubmitJob.looped`, `FrameKeep`, `FrameLoopEnd`).
@@ -101,7 +102,7 @@ impl FrameTakes {
     }
 }
 
-/// What the connector's text formats take (`Welcome.formats`, `specs/bkdk` S1-C38).
+/// What the connector's text formats take (`formats` of the machine in `Machines`, `specs/bkdk` S1-C38).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Formats {
     /// The version of the formats crate the connector was built with (`0.1.0` while it is a

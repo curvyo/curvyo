@@ -274,6 +274,11 @@ fn b5_an_idle_watcher_reports_the_loss_once_and_ends() {
                 },
             );
         });
+        // The machines the connection started with (`specs/0177` criterion 22), then its status.
+        assert!(matches!(
+            seen.recv_timeout(WAIT).unwrap(),
+            WatchEvent::Machines(_)
+        ));
         assert!(matches!(
             seen.recv_timeout(WAIT).unwrap(),
             WatchEvent::Status(_)

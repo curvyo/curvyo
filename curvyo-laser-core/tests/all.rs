@@ -206,6 +206,8 @@ mod acceptance_cac8_slice3_tester;
 mod canonical_marks_r4q1;
 #[path = "job_write_outputs.rs"]
 mod job_write_outputs;
+#[path = "machine_id_0177.rs"]
+mod machine_id_0177;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

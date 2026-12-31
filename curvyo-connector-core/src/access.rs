@@ -85,6 +85,7 @@ fn kind(message: &Message) -> Kind {
         | Message::GetLog { .. }
         | Message::GetLogSince { .. }
         | Message::Rotate
+        | Message::EditConfig { .. }
         | Message::Enrol { .. }
         | Message::CancelEnrol
         | Message::Reset { .. }
@@ -93,6 +94,8 @@ fn kind(message: &Message) -> Kind {
         // waits for an owner, `specs/0118` 37), `JogStop`, the task reads and Mark done; and the
         // answers only a connector sends (the job machine refuses those as unexpected).
         Message::GetStatus
+        | Message::GetMachines
+        | Message::Machines { .. }
         | Message::GetCloud
         | Message::KeyringEntries { .. }
         | Message::EnrolCode { .. }
@@ -202,6 +205,9 @@ pub fn refusal(code: ErrorCode) -> Message {
         ErrorCode::MaintenanceClosed => "The setup window is closed.",
         ErrorCode::OwnerRequired => "Only an owner may send this.",
         ErrorCode::PairingRequired => "Pair or authenticate first.",
+        ErrorCode::NoMachine => "No machine on this connector.",
+        ErrorCode::MachineNotNamed => "Name a machine.",
+        ErrorCode::UnknownMachine => "Unknown machine.",
         _ => "The connector does not accept this message.",
     };
     Message::Error {
@@ -219,21 +225,26 @@ mod tests {
 
     fn config() -> ConnectorConfig {
         ConnectorConfig {
+            machines: vec![crate::config::ConnectorMachine {
+                id: None,
+                name: "a".into(),
+                require_home: false,
+                fixed: false,
+                controller: ControllerConfig::Fake {
+                    lines_per_second: 20,
+                    alarm_at_line: None,
+                    spindle: false,
+                },
+                addons: Vec::new(),
+                locks: std::collections::BTreeMap::new(),
+                inputs: Vec::new(),
+            }],
             format: 1,
             name: "a".into(),
             owner: None,
             listen: None,
-            require_home: false,
             log_level: crate::config::LogLevel::Info,
             advertise: true,
-            controller: ControllerConfig::Fake {
-                lines_per_second: 20,
-                alarm_at_line: None,
-            },
-            addons: Vec::new(),
-            locks: std::collections::BTreeMap::new(),
-            inputs: Vec::new(),
-            fixed: false,
         }
     }
 

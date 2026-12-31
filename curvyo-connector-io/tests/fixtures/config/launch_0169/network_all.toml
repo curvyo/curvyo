@@ -1,11 +1,14 @@
-format = 3
+format = 12
 name = "Diode laser"
 listen = "0.0.0.0:9000"
-require_home = true
 log_level = "debug"
 advertise = false
 
-[controller]
+[[machines]]
+name = "Diode laser"
+require_home = true
+
+[machines.controller]
 kind = "grbl-tcp"
 host = "2001:db8::5"
 port = 8080

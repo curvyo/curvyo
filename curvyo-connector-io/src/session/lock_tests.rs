@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use curvyo_connector_core::{ClientKind, ErrorCode, Message, SettingKey};
 
 use crate::client::{CONNECT_TIMEOUT, Connection, connect_as, open_paired_as};
-use crate::hub::{ControllerChoice, Hub, HubSettings};
+use crate::connector::Connector;
+use crate::hub::{ControllerChoice, HubSettings};
 use crate::pin_verifier::PinMode;
 use crate::server_tls::server_config;
 
@@ -21,7 +22,7 @@ fn rig(peer: IpAddr) -> (Connection, Connection, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let identity = crate::identity::load_or_create(dir.path()).unwrap();
     let tls = server_config(&identity).unwrap();
-    let (hub, _notices) = Hub::new(
+    let (connector, _notices) = Connector::new(
         HubSettings {
             state_dir: dir.path().to_owned(),
             controller: ControllerChoice::None,
@@ -31,20 +32,20 @@ fn rig(peer: IpAddr) -> (Connection, Connection, tempfile::TempDir) {
         },
         Instant::now(),
     );
-    let hub = Arc::new(hub);
+    let connector = Arc::new(connector);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
-    let served = Arc::clone(&hub);
+    let served = Arc::clone(&connector);
     std::thread::spawn(move || {
         for stream in listener.incoming().map_while(Result::ok) {
-            let (tls, hub) = (Arc::clone(&tls), Arc::clone(&served));
+            let (tls, connector) = (Arc::clone(&tls), Arc::clone(&served));
             std::thread::spawn(move || {
-                crate::session::serve(stream, peer, &tls, hub, &AtomicBool::new(false));
+                crate::session::serve(stream, peer, &tls, connector, &AtomicBool::new(false));
             });
         }
     });
     let pair = |kind: ClientKind, name: &str| {
-        let code = hub.issue_code(Instant::now()).unwrap();
+        let code = connector.issue_code(Instant::now()).unwrap();
         let record = connect_as(kind, &address, PinMode::Capture, CONNECT_TIMEOUT)
             .unwrap()
             .pair(&code, name, Instant::now() + WAIT)

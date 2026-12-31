@@ -142,7 +142,7 @@ fn lines_after(bytes: &[u8], from: usize) -> Vec<String> {
 fn config_for(port: u16) -> ConnectorConfig {
     let mut config = svc_mod::fake_config(20);
     config.format = 3;
-    config.controller = ControllerConfig::GrblTcp {
+    config.machines[0].controller = ControllerConfig::GrblTcp {
         host: "127.0.0.1".into(),
         port: u32::from(port),
         spindle: false,
@@ -189,7 +189,8 @@ fn rig_with(settings: GrblSettings, step: f64) -> Rig {
     let machine = Machine::start(settings, &[], step);
     let svc = svc_mod::service();
     let mut first = svc.insecure();
-    let Message::ConfigApplied { token: Some(t) } = svc.apply(&mut first, config_for(machine.port))
+    let Message::ConfigApplied { token: Some(t), .. } =
+        svc.apply(&mut first, config_for(machine.port))
     else {
         panic!("not applied")
     };

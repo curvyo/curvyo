@@ -1,4 +1,4 @@
-//! The connector's input hooks as processes (ADR 2sak decision 3): started once the connector
+//! One machine's input hook as a process (ADR 2sak decision 3): started once the connector
 //! listens, with a fresh token on stdin, restarted after an exit with a growing wait, stopped
 //! (the whole process group killed and reaped) when the configuration drops them or the
 //! connector ends.
@@ -70,6 +70,7 @@ fn start(
         input,
         &endpoint.connect_to().to_string(),
         &endpoint.pin.to_hex(),
+        hub.machine_id(),
     );
     let mut command = command(&path, &env);
     command

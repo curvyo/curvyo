@@ -6,7 +6,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ClientKind, ConnectorMode, ControllerInfo, ErrorCode, Message, PROTOCOL_VERSION, Role,
+    ClientKind, ConnectorMode, ControllerInfo, ErrorCode, MachineId, MachineSummary, Message,
+    PROTOCOL_VERSION, Role,
 };
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, StreamOwned};
@@ -14,6 +15,10 @@ use tungstenite::client::IntoClientRequest as _;
 use tungstenite::handshake::client::ClientHandshake;
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{HandshakeError, WebSocket};
+
+mod machines;
+
+pub use machines::open_listed;
 
 use crate::frames::{self, Frame, PATH, SOCKET_LIMIT};
 use crate::pin_verifier::{PinMode, PinVerifier};
@@ -78,6 +83,17 @@ pub enum ClientError {
     /// The connection broke.
     #[error("connection lost: {0}")]
     Io(String),
+    /// The connector closed the connection before it said anything: this address holds its limit
+    /// of connections that have not logged in (`specs/yccg-cloud` criterion 78).
+    #[error("closed before the greeting: {0}")]
+    Closed(String),
+    /// No machine of the connector is picked, so nothing about a machine is sent (`specs/0177`
+    /// MM13).
+    #[error("no machine picked")]
+    NoMachinePicked,
+    /// The picked machine is not in the connector's list.
+    #[error("the machine was removed")]
+    MachineRemoved,
 }
 
 /// The connector's greeting.
@@ -89,7 +105,8 @@ pub struct Greeting {
     pub version: String,
     /// Its name.
     pub name: String,
-    /// Its controller.
+    /// The controller of the machine this connection speaks to, from the last `Machines`: none
+    /// before the login.
     pub controller: Option<ControllerInfo>,
     /// Its mode; `None` from a connector before `specs/0128`.
     pub mode: Option<ConnectorMode>,
@@ -112,6 +129,13 @@ pub struct Connection {
     pub session: Option<(String, Role)>,
     /// The job list the connector sent before the first `Status` (`specs/0132` L3).
     pub job_list: Option<Message>,
+    /// The connector's machines, from the last `Machines`.
+    pub machines: Vec<MachineSummary>,
+    /// The machine this connection speaks to.
+    machine: Option<MachineId>,
+    /// Whether the connector's only machine is taken without a pick: the hooks, whose connector
+    /// shows them one machine. `curvyoctl` and the app pick (`specs/0177` MM13).
+    takes_only: bool,
     /// What this client says it is in `Hello`.
     kind: ClientKind,
     /// The successor token a login got in `TokenRenewed` (`specs/yccg-cloud` criterion 80): the
@@ -296,6 +320,9 @@ pub fn connect_on_as(
             .ok_or_else(|| ClientError::Tls("no key was presented".to_owned()))?,
         session: None,
         job_list: None,
+        machines: Vec::new(),
+        machine: None,
+        takes_only: true,
         kind,
     };
     connection.greet(deadline)?;
@@ -312,6 +339,17 @@ fn handshake_error(
     {
         return ClientError::KeyChanged { stored, presented };
     }
+    if let (tungstenite::Error::Io(e), None) = (error, verifier.seen())
+        && matches!(
+            e.kind(),
+            std::io::ErrorKind::UnexpectedEof
+                | std::io::ErrorKind::ConnectionReset
+                | std::io::ErrorKind::ConnectionAborted
+                | std::io::ErrorKind::BrokenPipe
+        )
+    {
+        return ClientError::Closed(e.to_string());
+    }
     ClientError::Tls(error.to_string())
 }
 
@@ -321,9 +359,7 @@ impl Connection {
     /// # Errors
     /// [`ClientError::Io`].
     pub fn send(&mut self, message: &Message) -> Result<(), ClientError> {
-        let text = frames::encode(&Frame::Core(message.clone()))
-            .map_err(|e| ClientError::Protocol(e.to_string()))?;
-        self.send_text(text)
+        self.send_frame(&Frame::Core(message.clone()))
     }
 
     /// Ends the connection with a close frame; every later send fails with [`ClientError::Io`].
@@ -335,9 +371,11 @@ impl Connection {
     /// Sends one frame, of core's protocol or of this crate.
     ///
     /// # Errors
-    /// [`ClientError::Io`].
+    /// [`ClientError::Io`]; [`ClientError::NoMachinePicked`] for a message about a machine on a
+    /// connection of [`open_listed`] without a pick, with nothing sent.
     pub fn send_frame(&mut self, frame: &Frame) -> Result<(), ClientError> {
-        let text = frames::encode(frame).map_err(|e| ClientError::Protocol(e.to_string()))?;
+        let text = frames::encode_named(frame, self.address_of(frame)?)
+            .map_err(|e| ClientError::Protocol(e.to_string()))?;
         self.send_text(text)
     }
 
@@ -356,9 +394,9 @@ impl Connection {
         loop {
             match self.socket.read() {
                 Ok(tungstenite::Message::Text(text)) => {
-                    return frames::decode(text.as_str())
-                        .map(Some)
-                        .map_err(|e| ClientError::Protocol(e.to_string()));
+                    if let Some(frame) = self.take(text.as_str())? {
+                        return Ok(Some(frame));
+                    }
                 }
                 Ok(tungstenite::Message::Close(_)) => {
                     return Err(ClientError::Io("closed by the connector".to_owned()));
@@ -382,14 +420,18 @@ impl Connection {
         self.try_recv(deadline)?.ok_or(ClientError::TimedOut)
     }
 
-    /// The next message of core's protocol; a frame of this crate is an error.
+    /// The next message of core's protocol; a frame of this crate is an error. A `Machines`
+    /// nobody asked for is noted and passed over.
     ///
     /// # Errors
     /// As [`Connection::recv`], and [`ClientError::Protocol`].
     pub fn recv_message(&mut self, deadline: Instant) -> Result<Message, ClientError> {
-        match self.recv(deadline)? {
-            Frame::Core(message) => Ok(message),
-            Frame::Io(_) => Err(ClientError::Protocol("a pairing frame".to_owned())),
+        loop {
+            match self.recv(deadline)? {
+                Frame::Core(Message::Machines { .. }) => {}
+                Frame::Core(message) => return Ok(message),
+                Frame::Io(_) => return Err(ClientError::Protocol("a pairing frame".to_owned())),
+            }
         }
     }
 
@@ -415,20 +457,17 @@ impl Connection {
         match self.recv_message(deadline)? {
             Message::Welcome {
                 connector_name,
-                controller,
                 mode,
-                formats,
-                frame,
                 ..
             } => {
                 self.greeting = Greeting {
                     protocol,
                     version,
                     name: connector_name,
-                    controller,
+                    controller: None,
                     mode,
-                    formats,
-                    frame,
+                    formats: None,
+                    frame: None,
                 };
                 Ok(())
             }
@@ -442,8 +481,9 @@ impl Connection {
         }
     }
 
-    /// Authenticates with the token; the answer is the current `Status`. The `Authenticated`
-    /// before it fills [`Connection::session`].
+    /// Authenticates with the token; the answer is the current `Status` of the connector's
+    /// machine, asked for when `Machines` arrived. The `Authenticated` before it fills
+    /// [`Connection::session`].
     ///
     /// # Errors
     /// [`ClientError::NoLongerPaired`] when the connector does not know the token,
@@ -453,30 +493,11 @@ impl Connection {
             token: token.to_hex().to_string(),
             member: None,
         })?;
-        loop {
-            match self.recv_message(deadline)? {
-                Message::Authenticated { client_name, role } => {
-                    self.session = Some((client_name, role));
-                }
-                list @ Message::JobList { .. } => self.job_list = Some(list),
-                status @ Message::Status { .. } => return Ok(status),
-                Message::TokenRenewed { token } => self.renewed = Token::from_hex(token.expose()),
-                // An expired token asks for a new pairing, as an unknown one does.
-                Message::Error {
-                    code: ErrorCode::PairingRequired | ErrorCode::TokenExpired,
-                    ..
-                } => return Err(ClientError::NoLongerPaired),
-                Message::Error {
-                    code: ErrorCode::Maintenance,
-                    ..
-                } => return Err(ClientError::InMaintenance),
-                other => return Err(ClientError::Protocol(format!("{other:?}"))),
-            }
-        }
+        self.logged_in(deadline)
     }
 
-    /// Sends one request and returns its answer, an `Error` included; pushed `Status`, `Welcome`
-    /// and `Authenticated` frames on the way are skipped (addendum D14).
+    /// Sends one request and returns its answer, an `Error` included; pushed `Status`, `Welcome`,
+    /// `Machines` and `Authenticated` frames on the way are skipped (addendum D14).
     ///
     /// # Errors
     /// [`ClientError`] when the connection fails or nothing answers by `deadline`.
@@ -486,8 +507,10 @@ impl Connection {
         deadline: Instant,
     ) -> Result<Message, ClientError> {
         self.send(message)?;
+        let asks_machines = *message == Message::GetMachines;
         loop {
             match self.recv(deadline)? {
+                Frame::Core(Message::Machines { .. }) if !asks_machines => {}
                 Frame::Core(Message::Authenticated { client_name, role }) => {
                     self.session = Some((client_name, role));
                 }

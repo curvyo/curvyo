@@ -14,29 +14,29 @@ use curvyo_connector_core::{
     LocalSettings, Message, Peer, Role, State,
 };
 use curvyo_connector_io::config_file;
-use curvyo_connector_io::hub::{ControllerChoice, FakeSettings, Hub, HubMode, HubSettings, Origin};
+use curvyo_connector_io::connector::Connector;
+use curvyo_connector_io::hub::{ControllerChoice, FakeSettings, HubMode, HubSettings, Origin};
 
 fn config_fixture(name: &str) -> ConnectorConfig {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/config")
         .join(name);
-    config_file::parse(&std::fs::read_to_string(path).unwrap())
-        .unwrap()
-        .with_needed_format()
+    config_file::parse(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
 fn launch_dir() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/config/launch_0169")
 }
 
-fn hub_with(dir: &std::path::Path, config: &ConnectorConfig) -> Hub {
+fn hub_with(dir: &std::path::Path, config: &ConnectorConfig) -> Connector {
     let identity = curvyo_connector_io::identity::load_or_create(dir).unwrap();
-    let (hub, _notices) = Hub::new(
+    let (connector, _notices) = Connector::new(
         HubSettings {
             state_dir: dir.to_owned(),
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second: 20,
                 alarm_at_line: None,
+                spindle: false,
             }),
             require_local_start: false,
             connector_name: "workshop-pi".into(),
@@ -45,8 +45,8 @@ fn hub_with(dir: &std::path::Path, config: &ConnectorConfig) -> Hub {
         Instant::now(),
     );
     config_file::store(dir, config).unwrap();
-    hub.set_mode(HubMode::Configured(Box::new(config.clone())));
-    hub
+    connector.set_mode(HubMode::Configured(Box::new(config.clone())));
+    connector
 }
 
 fn owner() -> Peer {
@@ -82,7 +82,7 @@ fn acceptance_crx6_slice1_tester_c4_goldens_and_spindle_key() {
         );
         let text = config_file::to_text(&config);
         let on_grbl = matches!(
-            config.controller,
+            config.machines[0].controller,
             ControllerConfig::GrblSerial { .. } | ControllerConfig::GrblTcp { .. }
         );
         assert_eq!(
@@ -143,48 +143,62 @@ fn acceptance_crx6_slice1_tester_c3_c7_remote_apply_keeps_what_the_form_does_not
             baud: 9600,
             listen_port: 9999,
             reachable: true,
-            require_home: !held.require_home,
+            require_home: !held.machines[0].require_home,
             log_level: curvyo_connector_core::LogLevel::Debug,
             homing_timeout_s: 77,
         };
         let after = wild.apply_machine(Some(held.clone()), "x");
         assert_eq!(after.listen, held.listen, "{name} listen");
         assert_eq!(after.owner, held.owner, "{name} owner");
-        assert_eq!(after.locks, held.locks, "{name} locks");
-        assert_eq!(after.addons, held.addons, "{name} addons");
-        assert_eq!(after.inputs, held.inputs, "{name} inputs");
+        assert_eq!(
+            after.machines[0].locks, held.machines[0].locks,
+            "{name} locks"
+        );
+        assert_eq!(
+            after.machines[0].addons, held.machines[0].addons,
+            "{name} addons"
+        );
+        assert_eq!(
+            after.machines[0].inputs, held.machines[0].inputs,
+            "{name} inputs"
+        );
         assert_eq!(after.advertise, held.advertise, "{name} advertise");
         let foreign = !matches!(
-            held.controller,
+            held.machines[0].controller,
             ControllerConfig::GrblSerial { .. }
                 | ControllerConfig::GrblTcp { .. }
                 | ControllerConfig::Fake { .. }
         );
         if foreign {
             assert_eq!(
-                after.controller, held.controller,
+                after.machines[0].controller, held.machines[0].controller,
                 "{name} foreign controller"
             );
         }
-        if let ControllerConfig::Fake { .. } = held.controller {
+        if let ControllerConfig::Fake { .. } = held.machines[0].controller {
             let none = LocalSettings {
                 port: None,
+                // The kind is a key of the fake controller too (`specs/0177` UX review 6).
+                spindle: false,
                 ..wild.clone()
             };
             let kept = none.apply_machine(Some(held.clone()), "x");
-            assert_eq!(kept.controller, held.controller, "{name} fake pace kept");
+            assert_eq!(
+                kept.machines[0].controller, held.machines[0].controller,
+                "{name} fake pace kept"
+            );
         }
     }
     assert!(count >= 10);
 }
 
 /// Criterion 3: an identical Apply leaves a file with locks (and a hand-written layout)
-/// byte-identical, through the hub as the wire reaches it.
+/// byte-identical, through the connector as the wire reaches it.
 #[test]
 fn acceptance_crx6_slice1_tester_c3_identical_apply_keeps_a_file_with_locks_byte_identical() {
     let dir = tempfile::tempdir().unwrap();
     let held = config_fixture("connector_locks.toml");
-    let hub = hub_with(dir.path(), &held);
+    let connector = hub_with(dir.path(), &held);
     let text = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/config/connector_locks.toml"),
@@ -192,18 +206,19 @@ fn acceptance_crx6_slice1_tester_c3_identical_apply_keeps_a_file_with_locks_byte
     .unwrap();
     let file = dir.path().join(config_file::CONFIG_FILE);
     std::fs::write(&file, format!("# kept by hand\n{text}")).unwrap();
-    let held = hub.config().unwrap();
+    let held = connector.config().unwrap();
     let again = LocalSettings::from_config(&held).apply_machine(Some(held.clone()), "x");
     assert_eq!(again, held);
-    hub.apply_config(
-        again,
-        CTL,
-        Some(&owner()),
-        "192.168.1.30".parse().unwrap(),
-        Origin::default(),
-        Instant::now(),
-    )
-    .unwrap();
+    connector
+        .apply_config(
+            again,
+            CTL,
+            Some(&owner()),
+            "192.168.1.30".parse().unwrap(),
+            Origin::default(),
+            Instant::now(),
+        )
+        .unwrap();
     assert_eq!(
         std::fs::read_to_string(file).unwrap(),
         format!("# kept by hand\n{text}")
@@ -215,10 +230,10 @@ fn acceptance_crx6_slice1_tester_c3_identical_apply_keeps_a_file_with_locks_byte
 fn acceptance_crx6_slice1_tester_c8_jogging_refuses_apply() {
     let dir = tempfile::tempdir().unwrap();
     let held = common::service::fake_config(20);
-    let hub = hub_with(dir.path(), &held);
+    let connector = hub_with(dir.path(), &held);
     let before = std::fs::read(dir.path().join(config_file::CONFIG_FILE)).unwrap();
     let t0 = Instant::now();
-    hub.jog(
+    connector.first().jog(
         Message::Jog {
             axis: JogAxis::Y,
             direction: JogDirection::Minus,
@@ -229,8 +244,9 @@ fn acceptance_crx6_slice1_tester_c8_jogging_refuses_apply() {
         t0,
     );
     let mut changed = held.clone();
-    changed.log_level = curvyo_connector_core::LogLevel::Debug;
-    let err = hub
+    // The connector's own keys no longer wait for a machine (`specs/0177` criterion 42).
+    changed.machines[0].require_home = true;
+    let err = connector
         .apply_config(
             changed,
             CTL,
@@ -261,7 +277,13 @@ fn acceptance_crx6_slice1_tester_wire_owner_member_and_held_job() {
     let file_before = s.file("connector.toml");
     // Untouched apply: byte-identical file, no new token.
     let answer = s.apply(&mut owner, config.clone());
-    assert_eq!(answer, Message::ConfigApplied { token: None });
+    assert_eq!(
+        answer,
+        Message::ConfigApplied {
+            token: None,
+            added: Vec::new(),
+        }
+    );
     assert_eq!(s.file("connector.toml"), file_before);
 
     // Member: the setup is not readable or writable.
@@ -276,7 +298,7 @@ fn acceptance_crx6_slice1_tester_wire_owner_member_and_held_job() {
     owner.send_job("held.gcode", JOB, deadline()).unwrap();
     wait_state(&mut owner, State::Ready);
     let mut changed = config.clone();
-    changed.require_home = !config.require_home;
+    changed.machines[0].require_home = !config.machines[0].require_home;
     let got = s.apply(&mut owner, changed.clone());
     assert_eq!(code_of(&got), Some(ErrorCode::WrongState), "{got:?}");
     assert_eq!(s.file("connector.toml"), file_before);
@@ -284,13 +306,19 @@ fn acceptance_crx6_slice1_tester_wire_owner_member_and_held_job() {
     wait_state(&mut owner, State::Idle);
     assert_eq!(
         s.apply(&mut owner, changed.clone()),
-        Message::ConfigApplied { token: None }
+        Message::ConfigApplied {
+            token: None,
+            added: Vec::new(),
+        }
     );
     let Message::Config { config: back } = owner.request(&Message::GetConfig, deadline()).unwrap()
     else {
         panic!("GetConfig");
     };
-    assert_eq!(back.require_home, changed.require_home);
+    assert_eq!(
+        back.machines[0].require_home,
+        changed.machines[0].require_home
+    );
     assert_eq!(back.listen, config.listen);
     assert_eq!(back.owner, config.owner);
 }
@@ -312,7 +340,10 @@ fn acceptance_crx6_slice1_tester_c6_first_setup_closes_the_window() {
     };
     let config = settings.apply_machine(None, "Workshop mill");
     let answer = s.apply(&mut fresh, config);
-    assert!(matches!(answer, Message::ConfigApplied { token: Some(_) }));
+    assert!(matches!(
+        answer,
+        Message::ConfigApplied { token: Some(_), .. }
+    ));
     assert!(s.file("connector.toml").contains("Workshop mill"));
     assert!(!matches!(
         s.insecure().greeting.mode,

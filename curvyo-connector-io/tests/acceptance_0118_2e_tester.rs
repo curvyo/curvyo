@@ -510,6 +510,7 @@ mod hub_part {
                 controller: ControllerChoice::Fake(FakeSettings {
                     lines_per_second: 20,
                     alarm_at_line: None,
+                    spindle: false,
                 }),
                 require_local_start: false,
                 connector_name: "Test".into(),
@@ -614,9 +615,12 @@ mod hub_part {
             at,
         );
         assert!(error_of(&answers).is_none(), "{answers:?}");
-        let jobs = std::fs::read_to_string(dir.path().join("jobs.log"))
-            .map(|t| curvyo_connector_core::log_chain::entries(&t))
-            .unwrap_or_default();
+        let jobs = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+            dir.path(),
+            "jobs.log",
+        ))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap_or_default();
         assert!(
             jobs.contains(&format!("Continue from line {n}")),
             "jobs.log: {jobs:?}"

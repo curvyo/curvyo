@@ -2,10 +2,16 @@
 //! family with its machines, built-ins first, each row's line 2 and body fields, and the inline
 //! offer to update the pages after an edit.
 
+pub(crate) mod add_mine;
+#[cfg(test)]
+mod add_mine_tests;
 mod addons;
 mod block;
 mod config_link;
 mod connection;
+mod connector_machine;
+#[cfg(test)]
+mod connector_machine_tests;
 mod database;
 #[cfg(test)]
 mod database_tests;
@@ -273,6 +279,20 @@ pub struct ConnectionView {
     pub controller_port: String,
     /// The baud rate.
     pub baud_rate: u32,
+    /// The machine on that connector (`specs/0177` MM13); left out while none is picked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine_id: Option<String>,
+}
+
+impl From<&curvyo_library_core::Connection> for ConnectionView {
+    fn from(c: &curvyo_library_core::Connection) -> Self {
+        Self {
+            connector_address: c.connector_address.clone(),
+            controller_port: c.controller_port.clone(),
+            baud_rate: c.baud_rate.get(),
+            machine_id: c.machine_id.clone(),
+        }
+    }
 }
 
 /// The Connection group of an own HPGL, GPGL or `CutcutGo` plotter (`specs/0159` criterion 92);
@@ -281,23 +301,14 @@ fn plotter_connection(
     p: &curvyo_cutter_core::CutterProfile,
     builtin: bool,
 ) -> Option<ConnectionView> {
-    (!builtin && super::plotter::send_shape(p.values.output_format).is_some()).then(|| {
-        ConnectionView {
-            connector_address: p.values.connection.connector_address.clone(),
-            controller_port: p.values.connection.controller_port.clone(),
-            baud_rate: p.values.connection.baud_rate.get(),
-        }
-    })
+    (!builtin && super::plotter::send_shape(p.values.output_format).is_some())
+        .then(|| (&p.values.connection).into())
 }
 
 /// The Connection group of an own GRBL or grblHAL CNC machine (`specs/0161` criterion 100);
 /// `None` on a built-in and on the dialects that are not sent.
 fn cnc_connection(p: &curvyo_cnc_core::CncProfile, builtin: bool) -> Option<ConnectionView> {
-    (!builtin && p.values.output_format.can_send()).then(|| ConnectionView {
-        connector_address: p.values.connection.connector_address.clone(),
-        controller_port: p.values.connection.controller_port.clone(),
-        baud_rate: p.values.connection.baud_rate.get(),
-    })
+    (!builtin && p.values.output_format.can_send()).then(|| (&p.values.connection).into())
 }
 
 /// The inline question after an edit (Frage 434 C, UX unify 4.5).
@@ -517,11 +528,7 @@ fn laser_row(p: &curvyo_laser_core::MachineProfile, outputs: bool) -> MachineRow
         builtin,
         used: false,
         fields: fields::laser_fields(p, builtin, outputs),
-        connection: (!builtin && p.values.output_format.can_send()).then(|| ConnectionView {
-            connector_address: p.connection.connector_address.clone(),
-            controller_port: p.connection.controller_port.clone(),
-            baud_rate: p.connection.baud_rate.get(),
-        }),
+        connection: (!builtin && p.values.output_format.can_send()).then(|| (&p.connection).into()),
         work_areas: None,
         tools: None,
         heads: (!builtin).then(|| {

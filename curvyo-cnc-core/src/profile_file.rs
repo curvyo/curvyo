@@ -4,8 +4,8 @@
 
 use curvyo_document_core::{DocumentSize, FixtureSetRecord, Length};
 use curvyo_library_core::{
-    BaudRate, Connection, EnvelopeError, Family, MachineShape, MergeReason, ProgramLines,
-    RecordMerge, limited, merge_record, open_family, pretty, record_file_name, record_id,
+    ConnectionJson, EnvelopeError, Family, MachineShape, MergeReason, ProgramLines, RecordMerge,
+    limited, merge_record, open_family, pretty, record_file_name, record_id,
 };
 use serde::{Deserialize, Serialize};
 
@@ -14,7 +14,9 @@ use crate::profile::{CncProfile, CncValues, WORK_AREA_MM};
 use crate::tool_change::ToolChange;
 use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 
-/// The record format this build reads up to: 21 adds `tool_table`, the copy of the machine's tool
+/// The record format this build reads up to: 22 adds `machine_id` in `connection`, the machine on the
+/// connector (`specs/0177` MM13), written only when set (otherwise as 21 or below) and damaged below
+/// 22. 21 adds `tool_table`, the copy of the machine's tool
 /// table held by the connector (`specs/cac8` slice 4, MS22), written only when there is one
 /// (otherwise as 20 or below) and damaged below 21. 20 adds `travel_taken_mm`, the travel `[x, y]` the
 /// last Take from machine put into the profile (`specs/cac8` MS3), written only when set (otherwise
@@ -35,7 +37,9 @@ use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 /// `specs/hhhm-cnc-materials` criterion 10, `adrs.md` MR9; 12 added the dialects' output formats,
 /// `specs/0161-cnc-output` criterion 93, `adrs.md` CN38; 11 added the tool change and probe
 /// values, 10 the fixture sets; ADR 0097 §4: a family's version moves on its own).
-pub const RECORD_FORMAT_VERSION: u64 = 21;
+pub const RECORD_FORMAT_VERSION: u64 = 22;
+/// The record format of the machine on the connector.
+const MACHINE_FORMAT: u64 = 22;
 /// The record format of the tool table copy.
 const TOOL_TABLE_FORMAT: u64 = 21;
 /// The record format of the travel last taken from the machine.
@@ -181,14 +185,6 @@ struct AreaJson {
     height: f64,
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ConnectionJson {
-    connector_address: String,
-    controller_port: String,
-    baud_rate: BaudRate,
-}
-
 fn values_of(json: RecordJson, version: u64) -> Option<(String, i64, CncValues)> {
     let change = json.change(version)?;
     let change_setup = match json.change_setup {
@@ -227,11 +223,7 @@ fn values_of(json: RecordJson, version: u64) -> Option<(String, i64, CncValues)>
         acceleration: [accels[0]?, accels[1]?, accels[2]?],
         safe_height: Length::from_mm(json.safe_height_mm),
         change,
-        connection: Connection {
-            connector_address: json.connection.connector_address,
-            controller_port: json.connection.controller_port,
-            baud_rate: json.connection.baud_rate,
-        },
+        connection: json.connection.read(version >= MACHINE_FORMAT)?,
         program,
         change_setup,
         changer,
@@ -325,7 +317,9 @@ pub fn read_record(
 pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
     let v = &profile.values;
     pretty(&RecordJson {
-        format_version: if profile.tool_table.is_some() {
+        format_version: if v.connection.machine_id.is_some() {
+            MACHINE_FORMAT
+        } else if profile.tool_table.is_some() {
             TOOL_TABLE_FORMAT
         } else if profile.travel_taken.is_some() {
             TRAVEL_FORMAT
@@ -357,11 +351,7 @@ pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
         max_rate_mm_min: v.max_rate.map(FeedMmMin::get),
         acceleration_mm_s2: v.acceleration.map(AccelMmS2::get),
         safe_height_mm: v.safe_height.as_mm(),
-        connection: ConnectionJson {
-            connector_address: v.connection.connector_address.clone(),
-            controller_port: v.connection.controller_port.clone(),
-            baud_rate: v.connection.baud_rate,
-        },
+        connection: ConnectionJson::from(&v.connection),
         fixture_sets: Some(write_sets(&profile.fixture_sets)),
         change_height_mm: Some(v.change.change_height.as_mm()),
         spin_up_s: Some(v.change.spin_up.get()),

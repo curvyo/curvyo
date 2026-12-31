@@ -1,407 +1,234 @@
-//! The hub's mode (ADR 0071 decisions 1 to 4): maintenance with its window, configured, or
-//! foreground; the `Welcome` of each, the first configuration and its race, later configuration
-//! changes and the reset's exit request.
+//! A machine's own entry of the configuration: taken at the start, by the first setup and by a
+//! change (ADR 0071 decisions 1 to 4, `specs/0177` MM6).
 
-use std::collections::BTreeMap;
-use std::net::IpAddr;
-use std::sync::mpsc::Sender;
-use std::time::Instant;
+use std::sync::atomic::Ordering;
 
 use curvyo_connector_core::{
-    ConnectorConfig, ConnectorMode, ErrorCode, LockChange, LockEntry, LogLevel, Message, Mode,
-    Peer, Role, SettingKey, StartRule, check_client_name, lock_change,
+    ConnectorMachine, ControllerConfig, DeviceKey, ErrorCode, Event, LogLevel, Message, StartRule,
+    State,
 };
-use time::OffsetDateTime;
 
-use super::change_rules::{changed_fields, refuse_while_busy};
-use super::{Hub, Inner, Origin, PoisonError, Refused};
-use crate::admin_log::AdminEvent;
-use crate::config_file;
-use crate::log_tail::last_lines;
-use crate::maintenance::MaintenanceWindow;
-use crate::token::Token;
+use super::{Hub, HubMode, Inner, Refused};
+use crate::claims::Claim;
+use crate::connector::changes_setup;
+use crate::hooks::HookFolders;
+use crate::machine_dir::MachineFile;
 
-/// The connector's mode.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HubMode {
-    /// Run with the command-line flags: no owners, nothing written but pairings and logs.
-    Foreground,
-    /// Not configured; `ApplyConfig` is taken while the window is open.
-    Maintenance(MaintenanceWindow),
-    /// Configured from `connector.toml`.
-    Configured(Box<ConnectorConfig>),
-}
+/// Why a closed machine takes no start.
+const CLOSED: &str = "The connector is being changed or shut down; try again in a moment.";
 
-/// Why the program is asked to end.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ExitReason {
-    /// SIGINT or SIGTERM.
-    Signal,
-    /// An owner's `Reset`: the state directory is to be emptied after the shutdown (A19).
-    Reset {
-        /// The owner who sent it.
-        by: String,
-    },
-    /// An owner's `Shutdown`: the SIGTERM path, then exit 0 (ADR 0107 decision 9).
-    Shutdown {
-        /// The owner who sent it.
-        by: String,
-    },
-}
-
-fn error(code: ErrorCode, text: String) -> Refused {
-    Refused { code, text }
+/// What begins a job or a motion; the press at the host starts what waits for it.
+fn starts(event: &Event) -> bool {
+    let Event::Message(message, _) = event else {
+        return *event == Event::LocalStartPressed;
+    };
+    matches!(
+        message,
+        Message::SubmitJob { .. }
+            | Message::Start { .. }
+            | Message::RestartFromLine { .. }
+            | Message::ContinueJob { .. }
+            | Message::Home
+            | Message::Jog { .. }
+            | Message::JogBy { .. }
+            | Message::MovePath { .. }
+            | Message::GoToPoint { .. }
+            | Message::FireTest { .. }
+            | Message::Probe { .. }
+    )
 }
 
 impl Hub {
-    /// Sets the mode at start, before any connection: the machine follows the mode's start rule.
+    /// Sets the mode of a hub that stands alone; a [`crate::connector::Connector`] sets it for
+    /// all its machines.
     pub fn set_mode(&self, mode: HubMode) {
-        let rule = match &mode {
-            HubMode::Configured(_) => StartRule::OwnerConfirms,
-            _ if self.settings.require_local_start => StartRule::LocalPress,
-            _ => StartRule::Immediate,
-        };
-        let configured = matches!(mode, HubMode::Configured(_));
-        let mut inner = self.lock();
-        if let HubMode::Configured(config) = &mode {
-            inner.notices.set_level(config.log_level);
-        }
-        inner.mode = mode;
-        if configured {
-            self.rebuild(&mut inner, &self.settings.controller.clone(), rule);
-        }
-    }
-
-    /// The folder `ListPorts` reads device names from; the default is `/dev`.
-    pub(crate) fn set_ports_dir(&self, dir: std::path::PathBuf) {
-        *self
-            .ports_dir
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = dir;
-    }
-
-    /// The serial device names of this computer, as `ListPorts` answers.
-    #[must_use]
-    pub(crate) fn ports(&self) -> Vec<String> {
-        let dir = self
-            .ports_dir
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        crate::ports::list_ports(&dir)
-    }
-
-    /// The channel `Reset` and the signal thread send the exit request on.
-    pub fn set_exit(&self, exit: Sender<super::ExitReason>) {
-        *self.exit.lock().unwrap_or_else(PoisonError::into_inner) = Some(exit);
-    }
-
-    /// Asks the main thread to end the program.
-    pub fn request_exit(&self, reason: ExitReason) {
-        if let Some(exit) = &*self.exit.lock().unwrap_or_else(PoisonError::into_inner) {
-            let _ = exit.send(reason);
-        }
-    }
-
-    /// The mode as the access table needs it.
-    #[must_use]
-    pub fn access_mode(&self, now: Instant) -> Mode {
-        match &self.lock().mode {
-            HubMode::Foreground => Mode::Foreground,
-            HubMode::Configured(_) => Mode::Configured,
-            HubMode::Maintenance(window) => Mode::Maintenance {
-                window_open: window.is_open(now),
-            },
-        }
-    }
-
-    /// The mode itself.
-    #[must_use]
-    pub fn mode(&self) -> HubMode {
-        self.lock().mode.clone()
-    }
-
-    /// Counts the switches out of maintenance mode.
-    #[must_use]
-    pub fn epoch(&self) -> u64 {
-        self.lock().epoch
-    }
-
-    /// The configuration, in configured mode.
-    #[must_use]
-    pub fn config(&self) -> Option<ConnectorConfig> {
-        match &self.lock().mode {
-            HubMode::Configured(config) => Some((**config).clone()),
+        let mut mode = mode;
+        let entry = match &mut mode {
+            HubMode::Configured(config) => {
+                config.name_sole(self.machine.id);
+                let mine = |m: &&ConnectorMachine| m.id == Some(self.machine.id);
+                config.machines.iter().find(mine).cloned()
+            }
             _ => None,
-        }
-    }
-
-    /// The connector's name: the configuration's, else the host's.
-    pub(super) fn name_of(&self, inner: &Inner) -> String {
-        match &inner.mode {
-            HubMode::Configured(config) => config.name.clone(),
-            _ => self.settings.connector_name.clone(),
-        }
-    }
-
-    pub(super) fn welcome_of(&self, inner: &Inner, now: Instant) -> Message {
-        let mode = match &inner.mode {
-            HubMode::Foreground => ConnectorMode::Foreground,
-            HubMode::Maintenance(window) => ConnectorMode::Maintenance {
-                closes_in_s: window.closes_in(now).as_secs(),
-            },
-            HubMode::Configured(config) => ConnectorMode::Configured {
-                owner: config.owner.clone(),
-            },
         };
-        Message::Welcome {
-            connector_name: self.name_of(inner),
-            formats: Some(curvyo_connector_core::canonical::formats()),
-            controller: inner.info.clone(),
-            mode: Some(mode),
-            log_heads: Some(self.log_heads()),
-            cloud: None,
-            // Only a controller that laps announces the loop; each loop opens a fresh
-            // connection, so its `Welcome` names the controller of that moment.
-            frame: Some(curvyo_connector_core::FrameTakes::of(
-                inner.controller.as_ref().is_some_and(|c| c.loops_frames()),
-            )),
+        self.common.set_mode(mode);
+        if let Some(entry) = entry {
+            self.set_up(entry);
         }
     }
 
-    /// The `Welcome` for a greeted client.
-    #[must_use]
-    pub fn welcome(&self) -> Message {
-        let inner = self.lock();
-        self.welcome_of(&inner, Instant::now())
+    /// The machine starts with `entry` and the controller it was made with.
+    pub(crate) fn set_up(&self, entry: ConnectorMachine) {
+        let mut inner = self.lock();
+        inner.setup = Some(entry);
+        self.rebuild(&mut inner, &self.controller, StartRule::OwnerConfirms);
     }
 
-    /// `ApplyConfig` (A6, A7, A16): `owner` is `None` from a session that is not logged in. In
-    /// maintenance mode the sender becomes the owner and the answer carries its token; in
-    /// configured mode an owner replaces the configuration. Both writes happen under the hub's
-    /// lock, so of two first configurations exactly one wins (addendum D6).
+    /// Keeps `machine.json` in step; a failure is a terminal line, the setup stands.
+    pub(crate) fn describe(&self, entry: &ConnectorMachine) {
+        if let Err(e) = self.machine.describe(&MachineFile::of(entry)) {
+            let line = format!("Cannot describe the machine: {e}");
+            let _ = self.notices.send_at(LogLevel::Error, line);
+        }
+    }
+
+    /// Whether the hooks `entry` names can run.
+    pub(crate) fn check_setup_hooks(&self, entry: &ConnectorMachine) -> Result<(), Refused> {
+        let folders = self.lock().addons.folders.clone();
+        Self::check_hooks_in(folders.as_ref(), entry)
+    }
+
+    /// The same before the machine has a hub; without `folders` the system's are looked in.
+    pub(crate) fn check_hooks_in(
+        folders: Option<&HookFolders>,
+        entry: &ConnectorMachine,
+    ) -> Result<(), Refused> {
+        let system = HookFolders::system();
+        let folders = folders.unwrap_or(&system);
+        Self::check_hooks(folders, &entry.addons)?;
+        Self::check_input_hooks(folders, &entry.inputs)
+    }
+
+    /// Its state and how many jobs wait in its list, both of one moment.
+    pub(crate) fn load(&self) -> (State, usize) {
+        let inner = self.lock();
+        let waiting = match inner.machine.job_list() {
+            Message::JobList { waiting, .. } => waiting.len(),
+            _ => 0,
+        };
+        (inner.machine.state(), waiting)
+    }
+
+    /// The machine is about to be removed and its threads have ended: it has no controller, and
+    /// who waits for an answer of it is told so.
+    pub(crate) fn let_go(&self) {
+        let mut inner = self.lock();
+        inner.controller = None;
+        inner.supervisor = None;
+        Self::fail_read(&mut inner);
+    }
+
+    /// The machine was removed, after [`Self::let_go`]: its add-ons are off, it writes nothing any
+    /// more and is told nobody; a connection may hold it for a moment longer.
+    pub(crate) fn retire(&self) {
+        self.end_hooks();
+        let inputs = {
+            let mut inner = self.lock();
+            inner.frozen = true;
+            inner.store.flush();
+            inner.subscribers.clear();
+            inner.setup.take().map_or_else(Vec::new, |m| m.inputs)
+        };
+        for input in &inputs {
+            self.forget_input(input);
+        }
+    }
+
+    /// Takes `device` for this machine before its link opens it.
     ///
     /// # Errors
-    /// The `Error` to answer: window closed, invalid, already configured, or a job in hand.
-    pub fn apply_config(
-        &self,
-        config: ConnectorConfig,
-        client_name: &str,
-        owner: Option<&Peer>,
-        peer: IpAddr,
-        origin: Origin,
-        now: Instant,
-    ) -> Result<Option<String>, Refused> {
-        let mut inner = self.lock();
-        match (&inner.mode, owner) {
-            (HubMode::Foreground, _) => Err(Refused::fixed(ErrorCode::OwnerRequired)),
-            (HubMode::Maintenance(window), _) if !window.is_open(now) => {
-                Err(Refused::fixed(ErrorCode::MaintenanceClosed))
-            }
-            (HubMode::Maintenance(_), _) => {
-                Self::check_lock_difference(&BTreeMap::new(), &config, None, origin)?;
-                super::fixed::check_fixed(None, &config, None, origin)?;
-                self.first_config(&mut inner, config, client_name, peer)
-            }
-            (HubMode::Configured(_), None) => {
-                self.note_refused_setup(&inner, peer);
-                Err(error(
-                    ErrorCode::OwnerRequired,
-                    "The connector is configured already.".to_owned(),
-                ))
-            }
-            (HubMode::Configured(old), Some(by)) => {
-                let old = (**old).clone();
-                Self::check_lock_difference(&old.locks, &config, Some(by.role), origin)?;
-                super::fixed::check_fixed(Some(&old), &config, Some(by.role), origin)?;
-                self.change_config(&mut inner, &old, config, &by.name)
-                    .map(|()| None)
-            }
-        }
-    }
-
-    /// A configuration changes the locks only as `lock` and `unlock` would (ADR xw54 decision 6):
-    /// an added or changed entry needs `curvyoctl`, a removed one `curvyoctl` on the host.
-    fn check_lock_difference(
-        old: &BTreeMap<SettingKey, LockEntry>,
-        config: &ConnectorConfig,
-        role: Option<Role>,
-        origin: Origin,
-    ) -> Result<(), Refused> {
-        let new = &config.locks;
-        let added = new.iter().any(|(key, entry)| old.get(key) != Some(entry));
-        let removed = old.keys().any(|key| !new.contains_key(key));
-        for (needed, change) in [(added, LockChange::Add), (removed, LockChange::Remove)] {
-            if needed {
-                lock_change(change, role, origin.kind, origin.local).map_err(|code| {
-                    let text = match code {
-                        ErrorCode::UnlockLocalOnly => {
-                            "Locks are lifted only on the connector's host.".to_owned()
-                        }
-                        ErrorCode::LockedAtConnector => {
-                            "Locks are set and lifted at the connector, not from the app."
-                                .to_owned()
-                        }
-                        _ => Refused::fixed(code).text,
-                    };
-                    error(code, text)
-                })?;
-            }
-        }
-        Ok(())
-    }
-
-    fn first_config(
-        &self,
-        inner: &mut Inner,
-        config: ConnectorConfig,
-        client_name: &str,
-        peer: IpAddr,
-    ) -> Result<Option<String>, Refused> {
-        let invalid = |text: String| error(ErrorCode::InvalidConfig, text);
-        config.validate().map_err(|e| invalid(e.to_string()))?;
-        Self::check_hooks(inner, &config.addons)?;
-        Self::check_input_hooks(inner, &config.inputs)?;
-        check_client_name(client_name).map_err(|r| invalid(format!("client_name: {r}")))?;
-        let failed = |e: &dyn std::fmt::Display| {
-            let _ = inner
-                .notices
-                .send_at(LogLevel::Error, format!("Cannot configure: {e}"));
-            error(
-                ErrorCode::WrongState,
-                "The configuration was not written.".to_owned(),
-            )
+    /// The name of the machine that has it.
+    pub(crate) fn claim(&self, device: DeviceKey) -> Result<Claim, String> {
+        let device = match device {
+            DeviceKey::Serial(port) => DeviceKey::Serial(self.common.devices.resolve(&port)),
+            other => other,
         };
-        let token = Token::generate().ok_or_else(|| failed(&"no random bytes are available"))?;
-        let at = OffsetDateTime::now_utc();
-        // `clients.json` first, then `connector.toml`, the commit point (addendum D6).
-        self.clients.drop_owners().map_err(|e| failed(&e))?;
-        self.clients
-            .add(client_name, Role::Owner, &token.sha256_hex(), at)
-            .map_err(|e| failed(&e))?;
-        config_file::store(&self.settings.state_dir, &config).map_err(|e| failed(&e))?;
-        let controller = config.controller.clone();
-        let _ = inner
-            .notices
-            .send(format!("Configured by {client_name} from {peer}"));
-        let _ = inner
-            .notices
-            .send(format!("Controller: {}", controller.describe()));
-        inner.notices.set_level(config.log_level);
-        inner.machine.set_require_home(config.require_home);
-        let inputs = config.inputs.clone();
-        inner.mode = HubMode::Configured(Box::new(config));
-        self.read_addons_logged(inner, client_name);
-        self.inputs_changed(inner, (&[], &inputs), client_name);
-        inner.epoch += 1;
-        inner.configured_by = Some((client_name.to_owned(), peer));
-        self.append_admin(inner, client_name, &AdminEvent::Configured { peer });
-        self.install(inner, controller);
-        Ok(Some(token.to_hex().to_string()))
+        self.common
+            .claims
+            .claim(self.machine.id, device)
+            .map_err(|by| {
+                let config = self.common.config();
+                let entries = config.iter().flat_map(|c| &c.machines);
+                entries
+                    .filter(|m| m.id == Some(by))
+                    .map(|m| m.name.clone())
+                    .next()
+                    .unwrap_or_else(|| "another machine".to_owned())
+            })
     }
 
-    fn change_config(
+    /// Takes `is` in place of `was`; a new controller follows with [`Hub::install`]. A changed
+    /// name alone touches nothing else.
+    pub(crate) fn take_setup(
         &self,
-        inner: &mut Inner,
-        old: &ConnectorConfig,
-        config: ConnectorConfig,
+        was: Option<&ConnectorMachine>,
+        is: &ConnectorMachine,
         by: &str,
-    ) -> Result<(), Refused> {
-        refuse_while_busy(inner.machine.state())?;
-        config
-            .validate()
-            .map_err(|e| error(ErrorCode::InvalidConfig, e.to_string()))?;
-        // Nothing changes: the file stays as the maker wrote it, comments and all.
-        if config == *old {
-            return Ok(());
-        }
-        Self::check_hooks(inner, &config.addons)?;
-        Self::check_input_hooks(inner, &config.inputs)?;
-        if let Err(e) = config_file::store(&self.settings.state_dir, &config) {
-            let _ = inner.notices.send_at(
-                LogLevel::Error,
-                format!("Cannot change the configuration: {e}"),
-            );
-            return Err(error(
-                ErrorCode::WrongState,
-                "The configuration was not written.".to_owned(),
-            ));
-        }
-        let fields = changed_fields(old, &config);
-        let controller = (old.controller != config.controller).then(|| config.controller.clone());
-        inner.machine.set_require_home(config.require_home);
-        inner.notices.set_level(config.log_level);
-        let inputs = config.inputs.clone();
-        inner.mode = HubMode::Configured(Box::new(config));
-        self.read_addons_logged(inner, by);
-        self.inputs_changed(inner, (&old.inputs, &inputs), by);
-        let _ = inner.notices.send(format!("Configuration changed by {by}"));
-        self.append_admin(inner, by, &AdminEvent::ConfigChanged { fields });
-        match controller {
-            Some(controller) => {
-                let _ = inner
-                    .notices
-                    .send(format!("Controller: {}", controller.describe()));
-                self.install(inner, controller);
-            }
-            None => self.publish_welcome(inner),
-        }
-        Ok(())
-    }
-
-    /// The terminal line of a setup refused because the connector is configured (A7).
-    fn note_refused_setup(&self, inner: &Inner, peer: IpAddr) {
-        let by = inner.configured_by.clone().map_or_else(
-            || {
-                let lines = last_lines(self.admin_log.path(), 1000).unwrap_or_default();
-                let found = lines.iter().rev().find_map(|l| {
-                    let mut f = curvyo_connector_core::log_chain::entry(l)?.split('\t');
-                    let (_, event, by, _, detail) =
-                        (f.next()?, f.next()?, f.next()?, f.next()?, f.next()?);
-                    (event == "configured").then(|| format!("{by} from {detail}"))
-                });
-                found.unwrap_or_else(|| "an earlier setup".to_owned())
-            },
-            |(name, address)| format!("{name} from {address}"),
-        );
-        let _ = inner.notices.send_at(
-            LogLevel::Warn,
-            format!("Setup from {peer} refused: configured by {by}"),
-        );
-    }
-
-    /// A refused setup from a session that is not logged in, seen by the gate (A7).
-    pub fn setup_refused(&self, peer: IpAddr) {
-        let inner = self.lock();
-        if matches!(inner.mode, HubMode::Configured(_)) {
-            self.note_refused_setup(&inner, peer);
-        }
-    }
-
-    /// Prints "Maintenance window closed at HH:MM UTC" once, when the window has closed (A5).
-    pub fn check_window(&self, now: Instant, closed_at: &str) {
+    ) {
         let mut inner = self.lock();
-        let closed = matches!(&inner.mode, HubMode::Maintenance(w) if !w.is_open(now));
-        if closed && !inner.window_told {
-            inner.window_told = true;
-            let _ = inner
-                .notices
-                .send(format!("Maintenance window closed at {closed_at}"));
+        inner.setup = Some(is.clone());
+        inner.machine.set_require_home(is.require_home);
+        if was.is_none_or(|was| changes_setup(was, is)) {
+            self.read_addons_logged(&mut inner, by);
+        }
+        let had = was.map_or(&[][..], |was| &was.inputs);
+        self.inputs_changed((had, &is.inputs), by);
+    }
+
+    /// Tells the followers the connector's name, mode and owner again.
+    pub(crate) fn tell_welcome(&self) {
+        self.publish_welcome(&mut self.lock());
+    }
+
+    /// Installs the controller of a configuration at once, so no message meets the old machine
+    /// after the answer to `ApplyConfig`; then asks the supervisor to swap the controller's
+    /// thread (only while no job is held, addendum D8).
+    pub(crate) fn install(&self, config: ControllerConfig) {
+        let choice = crate::controllers::controller_for(&config, crate::grbl::Timing::default());
+        let mut inner = self.lock();
+        self.rebuild(&mut inner, &choice, StartRule::OwnerConfirms);
+        if let Some(supervisor) = &inner.supervisor {
+            let _ = supervisor.send(config);
         }
     }
 
-    /// `Reset { connector_name }` (A19): the name must be the configuration's.
-    ///
-    /// # Errors
-    /// `UnknownName` for another name; nothing changes.
-    pub fn check_reset(&self, connector_name: &str) -> Result<(), Refused> {
-        let inner = self.lock();
-        match &inner.mode {
-            HubMode::Configured(config) if config.name == connector_name => Ok(()),
-            _ => Err(error(
-                ErrorCode::UnknownName,
-                format!("This connector is not called {connector_name}."),
-            )),
+    /// No start is taken until as many [`Hub::open_for_starts`]
+    /// (`crate::connector::Closing` counts them).
+    pub(crate) fn close_for_starts(&self) {
+        self.closing.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Ends one [`Hub::close_for_starts`].
+    pub(crate) fn open_for_starts(&self) {
+        self.closing.fetch_sub(1, Ordering::Relaxed);
+    }
+
+    fn is_closed(&self) -> bool {
+        self.closing.load(Ordering::Relaxed) > 0 || self.common.is_closed()
+    }
+
+    /// Run next's start of the next job, unless the machine is closed: then the start waits in
+    /// `inner` for [`Hub::take_held_next`], since a refused `Shutdown` must not end the chain.
+    pub(super) fn next_or_hold(&self, inner: &mut Inner, next: Event) -> Option<Event> {
+        if !self.is_closed() {
+            return Some(next);
         }
+        inner.held_next = Some(next);
+        None
+    }
+
+    /// The start that waited while the machine was closed, once it is open again. The machine
+    /// checks it as it checks any: a job ended since, or the list changed.
+    pub(super) fn take_held_next(&self, inner: &mut Inner) -> Option<Event> {
+        (!self.is_closed())
+            .then(|| inner.held_next.take())
+            .flatten()
+    }
+
+    /// The refusal of `event` on a closed machine. Read under the machine's lock, which the
+    /// one who closed it takes next: the start is refused here or seen there.
+    pub(super) fn closed_refusal(&self, inner: &Inner, event: &Event) -> Option<Message> {
+        if !self.is_closed() || !starts(event) {
+            return None;
+        }
+        let text = if inner.machine.exits_after_job() {
+            curvyo_connector_core::EXITS_AFTER_JOB
+        } else {
+            CLOSED
+        };
+        Some(Message::Error {
+            code: ErrorCode::WrongState,
+            message: text.to_owned(),
+        })
     }
 }

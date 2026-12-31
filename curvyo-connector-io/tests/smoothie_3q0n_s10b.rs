@@ -154,7 +154,7 @@ impl Rig {
     }
 
     fn backups(&self) -> PathBuf {
-        self.dir.path().join("backups").join("Test_laser")
+        curvyo_connector_io::machine_dir::path_of(self.dir.path(), "backups")
     }
 
     /// Runs the exchange until the answer is there; `at` moves the clock from the start.
@@ -299,7 +299,11 @@ fn s10b_c02_no_backup_no_write() {
     let mut board = Board::new();
     let m = rig.read(&mut board);
     // `backups` is a file, so the folder cannot be made.
-    std::fs::write(rig.dir.path().join("backups"), "in the way").unwrap();
+    std::fs::write(
+        curvyo_connector_io::machine_dir::path_of(rig.dir.path(), "backups"),
+        "in the way",
+    )
+    .unwrap();
     let answer = rig.write(
         &mut board,
         vec![row("acceleration", "2500")],
@@ -476,7 +480,6 @@ fn s10b_c04_locks_ranges_pins_the_owner_rule_and_the_log() {
             && line.contains("/sd/config")
             && line.contains(
                 &std::path::Path::new("backups")
-                    .join("Test_laser")
                     .join("config.")
                     .to_string_lossy()
                     .into_owned()
@@ -574,9 +577,12 @@ fn s10b_c07_the_fixture_config_reads_and_the_kind_is_its_own() {
     ] {
         let text = std::fs::read_to_string(dir.join(name)).unwrap();
         let config = curvyo_connector_io::config_file::parse(&text).unwrap();
-        assert_eq!(config.controller.kind(), kind);
+        assert_eq!(config.machines[0].controller.kind(), kind);
         assert!(matches!(
-            curvyo_connector_io::controllers::controller_for(&config.controller, Timing::default()),
+            curvyo_connector_io::controllers::controller_for(
+                &config.machines[0].controller,
+                Timing::default()
+            ),
             ControllerChoice::Smoothie(_)
         ));
     }

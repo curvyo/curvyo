@@ -3,13 +3,13 @@
 //! answer read. The config itself arrives on the watcher.
 
 use curvyo_connector_core::{ErrorCode, Message};
-use curvyo_connector_io::client::{ClientError, Connection, DEFAULT_PORT};
+use curvyo_connector_io::client::{ClientError, Connection};
 use curvyo_connector_io::job_send::ConfigWrite;
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, State};
 
-use crate::connector::load_record;
+use crate::connector_dial::{Turn, open_machine};
 use crate::connector_link::LinkError;
 use crate::device_keys::OpenStore;
 
@@ -74,21 +74,14 @@ pub(crate) fn connector_machine_config_command(
     open: State<'_, OpenStore>,
     profile_id: String,
     address: String,
+    machine_id: Option<String>,
     config: Value,
     base: Option<String>,
 ) -> ConfigAnswer {
-    let record = match load_record(&app, &open, &profile_id, &address) {
-        Ok(record) => record,
-        Err(error) => return ConfigAnswer::Failed { error },
-    };
-    match crate::connector_token::open_record(
-        &address,
-        DEFAULT_PORT,
-        &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
-    ) {
+    let profile = (&*profile_id, &*address, machine_id.as_deref());
+    match open_machine(&app, &open, profile, Turn::Wait) {
         Ok((mut connection, _status)) => run(&mut connection, config, base),
-        Err(e) => ConfigAnswer::Failed { error: e.into() },
+        Err(error) => ConfigAnswer::Failed { error },
     }
 }
 
@@ -96,7 +89,7 @@ pub(crate) fn connector_machine_config_command(
 mod tests {
     use std::time::Instant;
 
-    use curvyo_connector_io::client::{CONNECT_TIMEOUT, connect, open_paired_on};
+    use curvyo_connector_io::client::{CONNECT_TIMEOUT, DEFAULT_PORT, connect, open_paired_on};
     use curvyo_connector_io::hub::{ControllerChoice, FakeSettings};
     use curvyo_connector_io::pin_verifier::PinMode;
     use curvyo_connector_io::server::{RunningServer, ServerConfig};
@@ -112,6 +105,7 @@ mod tests {
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second: 20,
                 alarm_at_line: None,
+                spindle: false,
             }),
             require_local_start: false,
             connector_name: "Test connector".to_owned(),

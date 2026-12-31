@@ -31,7 +31,7 @@ pub use link::{
 };
 pub use runtime::{LEAVE_WAIT, fingerprint_of, join};
 
-use crate::hub::Hub;
+use crate::connector::Connector;
 
 /// Why the cloud link does not start; the connector's start is refused.
 #[derive(Debug, thiserror::Error)]
@@ -57,7 +57,7 @@ pub fn check(state_dir: &Path) -> Result<(), CloudError> {
     Ok(())
 }
 
-/// Gives the hub its cloud runtime (a service: an enrolment can start a link once the connector
+/// Gives the connector its cloud runtime (a service: an enrolment can start a link once the connector
 /// is configured) and, in configured mode, starts the link of `state_dir` when it is enrolled and `linked`; no link when it is not
 /// enrolled, or the cloud deleted the room or removed the connector (one console line).
 /// [`join`] waits for the link thread at the end.
@@ -65,13 +65,13 @@ pub fn check(state_dir: &Path) -> Result<(), CloudError> {
 /// # Errors
 /// [`CloudError`] before any byte is sent: a damaged or open file, a plain address.
 pub fn start(
-    hub: &Arc<Hub>,
+    connector: &Arc<Connector>,
     state_dir: &Path,
     roots: fn() -> RootCertStore,
     shutdown: &Arc<AtomicBool>,
     configured: bool,
 ) -> Result<(), CloudError> {
-    hub.set_cloud_runtime(runtime::Runtime::new(
+    connector.set_cloud_runtime(runtime::Runtime::new(
         state_dir.to_owned(),
         roots,
         Arc::clone(shutdown),
@@ -83,22 +83,22 @@ pub fn start(
         return Ok(());
     };
     check_encrypted(&link.url)?;
-    hub.cloud_enrolled(&link.url, &link.room.0);
+    connector.cloud_enrolled(&link.url, &link.room.0);
     let host = link
         .url
         .split_once("://")
         .map_or(link.url.as_str(), |(_, h)| h);
     if link.state != LinkState::Linked {
         if let Some(line) = words::line("", link.state.word(), host.trim_end_matches('/'), None) {
-            hub.notice(line);
+            connector.notice(line);
         }
         return Ok(());
     }
-    hub.notice(format!("Cloud: {}", host.trim_end_matches('/')));
+    connector.notice(format!("Cloud: {}", host.trim_end_matches('/')));
     let next = files::load_next_identity(state_dir)?;
     if let Some(next) = &next {
-        hub.set_rotation_next(Some(runtime::identity_hex(next)));
+        connector.set_rotation_next(Some(runtime::identity_hex(next)));
     }
-    runtime::launch(hub, link, (keys, next), None);
+    runtime::launch(connector, link, (keys, next), None);
     Ok(())
 }

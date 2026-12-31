@@ -1,0 +1,15 @@
+format = 12
+name = "workshop-laser"
+
+[[machines]]
+name = "workshop-laser"
+
+[machines.controller]
+kind = "fake"
+lines_per_second = 20
+
+[machines.locks."$110"]
+by = "Marc"
+at = "2026-12-13T14:05:00Z"
+
+[machines.locks."$111"]

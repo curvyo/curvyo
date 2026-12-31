@@ -62,16 +62,19 @@ fn s10a_c10_set_without_yes_only_prints_the_diff_and_with_yes_writes_after_a_bac
         "{shown}"
     );
     assert_eq!(std::fs::read_to_string(&ini).unwrap(), INI);
-    assert!(!connector.dir.path().join("backups").exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(connector.dir.path(), "backups").exists());
     let done = marc.ok(&["settings", "set", "ini:AXIS_X.MAX_VELOCITY=35", "--yes"]);
     assert!(done.contains("ini:AXIS_X.MAX_VELOCITY: written"), "{done}");
     assert_eq!(
         std::fs::read_to_string(&ini).unwrap(),
         INI.replace("MAX_VELOCITY = 30", "MAX_VELOCITY = 35")
     );
-    let backups: Vec<_> = std::fs::read_dir(connector.dir.path().join("backups/mill"))
-        .unwrap()
-        .collect();
+    let backups: Vec<_> = std::fs::read_dir(curvyo_connector_io::machine_dir::path_of(
+        connector.dir.path(),
+        "backups",
+    ))
+    .unwrap()
+    .collect();
     assert_eq!(backups.len(), 1);
     let log = std::fs::read_to_string(connector.dir.path().join("admin.log")).unwrap();
     assert!(
@@ -127,5 +130,5 @@ fn s10a_c10_an_unchanged_row_outside_the_range_is_never_checked() {
     marc.ok(&["settings", "import", "-f", path, "--yes"]);
     marc.ok(&["settings", "set", "ini:AXIS_X.MAX_VELOCITY=0", "--yes"]);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), OUT_OF_RANGE);
-    assert!(!connector.dir.path().join("backups").exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(connector.dir.path(), "backups").exists());
 }

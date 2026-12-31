@@ -4,15 +4,14 @@
 mod values;
 
 use curvyo_document_core::DocumentSize;
-use curvyo_library_core::{MachineShape, ProgramLines, limited};
+use curvyo_library_core::{ConnectionJson, MachineShape, ProgramLines, limited};
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
 use crate::machine_profile::{
-    Acceleration, BaudRate, Connection, DefaultNumbers, FeedRate, FocusPulse, MAX_CONNECTION_CHARS,
-    MachineProfile, OriginCorner, OutputFormat, PowerValue, ProfileValues, PulseMs, PulsePermille,
-    is_valid_name, is_valid_work_side,
+    Acceleration, DefaultNumbers, FeedRate, FocusPulse, MachineProfile, OriginCorner, OutputFormat,
+    PowerValue, ProfileValues, PulseMs, PulsePermille, is_valid_name, is_valid_work_side,
 };
 use crate::machine_profile_addons::{Addon, AddonJson, read_addons, write_addons};
 use crate::machine_profile_heads::{Head, HeadJson, read_heads, write_heads};
@@ -25,7 +24,9 @@ use values::{
     power_test_values, read_marks, travel_values,
 };
 
-/// The record format this build reads up to: 18 adds `frame_power_permille` after
+/// The record format this build reads up to: 19 adds `machine_id` in `connection`, the machine on the
+/// connector (`specs/0177` MM13), written only when set (otherwise the record is written as 18 or
+/// below as before) and damaged below 19. 18 adds `frame_power_permille` after
 /// `travel_taken_mm`, the frame power of `specs/0140` criterion 2 (adrs P1), written only above 0
 /// (otherwise the record is written as 17 or below as before) and damaged below 18. 17 adds the output formats `smoothie`, `fluidnc` and
 /// `marlin` (`specs/bkdk-canonical-machine-interface` S4-C8), a record is written as 17 only when it
@@ -60,7 +61,9 @@ use values::{
 /// home of a set: every set, fixture and job carries its record `id`, sets and fixtures carry
 /// `locked`, and a set has no `active`. Formats 5 to 7 are still read (the missing values at their
 /// defaults) and not rewritten on read; formats 1 to 4 are older and skipped (ADR 0060 §3).
-pub const RECORD_FORMAT_VERSION: u64 = 18;
+pub const RECORD_FORMAT_VERSION: u64 = 19;
+/// The record format of the machine on the connector.
+const RECORD_FORMAT_MACHINE: u64 = 19;
 /// The record format of the frame power.
 const RECORD_FORMAT_FRAME_POWER: u64 = 18;
 /// The record format of the three further laser dialects.
@@ -219,14 +222,6 @@ struct AreaJson {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ConnectionJson {
-    connector_address: String,
-    controller_port: String,
-    baud_rate: BaudRate,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 struct ChoiceJson {
     format_version: u64,
     last_picked: String,
@@ -302,12 +297,14 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
         && record.kind == KIND_LASER
         && is_valid_name(&record.name)
         && is_valid_work_side(record.work_area_mm.width)
-        && is_valid_work_side(record.work_area_mm.height)
-        && record.connection.connector_address.chars().count() <= MAX_CONNECTION_CHARS
-        && record.connection.controller_port.chars().count() <= MAX_CONNECTION_CHARS;
+        && is_valid_work_side(record.work_area_mm.height);
     if !valid {
         return Err(RecordError::Damaged);
     }
+    let connection = record
+        .connection
+        .read(version >= RECORD_FORMAT_MACHINE)
+        .ok_or(RecordError::Damaged)?;
     Ok(MachineProfile {
         id: record.id,
         modified: record.modified,
@@ -331,11 +328,7 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
             program,
         },
         work_area: DocumentSize::from_mm(record.work_area_mm.width, record.work_area_mm.height),
-        connection: Connection {
-            connector_address: record.connection.connector_address,
-            controller_port: record.connection.controller_port,
-            baud_rate: record.connection.baud_rate,
-        },
+        connection,
         shape,
         points,
         power_test,
@@ -355,7 +348,9 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
 #[must_use]
 pub fn write_record(profile: &MachineProfile) -> String {
     let record = RecordJson {
-        format_version: if profile.frame_power.get() > 0 {
+        format_version: if profile.connection.machine_id.is_some() {
+            RECORD_FORMAT_MACHINE
+        } else if profile.frame_power.get() > 0 {
             RECORD_FORMAT_FRAME_POWER
         } else if profile.values.output_format.is_gcode_dialect() {
             RECORD_FORMAT_DIALECTS
@@ -418,11 +413,7 @@ pub fn write_record(profile: &MachineProfile) -> String {
             .then(|| profile.values.program.header.clone()),
         program_footer: (!profile.values.program.footer.is_empty())
             .then(|| profile.values.program.footer.clone()),
-        connection: ConnectionJson {
-            connector_address: profile.connection.connector_address.clone(),
-            controller_port: profile.connection.controller_port.clone(),
-            baud_rate: profile.connection.baud_rate,
-        },
+        connection: ConnectionJson::from(&profile.connection),
         fixture_sets: write_sets(&profile.fixture_sets),
     };
     pretty(&record)

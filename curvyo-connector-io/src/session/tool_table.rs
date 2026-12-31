@@ -3,9 +3,9 @@
 
 use curvyo_connector_core::{Message, Peer};
 
-use super::{Session, Socket, send};
+use super::{MachinePart, Socket, send};
 
-impl Session {
+impl MachinePart {
     /// `GetToolTable` and `SetToolTable` of a logged-in client (the access table has judged the role).
     pub(super) fn on_tool_table(
         &mut self,

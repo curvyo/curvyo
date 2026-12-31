@@ -2,9 +2,9 @@
 //!
 //! A connector in maintenance mode announces itself under its host name with `setup=open`; the
 //! record ends with the first Apply or the window's close, and the configured record follows at
-//! once when `advertise` is on, also when the Apply was already waiting for the hub's lock as the
-//! window closed (the hub's epoch moves past 0). A changed record is a stop, then a start, never
-//! under the hub's lock (`Advertiser::stop` joins for up to a second).
+//! once when `advertise` is on, also when the Apply was already waiting for the configuration's lock as the
+//! window closed (the connector's epoch moves past 0). A changed record is a stop, then a start, never
+//! under the configuration's lock (`Advertiser::stop` joins for up to a second).
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -13,7 +13,8 @@ use std::time::Instant;
 
 use crate::admin_log::{AdminEvent, AdminLog};
 use crate::avahi::{self, Advertiser, Announcement, Bus};
-use crate::hub::{Hub, HubMode};
+use crate::connector::{Connector, HubMode};
+use crate::running_file::Running;
 
 /// What is announced.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,12 +47,12 @@ enum Phase {
     Idle,
     /// Maintenance mode with the setup record up.
     SetupOpen,
-    /// The window closed and the setup record is gone; an Apply that was waiting for the hub's lock
-    /// can still configure the connector (the hub's epoch moves past 0).
+    /// The window closed and the setup record is gone; an Apply that was waiting for the configuration's lock
+    /// can still configure the connector (the connector's epoch moves past 0).
     WindowClosed,
 }
 
-/// What `sync` does for one look at the hub.
+/// What `sync` does for one look at the connector.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Move {
     Stay,
@@ -61,7 +62,7 @@ enum Move {
     Swap(Option<Record>),
 }
 
-/// The next phase and move, from what the hub says at `now`: the mode and its epoch.
+/// The next phase and move, from what the connector says at `now`: the mode and its epoch.
 fn decide(phase: Phase, mode: &HubMode, epoch: u64, now: Instant) -> (Phase, Move) {
     if phase == Phase::Idle {
         return (Phase::Idle, Move::Stay);
@@ -137,8 +138,9 @@ impl Announcer {
     }
 
     /// Announces `record` at start, or writes the one `admin.log` line that says why not
-    /// (`0173` criteria 16, 18, 28). Nothing is retried.
-    pub fn begin(&self, record: Option<Record>) {
+    /// (`0173` criteria 16, 18, 28). Nothing is retried. `running.json` tells it from now on.
+    pub fn begin(&self, record: Option<Record>, connector: &Connector) {
+        self.tell_running(record.is_some(), connector);
         let mut slot = self.slot();
         slot.phase = if matches!(record, Some(Record::Setup(_))) {
             Phase::SetupOpen
@@ -153,14 +155,14 @@ impl Announcer {
     /// Called after every wake-up of the supervisor: ends the setup record when the window has
     /// closed or the connector is configured, and announces the configured record at once when
     /// `advertise` is on. Any other change of the configuration waits for the next start.
-    pub fn sync(&self, hub: &Hub, now: Instant) {
+    pub fn sync(&self, connector: &Connector, now: Instant) {
         let phase = self.slot().phase;
         if phase == Phase::Idle {
             return;
         }
         // The mode first: a configured mode is only ever read with its epoch already moved.
-        let mode = hub.mode();
-        let epoch = hub.epoch();
+        let mode = connector.mode();
+        let epoch = connector.epoch();
         let (next, step) = decide(phase, &mode, epoch, now);
         if step == Move::Stay && next == phase {
             return;
@@ -175,10 +177,19 @@ impl Announcer {
             Move::Stop => Self::end_setup(&mut slot),
             Move::Swap(record) => {
                 Self::end_setup(&mut slot);
+                self.tell_running(record.is_some(), connector);
                 if let Some(record) = record {
                     self.register(&mut slot, &record);
                 }
             }
+        }
+    }
+
+    /// Writes `running.json`; a failed write is a line on the terminal.
+    fn tell_running(&self, advertise: bool, connector: &Connector) {
+        let listen = self.addr;
+        if let Err(e) = (Running { listen, advertise }).write(&self.state_dir) {
+            connector.notice(format!("Cannot write running.json: {e}"));
         }
     }
 
@@ -243,7 +254,7 @@ mod tests {
     use std::net::IpAddr;
     use std::time::Duration;
 
-    use curvyo_connector_core::{ConnectorConfig, ControllerConfig, LogLevel};
+    use curvyo_connector_core::{ConnectorConfig, ConnectorMachine, ControllerConfig, LogLevel};
 
     use super::*;
     use crate::hub::{ControllerChoice, HubSettings, Origin};
@@ -254,21 +265,26 @@ mod tests {
 
     fn config(advertise: bool) -> ConnectorConfig {
         ConnectorConfig {
+            machines: vec![ConnectorMachine {
+                id: None,
+                name: "workshop-laser".into(),
+                require_home: false,
+                fixed: false,
+                controller: ControllerConfig::Fake {
+                    lines_per_second: 20,
+                    alarm_at_line: None,
+                    spindle: false,
+                },
+                addons: Vec::new(),
+                locks: std::collections::BTreeMap::new(),
+                inputs: Vec::new(),
+            }],
             format: 1,
             name: "workshop-laser".into(),
             owner: Some("Marc".into()),
             listen: None,
-            require_home: false,
             log_level: LogLevel::Info,
             advertise,
-            controller: ControllerConfig::Fake {
-                lines_per_second: 20,
-                alarm_at_line: None,
-            },
-            addons: Vec::new(),
-            locks: std::collections::BTreeMap::new(),
-            inputs: Vec::new(),
-            fixed: false,
         }
     }
 
@@ -279,7 +295,7 @@ mod tests {
         })
     }
 
-    // `specs/crx6` C19: the table of the follower's moves, with the hub's epoch.
+    // `specs/crx6` C19: the table of the follower's moves, with the connector's epoch.
     #[test]
     fn the_follower_moves_with_the_mode_and_the_epoch() {
         let t0 = Instant::now();
@@ -329,7 +345,7 @@ mod tests {
                 Phase::Idle,
                 Move::Swap(None),
             ),
-            // The Apply that waited for the hub's lock while the window closed.
+            // The Apply that waited for the configuration's lock while the window closed.
             (
                 Phase::WindowClosed,
                 configured(true),
@@ -363,7 +379,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let opened = Instant::now();
         let closed = opened + WINDOW * 2;
-        let (hub, _notices) = Hub::new(
+        let (connector, _notices) = Connector::new(
             HubSettings {
                 state_dir: dir.path().to_owned(),
                 controller: ControllerChoice::None,
@@ -373,22 +389,23 @@ mod tests {
             },
             opened,
         );
-        hub.set_mode(window(opened));
+        connector.set_mode(window(opened));
         let bus = Bus::Address("unix:path=/nonexistent/curvyo-test-bus".into());
         let announcer = Announcer::new(bus, "192.0.2.1:7447".parse().unwrap(), dir.path());
-        announcer.begin(Some(Record::Setup("workshop-pi".into())));
+        announcer.begin(Some(Record::Setup("workshop-pi".into())), &connector);
         assert_eq!(
             announcer.announced(),
             Some(Record::Setup("workshop-pi".into()))
         );
         // The tick after the close: the setup record ends, nothing replaces it yet.
-        announcer.sync(&hub, closed);
+        announcer.sync(&connector, closed);
         assert_eq!(announcer.announced(), None);
-        // The Apply took the hub's lock before the close and runs now.
+        // The Apply took the configuration's lock before the close and runs now.
         let peer: IpAddr = "192.0.2.9".parse().unwrap();
-        hub.apply_config(config(true), "app", None, peer, Origin::default(), opened)
+        connector
+            .apply_config(config(true), "app", None, peer, Origin::default(), opened)
             .unwrap();
-        announcer.sync(&hub, closed);
+        announcer.sync(&connector, closed);
         assert_eq!(
             announcer.announced(),
             Some(Record::Configured("workshop-laser".into()))

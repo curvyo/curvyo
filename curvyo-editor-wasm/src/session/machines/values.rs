@@ -484,7 +484,11 @@ pub(super) fn edit_cnc(
             if address.chars().count() > limit {
                 return Err(format!("The address is at most {limit} characters."));
             }
-            address.clone_into(&mut v.connection.connector_address);
+            v.connection = v.connection.retyped(
+                address.to_owned(),
+                v.connection.controller_port.clone(),
+                v.connection.baud_rate,
+            );
         }
         "safe_height_mm" => {
             let max = v.z_travel.as_mm();

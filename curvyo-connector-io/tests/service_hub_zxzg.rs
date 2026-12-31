@@ -28,6 +28,7 @@ fn hub(dir: &tempfile::TempDir, started: Instant, alarm_at_line: Option<u32>) ->
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second: 1,
                 alarm_at_line,
+                spindle: false,
             }),
             require_local_start: false,
             connector_name: "Test".into(),
@@ -295,17 +296,25 @@ fn ac10_tasks_and_counters_survive_a_restart() {
         back[0].counted_s
     );
     assert_eq!(back[1].name, "Clean mirrors");
-    let file = std::fs::read_to_string(dir.path().join("service.json")).unwrap();
+    let file = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        dir.path(),
+        "service.json",
+    ))
+    .unwrap();
     assert!(file.contains("\"format\": 1"), "{file}");
 }
 
 #[test]
 fn ac10_a_damaged_service_file_is_kept_aside_and_logged() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("service.json"), "{broken").unwrap();
+    std::fs::write(
+        curvyo_connector_io::machine_dir::path_of(dir.path(), "service.json"),
+        "{broken",
+    )
+    .unwrap();
     let hub = hub(&dir, Instant::now(), None);
     assert_eq!(tasks(&hub).len(), 0);
-    assert!(dir.path().join("service.json.damaged").exists());
+    assert!(curvyo_connector_io::machine_dir::path_of(dir.path(), "service.json.damaged").exists());
     let admin = std::fs::read_to_string(dir.path().join("admin.log"))
         .map(|t| curvyo_connector_core::log_chain::entries(&t))
         .unwrap();
@@ -368,7 +377,11 @@ fn a_run_in_progress_is_written_once_a_minute() {
     start(&hub, 1, t0);
     advance(&hub, t0, 1, 130);
     hub.freeze_store();
-    let file = std::fs::read_to_string(dir.path().join("service.json")).unwrap();
+    let file = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        dir.path(),
+        "service.json",
+    ))
+    .unwrap();
     let stored: serde_json::Value = serde_json::from_str(&file).unwrap();
     let counted = stored["tasks"][0]["counted"].as_u64().unwrap();
     assert!((115..=125).contains(&counted), "two checkpoints: {counted}");
@@ -384,7 +397,11 @@ fn a_stop_for_exit_writes_the_run_so_far() {
     start(&hub, 1, t0);
     advance(&hub, t0, 1, 50);
     assert!(hub.stop_for_exit(t0 + secs(50)).is_some());
-    let file = std::fs::read_to_string(dir.path().join("service.json")).unwrap();
+    let file = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        dir.path(),
+        "service.json",
+    ))
+    .unwrap();
     let stored: serde_json::Value = serde_json::from_str(&file).unwrap();
     let counted = stored["tasks"][0]["counted"].as_u64().unwrap();
     assert!(

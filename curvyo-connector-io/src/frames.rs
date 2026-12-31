@@ -1,7 +1,7 @@
 //! The frames of this crate beside core's messages: the two `PairSpake` frames each way and
 //! `PairRefused` (ADR 0035 §6, addendum A6), and the dispatch of one text frame.
 
-use curvyo_connector_core::{CodecError, MAX_FRAME_BYTES, Message};
+use curvyo_connector_core::{CodecError, Envelope, MAX_FRAME_BYTES, MachineId, Message};
 use serde::{Deserialize, Serialize};
 
 /// The path the WebSocket is served on; any other path gets HTTP 404.
@@ -61,36 +61,86 @@ pub enum Frame {
 struct Peek<'a> {
     #[serde(rename = "type")]
     kind: &'a str,
+    #[serde(default)]
+    machine: Option<serde::de::IgnoredAny>,
+}
+
+/// A frame and the machine it names (ADR r7rs).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Named {
+    /// The machine of the envelope; never one for a frame of this crate.
+    pub machine: Option<MachineId>,
+    /// The frame.
+    pub frame: Frame,
 }
 
 /// Reads one text frame: the size check first, then `PairSpake` and `PairRefused` as `-io`
 /// frames, everything else through core's decoder.
 ///
 /// # Errors
-/// As [`curvyo_connector_core::decode`].
-pub fn decode(text: &str) -> Result<Frame, CodecError> {
+/// As [`curvyo_connector_core::decode_envelope`].
+pub fn decode_named(text: &str) -> Result<Named, CodecError> {
     if text.len() > MAX_FRAME_BYTES {
         return Err(CodecError::FrameTooLarge { len: text.len() });
     }
-    let io = serde_json::from_str::<Peek>(text)
-        .is_ok_and(|p| p.kind == "PairSpake" || p.kind == "PairRefused");
+    let peek = serde_json::from_str::<Peek>(text).ok();
+    let io = peek
+        .as_ref()
+        .is_some_and(|p| p.kind == "PairSpake" || p.kind == "PairRefused");
     if io {
+        if peek.is_some_and(|p| p.machine.is_some()) {
+            return Err(CodecError::Malformed(
+                "a pairing frame names a machine".to_owned(),
+            ));
+        }
         return serde_json::from_str(text)
-            .map(Frame::Io)
+            .map(|frame| Named {
+                machine: None,
+                frame: Frame::Io(frame),
+            })
             .map_err(|e| CodecError::Malformed(e.to_string()));
     }
-    curvyo_connector_core::decode(text).map(Frame::Core)
+    curvyo_connector_core::decode_envelope(text).map(|envelope| Named {
+        machine: envelope.machine,
+        frame: Frame::Core(envelope.message),
+    })
 }
 
-/// Writes one frame.
+/// [`decode_named`] for a frame that names no machine; one that does is refused, so that no
+/// caller drops the id without noticing.
+///
+/// # Errors
+/// As [`decode_named`].
+pub fn decode(text: &str) -> Result<Frame, CodecError> {
+    let named = decode_named(text)?;
+    match named.machine {
+        None => Ok(named.frame),
+        Some(_) => Err(CodecError::Malformed(
+            "the frame names a machine".to_owned(),
+        )),
+    }
+}
+
+/// Writes one frame that names `machine`.
+///
+/// # Errors
+/// [`CodecError::Encode`].
+pub fn encode_named(frame: &Frame, machine: Option<MachineId>) -> Result<String, CodecError> {
+    match frame {
+        Frame::Core(message) => curvyo_connector_core::encode_envelope(&Envelope {
+            machine,
+            message: message.clone(),
+        }),
+        Frame::Io(io) => serde_json::to_string(io).map_err(|e| CodecError::Encode(e.to_string())),
+    }
+}
+
+/// Writes one frame that names no machine.
 ///
 /// # Errors
 /// [`CodecError::Encode`].
 pub fn encode(frame: &Frame) -> Result<String, CodecError> {
-    match frame {
-        Frame::Core(message) => curvyo_connector_core::encode(message),
-        Frame::Io(io) => serde_json::to_string(io).map_err(|e| CodecError::Encode(e.to_string())),
-    }
+    encode_named(frame, None)
 }
 
 #[cfg(test)]

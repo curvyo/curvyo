@@ -1,7 +1,7 @@
 //! The one mapping from a configured controller kind to its controller.
 
 use crate::grbl::Timing;
-use crate::hub::ControllerChoice;
+use crate::hub::{ControllerChoice, TcpSettings};
 
 /// `timing` with the homing limit of the configuration; the key at its default leaves the
 /// caller's limit (the tests shorten it).
@@ -13,6 +13,17 @@ fn homing_timing(timing: Timing, homing_timeout_s: u32) -> Timing {
             std::time::Duration::from_secs(u64::from(homing_timeout_s))
         },
         ..timing
+    }
+}
+
+/// A controller at `host` and `port`.
+fn tcp(host: &str, port: u32, spindle: bool, timing: Timing) -> TcpSettings {
+    TcpSettings {
+        host: host.to_owned(),
+        // invariant: `validate` holds the port to 1..=65535 before a choice is made.
+        port: u16::try_from(port).unwrap_or(u16::MAX),
+        spindle,
+        timing,
     }
 }
 
@@ -42,13 +53,12 @@ pub fn controller_for(
             port,
             spindle,
             homing_timeout_s,
-        } => ControllerChoice::Tcp(crate::hub::TcpSettings {
-            host: host.clone(),
-            // invariant: `validate` holds the port to 1..=65535 before a choice is made.
-            port: u16::try_from(*port).unwrap_or(u16::MAX),
-            spindle: *spindle,
-            timing: homing_timing(timing, *homing_timeout_s),
-        }),
+        } => ControllerChoice::Tcp(tcp(
+            host,
+            *port,
+            *spindle,
+            homing_timing(timing, *homing_timeout_s),
+        )),
         C::HpglSerial {
             port,
             baud,
@@ -66,13 +76,7 @@ pub fn controller_for(
         }),
         C::LinuxcncRsh { host, port, ini } => {
             ControllerChoice::Linuxcnc(crate::hub::LinuxcncSettings {
-                tcp: crate::hub::TcpSettings {
-                    host: host.clone(),
-                    // invariant: `validate` holds the port to 1..=65535 before a choice is made.
-                    port: u16::try_from(*port).unwrap_or(u16::MAX),
-                    spindle: true,
-                    timing,
-                },
+                tcp: tcp(host, *port, true, timing),
                 ini: ini.as_ref().map(std::path::PathBuf::from),
             })
         }
@@ -95,13 +99,7 @@ pub fn controller_for(
             port,
             config_file,
         } => ControllerChoice::Smoothie(crate::hub::SmoothieSettings {
-            link: crate::hub::SmoothieLink::Tcp(crate::hub::TcpSettings {
-                host: host.clone(),
-                // invariant: `validate` holds the port to 1..=65535 before a choice is made.
-                port: u16::try_from(*port).unwrap_or(u16::MAX),
-                spindle: false,
-                timing,
-            }),
+            link: crate::hub::SmoothieLink::Tcp(tcp(host, *port, false, timing)),
             config_file: config_file.clone(),
         }),
         C::DuetHttp {
@@ -109,21 +107,17 @@ pub fn controller_for(
             port,
             config_g,
         } => ControllerChoice::Duet(crate::hub::DuetSettings {
-            tcp: crate::hub::TcpSettings {
-                host: host.clone(),
-                // invariant: `validate` holds the port to 1..=65535 before a choice is made.
-                port: u16::try_from(*port).unwrap_or(u16::MAX),
-                spindle: false,
-                timing,
-            },
+            tcp: tcp(host, *port, false, timing),
             config_g: config_g.as_ref().map(std::path::PathBuf::from),
         }),
         C::Fake {
             lines_per_second,
             alarm_at_line,
+            spindle,
         } => ControllerChoice::Fake(crate::hub::FakeSettings {
             lines_per_second: *lines_per_second,
             alarm_at_line: *alarm_at_line,
+            spindle: *spindle,
         }),
     }
 }

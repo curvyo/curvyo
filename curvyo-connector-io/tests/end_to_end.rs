@@ -142,8 +142,11 @@ fn the_demo_path_from_pairing_to_revoke() {
     watcher.join().unwrap();
     drop(server);
 
-    let log = std::fs::read_to_string(dir.path().join("jobs.log"))
-        .map(|t| curvyo_connector_core::log_chain::entries(&t))
-        .unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        dir.path(),
+        "jobs.log",
+    ))
+    .map(|t| curvyo_connector_core::log_chain::entries(&t))
+    .unwrap();
     assert!(log.contains("\tdemo.gcode\tStopped\t"), "{log}");
 }

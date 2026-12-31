@@ -23,6 +23,7 @@ fn hub(dir: &tempfile::TempDir) -> Hub {
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second: 1,
                 alarm_at_line: None,
+                spindle: false,
             }),
             require_local_start: false,
             connector_name: "Test".into(),
@@ -88,7 +89,11 @@ fn ac20_a_days_task_becomes_due_on_the_tick_and_the_followers_hear_it_once() {
 fn ac24_a_format_1_file_opens_and_is_written_as_2_after_a_days_task() {
     let dir = tempfile::tempdir().unwrap();
     let v1 = include_str!("../../curvyo-connector-core/tests/fixtures/service/service_v1.json");
-    std::fs::write(dir.path().join("service.json"), v1).unwrap();
+    std::fs::write(
+        curvyo_connector_io::machine_dir::path_of(dir.path(), "service.json"),
+        v1,
+    )
+    .unwrap();
     {
         let hub = hub(&dir);
         let tasks = unit_tasks(&hub.subscribe_service().0);
@@ -97,7 +102,11 @@ fn ac24_a_format_1_file_opens_and_is_written_as_2_after_a_days_task() {
         let owner = Peer::new("Laptop", Role::Owner);
         hub.service_call(days_task(true), &owner, Instant::now());
     }
-    let file = std::fs::read_to_string(dir.path().join("service.json")).unwrap();
+    let file = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        dir.path(),
+        "service.json",
+    ))
+    .unwrap();
     assert!(file.contains("\"format\": 2"), "{file}");
     assert!(file.contains("\"since_s\""), "{file}");
     let hub = hub(&dir);

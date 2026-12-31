@@ -90,7 +90,7 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "hello",
             Message::Hello {
-                protocol: 0,
+                protocol: 2,
                 software: "curvyo-app".into(),
                 version: "0.1.0".into(),
                 client_name: None,
@@ -161,25 +161,20 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "welcome",
             Message::Welcome {
-                formats: None,
                 connector_name: "Workshop Pi".into(),
-                controller: Some(controller()),
                 mode: None,
                 log_heads: None,
                 cloud: None,
-                frame: None,
             },
         ),
+        ("machines_controller", one_machine(Some(controller()), None)),
         (
             "welcome_no_controller",
             Message::Welcome {
-                formats: None,
                 connector_name: "Workshop Pi".into(),
-                controller: None,
                 mode: None,
                 log_heads: None,
                 cloud: None,
-                frame: None,
             },
         ),
         (
@@ -222,25 +217,20 @@ fn all() -> Vec<(&'static str, Message)> {
             },
         ),
         (
-            "welcome_hpgl",
-            Message::Welcome {
-                formats: None,
-                connector_name: "Workshop Pi".into(),
-                controller: Some(ControllerInfo {
+            "machines_hpgl",
+            one_machine(
+                Some(ControllerInfo {
                     dialect_keys: None,
                     name: "HPGL cutter".to_owned(),
                     firmware: "flow control xon-xoff".to_owned(),
                     dialect: curvyo_connector_core::Dialect::Hpgl,
                     mode: None,
-                    port: Some("/dev/ttyUSB0".to_owned()),
+                    port: None,
                     baud: Some(9_600),
                     settings: None,
                 }),
-                mode: None,
-                log_heads: None,
-                cloud: None,
-                frame: None,
-            },
+                None,
+            ),
         ),
         (
             "job_rejected_dialect_mismatch",
@@ -354,7 +344,7 @@ fn every_message_matches_its_golden_file_and_round_trips() {
 }
 
 #[test]
-fn the_goldens_cover_all_twenty_two_types() {
+fn the_goldens_cover_all_twenty_three_types() {
     let mut types: Vec<String> = all()
         .iter()
         .map(|(_, m)| {
@@ -364,7 +354,7 @@ fn the_goldens_cover_all_twenty_two_types() {
         .collect();
     types.sort();
     types.dedup();
-    assert_eq!(types.len(), 22);
+    assert_eq!(types.len(), 23);
 }
 
 #[test]
@@ -380,7 +370,13 @@ fn status_shows_empty_fields_as_null_not_omitted() {
 fn every_error_code_is_fixed_by_the_golden_file() {
     // `codes.json` holds the codes up to slice 4, `codes_0128.json` the ones `specs/0128` added, `codes_0169.json` those of `specs/0169`;
     // together, in order, they are every code.
-    let (old, rest) = ErrorCode::ALL.split_at(9);
+    // `codes_0177.json` holds the refusals of `specs/0177`, the last three.
+    let (before, machines) = ErrorCode::ALL.split_at(30);
+    assert_eq!(
+        serde_json::to_string(machines).unwrap(),
+        fixture("errors/codes_0177.json")
+    );
+    let (old, rest) = before.split_at(9);
     let (added, later) = rest.split_at(5);
     let (later, newest) = later.split_at(1);
     let (newest, service) = newest.split_at(2);
@@ -517,4 +513,32 @@ fn a_hello_may_name_the_client_and_a_peer_its_member() {
         serde_json::to_string(&peer).unwrap(),
         r#"{"name":"Laptop","role":"Member"}"#
     );
+}
+
+/// A `Machines` of one machine, where the controller and the formats travel since protocol 2.
+fn one_machine(
+    controller: Option<curvyo_connector_core::ControllerInfo>,
+    formats: Option<curvyo_connector_core::Formats>,
+) -> Message {
+    Message::Machines {
+        machines: vec![curvyo_connector_core::MachineSummary {
+            id: curvyo_connector_core::MachineId::new(curvyo_connector_core::Uuid::from_u128(
+                0x1111_1111_1111_4111_8111_1111_1111_1111,
+            )),
+            name: "Laser".into(),
+            kind: "grbl-serial".into(),
+            spindle: false,
+            fixed: false,
+            controller,
+            formats,
+            frame: None,
+            jobs_head: None,
+            state: curvyo_connector_core::State::Idle,
+            alarm: None,
+            detail: None,
+            job: None,
+            job_name: None,
+            waiting: 0,
+        }],
+    }
 }

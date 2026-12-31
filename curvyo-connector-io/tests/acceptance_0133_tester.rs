@@ -639,7 +639,8 @@ struct Rig {
     conn: Option<Connection>,
     /// Every message received, with arrival time.
     history: Vec<(Instant, Message)>,
-    welcome: Option<Message>,
+    /// The login showed the controller identified (`Machines`).
+    identified: bool,
     started_at: Instant,
     first_code_used: bool,
 }
@@ -703,7 +704,7 @@ impl Rig {
             pty,
             conn: None,
             history: Vec::new(),
-            welcome: None,
+            identified: false,
             started_at: Instant::now(),
             first_code_used: false,
         };
@@ -767,15 +768,7 @@ impl Rig {
 
     fn connect(&mut self) {
         let (c, g) = self.pair_client("Tester");
-        self.welcome = Some(Message::Welcome {
-            formats: None,
-            connector_name: g.name.clone(),
-            controller: g.controller.clone(),
-            mode: None,
-            log_heads: None,
-            cloud: None,
-            frame: None,
-        });
+        self.identified = g.controller.is_some();
         self.conn = Some(c);
     }
 
@@ -841,7 +834,11 @@ impl Rig {
     }
 
     fn jobs_log(&self) -> String {
-        std::fs::read_to_string(self.dir.path().join("state").join("jobs.log")).unwrap_or_default()
+        std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+            &self.dir.path().join("state"),
+            "jobs.log",
+        ))
+        .unwrap_or_default()
     }
 
     /// Whether the terminal printed exactly `line` (UX notes section 10).
@@ -965,13 +962,7 @@ fn connected(cfg: Cfg) -> Rig {
     let mut r = Rig::start(cfg);
     r.connect();
     // wait for Idle after identify
-    if !matches!(
-        r.welcome,
-        Some(Message::Welcome {
-            controller: Some(_),
-            ..
-        })
-    ) {
+    if !r.identified {
         r.wait_state(10.0, |s| matches!(s, State::Idle | State::Alarm));
     }
     r
@@ -1223,7 +1214,21 @@ fn final_status(r: &Rig) -> Message {
 
 /// The goldens protocol 1 re-cut (`specs/0159` criterion 94): jobs and controllers carry their
 /// dialect and mode, the close names protocol 1, `connector.toml` format 2 is valid.
-const PROTOCOL_ONE_RECUTS: [&str; 11] = [
+const PROTOCOL_ONE_RECUTS: [&str; 42] = [
+    // 0177: protocol 2 (the machine is named; `Welcome` has no controller).
+    "messages/hello.json",
+    "messages/hello_keyring_heads.json",
+    "messages/log_lines.json",
+    "messages/welcome_cloud.json",
+    "messages/welcome_configured.json",
+    "messages/welcome_foreground.json",
+    "messages/welcome_formats.json",
+    "messages/welcome_frame.json",
+    "messages/welcome_formats_config.json",
+    "messages/welcome_hpgl.json",
+    "messages/welcome_log_heads.json",
+    "messages/welcome_maintenance.json",
+    "messages/welcome_no_controller.json",
     "launch_0169/bad_serial_port.issue.txt",
     "config_failures.txt",
     // bkdk slice 2 (S2-C5): the kind refusal reads "is not air-pump or switch".
@@ -1237,6 +1242,25 @@ const PROTOCOL_ONE_RECUTS: [&str; 11] = [
     // x0k2 (Frage ckph A): Continue job replaced Restart from line, its log line with it.
     "admin_restart.log",
     "jobs_restart.log",
+    // 0177 (MM16): format 12, the machine list.
+    "config/connector_addons.json",
+    "config/connector_fake.json",
+    "config/connector_fixed.json",
+    "config/connector_grbl.json",
+    "config/connector_grbl_0169.json",
+    "config/connector_locks.json",
+    "config_switch/connector_switch.json",
+    "messages/apply_config.json",
+    "messages/config.json",
+    "config/launch_0169/fake_default.toml",
+    "config/launch_0169/fake_reachable.toml",
+    "config/launch_0169/fake_silent.toml",
+    "config/launch_0169/grbl_all.toml",
+    "config/launch_0169/grbl_default.toml",
+    "config/launch_0169/mill_network.toml",
+    "config/launch_0169/mill_serial.toml",
+    "config/launch_0169/network_all.toml",
+    "config/launch_0169/network_default.toml",
 ];
 
 #[test]

@@ -5,13 +5,17 @@
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
-use curvyo_connector_core::{ConfirmLog, EntryKind, Millimetres, Role, ToolLog};
+use curvyo_connector_core::log_chain::{self, LogHead};
+use curvyo_connector_core::{ConfirmLog, EntryKind, MachineId, Millimetres, Role, ToolLog};
 use time::OffsetDateTime;
 
 use crate::job_log::log_time;
 
 /// The file name in the state directory.
 pub const ADMIN_LOG_FILE: &str = "admin.log";
+
+/// The word of [`AdminEvent::MachineRemoved`].
+const MACHINE_REMOVED: &str = "machine-removed";
 
 /// One owner action; `by` (the acting client, empty for the host) is given beside it.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,6 +32,33 @@ pub enum AdminEvent {
     ConfigChanged {
         /// `controller`, `listen`, `require_home`, `log_level`, `name`, `owner`, in that order.
         fields: Vec<&'static str>,
+    },
+    /// A machine was added (`specs/0177` MM6).
+    MachineAdded {
+        /// Its id.
+        id: MachineId,
+        /// Its name.
+        name: String,
+    },
+    /// A machine got another name.
+    MachineRenamed {
+        /// Its id.
+        id: MachineId,
+        /// The name it had.
+        from: String,
+        /// Its name.
+        name: String,
+    },
+    /// A machine was removed, and its job log with it (criterion 45).
+    MachineRemoved {
+        /// Its id.
+        id: MachineId,
+        /// Its name.
+        name: String,
+        /// The last head of its job log; none without a line.
+        head: Option<LogHead>,
+        /// Found at the start: the file on this computer no longer names it.
+        local_file: bool,
     },
     /// An owner's `Shutdown` ended the connector.
     Shutdown,
@@ -402,6 +433,22 @@ impl AdminEvent {
         match self {
             Self::Configured { peer } => ("configured", String::new(), peer.to_string()),
             Self::ConfiguredLocally => ("configured", String::new(), "local file".to_owned()),
+            Self::MachineAdded { id, name } => ("machine-added", name.clone(), id.to_string()),
+            Self::MachineRenamed { id, from, name } => {
+                ("machine-renamed", name.clone(), format!("{id} was {from}"))
+            }
+            Self::MachineRemoved {
+                id,
+                name,
+                head,
+                local_file,
+            } => {
+                let last = head.as_ref().map_or_else(String::new, |h| {
+                    format!(" last job log line n={} hash={}", h.n, h.hash)
+                });
+                let from = if *local_file { " local file" } else { "" };
+                (MACHINE_REMOVED, name.clone(), format!("{id}{last}{from}"))
+            }
             Self::Shutdown => ("shutdown", String::new(), String::new()),
             Self::ConfigChanged { fields } => ("config-changed", String::new(), fields.join(", ")),
             Self::CodeIssued { name, role } => {
@@ -636,12 +683,47 @@ impl AdminLog {
         &self.path
     }
 
+    /// Whether a line tells of the removal of the machine `id`.
+    pub(crate) fn tells_removal(&self, id: MachineId) -> bool {
+        let id = id.to_string();
+        let text = std::fs::read(&self.path).unwrap_or_default();
+        String::from_utf8_lossy(&text)
+            .lines()
+            .filter_map(log_chain::entry)
+            .any(|line| {
+                let mut fields = line.split('\t');
+                fields.nth(1) == Some(MACHINE_REMOVED)
+                    && fields.nth(2).is_some_and(|detail| detail.starts_with(&id))
+            })
+    }
+
     /// Appends one line.
     ///
     /// # Errors
     /// The I/O error.
     pub fn append(&self, at: OffsetDateTime, by: &str, event: &AdminEvent) -> std::io::Result<()> {
-        crate::chained_log::append(&self.path, &format_line(at, by, event))
+        self.write(&format_line(at, by, event))
+    }
+
+    /// Appends the line of a change made in the files of this computer while no connector runs:
+    /// its detail ends with the address `local file` (`specs/0177` MM6).
+    ///
+    /// # Errors
+    /// The I/O error.
+    pub(crate) fn append_local(
+        &self,
+        at: OffsetDateTime,
+        by: &str,
+        event: &AdminEvent,
+    ) -> std::io::Result<()> {
+        self.write(&format!("{} local file", format_line(at, by, event)))
+    }
+
+    fn write(&self, line: &str) -> std::io::Result<()> {
+        if let Some(dir) = self.path.parent() {
+            crate::identity::make_dir(dir)?;
+        }
+        crate::chained_log::append(&self.path, line)
     }
 }
 

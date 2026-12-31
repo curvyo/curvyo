@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 use curvyo_connector_core::addon::PinValue;
 use curvyo_connector_core::virtual_grbl::{GrblSettings, VirtualGrbl};
 use curvyo_connector_core::{
-    ConnectorConfig, ControllerConfig, ErrorCode, JobKind, Message, Peer, Role, State, Uuid,
+    ConnectorConfig, ConnectorMachine, ControllerConfig, ErrorCode, JobKind, Message, Peer, Role,
+    State, Uuid,
 };
 use curvyo_connector_io::grbl::Timing;
 use curvyo_connector_io::hub::{
@@ -46,7 +47,11 @@ fn owner() -> Peer {
 
 fn rig(dialect: &str) -> Rig {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("machine-config.json"), config(dialect)).unwrap();
+    std::fs::write(
+        curvyo_connector_io::machine_dir::path_of(dir.path(), "machine-config.json"),
+        config(dialect),
+    )
+    .unwrap();
     let serial = SerialSettings {
         port: PORT.into(),
         baud: 115_200,
@@ -66,23 +71,27 @@ fn rig(dialect: &str) -> Rig {
         started,
     );
     hub.set_mode(HubMode::Configured(Box::new(ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "Workshop".into(),
+            require_home: false,
+            fixed: false,
+            controller: ControllerConfig::GrblSerial {
+                port: PORT.into(),
+                baud: 115_200,
+                spindle: false,
+                homing_timeout_s: 120,
+            },
+            addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         format: 4,
         name: "Workshop".into(),
         owner: None,
         listen: None,
-        require_home: false,
         log_level: curvyo_connector_core::LogLevel::Info,
         advertise: true,
-        controller: ControllerConfig::GrblSerial {
-            port: PORT.into(),
-            baud: 115_200,
-            spindle: false,
-            homing_timeout_s: 120,
-        },
-        addons: Vec::new(),
-        locks: std::collections::BTreeMap::new(),
-        inputs: Vec::new(),
-        fixed: false,
     })));
     hub.attach_serial(&serial, started);
     let mut settings = GrblSettings::default();

@@ -151,7 +151,7 @@ fn is_call_failure(cause: &str) -> bool {
 }
 
 impl Session {
-    /// The machine config versions the connector of machine `id` reads (`Welcome.formats.config`
+    /// The machine config versions the connector of machine `id` reads (`formats.config` in `Machines`
     /// as a JSON array); an empty or unreadable word is format 1 only.
     pub fn machine_config_formats(&mut self, id: &str, answer: &str) {
         let versions: Vec<u32> = serde_json::from_str(answer).unwrap_or_default();

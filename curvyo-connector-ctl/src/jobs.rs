@@ -2,27 +2,28 @@
 //! `unlock` and `jobs`, in the owner app's words.
 
 use curvyo_connector_core::{
-    ConnectorMode, ControllerInfo, JobResult, LogName, Message, Progress, State, Uuid,
+    ConnectorMode, JobResult, LogName, Message, Progress, State, Uuid, other_kind_rows,
 };
 
 use crate::connect::{self, Owner, client_error};
 use crate::context::Context;
 use crate::error::CtlError;
+use crate::status_all;
 use crate::texts::{columns, duration, labelled, log_time, number};
 
 /// What a waiting frame is called where a job's name would stand.
 const FRAME_NAME: &str = "Frame";
 
 /// The parts of a `Status` the commands read.
-struct Seen<'a> {
-    state: State,
-    job: Option<&'a Progress>,
-    alarm: Option<&'a str>,
-    requested_by: Option<&'a str>,
-    job_name: &'a str,
-    sent_by: Option<&'a str>,
+pub(crate) struct Seen<'a> {
+    pub(crate) state: State,
+    pub(crate) job: Option<&'a Progress>,
+    pub(crate) alarm: Option<&'a str>,
+    pub(crate) requested_by: Option<&'a str>,
+    pub(crate) job_name: &'a str,
+    pub(crate) sent_by: Option<&'a str>,
     /// The frame that runs or waits (`specs/0118` 2b).
-    frame_id: Option<Uuid>,
+    pub(crate) frame_id: Option<Uuid>,
 }
 
 fn seen(status: &Message) -> Option<Seen<'_>> {
@@ -50,7 +51,7 @@ fn seen(status: &Message) -> Option<Seen<'_>> {
 }
 
 /// The `State:` words (UX notes 4.5).
-fn state_words(s: &Seen<'_>) -> String {
+pub(crate) fn state_words(s: &Seen<'_>) -> String {
     let line = s.job.map_or(0, |j| j.line);
     let lines = s.job.map_or(0, |j| j.lines);
     let elapsed = s.job.map_or(0, |j| j.elapsed_ms);
@@ -93,30 +94,49 @@ fn state_words(s: &Seen<'_>) -> String {
     }
 }
 
-fn controller_words(info: Option<&ControllerInfo>) -> String {
-    match info {
-        None => "No controller".to_owned(),
-        Some(info) => match &info.port {
-            Some(port) => format!("{} on {port}", info.name),
-            None => info.name.clone(),
-        },
+/// The attached controller and where it is plugged in. The list of machines names no port
+/// (`specs/0177` criterion 22), so an owner reads it from the configuration; who may not is not
+/// told.
+fn controller_words(owner: &mut Owner) -> String {
+    let Some(info) = owner.connection.greeting.controller.clone() else {
+        return "No controller".to_owned();
+    };
+    let id = owner.connection.listed_machine().map(|m| m.id);
+    let config = match connect::call(
+        &mut owner.connection,
+        &Message::GetConfig,
+        &owner.entry.name,
+    ) {
+        Ok(Message::Config { config }) => Some(config),
+        _ => None,
+    };
+    let place = config
+        .as_ref()
+        .and_then(|c| id.and_then(|id| c.machine(id)).or_else(|| c.sole_machine()))
+        .and_then(|m| other_kind_rows(&m.controller).into_iter().nth(1));
+    match place {
+        Some((_, place)) => format!("{} on {place}", info.name),
+        None => info.name,
     }
 }
 
-fn status_of(owner: &Owner) -> Result<Seen<'_>, CtlError> {
-    seen(&owner.status)
-        .ok_or_else(|| CtlError::refused(format!("{} sent no status", owner.entry.name)))
+fn status_of<'a>(status: &'a Message, who: &str) -> Result<Seen<'a>, CtlError> {
+    seen(status).ok_or_else(|| CtlError::refused(format!("{who} sent no status")))
 }
 
-/// `status`.
+/// `status`: the named or only machine; every machine of a connector with several (`specs/0177`
+/// criterion 33).
 ///
 /// # Errors
 /// The failure in words.
-pub fn status(ctx: &mut Context, name: Option<&str>) -> Result<String, CtlError> {
+pub fn status(
+    ctx: &mut Context,
+    name: Option<&str>,
+    machine: Option<&str>,
+) -> Result<String, CtlError> {
     let mut owner = connect::owner(ctx, name)?;
     // Each absent when the connector is in no cloud (`specs/yccg-cloud` criterion 89).
     let cloud = crate::cloud::ask(&mut owner.connection);
-    let s = status_of(&owner)?;
     let greeting = &owner.connection.greeting;
     let connector = match &greeting.mode {
         Some(ConnectorMode::Configured { owner: Some(label) }) => {
@@ -126,7 +146,16 @@ pub fn status(ctx: &mut Context, name: Option<&str>) -> Result<String, CtlError>
     };
     let mut rows = vec![("Connector", connector)];
     rows.extend(cloud.as_ref().map(crate::cloud::rows).unwrap_or_default());
-    rows.push(("Controller", controller_words(greeting.controller.as_ref())));
+    if machine.is_none() && owner.connection.machines.len() != 1 {
+        return Ok(status_all::text(&rows, &owner.connection.machines));
+    }
+    let answer = owner.pick(machine)?;
+    let controller = controller_words(&mut owner);
+    let s = status_of(&answer, &owner.entry.name)?;
+    if owner.has_several() {
+        rows.push(("Machine", owner.machine_name()));
+    }
+    rows.push(("Controller", controller));
     rows.push(("State", state_words(&s)));
     if let Some(job) = s.job {
         rows.push((
@@ -162,7 +191,11 @@ fn command(
 ///
 /// # Errors
 /// "no start is waiting on <name>", "<name> waits for <a>, not <b>", or the failure in words.
-pub fn confirm_start(ctx: &mut Context, positionals: &[String]) -> Result<String, CtlError> {
+pub fn confirm_start(
+    ctx: &mut Context,
+    machine: Option<&str>,
+    positionals: &[String],
+) -> Result<String, CtlError> {
     let known = ctx.known().list()?;
     let (connector, job) = match positionals {
         [connector, job] => (Some(connector.as_str()), Some(job.as_str())),
@@ -171,9 +204,10 @@ pub fn confirm_start(ctx: &mut Context, positionals: &[String]) -> Result<String
         _ => (None, None),
     };
     let mut owner = connect::owner(ctx, connector)?;
+    let status = owner.pick(machine)?;
     let who = owner.entry.name.clone();
     let (waiting, requester) = {
-        let s = status_of(&owner)?;
+        let s = status_of(&status, &who)?;
         match (s.state, s.requested_by, s.job) {
             // A member's frame waits without a job and names its own id (`specs/0118` 2b).
             (State::AwaitingLocalStart, Some(member), _) if s.frame_id.is_some() => {
@@ -228,10 +262,15 @@ pub fn confirm_start(ctx: &mut Context, positionals: &[String]) -> Result<String
 ///
 /// # Errors
 /// The failure in words.
-pub fn stop(ctx: &mut Context, name: Option<&str>) -> Result<String, CtlError> {
+pub fn stop(
+    ctx: &mut Context,
+    name: Option<&str>,
+    machine: Option<&str>,
+) -> Result<String, CtlError> {
     let mut owner = connect::owner(ctx, name)?;
+    let status = owner.pick(machine)?;
     let (state, line, job_name, s_job_none, is_frame) = {
-        let s = status_of(&owner)?;
+        let s = status_of(&status, &owner.entry.name)?;
         (
             s.state,
             s.job.map_or(0, |j| j.line),
@@ -262,9 +301,14 @@ pub fn stop(ctx: &mut Context, name: Option<&str>) -> Result<String, CtlError> {
 ///
 /// # Errors
 /// The failure in words.
-pub fn unlock(ctx: &mut Context, name: Option<&str>) -> Result<String, CtlError> {
+pub fn unlock(
+    ctx: &mut Context,
+    name: Option<&str>,
+    machine: Option<&str>,
+) -> Result<String, CtlError> {
     let mut owner = connect::owner(ctx, name)?;
-    if status_of(&owner)?.state != State::Alarm {
+    let status = owner.pick(machine)?;
+    if status_of(&status, &owner.entry.name)?.state != State::Alarm {
         return Ok("No alarm\n".to_owned());
     }
     let who = owner.entry.name.clone();
@@ -272,17 +316,15 @@ pub fn unlock(ctx: &mut Context, name: Option<&str>) -> Result<String, CtlError>
     Ok("Alarm cleared\n".to_owned())
 }
 
-/// The raw last lines of a log.
+/// The raw last lines of a log of the connector `owner` speaks to.
 pub(crate) fn log_lines(
-    ctx: &mut Context,
-    name: Option<&str>,
+    owner: &mut Owner,
     log: LogName,
     last: u32,
 ) -> Result<Vec<String>, CtlError> {
-    let mut owner = connect::owner(ctx, name)?;
     let who = owner.entry.name.clone();
     match connect::call(&mut owner.connection, &Message::GetLog { log, last }, &who)? {
-        Message::LogLines { lines } => Ok(lines),
+        Message::LogLines { lines, .. } => Ok(lines),
         other => Err(CtlError::refused(format!("{who} refused: {other:?}"))),
     }
 }
@@ -291,8 +333,14 @@ pub(crate) fn log_lines(
 ///
 /// # Errors
 /// The failure in words.
-pub fn jobs(ctx: &mut Context, name: Option<&str>, last: u32) -> Result<String, CtlError> {
-    let lines = log_lines(ctx, name, LogName::Jobs, last)?;
+pub fn jobs(
+    ctx: &mut Context,
+    name: Option<&str>,
+    machine: Option<&str>,
+    last: u32,
+) -> Result<String, CtlError> {
+    let mut owner = connect::machine_owner(ctx, name, machine)?;
+    let lines = log_lines(&mut owner, LogName::Jobs, last)?;
     if lines.is_empty() {
         return Ok("No jobs\n".to_owned());
     }

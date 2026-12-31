@@ -4,9 +4,8 @@
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ConnectorConfig, ConnectorMode, ControllerInfo, ErrorCode, JobMode, LocalSettings, Message,
-    OWNER_NEEDED, ReadOnlyCause, Role, SET_WITH_CTL, SetupAccess, Viewer, edits_controller,
-    fixed_line, frozen_rows, other_kind_rows, setup_access, with_commas,
+    ConfigEdit, ConnectorConfig, ConnectorMode, ErrorCode, LocalSettings, MachineId, Message, Role,
+    SET_WITH_CTL, SetupAccess, SetupRead, Viewer, device_holder, edits_controller, setup_access,
 };
 use curvyo_connector_io::client::{
     CONNECT_TIMEOUT, ClientError, Connection, DEFAULT_PORT, connect_on, open_paired_on,
@@ -19,67 +18,13 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::connector::{ConnectorState, client_name, load_record, valid_id};
+use crate::connector_dial::{machine_of, open_connector};
 use crate::connector_link::LinkError;
+use crate::connector_list_edit::ListNow;
 use crate::connector_own::store_name;
+use crate::connector_setup_view::{DeviceOffer, SetupView, member_view, owner_view};
+use crate::connector_token::keeper;
 use crate::device_keys::{OpenStore, StoreProblem};
-
-/// One text row of a read-only form.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub(crate) struct SetupRow {
-    label: String,
-    value: String,
-}
-
-impl SetupView {
-    /// The connector's name as the answer shows it.
-    fn name(&self) -> Option<&str> {
-        match self {
-            Self::Form { settings, .. } | Self::Fixed { settings, .. } => settings.name.as_deref(),
-            Self::Text { rows, .. } => rows
-                .iter()
-                .find(|r| r.label == "Name")
-                .map(|r| r.value.as_str()),
-            Self::Absent => None,
-        }
-    }
-}
-
-fn row(label: &str, value: impl Into<String>) -> SetupRow {
-    SetupRow {
-        label: label.to_owned(),
-        value: value.into(),
-    }
-}
-
-/// What the form shows of a connector's setup.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub(crate) enum SetupView {
-    /// The fields: the setup as the connector holds it and the ports of its computer.
-    Form {
-        settings: Box<LocalSettings>,
-        ports: Vec<String>,
-    },
-    /// A fixed machine: its frozen values as text rows with the line that says why, and the
-    /// settings the other rows edit (`specs/crx6` criterion 12).
-    Fixed {
-        settings: Box<LocalSettings>,
-        rows: Vec<SetupRow>,
-        line: String,
-    },
-    /// Text rows and the line of the cause (a member, or a controller the form does not edit).
-    Text {
-        cause: ReadOnlyCause,
-        line: &'static str,
-        rows: Vec<SetupRow>,
-    },
-    /// A connector run with flags has no file to set up.
-    Absent,
-}
 
 /// How a press ended.
 #[derive(Debug, PartialEq, Serialize)]
@@ -91,10 +36,24 @@ pub(crate) enum SetupView {
 pub(crate) enum SetupAnswer {
     /// The connector's setup as it is now (after a read, an Apply or a first setup).
     Shown { view: SetupView },
+    /// The machine list was edited (`specs/0177` criterion 53): the id a new machine got, and the
+    /// list as it is now, unless it could not be read again.
+    Edited {
+        added: Option<MachineId>,
+        machines: Option<ListNow>,
+    },
+    /// What the controller pick of a new machine offers.
+    Devices {
+        #[serde(flatten)]
+        devices: DeviceOffer,
+    },
     /// The connector refused a value; its words, and the field they name.
     Refused { field: Option<String>, text: String },
     /// The connector refused the change because a job is held or the machine moves; its words.
     Busy { text: String },
+    /// Somebody else changed a value the form shows, or removed its machine: nothing was changed
+    /// and the form reads again (`specs/0177` criterion 50).
+    Changed,
     /// Only an owner may.
     OwnerRequired,
     /// The setup window of a fresh connector has closed.
@@ -109,20 +68,27 @@ fn failed(error: ClientError) -> SetupAnswer {
     }
 }
 
+/// The key a refusal names, inside its machine: `machines[Old router].controller.baud: ...` is
+/// about `controller.baud`. A machine's name may hold spaces, a key none.
 fn field_of(message: &str) -> Option<String> {
-    message
+    let inside = match message.strip_prefix("machines[") {
+        Some(named) => named.split_once("].")?.1,
+        None => message,
+    };
+    inside
         .split_once(": ")
         .map(|(field, _)| field.to_owned())
         .filter(|field| !field.contains(' '))
 }
 
 /// The answer to a refused request, from the connector's own `Error`.
-fn refusal(code: ErrorCode, message: String) -> SetupAnswer {
+pub(crate) fn refusal(code: ErrorCode, message: String) -> SetupAnswer {
     match code {
         ErrorCode::InvalidConfig => SetupAnswer::Refused {
             field: field_of(&message),
             text: message,
         },
+        ErrorCode::ConfigChanged | ErrorCode::UnknownMachine => SetupAnswer::Changed,
         ErrorCode::WrongState => SetupAnswer::Busy { text: message },
         ErrorCode::OwnerRequired => SetupAnswer::OwnerRequired,
         ErrorCode::MaintenanceClosed => SetupAnswer::MaintenanceClosed,
@@ -132,11 +98,11 @@ fn refusal(code: ErrorCode, message: String) -> SetupAnswer {
     }
 }
 
-/// How long an `ApplyConfig` may take: the connector swaps the controller link inside the request,
+/// How long a change may take: the connector swaps the controller link inside the request,
 /// which is also what the failure line "No answer from the connector in 10 s" says.
-const APPLY_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const APPLY_TIMEOUT: Duration = Duration::from_secs(10);
 
-fn ask_within(
+pub(crate) fn ask_within(
     connection: &mut Connection,
     message: &Message,
     wait: Duration,
@@ -146,68 +112,11 @@ fn ask_within(
         .map_err(failed)
 }
 
-fn ask(connection: &mut Connection, message: &Message) -> Result<Message, SetupAnswer> {
+pub(crate) fn ask(connection: &mut Connection, message: &Message) -> Result<Message, SetupAnswer> {
     ask_within(connection, message, CONNECT_TIMEOUT)
 }
 
-/// A member's rows: what `Welcome` says, nothing when no controller is attached.
-fn member_view(name: &str, controller: Option<&ControllerInfo>) -> SetupView {
-    let mut rows = vec![row("Name", name)];
-    if let Some(info) = controller {
-        match info.mode {
-            Some(JobMode::Laser) => rows.push(row("Machine kind", "Laser")),
-            Some(JobMode::Spindle) => rows.push(row("Machine kind", "Mill")),
-            None => {}
-        }
-        if let Some(port) = &info.port {
-            rows.push(row("Port", port.clone()));
-        }
-        if let Some(baud) = info.baud {
-            rows.push(row("Baud rate", with_commas(baud)));
-        }
-    }
-    SetupView::Text {
-        cause: ReadOnlyCause::OwnerNeeded,
-        line: OWNER_NEEDED,
-        rows,
-    }
-}
-
-/// An owner's view of a configuration, with the ports `ListPorts` named.
-pub(crate) fn owner_view(config: &ConnectorConfig, ports: Vec<String>) -> SetupView {
-    let access = setup_access(Viewer::Owner, Some(&config.controller), config.fixed);
-    if let SetupAccess::ReadOnly { cause } = access {
-        let mut rows = vec![row("Name", config.name.clone())];
-        rows.extend(
-            other_kind_rows(&config.controller)
-                .into_iter()
-                .map(|(label, value)| row(label, value)),
-        );
-        return SetupView::Text {
-            cause,
-            line: cause.text(),
-            rows,
-        };
-    }
-    let mut settings = LocalSettings::from_config(config);
-    settings.name = Some(config.name.clone());
-    if access == SetupAccess::Frozen {
-        return SetupView::Fixed {
-            settings: Box::new(settings),
-            rows: frozen_rows(config)
-                .into_iter()
-                .map(|(label, value)| row(label, value))
-                .collect(),
-            line: fixed_line(&config.name),
-        };
-    }
-    SetupView::Form {
-        settings: Box::new(settings),
-        ports,
-    }
-}
-
-fn config_of(connection: &mut Connection) -> Result<ConnectorConfig, SetupAnswer> {
+pub(crate) fn config_of(connection: &mut Connection) -> Result<ConnectorConfig, SetupAnswer> {
     match ask(connection, &Message::GetConfig)? {
         Message::Config { config } => Ok(config),
         Message::Error { code, message } => Err(refusal(code, message)),
@@ -217,7 +126,7 @@ fn config_of(connection: &mut Connection) -> Result<ConnectorConfig, SetupAnswer
     }
 }
 
-fn ports_of(connection: &mut Connection) -> Result<Vec<String>, SetupAnswer> {
+pub(crate) fn ports_of(connection: &mut Connection) -> Result<Vec<String>, SetupAnswer> {
     match ask(connection, &Message::ListPorts)? {
         Message::Ports { paths } => Ok(paths),
         Message::Error { code, message } => Err(refusal(code, message)),
@@ -227,9 +136,29 @@ fn ports_of(connection: &mut Connection) -> Result<Vec<String>, SetupAnswer> {
     }
 }
 
+/// `answer`, with the machine that has the device in the row's words when the connector refused it
+/// to the machine `own` (`specs/0177` UX notes 6.2: "Controller: used by Router").
+pub(crate) fn name_holder(
+    answer: SetupAnswer,
+    own: impl FnOnce() -> Option<String>,
+) -> SetupAnswer {
+    match &answer {
+        SetupAnswer::Refused {
+            field: Some(field),
+            text,
+        } if field == "machines" => own()
+            .and_then(|own| device_holder(text, &own).map(str::to_owned))
+            .map_or(answer, |holder| SetupAnswer::Refused {
+                field: Some("controller.kind".to_owned()),
+                text: format!("controller.kind: used by {holder}"),
+            }),
+        _ => answer,
+    }
+}
+
 /// The form of an open, logged-in connection: a member's rows from `Welcome` with no `GetConfig`,
-/// an owner's setup from `GetConfig` and `ListPorts`.
-pub(crate) fn read(connection: &mut Connection) -> SetupAnswer {
+/// an owner's setup of `machine` from `GetConfig` and `ListPorts`.
+pub(crate) fn read(connection: &mut Connection, machine: Option<MachineId>) -> SetupAnswer {
     let role = connection.session.as_ref().map(|(_, role)| *role);
     let viewer = if matches!(connection.greeting.mode, Some(ConnectorMode::Foreground)) {
         Viewer::Foreground
@@ -256,38 +185,56 @@ pub(crate) fn read(connection: &mut Connection) -> SetupAnswer {
         Ok(ports) => ports,
         Err(answer) => return answer,
     };
-    SetupAnswer::Shown {
-        view: owner_view(&config, ports),
-    }
+    let view = owner_view(&config, machine, DeviceOffer::of(&config, ports));
+    SetupAnswer::Shown { view }
 }
 
-/// An Apply: `GetConfig`, one `ApplyConfig` with the whole setup, then the connector's answer read
-/// back. Nothing is sent for a setting the form refuses or a controller it does not edit.
-pub(crate) fn apply(connection: &mut Connection, settings: &LocalSettings) -> SetupAnswer {
-    let existing = match config_of(connection) {
-        Ok(config) => config,
+/// The edits of an Apply: from what the form read to what it holds.
+///
+/// # Errors
+/// The refusal of a value the form would refuse, or of a controller it does not edit.
+pub(crate) fn edits_of(
+    from: &SetupRead,
+    settings: &LocalSettings,
+) -> Result<Vec<ConfigEdit>, SetupAnswer> {
+    let refused = |text: &str| SetupAnswer::Refused {
+        field: None,
+        text: text.to_owned(),
+    };
+    let own;
+    let settings = match &from.machine {
+        Some(m) if !edits_controller(&m.fields.controller) => return Err(refused(SET_WITH_CTL)),
+        Some(_) => settings,
+        None => {
+            own = settings.connector_part();
+            &own
+        }
+    };
+    if let Some(issue) = settings.issue() {
+        return Err(refused(issue.start_cause()));
+    }
+    Ok(from.edits(settings))
+}
+
+/// An Apply: one `EditConfig` from what the form read, `from`, to `settings`, then the
+/// connector's setup read back. Nothing is sent when nothing differs or the form refuses a value.
+pub(crate) fn apply(
+    connection: &mut Connection,
+    from: &SetupRead,
+    settings: &LocalSettings,
+) -> SetupAnswer {
+    let machine = from.machine.as_ref().map(|m| m.id);
+    let edits = match edits_of(from, settings) {
+        Ok(edits) if edits.is_empty() => return read(connection, machine),
+        Ok(edits) => edits,
         Err(answer) => return answer,
     };
-    if !edits_controller(&existing.controller) {
-        return SetupAnswer::Refused {
-            field: None,
-            text: SET_WITH_CTL.to_owned(),
-        };
-    }
-    if let Some(issue) = settings.issue() {
-        return SetupAnswer::Refused {
-            field: None,
-            text: issue.start_cause().to_owned(),
-        };
-    }
-    let config = settings.apply_machine(Some(existing), "");
-    let message = Message::ApplyConfig {
-        config,
-        client_name: client_name(),
-    };
-    match ask_within(connection, &message, APPLY_TIMEOUT) {
-        Ok(Message::ConfigApplied { .. }) => read(connection),
-        Ok(Message::Error { code, message }) => refusal(code, message),
+    match ask_within(connection, &Message::EditConfig { edits }, APPLY_TIMEOUT) {
+        Ok(Message::ConfigApplied { .. }) => read(connection, machine),
+        Ok(Message::Error { code, message }) => name_holder(refusal(code, message), || {
+            let config = config_of(connection).ok()?;
+            Some(config.machine(machine?)?.name.clone())
+        }),
         Ok(other) => SetupAnswer::Failed {
             error: LinkError::other(&format!("{other:?}")),
         },
@@ -320,7 +267,9 @@ pub(crate) fn first(
         client_name: client_name(),
     };
     match ask_within(connection, &message, APPLY_TIMEOUT)? {
-        Message::ConfigApplied { token: Some(token) } => {
+        Message::ConfigApplied {
+            token: Some(token), ..
+        } => {
             let token = Token::from_hex(token.expose()).ok_or_else(|| SetupAnswer::Failed {
                 error: LinkError::other(&"the connector sent a token that is not valid"),
             })?;
@@ -356,19 +305,12 @@ pub(crate) fn connector_setup_read(
     open: State<'_, OpenStore>,
     profile_id: String,
     address: String,
+    machine_id: Option<String>,
 ) -> SetupAnswer {
-    let record = match load_record(&app, &open, &profile_id, &address) {
-        Ok(record) => record,
-        Err(error) => return SetupAnswer::Failed { error },
-    };
-    match crate::connector_token::open_record(
-        &address,
-        DEFAULT_PORT,
-        &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
-    ) {
-        Ok((mut connection, _status)) => read(&mut connection),
-        Err(e) => failed(e),
+    let profile = (&*profile_id, &*address, machine_id.as_deref());
+    match open_connector(&app, &open, profile) {
+        Ok(mut connection) => read(&mut connection, machine_of(machine_id.as_deref())),
+        Err(error) => SetupAnswer::Failed { error },
     }
 }
 
@@ -380,47 +322,38 @@ pub(crate) fn connector_setup_apply(
     open: State<'_, OpenStore>,
     profile_id: String,
     address: String,
+    machine_id: Option<String>,
+    from: SetupRead,
     settings: LocalSettings,
 ) -> SetupAnswer {
-    let record = match load_record(&app, &open, &profile_id, &address) {
-        Ok(record) => record,
+    let profile = (&*profile_id, &*address, machine_id.as_deref());
+    let mut connection = match open_connector(&app, &open, profile) {
+        Ok(connection) => connection,
         Err(error) => return SetupAnswer::Failed { error },
     };
-    // A renewed token is stored at once and the rename below keeps it, not the old one.
-    let renewed = std::cell::RefCell::new(None);
-    let keep = |next: &PairingRecord| {
-        crate::connector_token::keeper(&app, &open, &profile_id, &address)(next);
-        *renewed.borrow_mut() = Some(crate::connector_token::with_token(next, &next.token));
-    };
-    let mut connection =
-        match crate::connector_token::open_record(&address, DEFAULT_PORT, &record, &keep) {
-            Ok((connection, _status)) => connection,
-            Err(e) => return failed(e),
-        };
-    let record = renewed.into_inner().unwrap_or(record);
-    let answer = apply(&mut connection, &settings);
-    // A renamed connector keeps the record's name in step, as `curvyoctl` keeps its known name:
-    // the name the connector answered with, not the one typed.
-    if let SetupAnswer::Shown { view } = &answer
+    let answer = apply(&mut connection, &from, &settings);
+    follow_name(&app, &open, (&profile_id, &address), &answer);
+    answer
+}
+
+/// A renamed connector keeps the record's name in step, as `curvyoctl` keeps its known name: the
+/// name the connector answered with, not the one typed.
+pub(crate) fn follow_name(
+    app: &AppHandle,
+    open: &OpenStore,
+    (profile_id, address): (&str, &str),
+    answer: &SetupAnswer,
+) {
+    if let SetupAnswer::Shown { view } = answer
         && let Some(name) = view.name()
+        && let Ok(record) = load_record(app, open, profile_id, address)
         && name != record.connector_name
     {
-        let renamed = PairingRecord {
-            spki: record.spki,
-            token: record.token,
+        keeper(app, open, profile_id, address)(&PairingRecord {
             connector_name: name.to_owned(),
-        };
-        let slot = store_name(&app, &open, &profile_id, &address);
-        let stored = open.with_keychain(&app, |store| store.set(&slot, &renamed.to_bytes()));
-        match stored {
-            Ok(Ok(())) => {}
-            Ok(Err(e)) => eprintln!("curvyo connector: the new name could not be stored: {e}"),
-            Err(problem) => {
-                eprintln!("curvyo connector: the new name could not be stored: {problem:?}");
-            }
-        }
+            ..record
+        });
     }
-    answer
 }
 
 /// The failure line of a first setup whose token could not be stored: the connector is set up, so
@@ -484,7 +417,7 @@ pub(crate) fn first_setup(
         &made.record.token,
         CONNECT_TIMEOUT,
     ) {
-        Ok((mut paired, _status)) => read(&mut paired),
+        Ok((mut paired, _status)) => read(&mut paired, None),
         Err(e) => failed(e),
     }
 }

@@ -2,7 +2,7 @@
 //! under the connector's lock: the file, the owner of a fresh directory, and the lock probe.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use curvyo_connector_core::{ConnectorConfig, ControllerConfig, LogLevel, Role};
+use curvyo_connector_core::{ConnectorConfig, ConnectorMachine, ControllerConfig, LogLevel, Role};
 use curvyo_connector_io::clients::Clients;
 use curvyo_connector_io::config_file::{self, CONFIG_FILE, ConfigFileError};
 use curvyo_connector_io::local_setup::{
@@ -13,21 +13,26 @@ use curvyo_connector_io::token::Token;
 
 fn fake() -> ConnectorConfig {
     ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "Workshop laser".into(),
+            require_home: false,
+            fixed: false,
+            controller: ControllerConfig::Fake {
+                lines_per_second: 20,
+                alarm_at_line: None,
+                spindle: false,
+            },
+            addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         format: 1,
         name: "Workshop laser".into(),
         owner: None,
         listen: Some("127.0.0.1:7447".into()),
-        require_home: false,
         log_level: LogLevel::Info,
         advertise: true,
-        controller: ControllerConfig::Fake {
-            lines_per_second: 20,
-            alarm_at_line: None,
-        },
-        addons: Vec::new(),
-        locks: std::collections::BTreeMap::new(),
-        inputs: Vec::new(),
-        fixed: false,
     }
 }
 
@@ -140,9 +145,9 @@ fn update_keeps_what_the_edit_keeps_and_a_bad_file_stays_untouched() {
     let second = update_config(dir.path(), |old| {
         let mut config = old.unwrap();
         config.listen = Some("0.0.0.0:7448".into());
-        config.require_home = true;
+        config.machines[0].require_home = true;
         config.log_level = LogLevel::Debug;
-        config.controller = ControllerConfig::GrblSerial {
+        config.machines[0].controller = ControllerConfig::GrblSerial {
             port: "/dev/ttyUSB0".into(),
             baud: 250_000,
             spindle: false,

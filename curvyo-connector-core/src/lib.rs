@@ -18,6 +18,7 @@ pub mod change_guide;
 pub mod cloud;
 mod codec;
 mod config;
+mod connector_address;
 mod count;
 mod dialect;
 pub mod dns_sd;
@@ -54,13 +55,19 @@ pub mod log_chain;
 mod machine;
 pub mod machine_config;
 pub mod machine_db;
+mod machine_id;
+mod machine_kind;
+pub mod machine_list_controls;
+pub mod machine_list_view;
 mod message;
 mod millimetres;
 mod modal;
 mod move_path;
+mod next_start;
 mod points;
 mod probe;
 mod restart;
+mod scope;
 mod send_watch;
 mod service;
 mod settings_catalogue;
@@ -70,6 +77,7 @@ mod settings_source;
 mod settings_table;
 mod settings_text;
 mod settings_units;
+mod setup_edits;
 mod setup_form;
 pub mod smoothie_config;
 mod test_pattern;
@@ -84,13 +92,18 @@ pub use admin::{ClientEntry, ConnectorMode, LogHeads, LogName, Role, Secret, Unp
 pub use assembly::{Job, JobShape, MAX_CHUNK_BYTES, MAX_JOB_BYTES};
 pub use axis_values::{Acceleration, AxisValues};
 pub use calibrate_mark::{MarkAxis, MarkError, mill_legs};
-pub use codec::{CodecError, MAX_FRAME_BYTES, decode, encode};
-pub use config::{
-    CONFIG_FORMAT, ConfigError, ConnectorConfig, ControllerConfig, DEFAULT_BAUD,
-    DEFAULT_HOMING_TIMEOUT_S, DEFAULT_HPGL_BAUD, DEFAULT_LINES_PER_SECOND, FlowControl,
-    HOMING_TIMEOUT_S, LogLevel, MAX_BAUD, MAX_CLIENT_NAME, MAX_LABEL, check_client_name,
-    check_text, network_address, usb_ids,
+pub use codec::{
+    CodecError, Envelope, MAX_FRAME_BYTES, decode, decode_envelope, encode, encode_envelope,
 };
+pub use config::{
+    BusyCause, CONFIG_FORMAT, ConfigEdit, ConfigError, ConnectorConfig, ConnectorFields,
+    ConnectorMachine, ControllerConfig, DEFAULT_BAUD, DEFAULT_HOMING_TIMEOUT_S, DEFAULT_HPGL_BAUD,
+    DEFAULT_LINES_PER_SECOND, DeviceKey, EditRefused, FlowControl, HOMING_TIMEOUT_S, LogLevel,
+    MAX_BAUD, MAX_CLIENT_NAME, MAX_LABEL, MachineFields, apply_edits, busy_cause, busy_state,
+    check_client_name, check_text, device_holder, device_key, match_machines, network_address,
+    usb_ids,
+};
+pub use connector_address::{port_here, same_connector};
 pub use count::count;
 pub use exit_text::exit_text;
 pub use file_catalogue::{
@@ -156,15 +169,18 @@ pub use machine::{
     FRAME_LOOP_LEASE, ListLog, Machine, Options, Output, PairLog, Peer, People, PointSource,
     ReferenceLog, StartRule, ToolLog,
 };
+pub use machine_id::MachineId;
+pub use machine_kind::MachineKind;
 pub use message::{
-    ControllerInfo, ControllerSettings, Dialect, DroppedWord, EntryPoint, ErrorCode, Formats,
-    FrameTakes, InterruptCause, JobKind, JobMode, JobResult, JobTool, ListEntry, Message,
-    OffsetAxis, OffsetChange, Progress, RejectDetail, RejectReason, RowNote, State, ToolChoice,
-    ToolNeed, Wait, WriteReason,
+    AddedMachine, ControllerInfo, ControllerSettings, Dialect, DroppedWord, EntryPoint, ErrorCode,
+    Formats, FrameTakes, InterruptCause, JobKind, JobMode, JobResult, JobTool, ListEntry,
+    MachineSummary, Message, MessageKind, OffsetAxis, OffsetChange, Progress, RejectDetail,
+    RejectReason, RowNote, State, ToolChoice, ToolNeed, Wait, WriteReason,
 };
 pub use millimetres::Millimetres;
 pub use modal::distance_word;
 pub use move_path::{Leg, MAX_LEGS, PathError, check_path};
+pub use next_start::NextStart;
 pub use points::{
     AxesPick, FALLBACK_FEED, GoError, GoTarget, Head, PointError, PointKey, PointSet, PointsTable,
     UnknownPoint, go_legs, line as point_line, lower_leg, lower_legs, read_points,
@@ -173,6 +189,7 @@ pub use probe::{
     LIMIT_MARGIN_MM, MAX_FEED, MAX_TRAVEL_MM, MIN_TRAVEL_MM, ProbeRefusal, ProbeResult, ProbeSign,
     probe_line, probe_request_refusal, probe_travel_refusal,
 };
+pub use scope::{Scope, resolve_machine, scope};
 pub use send_watch::{Resolution, SendWatch};
 pub use service::{
     CutMeter, CutMm, CutRun, DayCount, Done, DoneEntry, HISTORY_LEN, HPGL_STEP_UM, IntervalCall,
@@ -201,9 +218,10 @@ pub use settings_table::{
 };
 pub use settings_text::{Change, ReadText, WriteRows, diff, read_text, write_rows, write_text};
 pub use settings_units::{AxisMask, Microseconds, Milliseconds, Rpm, SettingValue, StepsPerMm};
+pub use setup_edits::{MachineRead, SetupRead};
 pub use setup_form::{
     OWNER_NEEDED, ReadOnlyCause, SET_WITH_CTL, SetupAccess, Viewer, edits_controller, fixed_line,
-    frozen_rows, other_kind_rows, setup_access, with_commas,
+    frozen_rows, machine_option, other_kind_rows, setup_access, with_commas,
 };
 pub use test_pattern::{PatternAxes, test_pattern};
 pub use turn::{MATCH, MIN_SPREAD, PointsError, Rigid, Turn};

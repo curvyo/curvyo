@@ -28,26 +28,10 @@ pub fn base_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
-/// The folder of a machine's backups: `<state>/backups/<machine>`, the machine's name made safe
-/// for a file name.
+/// The folder of a machine's backups, in the machine's folder: a rename does not split them.
 #[must_use]
-pub fn backup_dir(state_dir: &std::path::Path, machine: &str) -> std::path::PathBuf {
-    let safe: String = machine
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let safe = if safe.is_empty() || safe.chars().all(|c| c == '.') {
-        "machine".to_owned()
-    } else {
-        safe
-    };
-    state_dir.join("backups").join(safe)
+pub fn backup_dir(machine_dir: &std::path::Path) -> std::path::PathBuf {
+    machine_dir.join("backups")
 }
 
 /// The real clock's stamp, UTC, as a file name wants it: `20261215T101530Z`.

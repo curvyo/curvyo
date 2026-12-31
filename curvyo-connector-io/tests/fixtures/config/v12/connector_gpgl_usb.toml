@@ -1,0 +1,9 @@
+format = 12
+name = "silhouette"
+
+[[machines]]
+name = "silhouette"
+
+[machines.controller]
+kind = "gpgl-usb"
+device = "0b4d:1137"

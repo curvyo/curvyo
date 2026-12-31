@@ -112,7 +112,8 @@ impl Hub {
                 points,
             } => {
                 if outcome == WriteOutcome::Written {
-                    self.append_admin(inner, &by, &AdminEvent::PointSet { line });
+                    self.common
+                        .append_admin(&by, &AdminEvent::PointSet { line });
                 }
                 if points != PointsTable::default() {
                     inner.points_known = points.clone();

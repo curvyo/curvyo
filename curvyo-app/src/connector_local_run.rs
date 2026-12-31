@@ -1,35 +1,34 @@
-//! Starts, finds and stops the connector program on this computer (`specs/0169`, ADR 0107),
+//! Starts, finds and stops the connector on this computer (`specs/0169`, ADR 0107),
 //! with the folders, the clock and the launcher passed in so nothing here needs a window.
 
-use std::fs::File;
-use std::io::ErrorKind;
 use std::net::{SocketAddr, TcpListener};
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::path::Path;
+use std::process::Child;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    Child as ChildState, ConnectorConfig, ErrorCode, FIXED_REASON, Failure, LocalSettings,
-    LocalStatus, Message, Observed, Probe, SET_WITH_CTL, StartStep, decide, decide_start,
-    edits_controller, exit_text, file_name_for, identity_change, local_address, sidecar_args,
+    Child as ChildState, ConfigEdit, ConnectorConfig, ErrorCode, Failure, LocalSettings,
+    LocalStatus, MachineId, Message, Observed, Probe, SET_WITH_CTL, SetupRead, StartStep, decide,
+    decide_start, edits_controller, file_name_for,
 };
 use curvyo_connector_io::client::{ClientError, connect_on};
 use curvyo_connector_io::config_file::{self, ConfigFileError};
 use curvyo_connector_io::local_setup::{self, LocalSetupError};
 use curvyo_connector_io::log_tail;
 use curvyo_connector_io::pin_verifier::PinMode;
+use curvyo_connector_io::ports::Devices;
 use curvyo_connector_io::record::PairingRecord;
+use curvyo_connector_io::running_file::Running;
 
-use crate::connector_token::{Keep, keep_renewed};
 use curvyo_connector_io::state_dir::{self, StateDirError};
 
 use crate::connector_link::effective_role;
+use crate::connector_own::port_in_use;
+use crate::connector_program::{OUTPUT_LOG, exit_of};
+use crate::connector_setup_view::machine_in;
+use crate::connector_token::{Keep, keep_renewed};
 
-/// The connector program's name before the platform's suffix.
-const PROGRAM: &str = "curvyo-connector-server";
-/// The file the program's output goes to, emptied at each start.
-pub(crate) const OUTPUT_LOG: &str = "output.log";
 /// The longest one probe of the listen port may take.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 /// The pause between two looks at a connector that starts or stops.
@@ -94,15 +93,6 @@ impl LocalProcess {
     }
 }
 
-/// How a process ended, in the core's words: its code, or the signal that killed it (unix).
-pub(crate) fn exit_of(status: std::process::ExitStatus) -> Option<String> {
-    #[cfg(unix)]
-    let signal = std::os::unix::process::ExitStatusExt::signal(&status);
-    #[cfg(not(unix))]
-    let signal = None;
-    exit_text(status.code(), signal)
-}
-
 /// Where the program is, how long the app waits and how it keeps the owner's record.
 pub(crate) struct Deps<'a> {
     /// The connector's state directory.
@@ -119,97 +109,8 @@ pub(crate) struct Deps<'a> {
     pub(crate) launch: &'a dyn Fn(&Path) -> Result<Option<Child>, Failure>,
 }
 
-/// `PROGRAM` in `dir`, or why it cannot be run.
-pub(crate) fn find_program(dir: &Path) -> Result<PathBuf, Failure> {
-    let path = dir.join(format!("{PROGRAM}{}", std::env::consts::EXE_SUFFIX));
-    match std::fs::metadata(&path) {
-        Ok(meta) if meta.is_file() => {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt as _;
-                if meta.permissions().mode() & 0o111 == 0 {
-                    return Err(Failure::NoPermission {
-                        path: path.display().to_string(),
-                    });
-                }
-            }
-            Ok(path)
-        }
-        Err(e) if e.kind() == ErrorKind::PermissionDenied => Err(Failure::NoPermission {
-            path: path.display().to_string(),
-        }),
-        Ok(_) | Err(_) => Err(not_found(dir)),
-    }
-}
-
-fn not_found(dir: &Path) -> Failure {
-    Failure::NotFound {
-        folder: dir.display().to_string(),
-    }
-}
-
-/// Starts `program` on `state_dir` with exactly `--state-dir <dir>`: no stdin, its output in
-/// `output.log` (emptied now), in a process group of its own so the app's terminal signals and
-/// its end do not reach it (ADR 0107 decision 2).
-pub(crate) fn spawn(program: &Path, state_dir: &Path) -> Result<Child, Failure> {
-    let log = |cause: std::io::Error| Failure::WriteFailed {
-        cause: format!("{OUTPUT_LOG}: {cause}"),
-    };
-    let out = File::create(state_dir.join(OUTPUT_LOG)).map_err(log)?;
-    let err = out.try_clone().map_err(log)?;
-    let mut command = Command::new(program);
-    command
-        .args(sidecar_args(state_dir))
-        .stdin(Stdio::null())
-        .stdout(out)
-        .stderr(err);
-    detach(&mut command, true);
-    let started = command.spawn().or_else(|first| {
-        // A job object of the app's own may refuse the breakaway: try again without it.
-        if cfg!(windows) && first.kind() == ErrorKind::PermissionDenied {
-            detach(&mut command, false);
-            command.spawn()
-        } else {
-            Err(first)
-        }
-    });
-    started.map_err(|e| match e.kind() {
-        ErrorKind::PermissionDenied => Failure::NoPermission {
-            path: program.display().to_string(),
-        },
-        ErrorKind::NotFound => program.parent().map_or_else(
-            || Failure::Other {
-                text: e.to_string(),
-            },
-            not_found,
-        ),
-        _ => Failure::Other {
-            text: e.to_string(),
-        },
-    })
-}
-
-#[cfg(unix)]
-fn detach(command: &mut Command, _breakaway: bool) {
-    use std::os::unix::process::CommandExt as _;
-    command.process_group(0);
-}
-
-#[cfg(windows)]
-fn detach(command: &mut Command, breakaway: bool) {
-    use std::os::windows::process::CommandExt as _;
-    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
-    let mut flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
-    if breakaway {
-        flags |= CREATE_BREAKAWAY_FROM_JOB;
-    }
-    command.creation_flags(flags);
-}
-
 /// Whether `port` cannot be bound now on the interface the connector would take.
-pub(crate) fn port_in_use(port: u16, reachable: bool) -> bool {
+pub(crate) fn is_taken(port: u16, reachable: bool) -> bool {
     let ip = if reachable {
         [0, 0, 0, 0]
     } else {
@@ -226,7 +127,10 @@ pub(crate) fn last_line(dir: &Path) -> Option<String> {
         .filter(|line| !line.trim().is_empty())
 }
 
-/// What the pinned `Hello` on `port` finds, and whether `record` makes this app its owner.
+/// What the pinned `Hello` on `port` finds, and whether `record` makes this app its owner. The
+/// connector closes a third connection of this computer that has not logged in yet: that is no
+/// other program, so it is dialled again, and while the lock and the port prove it is ours it
+/// counts as running.
 pub(crate) fn probe(
     dir: &Path,
     port: u16,
@@ -237,11 +141,21 @@ pub(crate) fn probe(
         return Probe::Silent;
     };
     let address = SocketAddr::from(([127, 0, 0, 1], port)).to_string();
-    match connect_on(&address, port, PinMode::Expect(spki), PROBE_TIMEOUT) {
+    let until = Instant::now() + PROBE_TIMEOUT;
+    let answer = loop {
+        let left = until.saturating_duration_since(Instant::now());
+        match connect_on(&address, port, PinMode::Expect(spki), left) {
+            Err(ClientError::Closed(_)) if Instant::now() + POLL < until => {
+                std::thread::sleep(POLL);
+            }
+            answer => break answer,
+        }
+    };
+    match answer {
         Ok(mut connection) => {
             let owner = record.filter(|r| r.spki == spki).is_some_and(|r| {
                 let authenticated = connection
-                    .auth(&r.token, std::time::Instant::now() + PROBE_TIMEOUT)
+                    .log_in(&r.token, std::time::Instant::now() + PROBE_TIMEOUT)
                     .is_ok();
                 keep_renewed(r, &mut connection, keep);
                 authenticated
@@ -251,6 +165,13 @@ pub(crate) fn probe(
                     ) == Some(curvyo_connector_core::Role::Owner)
             });
             Probe::Ours { owner }
+        }
+        Err(ClientError::Closed(_) | ClientError::TimedOut)
+            if Running::read(dir).is_some_and(|r| r.listen.port() == port) =>
+        {
+            Probe::Ours {
+                owner: record.is_some_and(|r| r.spki == spki),
+            }
         }
         Err(ClientError::Unreachable(_) | ClientError::TimedOut | ClientError::BadAddress(_)) => {
             Probe::Silent
@@ -268,7 +189,7 @@ pub(crate) fn status(
 ) -> LocalStatus {
     let loaded = config_file::load(dir);
     let config = loaded.as_ref().ok().and_then(Option::as_ref);
-    let port = local_address(config).port();
+    let port = port_in_use(dir, config);
     let (child, starting, exit) = process.state();
     let status = decide(&Observed {
         port,
@@ -318,6 +239,13 @@ fn setup_failure(error: &LocalSetupError, dir: &Path) -> Failure {
             field: e.field.clone(),
             reason: e.reason.clone(),
         },
+        LocalSetupError::Refused { text, .. } => match text.split_once(": ") {
+            Some((field, reason)) => Failure::File {
+                field: field.to_owned(),
+                reason: reason.to_owned(),
+            },
+            None => Failure::Other { text: text.clone() },
+        },
         other => Failure::WriteFailed {
             cause: other.to_string(),
         },
@@ -339,15 +267,47 @@ fn refused(cause: Failure) -> Started {
     }
 }
 
-/// Writes `settings` into `connector.toml` (the owner of a fresh directory first), starts the
+/// What a Start writes: the form of the profile it was pressed in, and the drafts of the
+/// connector's other machines (`specs/0177` criterion 49).
+pub(crate) struct Wanted<'a> {
+    /// The connector's rows, and those of the profile's machine.
+    pub(crate) settings: &'a LocalSettings,
+    /// The profile's name, for the first machine of a fresh directory.
+    pub(crate) profile_name: &'a str,
+    /// The profile's machine; none when it has none there.
+    pub(crate) machine: Option<MachineId>,
+    /// The machine rows made in other profiles; an incomplete one stays a draft.
+    pub(crate) drafts: &'a [(MachineId, LocalSettings)],
+}
+
+impl Wanted<'_> {
+    /// The edits of `config`: the connector's rows, the profile's machine, every complete draft of
+    /// another one. A machine without one is not touched.
+    fn edits(&self, config: &ConnectorConfig) -> Vec<ConfigEdit> {
+        let own = machine_in(config, self.machine).ok().and_then(|m| m.id);
+        let mut edits = SetupRead::of(config, own).edits(self.settings);
+        for (id, draft) in self.drafts {
+            let editable = config
+                .machine(*id)
+                .is_some_and(|m| edits_controller(&m.controller));
+            if Some(*id) != own && editable && draft.issue().is_none() {
+                let made = SetupRead::of(config, Some(*id)).edits(draft);
+                edits.extend(made.into_iter().filter(|edit| edit.disturbs().is_some()));
+            }
+        }
+        edits
+    }
+}
+
+/// Writes `wanted` into `connector.toml` (the owner of a fresh directory first), starts the
 /// program and waits for the pinned `Hello` (ADR 0107 decisions 4, 5 and 12).
 pub(crate) fn start(
     deps: &Deps<'_>,
     process: &LocalProcess,
     record: Option<&PairingRecord>,
-    settings: &LocalSettings,
-    profile_name: &str,
+    wanted: &Wanted<'_>,
 ) -> Started {
+    let settings = wanted.settings;
     if let Some(issue) = settings.issue() {
         return refused(Failure::Other {
             text: issue.start_cause().to_owned(),
@@ -362,7 +322,7 @@ pub(crate) fn start(
     let current = status(dir, process, record, &keep);
     #[allow(clippy::cast_possible_truncation)] // invariant: `issue()` kept the port to 1..=65535
     let port = settings.listen_port as u16;
-    match decide_start(&current, port, port_in_use(port, settings.reachable)) {
+    match decide_start(&current, port, is_taken(port, settings.reachable)) {
         StartStep::AlreadyRunning { port } => {
             return Started {
                 status: LocalStatus::Running {
@@ -375,7 +335,7 @@ pub(crate) fn start(
         StartStep::Refuse(cause) => return refused(cause),
         StartStep::Spawn => {}
     }
-    if let Err(cause) = write_settings(deps, settings, profile_name) {
+    if let Err(cause) = write_settings(deps, wanted) {
         return refused(cause);
     }
     let child = match (deps.launch)(dir) {
@@ -393,12 +353,14 @@ pub(crate) fn start(
 }
 
 /// The record is read again by the caller; here only the file and a fresh directory's owner.
-fn write_settings(deps: &Deps<'_>, settings: &LocalSettings, name: &str) -> Result<(), Failure> {
+fn write_settings(deps: &Deps<'_>, wanted: &Wanted<'_>) -> Result<(), Failure> {
+    let (settings, name) = (wanted.settings, wanted.profile_name);
     let dir = deps.state_dir;
     let existing = config_file::load(dir).map_err(|e| file_failure(&e))?;
     if existing
         .as_ref()
-        .is_some_and(|old| !edits_controller(&old.controller))
+        .and_then(|config| machine_in(config, wanted.machine).ok())
+        .is_some_and(|m| !edits_controller(&m.controller))
     {
         return Err(Failure::Other {
             text: SET_WITH_CTL.to_owned(),
@@ -425,20 +387,16 @@ fn write_settings(deps: &Deps<'_>, settings: &LocalSettings, name: &str) -> Resu
         }
         return Ok(());
     }
-    if let Some(old) = existing.as_ref().filter(|old| old.fixed)
-        && let Some(field) =
-            identity_change(old, &settings.apply(existing.clone(), &file_name_for(name)))
-    {
-        return Err(Failure::File {
-            field,
-            reason: FIXED_REASON.to_owned(),
-        });
+    if existing.is_none() {
+        // Paired in the foreground: its owners stay, only the file is missing.
+        return local_setup::update_config(dir, |old| settings.apply(old, &file_name_for(name)))
+            .map(|_| ())
+            .map_err(|e| setup_failure(&e, dir));
     }
-    local_setup::update_config(dir, |old: Option<ConnectorConfig>| {
-        settings.apply(old, &file_name_for(name))
-    })
-    .map(|_| ())
-    .map_err(|e| setup_failure(&e, dir))
+    let edits = |config: &ConnectorConfig| wanted.edits(config);
+    local_setup::edit_config(dir, &Devices::default(), deps.client_name, edits)
+        .map(|edited| crate::connector_local_setup::tell_log_failure(&edited))
+        .map_err(|e| setup_failure(&e, dir))
 }
 
 fn wait_for_answer(deps: &Deps<'_>, process: &LocalProcess, port: u16) -> LocalStatus {
@@ -497,9 +455,9 @@ pub(crate) fn stop(
     let until = Instant::now() + wait;
     let answer = connect_on(&address, port, PinMode::Expect(record.spki), PROBE_TIMEOUT)
         .and_then(|mut c| {
-            let answer = c.auth(&record.token, until);
+            let answer = c.log_in(&record.token, until);
             keep_renewed(record, &mut c, keep);
-            answer.map(|_| c)
+            answer.map(|()| c)
         })
         .and_then(|mut c| c.request(&Message::Shutdown { stop_running }, until));
     let kept = |status, job_running| Stopped {

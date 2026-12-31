@@ -159,7 +159,10 @@ fn tool_change(in_hold: impl FnOnce(&mut Connection)) -> (State, f64, Vec<String
             .iter()
             .map(|e| e.target[2])
             .fold(f64::INFINITY, f64::min);
-        let log = std::fs::read_to_string(state_dir.join("jobs.log")).unwrap_or_default();
+        let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+            state_dir, "jobs.log",
+        ))
+        .unwrap_or_default();
         (end, lowest, g.lines.clone(), log)
     })
 }

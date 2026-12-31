@@ -3,7 +3,7 @@
 //! (ADR 0097 §4), and merges a synced record by the cutter reader's outcome.
 
 use curvyo_library_core::{
-    BaudRate, Connection, EnvelopeError, Family, MergeReason, NamedArea, RecordMerge, merge_record,
+    ConnectionJson, EnvelopeError, Family, MergeReason, NamedArea, RecordMerge, merge_record,
     open_family, pretty, record_file_name, record_id,
 };
 use serde::{Deserialize, Serialize};
@@ -16,14 +16,20 @@ use crate::profile::{
 };
 use crate::tools::{Tool, legacy_tools, sorted_tools};
 
-/// The record format this build writes: 14, the `CutcutGo` fields (criterion 90, `adrs.md` PL28),
+/// The record format this build reads up to: 15 adds `machine_id` in `connection`, the machine on the
+/// connector (`specs/0177` MM13), written only when set (otherwise the record is written as 14) and
+/// damaged below 15. Format 14 added the `CutcutGo` fields (criterion 90, `adrs.md` PL28),
 /// so a build without them skips it as newer. Format 13 may name the output format `dxf`
 /// (criterion 82, `adrs.md` PL27), so a build without DXF skips it as newer. Format 12 added the Carriages
 /// and GP-GL numbers (criterion 74, `adrs.md` PL26), so a build that knows only the Tools list
 /// skips those as newer. Format 11 reads
 /// with one carriage and the Silhouette's GP-GL numbers; format 10 (named work areas) and 9 (one
 /// work area and mats) still read, with every tool for Design Space SVG and none for HPGL.
-pub const RECORD_FORMAT_VERSION: u64 = 14;
+pub const RECORD_FORMAT_VERSION: u64 = 15;
+/// The first format with `machine_id`, whatever the newest one is.
+const MACHINE_FORMAT_VERSION: u64 = 15;
+/// The record format written without a machine on the connector.
+const NO_MACHINE_FORMAT_VERSION: u64 = 14;
 /// The record format of DXF without the `CutcutGo` fields.
 const DXF_FORMAT_VERSION: u64 = 13;
 /// The record format of the Tools list without carriages.
@@ -119,19 +125,11 @@ struct NamedAreaJson {
     height_mm: f64,
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ConnectionJson {
-    connector_address: String,
-    controller_port: String,
-    baud_rate: BaudRate,
-}
-
 /// The profile the record file `file_name` holds.
 ///
 /// # Errors
 /// [`RecordError::OtherFamily`] for a record of another known family; [`RecordError::Newer`] for
-/// a `format_version` above 14 or an unknown `kind`; [`RecordError::Damaged`] for a text over
+/// a `format_version` above 15 or an unknown `kind`; [`RecordError::Damaged`] for a text over
 /// 64 KiB, a JSON or type error, a missing or unknown key, a value out of its range, an unknown
 /// spelling, an id that differs from the file name, or invalid values. Nothing is written on read.
 pub fn read_record(file_name: &str, text: &str) -> Result<CutterProfile, RecordError> {
@@ -171,11 +169,10 @@ pub fn read_record(file_name: &str, text: &str) -> Result<CutterProfile, RecordE
         max_speed: json.max_speed_mm_s,
         default_pressure: json.default_pressure_pct,
         default_speed: json.default_speed_mm_s,
-        connection: Connection {
-            connector_address: json.connection.connector_address,
-            controller_port: json.connection.controller_port,
-            baud_rate: json.connection.baud_rate,
-        },
+        connection: json
+            .connection
+            .read(holds_machine_id(version))
+            .ok_or(RecordError::Damaged)?,
         tools: Vec::new(),
         carriages: 1,
         gpgl: GpglSettings::SILHOUETTE,
@@ -227,7 +224,11 @@ pub fn read_record(file_name: &str, text: &str) -> Result<CutterProfile, RecordE
 pub fn write_record(profile: &CutterProfile) -> String {
     let v = &profile.values;
     pretty(&RecordJson {
-        format_version: RECORD_FORMAT_VERSION,
+        format_version: if v.connection.machine_id.is_some() {
+            MACHINE_FORMAT_VERSION
+        } else {
+            NO_MACHINE_FORMAT_VERSION
+        },
         id: profile.id.clone(),
         kind: Family::Cutter.key().to_owned(),
         modified: profile.modified,
@@ -250,11 +251,7 @@ pub fn write_record(profile: &CutterProfile) -> String {
         default_pressure_pct: v.default_pressure,
         default_speed_mm_s: v.default_speed,
         mats: None,
-        connection: ConnectionJson {
-            connector_address: v.connection.connector_address.clone(),
-            controller_port: v.connection.controller_port.clone(),
-            baud_rate: v.connection.baud_rate,
-        },
+        connection: ConnectionJson::from(&v.connection),
         tools: Some(v.tools.iter().map(|t| t.key().to_owned()).collect()),
         carriages: Some(u64::from(v.carriages)),
         gpgl: Some(GpglJson {
@@ -268,6 +265,11 @@ pub fn write_record(profile: &CutterProfile) -> String {
             left_margin_mm: v.cutcutgo.left_margin_mm(),
         }),
     })
+}
+
+/// Whether a record of format `version` may name the machine on the connector.
+const fn holds_machine_id(version: u64) -> bool {
+    version >= MACHINE_FORMAT_VERSION
 }
 
 /// The work areas of a format-9 record: one per mat (its 11.5 in cut area), else its one work
@@ -323,6 +325,13 @@ mod tests {
         profile
     }
 
+    /// `specs/0177` criterion 18: a format 15 record keeps its machine when a later format comes.
+    #[test]
+    fn c18_the_machine_id_belongs_to_format_15_and_every_later_one() {
+        let holds = [14, 15, 16, 40].map(holds_machine_id);
+        assert_eq!(holds, [false, true, true, true]);
+    }
+
     #[test]
     fn a_record_writes_format_14_of_kind_cutter_and_reads_back() {
         let mut profile = user();
@@ -348,7 +357,7 @@ mod tests {
         let text = write_record(&user()).replace("596.9", "5.0");
         assert_eq!(read_record(&name, &text), Err(RecordError::Damaged));
         let newer =
-            write_record(&user()).replace("\"format_version\": 14", "\"format_version\": 15");
+            write_record(&user()).replace("\"format_version\": 14", "\"format_version\": 16");
         assert_eq!(read_record(&name, &newer), Err(RecordError::Newer));
         let repeat = write_record(&user()).replace("\"rotary_blade\"", "\"knife_blade\"");
         assert_eq!(

@@ -26,6 +26,7 @@ fn hub(dir: &tempfile::TempDir, started: Instant) -> Hub {
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second: 20,
                 alarm_at_line: Some(2),
+                spindle: false,
             }),
             require_local_start: false,
             connector_name: "Test".into(),
@@ -99,9 +100,12 @@ fn a_frame_moves_the_head_in_passed_time_and_leaves_no_result_line() {
     assert_eq!(hub.state(), State::Ready, "the Ready job is kept");
     assert_eq!(position(&hub).unwrap(), [0.0, 0.0], "ends where it began");
     // The fake's alarm at line 2 did not touch the frame.
-    let log = std::fs::read_to_string(dir.path().join("jobs.log"))
-        .map(|t| curvyo_connector_core::log_chain::entries(&t))
-        .unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        dir.path(),
+        "jobs.log",
+    ))
+    .map(|t| curvyo_connector_core::log_chain::entries(&t))
+    .unwrap();
     assert!(log.contains("\t\tFrame: Laptop\t"), "{log}");
     assert!(
         !log.contains("Completed") && !log.contains("Stopped"),

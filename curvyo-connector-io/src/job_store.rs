@@ -50,6 +50,16 @@ fn dir_of(state_dir: &Path) -> PathBuf {
     state_dir.join(JOBS_DIR)
 }
 
+/// The jobs in the list of a machine whose connector does not run, a held one included; a list
+/// that does not read is dropped at the next start and holds none.
+pub(crate) fn waiting(state_dir: &Path) -> usize {
+    let list = fs::read(dir_of(state_dir).join(LIST_FILE)).ok();
+    let list = list.and_then(|bytes| StoredList::parse(&bytes).ok());
+    list.map_or(0, |list| {
+        usize::from(list.current.is_some()) + list.waiting.len()
+    })
+}
+
 /// Reads `jobs/` and rebuilds the list; texts without an entry are deleted. A missing folder is
 /// an empty list.
 #[must_use]
@@ -119,16 +129,22 @@ fn remove_texts(dir: &Path, keep: &HashMap<Uuid, Arc<str>>) {
     }
 }
 
+/// Makes the folder in the machine's own, which its setup made: a removed machine has none, and a
+/// late write must not bring it back.
+fn has_folder(dir: &Path) -> bool {
+    dir.parent().is_some_and(Path::exists) && make_dir(dir).is_ok()
+}
+
 fn run(root: &Path, dir: &Path, receiver: &Receiver<Op>) {
     for op in receiver {
         match op {
             Op::Text(id, text) => {
-                if make_dir(dir).is_ok() {
+                if has_folder(dir) {
                     let _ = write_private(&dir.join(format!("{id}.gcode")), text.as_bytes());
                 }
             }
             Op::Blocks(id, json) => {
-                if make_dir(dir).is_ok() {
+                if has_folder(dir) {
                     let _ = write_private(&dir.join(format!("{id}.blocks.json")), json.as_bytes());
                 }
             }
@@ -137,7 +153,7 @@ fn run(root: &Path, dir: &Path, receiver: &Receiver<Op>) {
                 let _ = fs::remove_file(dir.join(format!("{id}.gcode")));
             }
             Op::List(json) => {
-                if make_dir(dir).is_ok() {
+                if has_folder(dir) {
                     let _ = write_private(&dir.join(LIST_FILE), json.as_bytes());
                 }
             }

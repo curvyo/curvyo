@@ -562,7 +562,7 @@ fn kf5v_c14_a_goto_writes_no_line_of_its_own_to_the_logs() {
     assert_eq!(ran.code, 0, "{ran:?}");
     // The existing `Jog:` line of the motion is the record (the connector's jobs.log); it must be
     // there, and no line of its own, nor any admin.log line, names the go to.
-    let jobs_path = r.connector.dir.path().join("jobs.log");
+    let jobs_path = curvyo_connector_io::machine_dir::path_of(r.connector.dir.path(), "jobs.log");
     until_real(|| std::fs::read_to_string(&jobs_path).is_ok_and(|log| log.contains("Jog:")));
     let jobs_log = std::fs::read_to_string(&jobs_path).unwrap_or_default();
     assert!(

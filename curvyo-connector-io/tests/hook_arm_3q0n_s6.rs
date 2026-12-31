@@ -86,9 +86,12 @@ fn rig() -> Rig {
     };
     let mut first = svc.insecure();
     let mut wanted = fake_config(20);
-    wanted.inputs = vec![input()];
-    let wanted = wanted.with_needed_format();
-    let Message::ConfigApplied { token: Some(token) } = svc.apply(&mut first, wanted) else {
+    wanted.machines[0].inputs = vec![input()];
+    let wanted = wanted;
+    let Message::ConfigApplied {
+        token: Some(token), ..
+    } = svc.apply(&mut first, wanted)
+    else {
         panic!("not applied");
     };
     let owner = Token::from_hex(token.expose()).unwrap();
@@ -209,8 +212,8 @@ fn s6_c01_the_input_hook_gets_a_client_a_token_on_stdin_and_a_fixed_environment(
     let Message::Config { mut config } = ask(&mut owner, &Message::GetConfig) else {
         panic!("no config");
     };
-    assert_eq!(config.format, 7);
-    config.inputs.push(InputConfig {
+    assert_eq!(config.format, 12);
+    config.machines[0].inputs.push(InputConfig {
         id: "two".into(),
         ..input()
     });
@@ -222,7 +225,7 @@ fn s6_c01_the_input_hook_gets_a_client_a_token_on_stdin_and_a_fixed_environment(
         },
     );
     assert_eq!(code(&refused), Some(ErrorCode::InvalidConfig));
-    config.inputs = vec![InputConfig {
+    config.machines[0].inputs = vec![InputConfig {
         hook: "not-installed".into(),
         ..input()
     }];
@@ -316,7 +319,7 @@ fn s6_c01_removing_the_input_revokes_its_client_and_stops_the_program() {
     let Message::Config { mut config } = ask(&mut owner, &Message::GetConfig) else {
         panic!("no config");
     };
-    config.inputs.clear();
+    config.machines[0].inputs.clear();
     let applied = ask(
         &mut owner,
         &Message::ApplyConfig {

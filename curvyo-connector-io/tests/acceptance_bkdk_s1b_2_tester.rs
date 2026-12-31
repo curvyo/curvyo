@@ -89,7 +89,7 @@ fn sha(bytes: &[u8]) -> String {
 }
 
 fn stored_path(s: &Service) -> std::path::PathBuf {
-    s.dir.path().join("machine-config.json")
+    curvyo_connector_io::machine_dir::path_of(s.dir.path(), "machine-config.json")
 }
 
 fn stored(s: &Service) -> Option<Vec<u8>> {
@@ -398,7 +398,11 @@ fn c28_a_reset_keeps_the_stored_config() {
     let Service { server, dir, .. } = s;
     server.wipe().unwrap();
     assert_eq!(
-        std::fs::read(dir.path().join("machine-config.json")).unwrap(),
+        std::fs::read(curvyo_connector_io::machine_dir::path_of(
+            dir.path(),
+            "machine-config.json"
+        ))
+        .unwrap(),
         file_before,
         "the file survives the wipe byte for byte"
     );

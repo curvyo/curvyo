@@ -597,22 +597,9 @@ impl Session {
         let address = clamp_address(address);
         let port = clamp_port(port);
         let baud = clamp_baud(baud)?;
-        let connection = Connection {
-            connector_address: address.value,
-            controller_port: port.value,
-            baud_rate: baud.value,
-        };
-        let write = self
-            .manufacturing
-            .machine
-            .profiles
-            .set_connection(&id, connection, now_ms);
-        if let Some(write) = write {
-            self.manufacturing
-                .machine
-                .outbox
-                .push(HostWrite::Library(write));
-        }
+        let old = self.connection_of(&id).unwrap_or_default();
+        let connection = old.retyped(address.value, port.value, baud.value);
+        self.write_connection(&id, connection, now_ms);
         address.notice.or(port.notice).or(baud.notice)
     }
 }

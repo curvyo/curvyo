@@ -49,15 +49,12 @@ fn all() -> Vec<(&'static str, Message)> {
             "welcome_log_heads",
             Message::Welcome {
                 connector_name: "workshop-laser".into(),
-                controller: None,
                 mode: Some(ConnectorMode::Configured { owner: None }),
-                formats: None,
                 log_heads: Some(LogHeads {
                     admin: Some(head(1204, 'a')),
-                    jobs: Some(head(0, 'b')),
+                    jobs: None,
                 }),
                 cloud: None,
-                frame: None,
             },
         ),
         (

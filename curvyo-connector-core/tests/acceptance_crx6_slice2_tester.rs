@@ -34,9 +34,10 @@ fn acceptance_crx6_slice2_tester_c17_identity_change_table() {
         (
             "name",
             serial(),
-            ConnectorConfig {
-                name: "Other".into(),
-                ..serial()
+            {
+                let mut renamed = serial();
+                renamed.machines[0].name = "Other".into();
+                renamed
             },
             "name",
         ),
@@ -91,7 +92,8 @@ fn acceptance_crx6_slice2_tester_c17_identity_change_table() {
         ),
     ];
     for (what, old, new, word) in frozen {
-        let field = identity_change(&old, &new).unwrap_or_else(|| panic!("{what} not frozen"));
+        let field = identity_change(&old.machines[0], &new.machines[0])
+            .unwrap_or_else(|| panic!("{what} not frozen"));
         assert!(field.contains(word), "{what}: {field}");
     }
     assert_eq!(FIXED_REASON, "fixed to this machine at the connector");
@@ -102,7 +104,7 @@ fn acceptance_crx6_slice2_tester_c17_identity_change_table() {
     for edit in 0..7 {
         let mut new = old.clone();
         match edit {
-            0 => new.require_home = !old.require_home,
+            0 => new.machines[0].require_home = !old.machines[0].require_home,
             1 => new.log_level = curvyo_connector_core::LogLevel::Debug,
             2 => new.advertise = !old.advertise,
             3 => new.owner = Some("Someone".into()),
@@ -114,10 +116,10 @@ fn acceptance_crx6_slice2_tester_c17_identity_change_table() {
             }
             _ => new = old.clone(),
         }
-        rows.push(identity_change(&old, &new));
+        rows.push(identity_change(&old.machines[0], &new.machines[0]));
     }
     assert_eq!(rows, vec![None; 7], "editable rows are not identity");
-    assert_eq!(identity_change(&old, &old), None);
+    assert_eq!(identity_change(&old.machines[0], &old.machines[0]), None);
 }
 
 /// Criteria 16 and 17: a file without the mark keeps its format (1 to 9 load unchanged and need
@@ -135,16 +137,8 @@ fn acceptance_crx6_slice2_tester_c16_formats() {
         let loaded = config(&text);
         loaded.validate().unwrap();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        if loaded.fixed {
-            assert_eq!(loaded.needed_format(), 10, "{name}");
-        } else {
+        if !loaded.machines[0].fixed {
             seen += 1;
-            assert!(loaded.needed_format() <= 9, "{name}");
-            assert_eq!(
-                loaded.clone().with_needed_format().format,
-                loaded.format.max(loaded.needed_format()),
-                "{name}"
-            );
             assert!(!text.contains("fixed"), "{name}");
             assert!(
                 !serde_json::to_string(&loaded).unwrap().contains("fixed"),
@@ -154,12 +148,7 @@ fn acceptance_crx6_slice2_tester_c16_formats() {
     }
     assert!(seen >= 5);
     let mut newer = serial();
-    newer.format = 12;
+    newer.format = 13;
     let err = newer.validate().unwrap_err().to_string();
     assert!(err.contains("newer version"), "{err}");
-    // The mark in a file that claims an old format still validates here (the writer lifts the
-    // format), but its needed format is 10 so an older connector refuses it.
-    let mut claim = serial();
-    claim.format = 1;
-    assert_eq!(claim.needed_format(), 10);
 }

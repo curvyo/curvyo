@@ -4,9 +4,9 @@ use std::time::Instant;
 
 use curvyo_connector_core::{Message, Peer};
 
-use super::{Session, Socket, send};
+use super::{MachinePart, Socket, send};
 
-impl Session {
+impl MachinePart {
     /// `Home`, `Jog`, `JogKeep`, `JogStop` or `GoToPoint` from the logged-in `peer`. A connection that started
     /// a hold the connector took remembers it, so closing it ends the hold at once (criterion 18).
     pub(super) fn on_motion(

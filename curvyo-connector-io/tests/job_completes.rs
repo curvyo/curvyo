@@ -62,7 +62,7 @@ impl Bench {
         let address = server.addr().to_string();
         let mut setup = connect(&address, PinMode::Capture, CONNECT_TIMEOUT).unwrap();
         let mut config = fake_config(0);
-        config.controller = ControllerConfig::GrblSerial {
+        config.machines[0].controller = ControllerConfig::GrblSerial {
             port: link.to_str().unwrap().to_owned(),
             baud: 115_200,
             spindle: false,
@@ -77,7 +77,10 @@ impl Bench {
                 deadline(),
             )
             .unwrap();
-        let Message::ConfigApplied { token: Some(token) } = answer else {
+        let Message::ConfigApplied {
+            token: Some(token), ..
+        } = answer
+        else {
             panic!("{answer:?}");
         };
         let owner_token = Token::from_hex(token.expose()).unwrap();
@@ -168,8 +171,11 @@ impl Bench {
     }
 
     fn file(&self, name: &str) -> String {
-        let text =
-            std::fs::read_to_string(self.dir.path().join("state").join(name)).unwrap_or_default();
+        let text = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+            &self.dir.path().join("state"),
+            name,
+        ))
+        .unwrap_or_default();
         curvyo_connector_core::log_chain::entries(&text)
     }
 }
@@ -498,8 +504,9 @@ fn j9_j10_shutdown_and_a_configuration_change_are_refused_while_it_runs() {
             )
             .unwrap();
         assert!(job_running(&answer), "{answer:?}");
-        let mut config = fake_config(0);
-        config.name = "renamed".into();
+        // Another controller: the connector's own keys no longer wait for a job (`specs/0177`
+        // criterion 42).
+        let config = fake_config(20);
         let answer = bench
             .owner
             .request(

@@ -30,7 +30,7 @@ impl Hub {
             let client = peer.name.as_str();
             let _ = inner.notices.send(format!("Home sent by {client}"));
             let result = LogResult::Home(client.to_owned());
-            self.append_job_line(&inner, "", &result, &LogPeople::default());
+            self.append_job_line("", &result, &LogPeople::default());
         }
         if direct.is_empty() {
             direct.push(inner.machine.status());
@@ -140,7 +140,7 @@ impl Hub {
             let client = peer.name.as_str();
             let _ = inner.notices.send(format!("Focus point sent by {client}"));
             let result = LogResult::FocusPoint(client.to_owned());
-            self.append_job_line(&inner, "", &result, &LogPeople::default());
+            self.append_job_line("", &result, &LogPeople::default());
         }
         if direct.is_empty() {
             direct.push(inner.machine.status());
@@ -153,7 +153,7 @@ impl Hub {
     pub(super) fn log_pulse(&self, inner: &super::Inner) {
         let client = inner.machine.focus_client().unwrap_or_default().to_owned();
         let result = LogResult::FocusPulse(client);
-        self.append_job_line(inner, "", &result, &LogPeople::default());
+        self.append_job_line("", &result, &LogPeople::default());
     }
 
     /// One `jobs.log` line and one terminal line per run of one client's jogs; any other
@@ -169,7 +169,7 @@ impl Hub {
         let _ = inner.notices.send(format!("Jog sent by {client}"));
         let result = LogResult::Jog(client.to_owned());
         drop(run);
-        self.append_job_line(inner, "", &result, &LogPeople::default());
+        self.append_job_line("", &result, &LogPeople::default());
         run = self
             .jog_run
             .lock()

@@ -89,13 +89,10 @@ fn q7_a_man_in_the_middle_is_one_wrong_attempt_and_nothing_is_stored() {
         send(
             &mut app,
             &Message::Welcome {
-                formats: None,
                 connector_name: up.greeting.name.clone(),
-                controller: None,
                 mode: None,
                 log_heads: None,
                 cloud: None,
-                frame: None,
             },
         );
         loop {
@@ -157,7 +154,7 @@ fn q11_the_test_reads_the_controller_protocol_and_version() {
     let rig = rig(20);
     let record = rig.pair("Laptop");
     let (connection, status) = rig.open(&record);
-    assert_eq!(connection.greeting.protocol, 1);
+    assert_eq!(connection.greeting.protocol, 2);
     assert_eq!(connection.greeting.version, env!("CARGO_PKG_VERSION"));
     assert_eq!(connection.greeting.name, "Test connector");
     assert_eq!(

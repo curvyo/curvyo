@@ -5,11 +5,10 @@
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{ErrorCode, Feed, JogAxis, Message, Millimetres, ProbeSign};
-use curvyo_connector_io::client::DEFAULT_PORT;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::connector::load_record;
+use crate::connector_dial::{Turn, open_machine};
 use crate::device_keys::OpenStore;
 
 /// The most a leg may take: the longest travel at the slowest feed would be longer, so the
@@ -65,6 +64,7 @@ pub(crate) fn connector_probe(
     open: State<'_, OpenStore>,
     profile_id: String,
     address: String,
+    machine_id: Option<String>,
     axis: String,
     direction: String,
     max_travel: f64,
@@ -85,18 +85,10 @@ pub(crate) fn connector_probe(
         "minus" => ProbeSign::Minus,
         _ => return failed("Not a direction".to_owned()),
     };
-    let record = match load_record(&app, &open, &profile_id, &address) {
-        Ok(record) => record,
-        Err(error) => return failed(format!("{error:?}")),
-    };
-    let mut connection = match crate::connector_token::open_record(
-        &address,
-        DEFAULT_PORT,
-        &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
-    ) {
+    let profile = (&*profile_id, &*address, machine_id.as_deref());
+    let mut connection = match open_machine(&app, &open, profile, Turn::Wait) {
         Ok((connection, _)) => connection,
-        Err(e) => return failed(e.to_string()),
+        Err(e) => return failed(format!("{e:?}")),
     };
     let leg = Message::Probe {
         axis,

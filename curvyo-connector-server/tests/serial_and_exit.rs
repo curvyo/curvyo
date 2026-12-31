@@ -225,9 +225,12 @@ fn g16_a_second_sigterm_stops_a_running_job_and_logs_it_before_exiting() {
         );
     }
     assert_eq!(running.exit_code(), 0);
-    let log = std::fs::read_to_string(dir.path().join("jobs.log"))
-        .map(|t| curvyo_connector_core::log_chain::entries(&t))
-        .unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        dir.path(),
+        "jobs.log",
+    ))
+    .map(|t| curvyo_connector_core::log_chain::entries(&t))
+    .unwrap();
     assert!(
         log.contains("\tlong.gcode\tStopped: second signal at line "),
         "{log}"
@@ -246,7 +249,11 @@ fn g16_a_second_sigterm_stops_a_running_job_and_logs_it_before_exiting() {
     ));
     let entry = first_listed(&mut connection);
     assert_eq!(entry.interrupt_cause, Some(InterruptCause::Signal));
-    let log = std::fs::read_to_string(dir.path().join("jobs.log")).unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        dir.path(),
+        "jobs.log",
+    ))
+    .unwrap();
     assert!(!log.contains("ended without a stop"), "{log}");
     assert!(
         !again
@@ -294,7 +301,7 @@ fn d1_after_sigkill_the_next_start_shows_the_job_interrupted_and_starts_nothing(
         .unwrap();
     // Until the stored list holds the job as started past its first lines (written once a
     // second while it runs).
-    let list = dir.path().join("jobs").join("list.json");
+    let list = curvyo_connector_io::machine_dir::path_of(dir.path(), "jobs").join("list.json");
     let until = Instant::now() + WAIT;
     loop {
         let stored = std::fs::read(&list)
@@ -334,9 +341,12 @@ fn d1_after_sigkill_the_next_start_shows_the_job_interrupted_and_starts_nothing(
     let entry = first_listed(&mut connection);
     assert_eq!(entry.interrupt_cause, Some(InterruptCause::Unclean));
     assert!(entry.interrupted_at.is_some_and(|l| l > 0));
-    let log = std::fs::read_to_string(dir.path().join("jobs.log"))
-        .map(|t| curvyo_connector_core::log_chain::entries(&t))
-        .unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        dir.path(),
+        "jobs.log",
+    ))
+    .map(|t| curvyo_connector_core::log_chain::entries(&t))
+    .unwrap();
     assert!(
         log.contains("\tlong.gcode\tInterrupted: ended without a stop near line "),
         "{log}"
@@ -346,7 +356,11 @@ fn d1_after_sigkill_the_next_start_shows_the_job_interrupted_and_starts_nothing(
     drop(again);
     let mut third = Running::start(dir.path(), &["--fake-controller"]);
     third.value("Listening on ");
-    let log = std::fs::read_to_string(dir.path().join("jobs.log")).unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        dir.path(),
+        "jobs.log",
+    ))
+    .unwrap();
     assert_eq!(log.matches("ended without a stop").count(), 1, "{log}");
 }
 
@@ -433,9 +447,12 @@ fn d1_a_first_sigterm_lets_the_running_job_complete_then_exits() {
     running.until(|l| l == "short.gcode completed; exiting");
     running.until(|l| l == "Exiting");
     assert_eq!(running.exit_code(), 0);
-    let log = std::fs::read_to_string(dir.path().join("jobs.log"))
-        .map(|t| curvyo_connector_core::log_chain::entries(&t))
-        .unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        dir.path(),
+        "jobs.log",
+    ))
+    .map(|t| curvyo_connector_core::log_chain::entries(&t))
+    .unwrap();
     assert!(log.contains("\tshort.gcode\tCompleted\t"), "{log}");
     assert!(!running.seen.iter().any(|l| l.starts_with("Stopping")));
 }

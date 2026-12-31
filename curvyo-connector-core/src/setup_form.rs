@@ -2,7 +2,8 @@
 
 use serde::Serialize;
 
-use crate::config::{ConnectorConfig, ControllerConfig, network_address};
+use crate::config::{ConnectorMachine, ControllerConfig, network_address};
+use crate::machine_kind::MachineKind;
 
 /// What the member line of a form that only an owner changes says.
 pub const OWNER_NEEDED: &str = "Only an owner changes the connector setup.";
@@ -108,27 +109,17 @@ pub fn with_commas(value: u32) -> String {
 /// The text rows of a fixed machine's frozen values: Name, Machine kind, Controller and Baud rate,
 /// each only where the controller has it.
 #[must_use]
-pub fn frozen_rows(config: &ConnectorConfig) -> Vec<(&'static str, String)> {
-    let kind = |spindle: bool| if spindle { "Mill" } else { "Laser" };
-    let mut rows = vec![("Name", config.name.clone())];
-    match &config.controller {
-        ControllerConfig::GrblSerial {
-            port,
-            baud,
-            spindle,
-            ..
-        } => {
-            rows.push(("Machine kind", kind(*spindle).to_owned()));
+pub fn frozen_rows(machine: &ConnectorMachine) -> Vec<(&'static str, String)> {
+    let kind = MachineKind::of_controller(&machine.controller).word();
+    let mut rows = vec![("Name", machine.name.clone())];
+    match &machine.controller {
+        ControllerConfig::GrblSerial { port, baud, .. } => {
+            rows.push(("Machine kind", kind.to_owned()));
             rows.push(("Controller", port.clone()));
             rows.push(("Baud rate", with_commas(*baud)));
         }
-        ControllerConfig::GrblTcp {
-            host,
-            port,
-            spindle,
-            ..
-        } => {
-            rows.push(("Machine kind", kind(*spindle).to_owned()));
+        ControllerConfig::GrblTcp { host, port, .. } => {
+            rows.push(("Machine kind", kind.to_owned()));
             rows.push((
                 "Controller",
                 format!("Network machine {}", network_address(host, *port)),
@@ -139,10 +130,22 @@ pub fn frozen_rows(config: &ConnectorConfig) -> Vec<(&'static str, String)> {
     rows
 }
 
-/// The one line under the frozen rows (`specs/crx6` ux-notes section 6).
+/// The one line under the frozen rows (`specs/crx6` ux-notes section 6); `machine` is named once
+/// the connector has several.
 #[must_use]
-pub fn fixed_line(name: &str) -> String {
-    format!("Fixed to this machine at the connector {name} · curvyoctl fixed off")
+pub fn fixed_line(name: &str, machine: Option<&str>) -> String {
+    let which = machine_option(machine);
+    format!("Fixed to this machine at the connector {name} · curvyoctl fixed off{which}")
+}
+
+/// ` --machine Router`, quoted where the name has a space; nothing for `None`.
+#[must_use]
+pub fn machine_option(machine: Option<&str>) -> String {
+    match machine {
+        Some(name) if name.contains(char::is_whitespace) => format!(" --machine \"{name}\""),
+        Some(name) => format!(" --machine {name}"),
+        None => String::new(),
+    }
 }
 
 /// Whether the form edits the controller's family (GRBL or the fake one); the keys of any other
@@ -221,6 +224,7 @@ mod tests {
                 ControllerConfig::Fake {
                     lines_per_second: 20,
                     alarm_at_line: None,
+                    spindle: false,
                 },
                 true,
             ),
@@ -368,14 +372,10 @@ mod tests {
 
     #[test]
     fn crx6_12_the_frozen_rows_and_the_line_are_the_uxs() {
-        let mut config = crate::config::ConnectorConfig {
-            format: 10,
+        let mut config = crate::config::ConnectorMachine {
+            id: None,
             name: "mill".into(),
-            owner: None,
-            listen: None,
             require_home: false,
-            log_level: crate::config::LogLevel::Info,
-            advertise: true,
             controller: ControllerConfig::GrblSerial {
                 port: "/dev/ttyUSB0".into(),
                 baud: 115_200,
@@ -405,8 +405,13 @@ mod tests {
             ]
         );
         assert_eq!(
-            fixed_line("mill"),
+            fixed_line("mill", None),
             "Fixed to this machine at the connector mill · curvyoctl fixed off"
         );
+        assert_eq!(
+            fixed_line("Shop", Some("Old router")),
+            "Fixed to this machine at the connector Shop · curvyoctl fixed off --machine \"Old router\""
+        );
+        assert_eq!(machine_option(Some("Router")), " --machine Router");
     }
 }

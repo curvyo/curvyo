@@ -8,9 +8,9 @@ use curvyo_connector_core::{Message, Role};
 use crate::connect::{self, Owner, refusal, request};
 use crate::context::Context;
 use crate::error::CtlError;
+use crate::help::usage_of;
 use crate::known::Known;
 use crate::secrets;
-use crate::texts::usage_of;
 use curvyo_connector_io::spki::SpkiHash;
 use curvyo_connector_io::token::Token;
 

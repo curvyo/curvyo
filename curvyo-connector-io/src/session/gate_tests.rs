@@ -11,8 +11,9 @@ use curvyo_connector_core::{
 };
 
 use crate::client::{CONNECT_TIMEOUT, connect};
+use crate::connector::Connector;
 use crate::controller::{Advance, Controller};
-use crate::hub::{ControllerChoice, Hub, HubMode, HubSettings, Origin};
+use crate::hub::{ControllerChoice, HubMode, HubSettings, Origin};
 use crate::maintenance::MaintenanceWindow;
 use crate::pin_verifier::PinMode;
 use crate::server_tls::server_config;
@@ -49,7 +50,7 @@ fn serve_as(
     let dir = tempfile::tempdir().unwrap();
     let identity = crate::identity::load_or_create(dir.path()).unwrap();
     let tls = server_config(&identity).unwrap();
-    let (hub, _notices) = Hub::new(
+    let (connector, _notices) = Connector::new(
         HubSettings {
             state_dir: dir.path().to_owned(),
             controller: ControllerChoice::None,
@@ -60,21 +61,21 @@ fn serve_as(
         Instant::now(),
     );
     let commands = Arc::new(Mutex::new(Vec::new()));
-    hub.set_test_controller(Box::new(Recording {
+    connector.first().set_test_controller(Box::new(Recording {
         commands: Arc::clone(&commands),
     }));
-    hub.set_mode(HubMode::Maintenance(MaintenanceWindow {
+    connector.set_mode(HubMode::Maintenance(MaintenanceWindow {
         opened: Instant::now(),
         length: Duration::from_mins(30),
     }));
-    let hub = Arc::new(hub);
+    let connector = Arc::new(connector);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
     std::thread::spawn(move || {
         for stream in listener.incoming().map_while(Result::ok) {
-            let (tls, hub) = (Arc::clone(&tls), Arc::clone(&hub));
+            let (tls, connector) = (Arc::clone(&tls), Arc::clone(&connector));
             std::thread::spawn(move || {
-                crate::session::serve(stream, peer, &tls, hub, &AtomicBool::new(false));
+                crate::session::serve(stream, peer, &tls, connector, &AtomicBool::new(false));
             });
         }
     });
@@ -158,7 +159,7 @@ fn a4_a_public_peer_is_closed_after_accept_and_a_local_one_is_served() {
 fn a5_the_window_closes_by_the_injected_clock_and_nothing_reopens_it() {
     let dir = tempfile::tempdir().unwrap();
     let identity = crate::identity::load_or_create(dir.path()).unwrap();
-    let (hub, _notices) = Hub::new(
+    let (connector, _notices) = Connector::new(
         HubSettings {
             state_dir: dir.path().to_owned(),
             controller: ControllerChoice::None,
@@ -169,51 +170,60 @@ fn a5_the_window_closes_by_the_injected_clock_and_nothing_reopens_it() {
         Instant::now(),
     );
     let opened = Instant::now();
-    hub.set_mode(HubMode::Maintenance(MaintenanceWindow {
+    connector.set_mode(HubMode::Maintenance(MaintenanceWindow {
         opened,
         length: Duration::from_mins(30),
     }));
     let config = curvyo_connector_core::ConnectorConfig {
+        machines: vec![curvyo_connector_core::ConnectorMachine {
+            id: None,
+            name: "workshop-laser".into(),
+            require_home: false,
+            fixed: false,
+            controller: curvyo_connector_core::ControllerConfig::Fake {
+                lines_per_second: 20,
+                alarm_at_line: None,
+                spindle: false,
+            },
+            addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         format: 1,
         name: "workshop-laser".into(),
         owner: None,
         listen: None,
-        require_home: false,
         log_level: curvyo_connector_core::LogLevel::Info,
         advertise: true,
-        controller: curvyo_connector_core::ControllerConfig::Fake {
-            lines_per_second: 20,
-            alarm_at_line: None,
-        },
-        addons: Vec::new(),
-        locks: std::collections::BTreeMap::new(),
-        inputs: Vec::new(),
-        fixed: false,
     };
     let peer: IpAddr = "192.168.1.30".parse().unwrap();
     let late = opened + Duration::from_mins(30);
-    let refused = hub.apply_config(config.clone(), "ctl", None, peer, Origin::default(), late);
+    let refused =
+        connector.apply_config(config.clone(), "ctl", None, peer, Origin::default(), late);
     assert_eq!(refused.unwrap_err().code, ErrorCode::MaintenanceClosed);
     assert_eq!(
-        hub.access_mode(late),
+        connector.access_mode(late),
         curvyo_connector_core::Mode::Maintenance { window_open: false }
     );
     // Still closed later, and a Welcome says 0.
     assert!(
-        hub.apply_config(
-            config.clone(),
-            "ctl",
-            None,
-            peer,
-            Origin::default(),
-            late + Duration::from_secs(60)
-        )
-        .is_err()
+        connector
+            .apply_config(
+                config.clone(),
+                "ctl",
+                None,
+                peer,
+                Origin::default(),
+                late + Duration::from_secs(60)
+            )
+            .is_err()
     );
     let in_time = opened + Duration::from_secs(1799);
     assert!(
-        hub.apply_config(config, "ctl", None, peer, Origin::default(), in_time)
+        connector
+            .apply_config(config, "ctl", None, peer, Origin::default(), in_time)
             .unwrap()
+            .token
             .is_some()
     );
 }

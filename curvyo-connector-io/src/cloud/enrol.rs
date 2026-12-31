@@ -27,7 +27,7 @@ use super::files::{self, CloudLink, LinkState};
 use super::runtime::{self, Checked, Expect};
 use super::tls_client::{self, CloudSocket};
 use crate::admin_log::AdminEvent;
-use crate::hub::Hub;
+use crate::connector::{Closing, Connector};
 
 /// How long the enrolment waits after the welcome for the first admission to the room; a cloud
 /// unreachable then leaves the enrolment in place (state `connecting`).
@@ -58,7 +58,8 @@ impl Drop for Enrolment {
 }
 
 fn failed(reason: EnrolFailure) -> Message {
-    Message::EnrolFailed { reason }
+    let busy = Vec::new();
+    Message::EnrolFailed { reason, busy }
 }
 
 /// Starts an enrolment for the owner `by` (`role` is the caller's, for the rotation of a move).
@@ -67,12 +68,13 @@ fn failed(reason: EnrolFailure) -> Message {
 /// The one answer when it cannot start: outside configured mode, a plain address, an enrolled
 /// connector without `replace`, or a job held or running.
 pub fn begin(
-    hub: &Arc<Hub>,
+    connector: &Arc<Connector>,
     url: &str,
     replace: bool,
     (by, role): (&str, Role),
 ) -> Result<Enrolment, Box<Message>> {
-    let Some(state_dir) = runtime::state_dir(hub).filter(|_| hub.config().is_some()) else {
+    let Some(state_dir) = runtime::state_dir(connector).filter(|_| connector.config().is_some())
+    else {
         return Err(Box::new(Message::Error {
             code: curvyo_connector_core::ErrorCode::WrongState,
             message: "The connector enrols once it is configured.".to_owned(),
@@ -85,13 +87,24 @@ pub fn begin(
     if files::enrolled(&state_dir) && !replace {
         return Err(Box::new(failed(EnrolFailure::AlreadyEnrolled)));
     }
-    if crate::hub::job_in_hand(hub.state()) {
-        return Err(Box::new(failed(EnrolFailure::JobRunning)));
+    // Closed first, asked then: no job starts until the old room is left.
+    let closing = connector.close_for_starts();
+    let hubs = connector.hubs();
+    let busy: Vec<String> = hubs
+        .iter()
+        .filter(|hub| crate::connector::job_in_hand(hub.state()))
+        .map(|hub| hub.name())
+        .collect();
+    if !busy.is_empty() {
+        // One machine needs no name, and its answer stays as it was.
+        let busy = if hubs.len() > 1 { busy } else { Vec::new() };
+        let reason = EnrolFailure::JobRunning;
+        return Err(Box::new(Message::EnrolFailed { reason, busy }));
     }
     let (answers, messages) = channel();
     let cancel = Arc::new(AtomicBool::new(false));
     let job = Job {
-        hub: Arc::clone(hub),
+        connector: Arc::clone(connector),
         state_dir,
         url,
         replace,
@@ -103,13 +116,13 @@ pub fn begin(
     };
     std::thread::Builder::new()
         .name("cloud-enrol".to_owned())
-        .spawn(move || job.run())
+        .spawn(move || job.run(closing))
         .map_err(|_| Box::new(failed(EnrolFailure::Unreachable)))?;
     Ok(Enrolment { messages, cancel })
 }
 
 struct Job {
-    hub: Arc<Hub>,
+    connector: Arc<Connector>,
     state_dir: std::path::PathBuf,
     url: String,
     replace: bool,
@@ -165,7 +178,7 @@ impl Job {
     }
 
     fn fail(&self, reason: EnrolFailure) {
-        self.hub.admin_event(
+        self.connector.admin_event(
             &self.by,
             &AdminEvent::EnrolFailed {
                 reason: word(reason),
@@ -175,11 +188,13 @@ impl Job {
     }
 
     fn stopping(&self) -> bool {
-        self.cancel.load(Ordering::Relaxed) || with_shutdown(&self.hub)
+        self.cancel.load(Ordering::Relaxed) || with_shutdown(&self.connector)
     }
 
-    fn run(self) {
-        self.hub.admin_event(
+    /// `closing` ends when the old room is left: the pairing that follows waits for a person and
+    /// touches no job.
+    fn run(self, closing: Closing) {
+        self.connector.admin_event(
             &self.by,
             &AdminEvent::Enrol {
                 url: self.url.clone(),
@@ -188,6 +203,7 @@ impl Job {
         if self.replace && files::enrolled(&self.state_dir) && !self.move_out() {
             return;
         }
+        drop(closing);
         let mut entropy = [0; 64];
         let mut scalar = [0; 32];
         let random = SystemRandom::new();
@@ -208,7 +224,7 @@ impl Job {
     /// `replace`: the LAN half of Rotate credentials (the caller gets a fresh token), the
     /// self-removal in the old room, the old `cloud/` deleted. False when the enrolment ends.
     fn move_out(&self) -> bool {
-        match self.hub.rotate(&self.by, self.role, true) {
+        match self.connector.rotate(&self.by, self.role, true) {
             Ok(rotation) => self.send(Message::Rotated {
                 token: rotation.token.map(|t| Secret::new(t.to_hex().to_string())),
                 spki_sha256: rotation.spki.to_hex(),
@@ -228,42 +244,42 @@ impl Job {
             .flatten()
             .map(|(link, _)| crate::hex::encode(&link.room.0[..4]))
             .unwrap_or_default();
-        let owner = self.hub.cloud_owner_name();
+        let owner = self.connector.cloud_owner_name();
         if let Ok(mut old) = self.old_owner.lock() {
             *old = owner;
         }
-        let told = runtime::leave(&self.hub);
-        runtime::halt(&self.hub);
-        self.hub
+        let told = runtime::leave(&self.connector);
+        runtime::halt(&self.connector);
+        self.connector
             .admin_event(&self.by, &AdminEvent::CloudLeft { room, told });
         if let Err(e) = files::remove(&self.state_dir) {
-            self.hub.notice(format!("Cloud: {e}"));
+            self.connector.notice(format!("Cloud: {e}"));
             self.fail(EnrolFailure::Unreachable);
             return false;
         }
-        self.hub.cloud_forgotten();
+        self.connector.cloud_forgotten();
         true
     }
 
     /// The pairing as the slot's opener until the app's machine welcome.
     fn pair(&self, keys: IdentityKeys, scalar: [u8; 32]) -> Result<Welcomed, EnrolFailure> {
-        let Some(roots) = runtime::roots(&self.hub) else {
+        let Some(roots) = runtime::roots(&self.connector) else {
             return Err(EnrolFailure::Unreachable);
         };
         let label = self
-            .hub
+            .connector
             .config()
             .map_or_else(|| "Connector".to_owned(), |c| c.name.clone());
         let lan_spki = self
-            .hub
+            .connector
             .config()
             .and_then(|c| c.listen_addr())
             .filter(|a| !a.ip().is_loopback())
-            .map(|_| *self.hub.spki().as_bytes());
+            .map(|_| *self.connector.spki().as_bytes());
         let mut opener = PairOpener::machine(&self.url, keys, &label, lan_spki, scalar)
             .map_err(|_| EnrolFailure::NotEncrypted)?;
         let mut socket = tls_client::dial(&self.url, roots(), POLL).map_err(|e| {
-            self.hub.notice(format!("Cloud: {e}"));
+            self.connector.notice(format!("Cloud: {e}"));
             EnrolFailure::Unreachable
         })?;
         let started = Instant::now();
@@ -332,7 +348,8 @@ impl Job {
     fn on_event(&self, event: PairEvent) -> Option<Result<Welcomed, EnrolFailure>> {
         match event {
             PairEvent::Code { code, expires_in_s } => {
-                self.hub.admin_event(&self.by, &AdminEvent::EnrolCodeIssued);
+                self.connector
+                    .admin_event(&self.by, &AdminEvent::EnrolCodeIssued);
                 self.send(Message::EnrolCode {
                     code: Secret::new(code),
                     expires_in_s,
@@ -373,7 +390,7 @@ impl Job {
             state: LinkState::Linked,
         };
         if let Err(e) = files::install(&self.state_dir, &link, entropy) {
-            self.hub.notice(format!("Cloud: {e}"));
+            self.connector.notice(format!("Cloud: {e}"));
             self.fail(EnrolFailure::Unreachable);
             return;
         }
@@ -382,14 +399,14 @@ impl Job {
             app: welcomed.app.member,
             done,
         };
-        self.hub.cloud_enrolled(&link.url, &link.room.0);
-        runtime::launch(&self.hub, link, (keys, None), Some(expect));
+        self.connector.cloud_enrolled(&link.url, &link.room.0);
+        runtime::launch(&self.connector, link, (keys, None), Some(expect));
         let room_short = crate::hex::encode(&welcomed.room.0[..4]);
         match checked.recv_timeout(ENROL_WAIT) {
             Ok(Checked::Mismatch) => {
-                runtime::halt(&self.hub);
+                runtime::halt(&self.connector);
                 let _ = files::remove(&self.state_dir);
-                self.hub.cloud_forgotten();
+                self.connector.cloud_forgotten();
                 self.fail(EnrolFailure::Mismatch);
             }
             Ok(Checked::Admitted(owner)) => self.enrolled(room_short, owner, welcomed),
@@ -399,7 +416,7 @@ impl Job {
     }
 
     fn enrolled(&self, room_short: String, owner: String, welcomed: &Welcomed) {
-        self.hub.admin_event(
+        self.connector.admin_event(
             &self.by,
             &AdminEvent::Enrolled {
                 room: room_short.clone(),
@@ -415,11 +432,11 @@ impl Job {
         if !old.is_empty() {
             let _ = write!(line, "; the binding to {old} ended");
         }
-        self.hub.notice(line);
+        self.connector.notice(line);
         self.send(Message::Enrolled { room_short, owner });
     }
 }
 
-fn with_shutdown(hub: &Hub) -> bool {
-    runtime::shutting_down(hub)
+fn with_shutdown(connector: &Connector) -> bool {
+    runtime::shutting_down(connector)
 }

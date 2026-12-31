@@ -6,7 +6,8 @@ mod common;
 
 use common::fixture;
 use curvyo_connector_core::{
-    ConnectorConfig, ControllerConfig, ErrorCode, LogLevel, Message, decode, encode, refusal,
+    ConnectorConfig, ConnectorMachine, ControllerConfig, ErrorCode, LogLevel, Message, decode,
+    encode, refusal,
 };
 
 #[test]
@@ -57,23 +58,27 @@ fn home_required_has_its_golden_and_the_words_of_the_spec() {
 #[test]
 fn the_new_keys_match_their_golden_and_every_default_is_left_out() {
     let config = ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "workshop-laser".into(),
+            require_home: true,
+            fixed: false,
+            controller: ControllerConfig::GrblSerial {
+                port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0".into(),
+                baud: 115_200,
+                spindle: false,
+                homing_timeout_s: 600,
+            },
+            addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         format: 1,
         name: "workshop-laser".into(),
         owner: Some("Marc's workshop".into()),
         listen: Some("127.0.0.1:7447".into()),
-        require_home: true,
         log_level: LogLevel::Debug,
         advertise: true,
-        controller: ControllerConfig::GrblSerial {
-            port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0".into(),
-            baud: 115_200,
-            spindle: false,
-            homing_timeout_s: 600,
-        },
-        addons: Vec::new(),
-        locks: std::collections::BTreeMap::new(),
-        inputs: Vec::new(),
-        fixed: false,
     };
     let golden = fixture("config/connector_grbl_0169.json");
     assert_eq!(serde_json::to_string(&config).unwrap(), golden);
@@ -83,15 +88,23 @@ fn the_new_keys_match_their_golden_and_every_default_is_left_out() {
 
     // At their defaults the keys are not written, so every older golden stays byte-identical.
     let plain = ConnectorConfig {
-        require_home: false,
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "m".to_owned(),
+            require_home: false,
+            fixed: false,
+            controller: ControllerConfig::GrblSerial {
+                port: "/dev/ttyUSB0".into(),
+                baud: 115_200,
+                spindle: false,
+                homing_timeout_s: 120,
+            },
+            addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         log_level: LogLevel::Info,
         advertise: true,
-        controller: ControllerConfig::GrblSerial {
-            port: "/dev/ttyUSB0".into(),
-            baud: 115_200,
-            spindle: false,
-            homing_timeout_s: 120,
-        },
         ..config
     };
     let text = serde_json::to_string(&plain).unwrap();

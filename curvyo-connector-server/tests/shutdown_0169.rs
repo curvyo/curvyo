@@ -9,7 +9,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ConnectorConfig, ConnectorMode, ControllerConfig, ErrorCode, LogLevel, Message, State,
+    ConnectorConfig, ConnectorMachine, ConnectorMode, ControllerConfig, ErrorCode, LogLevel,
+    Message, State,
 };
 use curvyo_connector_io::client::{CONNECT_TIMEOUT, Connection, open_paired};
 use curvyo_connector_io::local_setup::{self, Provisioned};
@@ -36,21 +37,26 @@ impl Drop for Running {
 
 fn config(port: u16, lines_per_second: u32) -> ConnectorConfig {
     ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "workshop-laser".into(),
+            require_home: false,
+            fixed: false,
+            controller: ControllerConfig::Fake {
+                lines_per_second,
+                alarm_at_line: None,
+                spindle: false,
+            },
+            addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         format: 1,
         name: "workshop-laser".into(),
         owner: None,
         listen: Some(format!("127.0.0.1:{port}")),
-        require_home: false,
         log_level: LogLevel::Info,
         advertise: true,
-        controller: ControllerConfig::Fake {
-            lines_per_second,
-            alarm_at_line: None,
-        },
-        addons: Vec::new(),
-        locks: std::collections::BTreeMap::new(),
-        inputs: Vec::new(),
-        fixed: false,
     }
 }
 
@@ -229,7 +235,7 @@ fn shutdown_during_a_job_is_wrong_state_until_stop_running_then_it_stops_safely(
 fn require_home_and_the_log_level_come_from_the_file_alone() {
     let dir = tempfile::tempdir().unwrap();
     let mut file = config(free_port(), 5000);
-    file.require_home = true;
+    file.machines[0].require_home = true;
     file.log_level = LogLevel::Error;
     let mut running = start(dir.path(), &file);
     let mut owner = running.owner();

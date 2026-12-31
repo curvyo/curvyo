@@ -659,7 +659,7 @@ impl Drop for VirtualTcp {
 fn config_for(port: u16) -> ConnectorConfig {
     let mut config = svc_mod::fake_config(20);
     config.format = 3;
-    config.controller = ControllerConfig::GrblTcp {
+    config.machines[0].controller = ControllerConfig::GrblTcp {
         host: "127.0.0.1".into(),
         port: u32::from(port),
         spindle: false,
@@ -692,7 +692,7 @@ fn rig() -> Rig {
     let tcp = VirtualTcp::start();
     let svc = svc_mod::service();
     let mut first = svc.insecure();
-    let Message::ConfigApplied { token: Some(t) } = svc.apply(&mut first, config_for(tcp.port))
+    let Message::ConfigApplied { token: Some(t), .. } = svc.apply(&mut first, config_for(tcp.port))
     else {
         panic!("not applied")
     };
@@ -802,6 +802,9 @@ fn s4_c7_a_second_clients_keep_alives_do_not_keep_the_first_clients_hold_alive()
     let t = Instant::now();
     until_real(|| {
         second.send(&Message::JogKeep).unwrap();
+        // Each keep-alive is answered with a refusal. A client that reads none fills the socket
+        // until the connector's session thread blocks in its write, and then this send does too.
+        let _ = second.recv_message(Instant::now() + Duration::from_millis(20));
         r.tcp.bytes()[mark..].contains(&CANCEL) || t.elapsed() > Duration::from_secs(3)
     });
     assert!(

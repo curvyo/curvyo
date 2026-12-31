@@ -18,7 +18,7 @@ use super::keyring_store;
 use super::runtime::{Checked, Control, Expect};
 use super::tls_client::{self, CloudSocket};
 use crate::admin_log::AdminEvent;
-use crate::hub::Hub;
+use crate::connector::Connector;
 use curvyo_crypto_core::keyring::EntryHash;
 
 /// The first wait after a lost link; it doubles up to [`BACKOFF_MAX`].
@@ -97,7 +97,7 @@ impl RefusalLog {
 
 /// Everything the link thread needs.
 pub(super) struct Link {
-    pub hub: Arc<Hub>,
+    pub connector: Arc<Connector>,
     pub state_dir: PathBuf,
     pub cloud: CloudLink,
     pub keys: IdentityKeys,
@@ -164,7 +164,7 @@ impl Link {
             self.set_state("connecting");
             let pause = match tls_client::dial(&self.cloud.url, (self.roots)(), POLL) {
                 Err(e) => {
-                    self.hub.notice(format!("Cloud: {e}"));
+                    self.connector.notice(format!("Cloud: {e}"));
                     if let tls_client::DialError::Handshake { .. } = e {
                         self.set_state("certificate");
                     }
@@ -232,7 +232,7 @@ impl Link {
         };
         self.cloud.state = state;
         if let Err(e) = files::store(&self.state_dir, &self.cloud) {
-            self.hub
+            self.connector
                 .notice(format!("Cloud: cannot write the link: {e}"));
         }
         None
@@ -244,7 +244,7 @@ impl Link {
             return;
         }
         let before = std::mem::replace(&mut self.state, word);
-        self.hub.cloud_state(word);
+        self.connector.cloud_state(word);
         if before == "linked" {
             self.lost_at = Some(Instant::now());
         }
@@ -259,9 +259,9 @@ impl Link {
             .split_once("://")
             .map_or(self.cloud.url.as_str(), |(_, h)| h);
         if let Some(line) = super::words::line(before, word, host.trim_end_matches('/'), lost_for) {
-            self.hub.notice(line);
+            self.connector.notice(line);
         }
-        self.hub.admin_event(
+        self.connector.admin_event(
             "",
             &AdminEvent::CloudState {
                 state: word,
@@ -289,7 +289,7 @@ impl Link {
                     MemberKeyring::from_stored(entries).pinned(EntryHash(self.cloud.genesis))
                 }
                 Err(e) => {
-                    self.hub.notice(format!("Cloud: {e}"));
+                    self.connector.notice(format!("Cloud: {e}"));
                     return Self::lost(None);
                 }
             },
@@ -305,7 +305,7 @@ impl Link {
             // While a rotation waits only an admin's channel is taken (§d.2.9).
             let _ = member.set_admins_only(true);
         }
-        let mut channels = Channels::new(Arc::clone(&self.hub), Arc::clone(&self.shutdown));
+        let mut channels = Channels::new(Arc::clone(&self.connector), Arc::clone(&self.shutdown));
         let mut admitted_at = None;
         let mut pending = hello;
         let mut leaving: Option<std::sync::mpsc::Sender<bool>> = None;
@@ -341,11 +341,11 @@ impl Link {
             };
             pending.extend(member.tick(now()));
             self.take_control(&mut member, &mut pending, &mut leaving);
-            for batch in self.hub.take_keyring() {
+            for batch in self.connector.take_keyring() {
                 match member.learn(&batch) {
                     Ok(out) => pending.extend(out),
                     Err(e) => self
-                        .hub
+                        .connector
                         .notice(format!("Cloud: keyring entries refused: {e}")),
                 }
             }
@@ -375,11 +375,11 @@ impl Link {
         match files::promote_next_identity(&self.state_dir) {
             Ok(()) => {
                 self.promote = false;
-                self.hub.set_rotation_next(None);
-                self.hub
+                self.connector.set_rotation_next(None);
+                self.connector
                     .notice("Cloud: the new cloud key is in use".to_owned());
             }
-            Err(e) => self.hub.notice(format!("Cloud: {e}")),
+            Err(e) => self.connector.notice(format!("Cloud: {e}")),
         }
     }
 
@@ -425,7 +425,7 @@ impl Link {
     /// with none waiting, an enrolment that never reached its room is abandoned, and a room this
     /// connector holds is dialled again like a lost link (review S6).
     fn mismatch(&mut self, member: &MachineMember) -> Ended {
-        self.hub.notice(MISMATCH_TEXT.to_owned());
+        self.connector.notice(MISMATCH_TEXT.to_owned());
         self.append_failed = true;
         if let Some(expect) = self.expect.take()
             && expect.done.send(Checked::Mismatch).is_ok()
@@ -442,13 +442,13 @@ impl Link {
     /// An enrolment whose room the cloud never served: `cloud/` goes, `admin.log` says so, and
     /// the connector is in no cloud (review S6).
     fn abandon(&mut self) {
-        self.hub
+        self.connector
             .admin_event("", &AdminEvent::EnrolFailed { reason: "mismatch" });
         if let Err(e) = files::remove(&self.state_dir) {
-            self.hub.notice(format!("Cloud: {e}"));
+            self.connector.notice(format!("Cloud: {e}"));
         }
-        self.hub.cloud_forgotten();
-        self.hub.notice(ABANDONED_TEXT.to_owned());
+        self.connector.cloud_forgotten();
+        self.connector.notice(ABANDONED_TEXT.to_owned());
     }
 
     fn lost(admitted_at: Option<Instant>) -> Ended {
@@ -476,7 +476,7 @@ impl Link {
                 }
                 MemberOutput::Admitted => {
                     *admitted_at = Some(Instant::now());
-                    self.hub.cloud_known(member.keyring());
+                    self.connector.cloud_known(member.keyring());
                     self.promote_admitted();
                     self.set_state(if self.next.is_some() || self.promote {
                         "rotation-pending"
@@ -484,14 +484,14 @@ impl Link {
                         "linked"
                     });
                     if let Some(expect) = self.expect.take() {
-                        let owner = self.hub.cloud_owner_name();
+                        let owner = self.connector.cloud_owner_name();
                         let _ = expect.done.send(Checked::Admitted(owner));
                     }
                 }
                 MemberOutput::Left => return Some(Ended::Left),
                 MemberOutput::Owner(name) => {
-                    self.hub.cloud_owner(&name);
-                    self.hub
+                    self.connector.cloud_owner(&name);
+                    self.connector
                         .debug_notice(format!("Cloud: the machine room belongs to {name}"));
                 }
                 MemberOutput::Refused(reason) => return Some(Ended::Refused(reason)),
@@ -500,7 +500,7 @@ impl Link {
                 }
                 MemberOutput::ChannelRefused { member, reason } => {
                     if let Some(count) = self.refusals.admit(member, reason, Instant::now()) {
-                        self.hub.admin_event(
+                        self.connector.admin_event(
                             "",
                             &AdminEvent::ChannelRefused {
                                 member: crate::hex::encode(&member.0[..4]),
@@ -537,18 +537,18 @@ impl Link {
                         return Some(self.mismatch(member));
                     }
                     if let Err(e) = keyring_store::append(&self.state_dir, &entries) {
-                        self.hub.notice(format!("Cloud: {e}"));
+                        self.connector.notice(format!("Cloud: {e}"));
                         self.append_failed = true;
                         return Some(Self::lost(*admitted_at));
                     }
-                    self.hub.cloud_known(member.keyring());
+                    self.connector.cloud_known(member.keyring());
                 }
                 MemberOutput::Removed(gone) => {
-                    self.hub.revoke_member(&crate::hex::encode(&gone.0));
+                    self.connector.revoke_member(&crate::hex::encode(&gone.0));
                 }
                 MemberOutput::Mismatch => return Some(self.mismatch(member)),
                 MemberOutput::Rollback => {
-                    self.hub.notice(ROLLBACK_TEXT.to_owned());
+                    self.connector.notice(ROLLBACK_TEXT.to_owned());
                     self.set_state("connecting");
                     return Some(Self::lost(*admitted_at));
                 }

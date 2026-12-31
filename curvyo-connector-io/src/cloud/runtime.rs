@@ -1,4 +1,4 @@
-//! The cloud link as the hub holds it in configured mode (`specs/yccg-cloud` adrs.md §d.2.4 to
+//! The cloud link as the connector holds it in configured mode (`specs/yccg-cloud` adrs.md §d.2.4 to
 //! §d.2.6): where the `cloud/` folder is, the link thread that runs now, and the calls an
 //! enrolment makes on it (start after the welcome, the self-removal before a move, the stop).
 
@@ -14,12 +14,12 @@ use rustls::RootCertStore;
 
 use super::files::CloudLink;
 use super::link::Link;
-use crate::hub::Hub;
+use crate::connector::Connector;
 
 /// The most a move waits for the relay to take the connector's self-removal (§d.2.6).
 pub const LEAVE_WAIT: Duration = Duration::from_secs(10);
 
-/// What the hub holds: set once by [`super::start`] in configured mode.
+/// What the connector holds: set once by [`super::start`] in configured mode.
 pub struct Runtime {
     pub(super) state_dir: PathBuf,
     pub(super) roots: fn() -> RootCertStore,
@@ -75,8 +75,8 @@ impl Runtime {
     }
 }
 
-fn with<T>(hub: &Hub, f: impl FnOnce(&mut Option<Runtime>) -> T) -> T {
-    let mut guard = hub
+fn with<T>(connector: &Connector, f: impl FnOnce(&mut Option<Runtime>) -> T) -> T {
+    let mut guard = connector
         .cloud_runtime
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
@@ -84,24 +84,24 @@ fn with<T>(hub: &Hub, f: impl FnOnce(&mut Option<Runtime>) -> T) -> T {
 }
 
 /// The state directory of the runtime; `None` outside configured mode.
-pub(super) fn state_dir(hub: &Hub) -> Option<PathBuf> {
-    with(hub, |rt| rt.as_ref().map(|r| r.state_dir.clone()))
+pub(super) fn state_dir(connector: &Connector) -> Option<PathBuf> {
+    with(connector, |rt| rt.as_ref().map(|r| r.state_dir.clone()))
 }
 
 /// The certificate roots of the runtime.
-pub(super) fn roots(hub: &Hub) -> Option<fn() -> RootCertStore> {
-    with(hub, |rt| rt.as_ref().map(|r| r.roots))
+pub(super) fn roots(connector: &Connector) -> Option<fn() -> RootCertStore> {
+    with(connector, |rt| rt.as_ref().map(|r| r.roots))
 }
 
 /// Starts the link thread for `cloud` (a running one is stopped first).
 pub(super) fn launch(
-    hub: &Arc<Hub>,
+    connector: &Arc<Connector>,
     cloud: CloudLink,
     (keys, next): (IdentityKeys, Option<IdentityKeys>),
     expect: Option<Expect>,
 ) -> bool {
-    halt(hub);
-    let Some((state_dir, roots, shutdown)) = with(hub, |rt| {
+    halt(connector);
+    let Some((state_dir, roots, shutdown)) = with(connector, |rt| {
         rt.as_ref()
             .map(|r| (r.state_dir.clone(), r.roots, Arc::clone(&r.shutdown)))
     }) else {
@@ -110,7 +110,7 @@ pub(super) fn launch(
     let stop = Arc::new(AtomicBool::new(false));
     let (control, requests): (Sender<Control>, Receiver<Control>) = channel();
     let link = Link {
-        hub: Arc::clone(hub),
+        connector: Arc::clone(connector),
         state_dir,
         cloud,
         keys,
@@ -133,7 +133,7 @@ pub(super) fn launch(
     else {
         return false;
     };
-    with(hub, |rt| {
+    with(connector, |rt| {
         if let Some(rt) = rt.as_mut() {
             rt.running = Some(Running {
                 stop,
@@ -147,9 +147,9 @@ pub(super) fn launch(
 
 /// Asks the running link to write the self-removal; whether the relay took it within
 /// [`LEAVE_WAIT`]. `false` without a link or when it is not admitted.
-pub(super) fn leave(hub: &Hub) -> bool {
+pub(super) fn leave(connector: &Connector) -> bool {
     let (answer, result) = channel();
-    let sent = with(hub, |rt| {
+    let sent = with(connector, |rt| {
         rt.as_ref()
             .and_then(|r| r.running.as_ref())
             .is_some_and(|r| r.control.send(Control::Leave(answer)).is_ok())
@@ -160,14 +160,14 @@ pub(super) fn leave(hub: &Hub) -> bool {
 /// Rotate credentials' cloud half (§d.2.9, criterion 80): a new cloud identity in
 /// `cloud/next-identity.key`, the link told; the identity's 128 hex for `Rotated.identity_next`.
 /// A rotation that waits already keeps its identity. `None` when the connector is in no cloud.
-pub(crate) fn rotate(hub: &Hub) -> Option<String> {
+pub(crate) fn rotate(connector: &Connector) -> Option<String> {
     use ring::rand::SecureRandom as _;
     use zeroize::Zeroize as _;
-    let state_dir = state_dir(hub)?;
+    let state_dir = state_dir(connector)?;
     if !super::files::enrolled(&state_dir) {
         return None;
     }
-    if let Some(next) = hub.rotation_next() {
+    if let Some(next) = connector.rotation_next() {
         return Some(next);
     }
     let mut entropy = [0; 64];
@@ -176,12 +176,12 @@ pub(crate) fn rotate(hub: &Hub) -> Option<String> {
     let keys = IdentityKeys::from_entropy(&entropy);
     entropy.zeroize();
     if let Err(e) = stored {
-        hub.notice(format!("Cloud: {e}"));
+        connector.notice(format!("Cloud: {e}"));
         return None;
     }
     let next = identity_hex(&keys);
-    hub.set_rotation_next(Some(next.clone()));
-    with(hub, |rt| {
+    connector.set_rotation_next(Some(next.clone()));
+    with(connector, |rt| {
         if let Some(running) = rt.as_ref().and_then(|r| r.running.as_ref()) {
             let _ = running.control.send(Control::Rotate(Box::new(keys)));
         }
@@ -204,8 +204,8 @@ pub fn fingerprint_of(hex: &str) -> Option<String> {
 }
 
 /// Stops the link thread and waits for it; nothing without one.
-pub(super) fn halt(hub: &Hub) {
-    let running = with(hub, |rt| rt.as_mut().and_then(|r| r.running.take()));
+pub(super) fn halt(connector: &Connector) {
+    let running = with(connector, |rt| rt.as_mut().and_then(|r| r.running.take()));
     if let Some(running) = running {
         running.stop.store(true, Ordering::Relaxed);
         let _ = running.thread.join();
@@ -213,13 +213,13 @@ pub(super) fn halt(hub: &Hub) {
 }
 
 /// Waits for the link thread at the connector's end (the shutdown flag is set already).
-pub fn join(hub: &Hub) {
-    halt(hub);
+pub fn join(connector: &Connector) {
+    halt(connector);
 }
 
 /// Whether the connector ends (the shutdown flag of the runtime).
-pub(super) fn shutting_down(hub: &Hub) -> bool {
-    with(hub, |rt| {
+pub(super) fn shutting_down(connector: &Connector) -> bool {
+    with(connector, |rt| {
         rt.as_ref()
             .is_some_and(|r| r.shutdown.load(Ordering::Relaxed))
     })

@@ -17,6 +17,8 @@ use curvyo_storage_io::CredentialStore;
 pub const WAIT: Duration = Duration::from_secs(20);
 
 pub const CONFIG: &str = "format = 1\nname = \"workshop-laser\"\nowner = \"Marc\"\n\n[controller]\nkind = \"fake\"\nlines_per_second = 2000\n";
+/// What `get-config` prints after [`CONFIG`] was applied.
+pub const CONFIG_WRITTEN: &str = "format = 12\nname = \"workshop-laser\"\nowner = \"Marc\"\n\n[[machines]]\nname = \"workshop-laser\"\n\n[machines.controller]\nkind = \"fake\"\nlines_per_second = 2000\n";
 
 pub struct Connector {
     pub server: RunningServer,

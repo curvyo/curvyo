@@ -128,6 +128,14 @@ impl Hub {
         Self::job_end_safe(inner);
     }
 
+    /// The machine goes: no switch that still waits is made, and every add-on gets its `end`.
+    pub(super) fn drop_output_calls(inner: &mut Inner) {
+        let outputs = &mut inner.addons.outputs;
+        outputs.queue.clear();
+        outputs.started.clear();
+        outputs.parked.clear();
+    }
+
     /// The calls that set each safe value above 0 after an `end`, for every usable add-on: `start`
     /// first, so a `set` never follows an `end` without it (the hook contract, ADR 57jb decision
     /// 5). The add-on counts as parked from then on.
@@ -284,7 +292,7 @@ impl Hub {
                     id: id.clone(),
                     detail,
                 };
-                self.append_admin(inner, CONNECTOR, &log);
+                self.common.append_admin(CONNECTOR, &log);
                 let _ = inner.notices.send(format!("Hook {id} failed: {cause}"));
                 inner.addons.push();
                 if inner.addons.held.restoring {
@@ -316,7 +324,7 @@ impl Hub {
         now: Instant,
     ) -> OutputStart {
         // foreground mode has no roles (the access table's own rule)
-        if Self::role_of(inner, peer).is_some_and(|role| role != Role::Owner) {
+        if self.role_of(peer).is_some_and(|role| role != Role::Owner) {
             return OutputStart::Done(vec![Refused::fixed(ErrorCode::OwnerRequired).message()]);
         }
         let Message::Addons { addons, .. } = inner.addons.message() else {

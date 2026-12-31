@@ -309,7 +309,10 @@ fn c35_one_case_per_rule_refuses_with_the_path_and_stores_nothing() {
         } else {
             assert!(message.starts_with(want), "{what}: {message}");
         }
-        assert!(!s.dir.path().join(FILE).exists(), "{what}: stored");
+        assert!(
+            !curvyo_connector_io::machine_dir::path_of(s.dir.path(), FILE).exists(),
+            "{what}: stored"
+        );
     }
     assert!(!s.file("admin.log").contains("tool-table-set"));
 }
@@ -354,7 +357,8 @@ fn c36_restart_keeps_table_and_base() {
         }
     );
     assert_eq!(
-        std::fs::read_to_string(dir.path().join(FILE)).unwrap(),
+        std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(dir.path(), FILE))
+            .unwrap(),
         ONE_ROW_FILE
     );
 }
@@ -364,7 +368,11 @@ fn c36_restart_keeps_table_and_base() {
 #[test]
 fn c36_damaged_is_set_aside_and_newer_is_kept() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join(FILE), "{\"format\": 1, \"tools\": [").unwrap();
+    std::fs::write(
+        curvyo_connector_io::machine_dir::path_of(dir.path(), FILE),
+        "{\"format\": 1, \"tools\": [",
+    )
+    .unwrap();
     let s = service_in(dir, Duration::from_mins(30));
     let (mut owner, _) = s.setup(20);
     assert_eq!(
@@ -383,7 +391,11 @@ fn c36_damaged_is_set_aside_and_newer_is_kept() {
 
     let dir = tempfile::tempdir().unwrap();
     let future = "{\"format\":9,\"tools\":[],\"x\":true}";
-    std::fs::write(dir.path().join(FILE), future).unwrap();
+    std::fs::write(
+        curvyo_connector_io::machine_dir::path_of(dir.path(), FILE),
+        future,
+    )
+    .unwrap();
     let s = service_in(dir, Duration::from_mins(30));
     let (mut owner, _) = s.setup(20);
     assert_eq!(
@@ -427,9 +439,10 @@ fn c36_reset_keeps_the_table_file() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
-    assert_eq!(names, vec![FILE.to_owned()]);
+    assert_eq!(names, vec!["machines".to_owned()]);
     assert_eq!(
-        std::fs::read_to_string(dir.path().join(FILE)).unwrap(),
+        std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(dir.path(), FILE))
+            .unwrap(),
         ONE_ROW_FILE
     );
 }

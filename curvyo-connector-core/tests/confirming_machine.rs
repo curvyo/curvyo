@@ -125,17 +125,15 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
             },
         ),
         (
-            "welcome_grbl",
-            Message::Welcome {
-                formats: None,
-                connector_name: "Workshop Pi".into(),
-                controller: Some(ControllerInfo {
+            "machines_grbl",
+            one_machine(
+                Some(ControllerInfo {
                     dialect_keys: None,
                     name: "GRBL".into(),
                     firmware: "1.1h".into(),
                     dialect: curvyo_connector_core::Dialect::Gcode,
                     mode: Some(curvyo_connector_core::JobMode::Laser),
-                    port: Some("/dev/ttyUSB0".into()),
+                    port: None,
                     baud: Some(115_200),
                     settings: Some(ControllerSettings {
                         laser_mode: Some(true),
@@ -147,11 +145,8 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                         homing: None,
                     }),
                 }),
-                mode: None,
-                log_heads: None,
-                cloud: None,
-                frame: None,
-            },
+                None,
+            ),
         ),
     ];
     for (name, message) in cases {
@@ -160,11 +155,14 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
         assert_eq!(decode(&golden).unwrap(), message, "decoding of {name}");
     }
     // The old files carry none of the new fields and decode with them absent.
-    match decode(&fixture("messages/welcome.json")).unwrap() {
-        Message::Welcome {
-            controller: Some(info),
-            ..
-        } => assert_eq!((info.port, info.baud, info.settings), (None, None, None)),
+    match decode(&fixture("messages/machines_controller.json")).unwrap() {
+        Message::Machines { machines } => {
+            let info = machines[0].controller.as_ref().unwrap();
+            assert_eq!(
+                (info.port.clone(), info.baud, info.settings.clone()),
+                (None, None, None)
+            );
+        }
         other => panic!("{other:?}"),
     }
     assert_eq!(
@@ -649,4 +647,32 @@ fn g20_the_immediate_machine_keeps_the_slice_two_behaviour() {
         }
     );
     assert_eq!(detail(&m), None);
+}
+
+/// A `Machines` of one machine, where the controller and the formats travel since protocol 2.
+fn one_machine(
+    controller: Option<curvyo_connector_core::ControllerInfo>,
+    formats: Option<curvyo_connector_core::Formats>,
+) -> Message {
+    Message::Machines {
+        machines: vec![curvyo_connector_core::MachineSummary {
+            id: curvyo_connector_core::MachineId::new(curvyo_connector_core::Uuid::from_u128(
+                0x1111_1111_1111_4111_8111_1111_1111_1111,
+            )),
+            name: "Laser".into(),
+            kind: "grbl-serial".into(),
+            spindle: false,
+            fixed: false,
+            controller,
+            formats,
+            frame: None,
+            jobs_head: None,
+            state: curvyo_connector_core::State::Idle,
+            alarm: None,
+            detail: None,
+            job: None,
+            job_name: None,
+            waiting: 0,
+        }],
+    }
 }

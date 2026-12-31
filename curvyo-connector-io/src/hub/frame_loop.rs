@@ -130,6 +130,16 @@ impl Hub {
     /// The connection `connection` closed: when it holds the leased frame, the frame stop (or
     /// the waiting frame is discarded).
     pub fn frame_loop_gone(&self, connection: u64, now: Instant) {
+        // Asked without the machine's lock first: the close of a connection that holds no frame
+        // here never waits for this machine (`specs/0177` MM7).
+        let holds = self
+            .frame_holder
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some_and(|(holder, _)| holder == connection);
+        if !holds {
+            return;
+        }
         let mut inner = self.lock();
         let mut holder = self
             .frame_holder

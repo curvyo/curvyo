@@ -10,7 +10,9 @@
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::{ConnectorConfig, ControllerConfig, Message, Role, Secret};
+use curvyo_connector_core::{
+    ConnectorConfig, ConnectorMachine, ControllerConfig, Message, Role, Secret,
+};
 use curvyo_connector_io::client::{CONNECT_TIMEOUT, Connection, connect, open_paired};
 use curvyo_connector_io::pin_verifier::PinMode;
 use curvyo_connector_io::server::{RunningServer, ServerTiming, ServiceConfig};
@@ -29,21 +31,26 @@ pub struct Service {
 
 pub fn fake_config(lines_per_second: u32) -> ConnectorConfig {
     ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "workshop-laser".into(),
+            require_home: false,
+            fixed: false,
+            controller: ControllerConfig::Fake {
+                lines_per_second,
+                alarm_at_line: None,
+                spindle: false,
+            },
+            addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         format: 1,
         name: "workshop-laser".into(),
         owner: Some("Marc".into()),
         listen: None,
-        require_home: false,
         log_level: curvyo_connector_core::LogLevel::Info,
         advertise: true,
-        controller: ControllerConfig::Fake {
-            lines_per_second,
-            alarm_at_line: None,
-        },
-        addons: Vec::new(),
-        locks: std::collections::BTreeMap::new(),
-        inputs: Vec::new(),
-        fixed: false,
     }
 }
 
@@ -114,7 +121,10 @@ impl Service {
     pub fn setup(&self, lines_per_second: u32) -> (Connection, Token) {
         let mut connection = self.insecure();
         let answer = self.apply(&mut connection, fake_config(lines_per_second));
-        let Message::ConfigApplied { token: Some(token) } = answer else {
+        let Message::ConfigApplied {
+            token: Some(token), ..
+        } = answer
+        else {
             panic!("{answer:?}");
         };
         (connection, Token::from_hex(token.expose()).unwrap())
@@ -175,7 +185,11 @@ impl Service {
     /// A file of the state directory; a log as its entries, without the chain header and fields
     /// (`specs/yccg-cloud` criterion 81).
     pub fn file(&self, name: &str) -> String {
-        let text = std::fs::read_to_string(self.dir.path().join(name)).unwrap_or_default();
+        let text = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+            self.dir.path(),
+            name,
+        ))
+        .unwrap_or_default();
         if std::path::Path::new(name)
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("log"))

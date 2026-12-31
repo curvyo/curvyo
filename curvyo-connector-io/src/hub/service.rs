@@ -359,18 +359,17 @@ impl Hub {
             },
             _ => return Ok(false),
         };
-        self.append_admin(inner, &peer.name, &event);
+        self.common.append_admin(&peer.name, &event);
         Ok(true)
     }
 
     /// What a restart found: a dropped `service.json` is named in `admin.log`.
     pub(super) fn log_service_restore(&self, dropped: Option<&str>) {
-        let Ok(inner) = self.inner.lock() else { return };
         if let Some(detail) = dropped {
             let event = AdminEvent::ServiceDropped {
                 detail: detail.to_owned(),
             };
-            self.append_admin(&inner, "", &event);
+            self.common.append_admin("", &event);
         }
     }
 }

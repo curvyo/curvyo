@@ -114,6 +114,19 @@ fn s2_c11_one_owner_joins_the_line_and_everything_locked_greys_write() {
     );
 }
 
+/// `specs/0177` UX notes 6.4: with several machines the command names the one of the pane.
+#[test]
+fn c54_the_lock_line_names_the_machine_of_several() {
+    let (s, id) = locked_110_111();
+    let link = r#"{"owner":true,"state":"Idle","connector":"Shop","machine":"Old router"}"#;
+    let v = view(&s, &id, link);
+    let told = v["lock_line"].as_str().unwrap();
+    assert!(
+        told.ends_with("settings unlock --machine \"Old router\""),
+        "{told}"
+    );
+}
+
 /// S2-C11 (UX 3.5): a member sees the glyph with its words and no lock line, every row read-only.
 #[test]
 fn s2_c11_a_member_sees_the_locks_but_not_the_lock_line() {

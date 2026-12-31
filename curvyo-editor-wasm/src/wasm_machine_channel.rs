@@ -463,7 +463,7 @@ pub fn machine_job_messages(
 
 /// What Send job... does with a picked file (`specs/bkdk` S1b-C30, S1b-C31): JSON `{"kind":
 /// "plain"}`, `{"kind":"canonical"}` or `{"kind":"refused","text":...}`; `canonical` is the
-/// connector's `Welcome.formats.canonical` as a JSON array, absent when it named none.
+/// connector's `formats.canonical` of the machine in `Machines` as a JSON array, absent when it named none.
 #[wasm_bindgen]
 #[must_use]
 #[allow(clippy::needless_pass_by_value)] // wasm-bindgen takes an optional string by value

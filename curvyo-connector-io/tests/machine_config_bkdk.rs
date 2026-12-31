@@ -120,7 +120,11 @@ fn s1b_c02_an_owner_stores_the_config_and_the_file_the_base_the_log_and_a_restar
     let (value, base) = stored(&answer);
     assert_eq!(value, config());
     // The file is `machine-config.json`, pretty JSON and a newline, and `base` is its SHA-256.
-    let text = std::fs::read_to_string(s.dir.path().join(FILE)).unwrap();
+    let text = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        s.dir.path(),
+        FILE,
+    ))
+    .unwrap();
     assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), config());
     assert!(text.starts_with("{\n  \"format\": 1,\n"), "{text}");
     assert!(text.ends_with("}\n"), "{text}");
@@ -166,7 +170,11 @@ fn s1b_c02_a_second_store_on_the_current_base_replaces_the_first() {
     let (value, second) = stored(&set(&mut owner, &other_config(), Some(&first)));
     assert_eq!(value, other_config());
     assert_ne!(first, second);
-    let text = std::fs::read_to_string(s.dir.path().join(FILE)).unwrap();
+    let text = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        s.dir.path(),
+        FILE,
+    ))
+    .unwrap();
     assert_eq!(second, sha256(&text));
     let admin = s.file("admin.log");
     assert_eq!(
@@ -185,7 +193,7 @@ fn s1b_c03_a_member_reads_and_follows_and_never_writes() {
     // A member's write is refused, nothing changes, and no request waits for it.
     let refused = set(&mut member, &config(), None);
     assert_eq!(code_of(&refused), Some(ErrorCode::OwnerRequired));
-    assert!(!s.dir.path().join(FILE).exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(s.dir.path(), FILE).exists());
     assert_eq!(get(&mut member), (None, None));
     // The owner stores; the member that asked gets the push.
     let (_, base) = stored(&set(&mut owner, &config(), None));
@@ -247,7 +255,7 @@ fn s1b_c33_change_height_and_spin_up_out_of_range_are_refused_with_their_range()
         assert_eq!(code, ErrorCode::InvalidConfig);
         assert!(message.starts_with(words), "{message}");
     }
-    assert!(!s.dir.path().join(FILE).exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(s.dir.path(), FILE).exists());
 }
 
 #[test]
@@ -280,7 +288,7 @@ fn s1b_c04_a_config_that_breaks_a_rule_is_refused_with_its_path_and_nothing_is_s
         panic!();
     };
     assert!(message.starts_with("spindle.header[0]"), "{message}");
-    assert!(!s.dir.path().join(FILE).exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(s.dir.path(), FILE).exists());
     assert!(!s.file("admin.log").contains("machine-config-set"));
     // The connection stays open and the config can still be stored.
     stored(&set(&mut owner, &config(), None));
@@ -365,14 +373,18 @@ fn s1b_c06_a_newer_format_in_a_set_is_invalid_config_with_the_numbers() {
         message,
         "format: 3 was written by a newer version (this one reads 1 to 2)"
     );
-    assert!(!s.dir.path().join(FILE).exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(s.dir.path(), FILE).exists());
 }
 
 #[test]
 fn s1b_c06_a_stored_file_of_a_newer_format_is_answered_as_it_is_and_never_rewritten() {
     let dir = tempfile::tempdir().unwrap();
     let future = "{\"format\":3,\"outputs\":[{\"id\":1}]}";
-    std::fs::write(dir.path().join(FILE), future).unwrap();
+    std::fs::write(
+        curvyo_connector_io::machine_dir::path_of(dir.path(), FILE),
+        future,
+    )
+    .unwrap();
     let s = service_in(dir, Duration::from_mins(30));
     let (mut owner, _) = s.setup(20);
     let (value, base) = get(&mut owner);
@@ -392,7 +404,11 @@ fn s1b_c06_a_stored_file_of_a_newer_format_is_answered_as_it_is_and_never_rewrit
 #[test]
 fn s1b_c02_a_file_that_is_no_config_is_kept_aside_and_the_connector_starts_with_none() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join(FILE), "{not json").unwrap();
+    std::fs::write(
+        curvyo_connector_io::machine_dir::path_of(dir.path(), FILE),
+        "{not json",
+    )
+    .unwrap();
     let s = service_in(dir, Duration::from_mins(30));
     let (mut owner, _) = s.setup(20);
     assert_eq!(get(&mut owner), (None, None));
@@ -425,11 +441,14 @@ fn s1b_c28_a_reset_keeps_the_config_and_a_client_reads_the_same_after_it() {
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(names, vec![FILE.to_owned()]);
+    assert_eq!(names, vec!["machines".to_owned()]);
     // After the next setup a client reads the same config under the same base.
     let again = service_in(dir, Duration::from_mins(30));
     let mut c = again.insecure();
-    let Message::ConfigApplied { token: Some(token) } = again.apply(&mut c, fake_config(20)) else {
+    let Message::ConfigApplied {
+        token: Some(token), ..
+    } = again.apply(&mut c, fake_config(20))
+    else {
         panic!();
     };
     let token = curvyo_connector_io::token::Token::from_hex(token.expose()).unwrap();

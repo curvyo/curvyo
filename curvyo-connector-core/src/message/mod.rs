@@ -1,10 +1,10 @@
-//! The message types of protocol version 1 (ADR 0035 §6, ADR 0097 §8) as plain data.
+//! The message types of protocol version 2 (ADR 0035 §6, ADR 0097 §8, ADR r7rs) as plain data.
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::admin::{ClientEntry, ConnectorMode, LogName, Role, Secret};
-use crate::config::ConnectorConfig;
+use crate::config::{ConfigEdit, ConnectorConfig};
 use crate::focus::{Pulse, within_reach};
 use crate::jog::{Feed, JogAxis, JogDirection, JogStep, ZeroAxes};
 use crate::millimetres::Millimetres;
@@ -16,6 +16,8 @@ use crate::settings_table::{SettingKey, SettingResult, SettingWrite, SettingsTab
 mod controller;
 mod job;
 mod job_list;
+mod kind;
+mod machines;
 mod reason;
 
 pub use controller::{ControllerInfo, ControllerSettings, Formats, FrameTakes, State};
@@ -23,6 +25,8 @@ pub use job::{DroppedWord, JobKind, JobMode, JobResult, JobTool, Progress, Rejec
 pub use job_list::{
     EntryPoint, InterruptCause, ListEntry, OffsetAxis, OffsetChange, RowNote, ToolChoice, ToolNeed,
 };
+pub use kind::MessageKind;
+pub use machines::{AddedMachine, MachineSummary};
 pub use reason::{ErrorCode, RejectReason, WriteReason};
 
 pub use crate::dialect::Dialect;
@@ -504,6 +508,20 @@ pub enum Message {
     },
     /// Asks for the configuration (owner).
     GetConfig,
+    /// Asks for the connector's machines; answered `Machines` (any paired client).
+    GetMachines,
+    /// The connector's machines: the answer to `GetMachines`, sent after every login, then again
+    /// when the list, a state or a whole percent changes, at most once a second.
+    Machines {
+        /// One entry per machine, in the configuration's order.
+        machines: Vec<MachineSummary>,
+    },
+    /// Small changes of the configuration, all or none (owner, `specs/0177` MM6); answered
+    /// `ConfigApplied`.
+    EditConfig {
+        /// The changes, applied in order.
+        edits: Vec<ConfigEdit>,
+    },
     /// Issues a pairing code for a client of this name and role (owner).
     IssueCode {
         /// The name the pairing is recorded under.
@@ -577,6 +595,10 @@ pub enum Message {
     EnrolFailed {
         /// Why.
         reason: crate::cloud::EnrolFailure,
+        /// With `job-running` on a connector with several machines: the names of those with a
+        /// job (`specs/0177` criterion 43); left out otherwise.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        busy: Vec<String>,
     },
     /// Asks for the cloud link's state.
     GetCloud,
@@ -619,13 +641,11 @@ pub enum Message {
     Welcome {
         /// The connector's name.
         connector_name: String,
-        /// The controller, if one is attached.
-        controller: Option<ControllerInfo>,
         /// Maintenance, configured or foreground; absent from a connector before slice 5.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mode: Option<ConnectorMode>,
-        /// The heads of `admin.log` and `jobs.log` (`specs/yccg-cloud` criterion 81); absent from
-        /// a connector before slice d.
+        /// The head of `admin.log` (`specs/yccg-cloud` criterion 81); a machine's `jobs.log` head
+        /// is in its [`MachineSummary`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         log_heads: Option<crate::admin::LogHeads>,
         /// On a channel through the cloud: the machine room's heads, a pending rotation's next
@@ -633,14 +653,6 @@ pub enum Message {
         /// on the local network and from a connector before slice d.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cloud: Option<crate::cloud::WelcomeCloud>,
-        /// What the connector's text formats take (`specs/bkdk` S1-C38); absent from an older
-        /// connector and from one whose controller takes no canonical job.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        formats: Option<Formats>,
-        /// What the connector's frames take (ADR zc4t decision 1); absent from an older
-        /// connector, which frames once and never loops.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        frame: Option<FrameTakes>,
     },
     /// After `Paired` and after a valid `Auth`, before the `Status`: who this client is.
     Authenticated {
@@ -659,6 +671,9 @@ pub enum Message {
         /// The owner's token, for a first configuration only.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         token: Option<Secret>,
+        /// The machines the change added; left out when none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        added: Vec<AddedMachine>,
     },
     /// Answer to `GetConfig`.
     Config {
@@ -684,6 +699,8 @@ pub enum Message {
     },
     /// Answer to `GetLog`: raw lines, oldest first.
     LogLines {
+        /// Which log they are from: a job log is a machine's, `admin.log` the connector's.
+        log: LogName,
         /// The lines without their line ends.
         lines: Vec<String>,
     },

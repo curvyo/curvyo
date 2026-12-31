@@ -93,15 +93,15 @@ fn d1_nightly_a_silent_socket_is_cut_after_10_s_and_a_logged_in_owner_stays() {
     common::wait_for(&mut owner, |_| true);
 }
 
-/// Criterion 78: 8 authenticated connections, the last place kept for an owner; the next one is
-/// answered `Busy` and nothing open is closed.
+/// Criterion 78, the limit raised to 32 by `specs/0177` criterion 46: the last place is kept for
+/// an owner; the next one is answered `Busy` and nothing open is closed.
 #[test]
-fn d1_the_ninth_login_is_busy_and_the_eighth_place_is_an_owners() {
+fn d1_the_33rd_login_is_busy_and_the_32nd_place_is_an_owners() {
     let (s, mut owner, token) = configured();
     let (member_token, member) = s.pair(&mut owner, "Tablet", Role::Member);
     let spki = s.server.spki();
     let mut open = vec![owner, member];
-    // Members up to 7 places in all.
+    // Members up to 31 places in all.
     loop {
         match open_paired(&s.address(), spki, &member_token, CONNECT_TIMEOUT) {
             Ok((c, _)) => open.push(c),
@@ -110,15 +110,15 @@ fn d1_the_ninth_login_is_busy_and_the_eighth_place_is_an_owners() {
                 break;
             }
         }
-        assert!(open.len() <= 8, "more than 8 connections");
+        assert!(open.len() <= 32, "more than 32 connections");
     }
-    assert_eq!(open.len(), 7, "a member never takes the 8th place");
-    let (mut eighth, _) = open_paired(&s.address(), spki, &token, CONNECT_TIMEOUT).unwrap();
-    eighth.send(&Message::GetStatus).unwrap();
-    let Err(ninth) = open_paired(&s.address(), spki, &token, CONNECT_TIMEOUT) else {
-        panic!("a ninth connection");
+    assert_eq!(open.len(), 31, "a member never takes the 32nd place");
+    let (mut last, _) = open_paired(&s.address(), spki, &token, CONNECT_TIMEOUT).unwrap();
+    last.send(&Message::GetStatus).unwrap();
+    let Err(one_more) = open_paired(&s.address(), spki, &token, CONNECT_TIMEOUT) else {
+        panic!("a 33rd connection");
     };
-    assert!(format!("{ninth:?}").contains("Busy"), "{ninth:?}");
+    assert!(format!("{one_more:?}").contains("Busy"), "{one_more:?}");
     for c in &mut open {
         // `request` skips a pushed `Status`; the answer to `GetStatus` is read as one.
         c.send(&Message::GetStatus).unwrap();
@@ -282,7 +282,7 @@ fn d1_secret_files_are_0600_and_hold_no_token() {
         },
     );
     for file in ["identity.pem", "clients.json", "admin.log", "jobs.log"] {
-        let path = s.dir.path().join(file);
+        let path = curvyo_connector_io::machine_dir::path_of(s.dir.path(), file);
         let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600, "{file}");
         let text = std::fs::read_to_string(&path).unwrap();
@@ -313,7 +313,7 @@ fn d1_a_failed_pairing_is_logged_and_get_log_since_verifies() {
             deadline(),
         )
         .unwrap();
-    let Message::LogLines { lines } = answer else {
+    let Message::LogLines { lines, .. } = answer else {
         panic!("{answer:?}");
     };
     assert!(lines[0].starts_with(curvyo_connector_core::log_chain::CHAIN_HEADER));
@@ -326,7 +326,7 @@ fn d1_a_failed_pairing_is_logged_and_get_log_since_verifies() {
 /// the token stored now, so a token renewed on another connection is the one it uses next.
 #[test]
 fn d1_the_watcher_keeps_a_renewed_token_and_reads_the_stored_one_at_every_try() {
-    use curvyo_connector_io::watch::{WatchEvent, WatchPairing, watch_with};
+    use curvyo_connector_io::watch::{WatchEvent, watch_with};
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -344,14 +344,17 @@ fn d1_the_watcher_keeps_a_renewed_token_and_reads_the_stored_one_at_every_try() 
             .and_then(|t| Token::from_hex(&t.to_hex()))
     };
     let keep = |next: &Token| *stored.lock().unwrap() = Token::from_hex(&next.to_hex());
-    let pairing = WatchPairing {
-        spki: s.server.spki(),
-        token: &read,
-        keep: &keep,
+    let dial = || {
+        let token = read().ok_or(ClientError::NoLongerPaired)?;
+        let (mut connection, status) =
+            open_paired(&s.address(), s.server.spki(), &token, CONNECT_TIMEOUT)?;
+        if let Some(next) = connection.renewed.take() {
+            keep(&next);
+        }
+        Ok((connection, status))
     };
     watch_with(
-        &s.address(),
-        &pairing,
+        &dial,
         std::time::Duration::from_millis(20),
         &stop,
         &|| true,
@@ -381,8 +384,7 @@ fn d1_the_watcher_keeps_a_renewed_token_and_reads_the_stored_one_at_every_try() 
     stop.store(false, Ordering::Relaxed);
     let ended = Mutex::new(Vec::new());
     watch_with(
-        &s.address(),
-        &pairing,
+        &dial,
         std::time::Duration::from_millis(20),
         &stop,
         &|| true,
@@ -395,4 +397,18 @@ fn d1_the_watcher_keeps_a_renewed_token_and_reads_the_stored_one_at_every_try() 
             WatchEvent::Failed(ClientError::NoLongerPaired)
         )]
     );
+}
+
+/// `specs/0177` MM12: a second login with the old token gets no second successor, which would
+/// kill the one the first login is about to store.
+#[test]
+fn an_unused_successor_is_not_replaced_within_a_minute() {
+    let (s, _owner, token) = configured();
+    set_issued(&s, 46);
+    let spki = s.server.spki();
+    let (mut first, _) = open_paired(&s.address(), spki, &token, CONNECT_TIMEOUT).unwrap();
+    let next = first.renewed.take().expect("a successor token");
+    let (second, _) = open_paired(&s.address(), spki, &token, CONNECT_TIMEOUT).unwrap();
+    assert!(second.renewed.is_none(), "a second successor");
+    open_paired(&s.address(), spki, &next, CONNECT_TIMEOUT).unwrap();
 }

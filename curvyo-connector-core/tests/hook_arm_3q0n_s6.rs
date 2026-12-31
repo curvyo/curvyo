@@ -140,9 +140,7 @@ fn s6_c01_inputs_need_config_format_seven() {
     let text = r#"{"format":6,"name":"a","controller":{"kind":"fake"},"inputs":[{"id":"dial","hook":"jog-input","args":[2]}]}"#;
     let mut config: ConnectorConfig = serde_json::from_str(text).unwrap();
     assert_eq!(config.validate(), Ok(()));
-    assert_eq!(config.needed_format(), 7);
-    assert_eq!(config.clone().with_needed_format().format, 7);
-    config.inputs.push(InputConfig {
+    config.machines[0].inputs.push(InputConfig {
         id: "two".into(),
         hook: "jog-input".into(),
         args: vec![],

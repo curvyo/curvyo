@@ -256,13 +256,7 @@ fn first_missing(wanted: &[[f64; 3]], ran: &[[f64; 3]]) -> Option<usize> {
 #[test]
 fn s3j_c1_the_controller_says_what_it_is_and_what_it_takes() {
     let rig = rig();
-    let Message::Welcome {
-        controller: Some(info),
-        ..
-    } = rig.hub.welcome()
-    else {
-        panic!("no welcome")
-    };
+    let info = rig.hub.summary().controller.clone().unwrap();
     assert_eq!(info.name, "Smoothieware");
     assert_eq!(info.dialect_keys, Some(dialect_keys(Family::Smoothie)));
     assert_eq!(rig.state(), State::Idle);
@@ -375,7 +369,11 @@ fn s3j_c3_a_halt_ends_the_job_at_once_with_an_alarm_and_the_position_lost() {
     assert_eq!(state, State::Alarm, "{detail:?}");
     assert_eq!(alarm.as_deref(), Some("Halted"));
     // The job ended interrupted: the row says where.
-    let log = std::fs::read_to_string(rig.dir.path().join("jobs.log")).unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        rig.dir.path(),
+        "jobs.log",
+    ))
+    .unwrap();
     assert!(log.contains("Smoothieware halted"), "{log}");
     // The board clears when somebody resets it; the connector sees it and the alarm goes.
     rig.board.receive(b"M999\n");
@@ -731,7 +729,7 @@ mod controller_level {
             "board",
             "/sd/config",
             Box::new(RealFs),
-            dir.path().join("backups"),
+            curvyo_connector_io::machine_dir::path_of(dir.path(), "backups"),
             curvyo_connector_io::file_settings::utc_stamp(),
         );
         ctl.link(true);

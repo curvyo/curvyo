@@ -36,6 +36,7 @@ fn hub_at(dir: &tempfile::TempDir, started: Instant, lines_per_second: u32) -> H
             controller: ControllerChoice::Fake(FakeSettings {
                 lines_per_second,
                 alarm_at_line: None,
+                spindle: false,
             }),
             require_local_start: false,
             connector_name: "Test".into(),
@@ -125,14 +126,11 @@ fn c1_c2_the_welcome_announces_the_loop_and_the_frame_power_cap() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub(&dir, Instant::now());
     assert!(matches!(
-        hub.welcome(),
-        Message::Welcome {
-            frame: Some(FrameTakes {
-                looped: true,
-                power_cap_permille: 50
-            }),
-            ..
-        }
+        hub.summary().frame,
+        Some(FrameTakes {
+            looped: true,
+            power_cap_permille: 50
+        })
     ));
 }
 
@@ -163,7 +161,11 @@ fn c1_c4_a_kept_loop_runs_lap_after_lap_and_takes_its_replacement_at_the_lap_end
     run_kept(&hub, MINE, id, (t0, 3_250, 4_500));
     assert_eq!(hub.state(), State::Framing);
     assert_eq!(frame_id(&hub), Some(next), "the replacement runs");
-    let log = std::fs::read_to_string(dir.path().join("jobs.log")).unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        dir.path(),
+        "jobs.log",
+    ))
+    .unwrap();
     assert_eq!(log.matches("Frame: Laptop").count(), 1, "one line per loop");
 }
 
@@ -303,13 +305,10 @@ fn c1_a_controller_that_does_not_loop_announces_no_loop() {
         Instant::now(),
     );
     assert!(matches!(
-        hub.welcome(),
-        Message::Welcome {
-            frame: Some(FrameTakes {
-                looped: false,
-                power_cap_permille: 0
-            }),
-            ..
-        }
+        hub.summary().frame,
+        Some(FrameTakes {
+            looped: false,
+            power_cap_permille: 0
+        })
     ));
 }

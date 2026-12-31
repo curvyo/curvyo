@@ -102,7 +102,8 @@ fn g23_the_whole_demo_over_a_real_pty() {
         (info.name.as_str(), info.firmware.as_str()),
         ("GRBL", "1.1h")
     );
-    assert_eq!(info.port.as_deref(), link.to_str());
+    // Nobody is told where it is plugged in (`specs/0177` criterion 22).
+    assert_eq!(info.port, None);
     assert_eq!(info.baud, Some(115_200));
     drop(c2);
 
@@ -204,7 +205,11 @@ fn g23_the_whole_demo_over_a_real_pty() {
         panic!()
     };
     assert!(job.is_none(), "the job is gone");
-    let log = std::fs::read_to_string(dir.path().join("state/jobs.log")).unwrap();
+    let log = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+        &dir.path().join("state"),
+        "jobs.log",
+    ))
+    .unwrap();
     assert!(
         log.contains("\tStopped\t") && log.contains("\tCompleted\t"),
         "{log}"

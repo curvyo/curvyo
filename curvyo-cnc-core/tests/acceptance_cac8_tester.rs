@@ -278,7 +278,7 @@ fn cac8_c01_comparison_changes_nothing() {
 
 #[test]
 fn cac8_c11_record_format_is_20() {
-    assert_eq!(RECORD_FORMAT_VERSION, 21);
+    assert_eq!(RECORD_FORMAT_VERSION, 22);
 }
 
 fn no_sets(_: &[curvyo_document_core::FixtureSetRecord]) -> Value {

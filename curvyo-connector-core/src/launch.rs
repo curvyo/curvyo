@@ -9,9 +9,6 @@ use serde::Serialize;
 
 use crate::config::{ConnectorConfig, MAX_LABEL};
 
-/// The format of a file the app writes fresh: 2, the keys of `0169`; `apply` raises it with
-/// `ConnectorConfig::with_needed_format` when a key of a later format is used (`specs/0173` NT4).
-pub(crate) const LAUNCH_FORMAT: u32 = 2;
 /// The port a connector listens on unless told otherwise (ADR 0035).
 pub const DEFAULT_LISTEN_PORT: u16 = 7447;
 /// The name a fresh `connector.toml` gets when the profile has none the rules allow.

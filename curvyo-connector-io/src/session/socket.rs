@@ -4,6 +4,7 @@
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
 
+use curvyo_connector_core::MachineId;
 use rustls::{ServerConnection, StreamOwned};
 use tungstenite::WebSocket;
 
@@ -22,8 +23,17 @@ pub(crate) struct ChannelPipe {
     pub outgoing: SyncSender<String>,
 }
 
-/// One session's transport.
-pub(crate) enum Socket {
+/// One session's transport, and the machine its frames name (ADR r7rs).
+pub(crate) struct Socket {
+    transport: Transport,
+    /// The machine whose events this session sends.
+    pub(super) machine: Option<MachineId>,
+    /// The machine of the request being answered, which its `Error` names.
+    pub(super) request: Option<MachineId>,
+}
+
+/// The two ways a session reaches its client.
+enum Transport {
     /// A LAN client.
     Tls(Box<TlsSocket>),
     /// A channel through the cloud.
@@ -35,12 +45,30 @@ fn closed() -> tungstenite::Error {
 }
 
 impl Socket {
+    fn over(transport: Transport) -> Self {
+        Self {
+            transport,
+            machine: None,
+            request: None,
+        }
+    }
+
+    /// A LAN client.
+    pub(super) fn tls(socket: TlsSocket) -> Self {
+        Self::over(Transport::Tls(Box::new(socket)))
+    }
+
+    /// A channel through the cloud.
+    pub(super) fn channel(pipe: ChannelPipe) -> Self {
+        Self::over(Transport::Channel(pipe))
+    }
+
     /// The next frame; an idle read is `Io(WouldBlock)` after the poll time, as on a socket with
     /// a read timeout.
     pub(super) fn read(&mut self) -> Result<tungstenite::Message, tungstenite::Error> {
-        match self {
-            Self::Tls(socket) => socket.read(),
-            Self::Channel(pipe) => match pipe.incoming.recv_timeout(POLL) {
+        match &mut self.transport {
+            Transport::Tls(socket) => socket.read(),
+            Transport::Channel(pipe) => match pipe.incoming.recv_timeout(POLL) {
                 Ok(text) => Ok(tungstenite::Message::text(text)),
                 Err(RecvTimeoutError::Timeout) => Err(tungstenite::Error::Io(
                     std::io::ErrorKind::WouldBlock.into(),
@@ -52,9 +80,9 @@ impl Socket {
 
     /// Sends one frame; a channel takes text frames only.
     pub(super) fn send(&mut self, message: tungstenite::Message) -> Result<(), tungstenite::Error> {
-        match self {
-            Self::Tls(socket) => socket.send(message),
-            Self::Channel(pipe) => match message {
+        match &mut self.transport {
+            Transport::Tls(socket) => socket.send(message),
+            Transport::Channel(pipe) => match message {
                 tungstenite::Message::Text(text) => pipe
                     .outgoing
                     .send(text.as_str().to_owned())
@@ -66,17 +94,17 @@ impl Socket {
 
     /// Closes the WebSocket; a channel closes when its session drops the pipe.
     pub(super) fn close(&mut self) -> Result<(), tungstenite::Error> {
-        match self {
-            Self::Tls(socket) => socket.close(None),
-            Self::Channel(_) => Ok(()),
+        match &mut self.transport {
+            Transport::Tls(socket) => socket.close(None),
+            Transport::Channel(_) => Ok(()),
         }
     }
 
     /// Writes what the WebSocket buffered.
     pub(super) fn flush(&mut self) -> Result<(), tungstenite::Error> {
-        match self {
-            Self::Tls(socket) => socket.flush(),
-            Self::Channel(_) => Ok(()),
+        match &mut self.transport {
+            Transport::Tls(socket) => socket.flush(),
+            Transport::Channel(_) => Ok(()),
         }
     }
 }

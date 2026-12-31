@@ -57,7 +57,10 @@ impl Bench {
                 deadline(),
             )
             .unwrap();
-        let Message::ConfigApplied { token: Some(token) } = answer else {
+        let Message::ConfigApplied {
+            token: Some(token), ..
+        } = answer
+        else {
             panic!("{answer:?}");
         };
         let token = Token::from_hex(token.expose()).unwrap();
@@ -238,7 +241,8 @@ fn enrol_67_118_second_enrol_job_in_hand_and_plain_address_are_refused() {
     assert_eq!(
         bench.ended(),
         Message::EnrolFailed {
-            reason: EnrolFailure::NotEncrypted
+            reason: EnrolFailure::NotEncrypted,
+            busy: Vec::new()
         }
     );
     let cloud = Cloud::start();
@@ -249,7 +253,8 @@ fn enrol_67_118_second_enrol_job_in_hand_and_plain_address_are_refused() {
     assert_eq!(
         bench.ended(),
         Message::EnrolFailed {
-            reason: EnrolFailure::AlreadyEnrolled
+            reason: EnrolFailure::AlreadyEnrolled,
+            busy: Vec::new()
         }
     );
     bench
@@ -260,7 +265,8 @@ fn enrol_67_118_second_enrol_job_in_hand_and_plain_address_are_refused() {
     assert_eq!(
         bench.ended(),
         Message::EnrolFailed {
-            reason: EnrolFailure::JobRunning
+            reason: EnrolFailure::JobRunning,
+            busy: Vec::new()
         }
     );
     assert!(files::enrolled(&state(&bench.dir)), "the enrolment stays");
@@ -277,7 +283,8 @@ fn enrol_67_a_cancel_and_another_room_leave_nothing() {
     assert_eq!(
         bench.ended(),
         Message::EnrolFailed {
-            reason: EnrolFailure::Cancelled
+            reason: EnrolFailure::Cancelled,
+            busy: Vec::new()
         }
     );
     assert!(!files::enrolled(&state(&bench.dir)));
@@ -286,7 +293,8 @@ fn enrol_67_a_cancel_and_another_room_leave_nothing() {
     assert_eq!(
         bench.ended(),
         Message::EnrolFailed {
-            reason: EnrolFailure::Mismatch
+            reason: EnrolFailure::Mismatch,
+            busy: Vec::new()
         }
     );
     assert!(!files::enrolled(&state(&bench.dir)));

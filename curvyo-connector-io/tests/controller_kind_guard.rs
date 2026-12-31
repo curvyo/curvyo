@@ -32,7 +32,12 @@ fn g_e_every_controller_kind_has_a_config_fixture() {
         let text = std::fs::read_to_string(&file)
             .unwrap_or_else(|_| panic!("{kind} has no fixture {}", file.display()));
         let config = parse(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-        assert_eq!(config.controller.kind(), *kind, "{}", file.display());
+        assert_eq!(
+            config.machines[0].controller.kind(),
+            *kind,
+            "{}",
+            file.display()
+        );
     }
 }
 

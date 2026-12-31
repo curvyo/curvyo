@@ -8,11 +8,12 @@ use std::time::{Duration, Instant};
 use curvyo_connector_core::{
     ErrorCode, Leg, Message, PointKey, PointSet, PointsTable, SettingLock, WriteOutcome,
 };
-use curvyo_connector_io::client::{ClientError, DEFAULT_PORT};
+use curvyo_connector_io::client::ClientError;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
-use crate::connector::{ConnectorState, job_state, load_record};
+use crate::connector::{ConnectorState, job_state};
+use crate::connector_dial::{Turn, open_machine};
 use crate::connector_link::{CommandAnswer, LinkError};
 use crate::connector_settings::Unavailable;
 use crate::device_keys::OpenStore;
@@ -95,24 +96,17 @@ pub(crate) fn connector_points(
     open: State<'_, OpenStore>,
     profile_id: String,
     address: String,
+    machine_id: Option<String>,
     request: PointsRequest,
 ) -> PointsAnswer {
-    let record = match load_record(&app, &open, &profile_id, &address) {
-        Ok(record) => record,
+    let profile = (&*profile_id, &*address, machine_id.as_deref());
+    let (mut connection, _) = match open_machine(&app, &open, profile, Turn::Wait) {
+        Ok(opened) => opened,
         Err(error) => {
             return PointsAnswer::Failed {
                 message: format!("{error:?}"),
             };
         }
-    };
-    let (mut connection, _) = match crate::connector_token::open_record(
-        &address,
-        DEFAULT_PORT,
-        &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
-    ) {
-        Ok(opened) => opened,
-        Err(e) => return failed(e),
     };
     let message = match request {
         PointsRequest::Read => Message::ReadPoints,
@@ -145,25 +139,18 @@ pub(crate) fn connector_path_hold(
     connector: State<'_, ConnectorState>,
     profile_id: String,
     address: String,
+    machine_id: Option<String>,
     legs: Vec<Leg>,
 ) -> CommandAnswer {
-    let record = match load_record(&app, &open, &profile_id, &address) {
-        Ok(record) => record,
-        Err(error) => return CommandAnswer::Failed { error },
-    };
-    match crate::connector_token::open_record(
-        &address,
-        DEFAULT_PORT,
-        &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
-    ) {
+    let profile = (&*profile_id, &*address, machine_id.as_deref());
+    match open_machine(&app, &open, profile, Turn::Wait) {
         Ok((connection, status)) => connector.holds.start_message(
             &profile_id,
             connection,
             job_state(&status),
             &Message::MovePath { legs },
         ),
-        Err(e) => CommandAnswer::Failed { error: e.into() },
+        Err(error) => CommandAnswer::Failed { error },
     }
 }
 

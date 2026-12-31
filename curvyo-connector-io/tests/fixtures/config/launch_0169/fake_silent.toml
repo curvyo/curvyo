@@ -1,8 +1,11 @@
-format = 3
+format = 12
 name = "Diode laser"
 listen = "0.0.0.0:7447"
 advertise = false
 
-[controller]
+[[machines]]
+name = "Diode laser"
+
+[machines.controller]
 kind = "fake"
 lines_per_second = 20

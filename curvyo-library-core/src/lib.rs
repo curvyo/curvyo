@@ -58,7 +58,7 @@ pub use catalogue::{
     font_licence_is_known, is_catalogue_path, needs_credit,
 };
 pub use catalogue_font::{FontCatalogueEntry, MAX_CATALOGUE_FONT_BYTES, MAX_FONTS};
-pub use connection::{BaudRate, Connection, MAX_CONNECTION_CHARS};
+pub use connection::{BaudRate, Connection, ConnectionJson, MAX_CONNECTION_CHARS, is_machine_id};
 pub use correction::{
     Accuracy, Change, Drift, Expiry, FAR_RATIO, Life, METER_ACCURACY_PERCENT, MeasureError,
     Measured, Measurement, Outcome, Proposal as Correction, Quantity, SECOND_ENTRY_MM,

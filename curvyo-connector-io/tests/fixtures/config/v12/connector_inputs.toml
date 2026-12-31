@@ -1,0 +1,14 @@
+format = 12
+name = "workshop-laser"
+
+[[machines]]
+name = "workshop-laser"
+
+[machines.controller]
+kind = "fake"
+lines_per_second = 20
+
+[[machines.inputs]]
+id = "dial"
+hook = "jog-input"
+args = [2]

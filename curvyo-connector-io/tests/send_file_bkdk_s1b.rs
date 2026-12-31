@@ -59,13 +59,22 @@ fn s1b_c30_hello_mill_is_sent_as_canonical_and_streams_the_mill_grbl_golden() {
             }
         );
         let received = String::from_utf8_lossy(&pty.received.lock().unwrap()).into_owned();
-        let on_the_wire = streamed(&received);
+        let mut on_the_wire = streamed(&received);
+        drop_repeated_identify(&mut on_the_wire);
         // the whole wire from its first byte, as the C12 test: the soft reset and the connector's
         // two queries, then the golden, nothing before it and nothing after it
         let mut expected = vec!["\u{18}$I".to_owned(), "$$".to_owned()];
         expected.extend(streamed(GOLDEN));
         assert_eq!(on_the_wire, expected, "the whole wire");
     });
+}
+
+/// A banner that arrives late makes the identification ask `$I` once more (a restart it allows,
+/// `Identify` `MAX_RESTARTS`): the repeat is the connector's own, not the file's.
+fn drop_repeated_identify(wire: &mut Vec<String>) {
+    while wire.get(1).is_some_and(|l| l == "$I") {
+        wire.remove(1);
+    }
 }
 
 /// Stores `header` as the mill-grbl section's header on `base`; the base the connector answers.
@@ -112,7 +121,8 @@ fn s1b_c12_a_job_sent_after_a_second_store_streams_the_second_header() {
         c.send(&Message::Resume { skip_addons: false }).unwrap();
         common::wait_for(c, |s| matches!(common::state_of(s), State::Done { .. }));
         let received = String::from_utf8_lossy(&pty.received.lock().unwrap()).into_owned();
-        let wire = streamed(&received);
+        let mut wire = streamed(&received);
+        drop_repeated_identify(&mut wire);
         assert!(!wire.iter().any(|l| l == "G4P0.1"), "{wire:?}");
         // the whole wire: the soft reset and the connector's two queries, then the golden with B's header line after
         // the preamble's `G21 G90 G17 G94`
@@ -183,8 +193,10 @@ fn s1b_c31_a_file_with_an_e1_line_further_down_is_sent_as_gcode() {
             }
         );
         let received = String::from_utf8_lossy(&pty.received.lock().unwrap()).into_owned();
+        let mut wire = streamed(&received);
+        drop_repeated_identify(&mut wire);
         assert_eq!(
-            streamed(&received),
+            wire,
             ["\u{18}$I", "$$", "G21", "G0Z5", "M5"],
             "the whole wire: the soft reset and the connector's two queries and the file's own lines, nothing added"
         );
@@ -220,7 +232,7 @@ fn s1b_c20_the_announced_tools_name_the_change_pause() {
         .unwrap();
         wait_state(c, State::Ready);
         // the connector stores the translated text it streams
-        let held = std::fs::read_dir(state.join("jobs"))
+        let held = std::fs::read_dir(curvyo_connector_io::machine_dir::path_of(state, "jobs"))
             .unwrap()
             .filter_map(Result::ok)
             .map(|e| e.path())
@@ -349,9 +361,7 @@ fn s1b_c20_a_stored_change_description_is_on_the_wire() {
         assert_eq!(alarm.as_deref(), Some("Probe did not touch (alarm 5)"));
         let received = String::from_utf8_lossy(&pty.received.lock().unwrap()).into_owned();
         let mut wire = streamed(&received);
-        // a banner that arrives late makes the identification ask `$I` once more (a restart it
-        // allows, `Identify` MAX_RESTARTS): the repeat is the connector's own, not the file's
-        wire.retain(|l| l != "$I");
+        drop_repeated_identify(&mut wire);
         let expected = streamed(&translated_by_core(&config, HELLO));
         assert!(
             expected.iter().any(|l| l.starts_with("G53")),

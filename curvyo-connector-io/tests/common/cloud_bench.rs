@@ -79,7 +79,7 @@ impl Bench {
         let mut setup =
             connect(&first.addr().to_string(), PinMode::Capture, CONNECT_TIMEOUT).unwrap();
         let mut config = fake_config(0);
-        config.controller = ControllerConfig::GrblSerial {
+        config.machines[0].controller = ControllerConfig::GrblSerial {
             port: link.to_str().unwrap().to_owned(),
             baud: 115_200,
             spindle: false,
@@ -94,7 +94,10 @@ impl Bench {
                 deadline(),
             )
             .unwrap();
-        let Message::ConfigApplied { token: Some(token) } = answer else {
+        let Message::ConfigApplied {
+            token: Some(token), ..
+        } = answer
+        else {
             panic!("{answer:?}");
         };
         let token = Token::from_hex(token.expose()).unwrap();
@@ -236,7 +239,11 @@ impl Bench {
 
     /// The entries of the chained log `name` in the state directory.
     pub fn file(&self, name: &str) -> String {
-        let text = std::fs::read_to_string(self.state_dir().join(name)).unwrap_or_default();
+        let text = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+            &self.state_dir(),
+            name,
+        ))
+        .unwrap_or_default();
         curvyo_connector_core::log_chain::entries(&text)
     }
 

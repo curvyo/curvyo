@@ -155,7 +155,7 @@ fn s10a_c04_a_read_shows_the_rows_and_the_file_and_changes_nothing_on_disk() {
     );
     // Zero bytes to the host until Confirm: the file is as it was, there is no backup.
     assert_eq!(std::fs::read(&rig.ini).unwrap(), before);
-    assert!(!rig.dir.path().join("backups").exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(rig.dir.path(), "backups").exists());
     assert_eq!(admin_lines(&rig), Vec::<String>::new());
 }
 
@@ -170,10 +170,13 @@ fn s10a_c05_confirm_keeps_a_verified_backup_then_replaces_the_file_atomically() 
     );
     let now = std::fs::read_to_string(&rig.ini).unwrap();
     assert_eq!(now, INI.replace("MAX_VELOCITY = 30", "MAX_VELOCITY = 35"));
-    let backups: Vec<_> = std::fs::read_dir(rig.dir.path().join("backups/Test_mill"))
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .collect();
+    let backups: Vec<_> = std::fs::read_dir(curvyo_connector_io::machine_dir::path_of(
+        rig.dir.path(),
+        "backups",
+    ))
+    .unwrap()
+    .map(|e| e.unwrap().path())
+    .collect();
     assert_eq!(backups.len(), 1);
     let name = backups[0]
         .file_name()
@@ -213,7 +216,7 @@ fn s10a_c05_a_file_changed_since_the_read_is_refused_and_nothing_is_written() {
     };
     assert_eq!(file.unwrap().text, other, "the new text is shown");
     assert_eq!(std::fs::read_to_string(&rig.ini).unwrap(), other);
-    assert!(!rig.dir.path().join("backups").exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(rig.dir.path(), "backups").exists());
 }
 
 /// A file system that fails one named step, or reads a backup back wrong.
@@ -298,7 +301,7 @@ fn s10a_c05_a_failure_at_any_step_leaves_the_original_untouched() {
                 log: Arc::clone(&log),
             }),
             ini.clone(),
-            dir.path().join("backups"),
+            curvyo_connector_io::machine_dir::path_of(dir.path(), "backups"),
         );
         let result = store.write(
             &[row("ini:AXIS_X.MAX_VELOCITY", "35")],
@@ -334,7 +337,11 @@ fn s10a_c05_a_symbolic_link_is_not_replaced() {
     std::fs::write(&real, INI).unwrap();
     let link = dir.path().join("mill.ini");
     std::os::unix::fs::symlink(&real, &link).unwrap();
-    let store = IniStore::new(Box::new(RealFs), link.clone(), dir.path().join("backups"));
+    let store = IniStore::new(
+        Box::new(RealFs),
+        link.clone(),
+        curvyo_connector_io::machine_dir::path_of(dir.path(), "backups"),
+    );
     assert!(store.read().is_ok(), "reading through a link is harmless");
     let err = store
         .write(&[row("ini:AXIS_X.MAX_VELOCITY", "35")], None, "t")
@@ -394,7 +401,6 @@ fn s10a_c06_a_locked_key_a_range_and_the_machine_state_refuse_the_row_and_a_writ
         l.contains("mill.ini")
             && l.contains(
                 &std::path::Path::new("backups")
-                    .join("Test_mill")
                     .join("mill.ini.")
                     .to_string_lossy()
                     .into_owned()
@@ -422,7 +428,7 @@ fn s10a_c06_a_running_program_or_a_machine_that_is_on_refuses_the_write_before_a
         assert_eq!(code, ErrorCode::WrongState);
         assert!(message.contains(why), "{message}");
         assert_eq!(std::fs::read_to_string(&rig.ini).unwrap(), INI);
-        assert!(!rig.dir.path().join("backups").exists());
+        assert!(!curvyo_connector_io::machine_dir::path_of(rig.dir.path(), "backups").exists());
     }
 }
 
@@ -612,7 +618,6 @@ fn s10a_c12_the_fixture_config_reads_and_the_rows_of_the_sample_are_five() {
     ))
     .unwrap();
     let config = curvyo_connector_io::config_file::parse(&text).unwrap();
-    assert_eq!(config.needed_format(), 8);
     assert_eq!(config.format, 8);
     // Two TRAJ and two AXIS_X rows and the first HALFILE (a repeated key is one read-only row).
     assert_eq!(IniDoc::parse(INI).rows().len(), 5);
@@ -643,7 +648,7 @@ fn s10a_c02_a_value_with_text_after_it_is_a_read_only_row_and_the_line_stays() {
         WriteOutcome::Refused { .. }
     ));
     assert_eq!(std::fs::read_to_string(&rig.ini).unwrap(), text);
-    assert!(!rig.dir.path().join("backups").exists());
+    assert!(!curvyo_connector_io::machine_dir::path_of(rig.dir.path(), "backups").exists());
 }
 
 #[test]

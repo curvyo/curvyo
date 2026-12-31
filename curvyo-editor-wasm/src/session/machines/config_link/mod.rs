@@ -98,7 +98,7 @@ pub(in crate::session) struct ConfigLinks {
     outgoing: Option<Outgoing>,
     writes: HashMap<String, Write>,
     queued: Vec<Queued>,
-    /// The machine config versions each connector reads (`Welcome.formats.config`).
+    /// The machine config versions each connector reads (`formats.config` in `Machines`).
     formats: HashMap<String, Vec<u32>>,
 }
 

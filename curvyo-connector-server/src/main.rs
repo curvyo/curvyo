@@ -79,6 +79,7 @@ fn controller(args: &Args) -> ControllerChoice {
         ControllerChoice::Fake(FakeSettings {
             lines_per_second: args.fake_lines_per_second,
             alarm_at_line: args.fake_alarm_at_line,
+            spindle: false,
         })
     } else {
         ControllerChoice::None
@@ -193,12 +194,18 @@ fn start_service(args: &Args) -> Result<RunningServer> {
                 ),
                 None => journal!(log, LogLevel::Info, "Configured: {}", config.name),
             }
-            journal!(
-                log,
-                LogLevel::Info,
-                "Controller: {}",
-                banner_controller(&config.controller)
-            );
+            for machine in &config.machines {
+                let controller = banner_controller(&machine.controller);
+                match config.machines.len() {
+                    1 => journal!(log, LogLevel::Info, "Controller: {controller}"),
+                    _ => journal!(
+                        log,
+                        LogLevel::Info,
+                        "Controller of {}: {controller}",
+                        machine.name
+                    ),
+                }
+            }
             if let (Some(flag), Some(listen)) = (args.listen_flag, config.listen_addr())
                 && listen != flag
             {
@@ -286,7 +293,7 @@ fn run(args: &Args) -> Result<ExitCode> {
         .unwrap_or(ExitReason::Signal);
     let reason = match (first, &exits) {
         (ExitReason::Signal, Some(exits)) => match server.exit_after_job() {
-            Some(job) => match exit_flow::wait_for_job(&server, exits, &job) {
+            Some(jobs) => match exit_flow::wait_for_jobs(&server, exits, &jobs) {
                 exit_flow::After::Exit | exit_flow::After::Stop(None) => ExitReason::Signal,
                 exit_flow::After::Stop(Some(by)) => ExitReason::Shutdown { by },
                 exit_flow::After::Reset { by } => ExitReason::Reset { by },
@@ -311,10 +318,10 @@ fn run(args: &Args) -> Result<ExitCode> {
             ExitCode::SUCCESS
         }
         ExitReason::Reset { by } => {
-            server.close();
-            finish(printer);
             // The lock goes last; the directory itself stays (A19, A30).
-            state_dir::empty(&args.state_dir)?;
+            let wiped = server.wipe();
+            finish(printer);
+            wiped?;
             println!("Reset by {by}: state directory deleted");
             ExitCode::SUCCESS
         }

@@ -46,6 +46,29 @@ pub fn last_lines(path: &Path, n: usize) -> std::io::Result<Vec<String>> {
     Ok(lines[skip..].iter().map(|l| (*l).to_owned()).collect())
 }
 
+/// `GetLog { log, last }` of the chained log at `path`: the last entries, `last` clamped to 1 to
+/// 1,000, as they read before the chain: the header is left out and each line loses its chain
+/// fields, so an app of before slice d reads them unchanged (`specs/yccg-cloud` criterion 81).
+#[must_use]
+pub fn entries(path: &Path, last: u32) -> Vec<String> {
+    let wanted = clamp(last);
+    let lines = last_lines(path, wanted + 1).unwrap_or_default();
+    let entries: Vec<String> = lines
+        .iter()
+        .filter_map(|l| curvyo_connector_core::log_chain::entry(l))
+        .map(str::to_owned)
+        .collect();
+    let skip = entries.len().saturating_sub(wanted);
+    entries[skip..].to_vec()
+}
+
+/// `GetLogSince { log, n }` of the chained log at `path`: the raw lines from `n` on, at most
+/// 1,000.
+#[must_use]
+pub fn since(path: &Path, n: u64) -> Vec<String> {
+    crate::chained_log::since(path, n, clamp(u32::MAX)).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

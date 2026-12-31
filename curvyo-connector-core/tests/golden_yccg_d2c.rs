@@ -63,6 +63,15 @@ fn all() -> Vec<(&'static str, Message)> {
             "enrol_failed",
             Message::EnrolFailed {
                 reason: EnrolFailure::AlreadyEnrolled,
+                busy: Vec::new(),
+            },
+        ),
+        // `specs/0177` criterion 43: a connector with several machines names those with a job.
+        (
+            "enrol_failed_busy",
+            Message::EnrolFailed {
+                reason: EnrolFailure::JobRunning,
+                busy: vec!["Laser".into(), "Router".into()],
             },
         ),
         ("get_cloud", Message::GetCloud),
@@ -103,7 +112,7 @@ fn cloud_and_keyring() -> Vec<(&'static str, Message)> {
         (
             "hello_keyring_heads",
             Message::Hello {
-                protocol: 1,
+                protocol: 2,
                 software: "curvyo-app".into(),
                 version: "1".into(),
                 client_name: Some("Marc's browser".into()),
@@ -121,16 +130,13 @@ fn cloud_and_keyring() -> Vec<(&'static str, Message)> {
             "welcome_cloud",
             Message::Welcome {
                 connector_name: "workshop-laser".into(),
-                controller: None,
                 mode: None,
-                formats: None,
                 log_heads: None,
                 cloud: Some(WelcomeCloud {
                     keyring_heads: vec!["9e".repeat(32)],
                     rotation_next: Some("5d".repeat(64)),
                     lan_spki_sha256: Some("cd".repeat(32)),
                 }),
-                frame: None,
             },
         ),
         (

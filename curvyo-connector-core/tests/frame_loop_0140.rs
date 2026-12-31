@@ -139,30 +139,42 @@ fn c1_the_loop_messages_match_their_golden_files_and_round_trip() {
             HASH.clone_into(sha256);
         }
     }
-    let welcome = Message::Welcome {
-        connector_name: "Workshop Pi".into(),
-        controller: Some(curvyo_connector_core::ControllerInfo {
-            name: "/dev/ttyUSB0".into(),
-            firmware: "Grbl 1.1h".into(),
-            dialect: curvyo_connector_core::Dialect::Gcode,
-            mode: Some(curvyo_connector_core::JobMode::Laser),
-            port: None,
-            baud: None,
-            settings: None,
-            dialect_keys: None,
-        }),
-        mode: None,
-        log_heads: None,
-        cloud: None,
-        formats: None,
-        frame: Some(FrameTakes::of(true)),
+    let machines = Message::Machines {
+        machines: vec![curvyo_connector_core::MachineSummary {
+            id: curvyo_connector_core::MachineId::new(Uuid::from_u128(
+                0x1111_1111_1111_4111_8111_1111_1111_1111,
+            )),
+            name: "Laser".into(),
+            kind: "grbl-serial".into(),
+            spindle: false,
+            fixed: false,
+            controller: Some(curvyo_connector_core::ControllerInfo {
+                name: "/dev/ttyUSB0".into(),
+                firmware: "Grbl 1.1h".into(),
+                dialect: curvyo_connector_core::Dialect::Gcode,
+                mode: Some(curvyo_connector_core::JobMode::Laser),
+                port: None,
+                baud: None,
+                settings: None,
+                dialect_keys: None,
+            }),
+            formats: None,
+            frame: Some(FrameTakes::of(true)),
+            jobs_head: None,
+            state: State::Idle,
+            alarm: None,
+            detail: None,
+            job: None,
+            job_name: None,
+            waiting: 0,
+        }],
     };
     let goldens = [
         ("submit_job_frame_looped", looped),
         ("submit_job_frame_replaces", replaces),
         ("frame_keep", Message::FrameKeep { job_id: job_id() }),
         ("frame_loop_end", Message::FrameLoopEnd { job_id: job_id() }),
-        ("welcome_frame", welcome),
+        ("machines_frame", machines),
     ];
     for (name, message) in goldens {
         let golden = fixture(&format!("messages/{name}.json"));
@@ -172,7 +184,7 @@ fn c1_the_loop_messages_match_their_golden_files_and_round_trip() {
 }
 
 #[test]
-fn c1_an_old_frame_and_an_old_welcome_decode_as_a_frame_once_and_no_loop() {
+fn c1_an_old_frame_and_an_old_machine_decode_as_a_frame_once_and_no_loop() {
     // The goldens of the connector before 0140 keep their bytes and read as before.
     let old = decode(&fixture("messages/submit_job_frame.json")).unwrap();
     assert!(matches!(
@@ -183,8 +195,8 @@ fn c1_an_old_frame_and_an_old_welcome_decode_as_a_frame_once_and_no_loop() {
             ..
         }
     ));
-    let welcome = decode(&fixture("messages/welcome.json")).unwrap();
-    assert!(matches!(welcome, Message::Welcome { frame: None, .. }));
+    let list = decode(&fixture("messages/machines_grbl.json")).unwrap();
+    assert!(matches!(list, Message::Machines { machines } if machines[0].frame.is_none()));
     // A looping controller loops and takes frame power up to 5 % (slice 3b); any other takes
     // laser-off frames only.
     assert_eq!(

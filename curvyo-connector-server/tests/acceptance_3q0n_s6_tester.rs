@@ -25,7 +25,8 @@ use std::time::{Duration, Instant};
 
 use curvyo_connector_core::virtual_grbl::{GrblSettings, VirtualGrbl};
 use curvyo_connector_core::{
-    ClientKind, ConnectorConfig, ControllerConfig, ErrorCode, InputConfig, LogLevel, Message, State,
+    ClientKind, ConnectorConfig, ConnectorMachine, ControllerConfig, ErrorCode, InputConfig,
+    LogLevel, Message, State,
 };
 use curvyo_connector_io::client::{CONNECT_TIMEOUT, Connection, connect, open_paired_as};
 use curvyo_connector_io::config_file;
@@ -169,25 +170,28 @@ fn wrapper(dir: &Path, marker: &Path) -> String {
 
 fn config_of(machine: &Machine, inputs: Vec<InputConfig>) -> ConnectorConfig {
     ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "workshop-pi".into(),
+            require_home: false,
+            fixed: false,
+            controller: ControllerConfig::GrblTcp {
+                host: "127.0.0.1".into(),
+                port: u32::from(machine.port()),
+                spindle: false,
+                homing_timeout_s: 120,
+            },
+            addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
+            inputs,
+        }],
         format: 1,
         name: "workshop-pi".into(),
         owner: None,
         listen: None,
-        require_home: false,
         log_level: LogLevel::Info,
         advertise: false,
-        controller: ControllerConfig::GrblTcp {
-            host: "127.0.0.1".into(),
-            port: u32::from(machine.port()),
-            spindle: false,
-            homing_timeout_s: 120,
-        },
-        addons: Vec::new(),
-        locks: std::collections::BTreeMap::new(),
-        inputs,
-        fixed: false,
     }
-    .with_needed_format()
 }
 
 fn dial_input() -> InputConfig {
@@ -244,7 +248,10 @@ fn rig(device: &Device) -> Rig {
             Instant::now() + WAIT,
         )
         .unwrap();
-    let Message::ConfigApplied { token: Some(token) } = applied else {
+    let Message::ConfigApplied {
+        token: Some(token), ..
+    } = applied
+    else {
         panic!("{applied:?}");
     };
     let rig = Rig {
@@ -361,6 +368,13 @@ fn armed(conn: &mut Connection) -> bool {
             .unwrap(),
         Message::JogArm { armed: true, .. }
     )
+}
+
+fn assert_no_jog_line_after_the_cancel(rig: &Rig) {
+    let bytes = rig.machine.bytes();
+    let first = bytes.iter().position(|b| *b == 0x85).unwrap();
+    let after = String::from_utf8_lossy(&bytes[first..]);
+    assert!(!after.contains("$J="), "a jog after the cancel: {after:?}");
 }
 
 fn answer(conn: &mut Connection, message: &Message) -> Message {
@@ -699,10 +713,10 @@ fn s6_c07_c08_arm_is_local_curvyoctl_only() {
     }
 }
 
-/// (d) S6-C5: unplugging during a held jog gives exactly one `0x85`, disarms, does not spin,
+/// (d) S6-C5: unplugging during a held jog cancels it with `0x85`, disarms, does not spin,
 /// and the program comes back disarmed when the device returns.
 #[test]
-fn s6_c05_unplug_during_a_held_jog_is_one_cancel_a_disarm_and_a_disarmed_return() {
+fn s6_c05_unplug_during_a_held_jog_is_a_cancel_a_disarm_and_a_disarmed_return() {
     let rig = rig(&Device::Fifo);
     let mut ctl = rig.open(ClientKind::Ctl, &rig.owner);
     let mut pad = Pad::plug(&rig.marker);
@@ -714,12 +728,16 @@ fn s6_c05_unplug_during_a_held_jog_is_one_cancel_a_disarm_and_a_disarmed_return(
     assert_eq!(rig.cancels(), 0);
     pad.unplug();
     poll("the jog was cancelled", || rig.cancels() >= 1);
-    // Not a second one, even across the restart.
+    // Nothing moves after it, even across the restart. The `0x85` itself is repeated while GRBL
+    // still reports `Jog` (`specs/3q0n` S4-C7), so its count is only fixed once GRBL stands.
+    wait_state(&mut ctl, |s| s == State::Idle);
+    let cancels = rig.cancels();
     let until = Instant::now() + Duration::from_millis(2_500);
     while Instant::now() < until {
-        assert_eq!(rig.cancels(), 1, "more than one 0x85");
+        assert_eq!(rig.cancels(), cancels, "a 0x85 after GRBL stood");
         std::thread::sleep(Duration::from_millis(20));
     }
+    assert_no_jog_line_after_the_cancel(&rig);
     poll("disarmed", || !armed(&mut ctl));
     assert!(
         rig.starts() <= 3,
@@ -764,7 +782,7 @@ fn s6_c05_a_missing_device_restarts_with_a_back_off_not_a_busy_loop() {
 
 /// (e) the dead man: killing the program mid-jog gives `0x85` and a disarm.
 #[test]
-fn s6_c05_a_killed_hook_mid_jog_gives_one_cancel_and_a_disarm() {
+fn s6_c05_a_killed_hook_mid_jog_gives_a_cancel_and_a_disarm() {
     let rig = rig(&Device::Fifo);
     let mut ctl = rig.open(ClientKind::Ctl, &rig.owner);
     let mut pad = Pad::plug(&rig.marker);
@@ -783,13 +801,15 @@ fn s6_c05_a_killed_hook_mid_jog_gives_one_cancel_and_a_disarm() {
     );
     pad.unplug();
     poll("the jog was cancelled", || rig.cancels() >= 1);
+    wait_state(&mut ctl, |s| s == State::Idle);
+    let cancels = rig.cancels();
     let until = Instant::now() + Duration::from_millis(1_500);
     while Instant::now() < until {
-        assert_eq!(rig.cancels(), 1);
+        assert_eq!(rig.cancels(), cancels, "a 0x85 after GRBL stood");
         std::thread::sleep(Duration::from_millis(20));
     }
+    assert_no_jog_line_after_the_cancel(&rig);
     poll("disarmed", || !armed(&mut ctl));
-    wait_state(&mut ctl, |s| s == State::Idle);
 }
 
 /// (e) Stop from any owner cancels the hook's held jog.
@@ -917,8 +937,8 @@ fn s6_c01_the_token_is_on_stdin_only_and_remove_revokes_it() {
     let Message::Config { mut config } = answer(&mut ctl, &Message::GetConfig) else {
         panic!("no config");
     };
-    assert_eq!(config.format, 7, "inputs need config format 7");
-    config.inputs.clear();
+    assert_eq!(config.format, 12, "inputs need config format 12");
+    config.machines[0].inputs.clear();
     let applied = answer(
         &mut ctl,
         &Message::ApplyConfig {
@@ -956,7 +976,7 @@ fn s6_c01_a_second_input_is_refused_and_the_first_keeps_running() {
     let Message::Config { mut config } = answer(&mut ctl, &Message::GetConfig) else {
         panic!("no config");
     };
-    config.inputs.push(InputConfig {
+    config.machines[0].inputs.push(InputConfig {
         id: "second".into(),
         hook: "jog-input".into(),
         args: vec![],
@@ -1028,7 +1048,7 @@ fn s6_c01_malformed_inputs_are_refused_by_the_config_file() {
     ];
     for entry in &good {
         let parsed = config_file::parse(&base(entry, 7)).unwrap_or_else(|e| panic!("{entry}: {e}"));
-        assert_eq!(parsed.inputs.len(), 1);
+        assert_eq!(parsed.machines[0].inputs.len(), 1);
     }
 }
 
@@ -1038,16 +1058,15 @@ fn s6_c10_config_format_7_round_trips_and_format_6_still_loads() {
     let text = "format = 7\nname = \"w\"\n[controller]\nkind = \"fake\"\n[[inputs]]\nid = \"dial\"\nhook = \"jog-input\"\nargs = [2]\n";
     let parsed = config_file::parse(text).unwrap();
     assert_eq!(parsed.format, 7);
-    assert_eq!(parsed.inputs, vec![dial_input()]);
+    assert_eq!(parsed.machines[0].inputs, vec![dial_input()]);
     let again = config_file::parse(&config_file::to_text(&parsed)).unwrap();
     assert_eq!(again, parsed);
-    assert!(config_file::to_text(&parsed).contains("[[inputs]]"));
+    assert!(config_file::to_text(&parsed).contains("[[machines.inputs]]"));
     // No inputs: the lowest format that holds the file is not raised by this slice.
     let plain =
         config_file::parse("format = 6\nname = \"w\"\n[controller]\nkind = \"fake\"\n").unwrap();
     assert_eq!(plain.format, 6);
-    assert!(plain.inputs.is_empty());
-    assert_eq!(plain.needed_format(), 1);
+    assert!(plain.machines[0].inputs.is_empty());
     assert!(!config_file::to_text(&plain).contains("inputs"));
     for format in 1..=6 {
         let old = format!("format = {format}\nname = \"w\"\n[controller]\nkind = \"fake\"\n");
@@ -1056,11 +1075,6 @@ fn s6_c10_config_format_7_round_trips_and_format_6_still_loads() {
     assert!(
         config_file::parse("format = 12\nname = \"w\"\n[controller]\nkind = \"fake\"\n").is_err()
     );
-    // A configuration with an input needs format 7, and the connector writes it that way.
-    let mut with = parsed;
-    with.format = 1;
-    assert_eq!(with.needed_format(), 7);
-    assert_eq!(with.with_needed_format().format, 7);
 }
 
 /// (h) the connector's own check of what a name may be: not installed, a link to a file others
@@ -1083,7 +1097,7 @@ fn s6_c01_apply_config_refuses_hooks_that_are_not_installed_or_not_safe() {
         let Message::Config { mut config } = answer(&mut ctl, &Message::GetConfig) else {
             panic!("no config");
         };
-        config.inputs = vec![InputConfig {
+        config.machines[0].inputs = vec![InputConfig {
             id: "other".into(),
             hook: name.into(),
             args: vec![],

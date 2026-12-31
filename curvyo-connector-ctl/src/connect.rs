@@ -13,7 +13,7 @@ use curvyo_connector_io::spki::SpkiHash;
 use crate::context::Context;
 use crate::error::CtlError;
 use crate::known::Known;
-use crate::secrets;
+use crate::{machine, secrets};
 
 /// How long a request may wait for its answer.
 pub const ANSWER: Duration = Duration::from_secs(5);
@@ -60,8 +60,11 @@ pub fn client_error(error: ClientError, who: &str, address: &str) -> CtlError {
         }
         ClientError::Tls(_)
         | ClientError::Io(_)
+        | ClientError::Closed(_)
         | ClientError::Protocol(_)
         | ClientError::Said { .. } => CtlError::refused(format!("{address} closed the connection")),
+        ClientError::NoMachinePicked => CtlError::refused(format!("{who} has several machines")),
+        ClientError::MachineRemoved => CtlError::refused(format!("{who} has no such machine")),
     }
 }
 
@@ -118,7 +121,8 @@ pub fn resolve(ctx: &Context, name: Option<&str>) -> Result<Known, CtlError> {
     }
 }
 
-/// An owner's connection to the known connector `name`: pinned key, then the stored token.
+/// An owner's connection to the known connector `name`, logged in up to its list of machines:
+/// pinned key, then the stored token. No machine is picked.
 ///
 /// # Errors
 /// The failure in words.
@@ -127,29 +131,65 @@ pub fn owner(ctx: &mut Context, name: Option<&str>) -> Result<Owner, CtlError> {
     let spki = entry.spki()?;
     let token = secrets::get(ctx.store()?, &spki, &entry.name)?;
     let mut connection = pinned(&entry.address, spki, &entry.name)?;
-    let status = connection
-        .auth(&token, Instant::now() + ANSWER)
+    connection
+        .log_in(&token, Instant::now() + ANSWER)
         .map_err(|e| client_error(e, &entry.name, &entry.address))?;
     // A renewed token replaces the stored one; the old one works until the new one is used
     // (`specs/yccg-cloud` criterion 80).
     if let Some(renewed) = connection.renewed.take() {
         secrets::put(ctx.store()?, &spki, &renewed)?;
     }
-    Ok(Owner {
-        entry,
-        connection,
-        status,
-    })
+    Ok(Owner { entry, connection })
 }
 
-/// A logged-in connection to a known connector and the status its login answered with.
+/// A logged-in connection to a known connector.
 pub struct Owner {
     /// The entry of this computer's list.
     pub entry: Known,
     /// The connection.
     pub connection: Connection,
-    /// The status after the login.
-    pub status: Message,
+}
+
+impl Owner {
+    /// Whether the connector runs more than one machine: then its words name the machine.
+    #[must_use]
+    pub fn has_several(&self) -> bool {
+        self.connection.machines.len() > 1
+    }
+
+    /// The name of the machine picked, empty before a pick.
+    #[must_use]
+    pub fn machine_name(&self) -> String {
+        self.connection
+            .listed_machine()
+            .map(|m| m.name.clone())
+            .unwrap_or_default()
+    }
+
+    /// Picks the machine `wanted` names, else the only one; its current status.
+    ///
+    /// # Errors
+    /// As [`machine::choose`], and the connection's failure in words.
+    pub fn pick(&mut self, wanted: Option<&str>) -> Result<Message, CtlError> {
+        let id = machine::choose(&self.connection.machines, wanted)?;
+        self.connection
+            .pick(id, Instant::now() + ANSWER)
+            .map_err(|e| client_error(e, &self.entry.name, &self.entry.address))
+    }
+}
+
+/// [`owner`] speaking to the machine `wanted` names, else the only one.
+///
+/// # Errors
+/// As [`owner`] and [`Owner::pick`].
+pub fn machine_owner(
+    ctx: &mut Context,
+    name: Option<&str>,
+    wanted: Option<&str>,
+) -> Result<Owner, CtlError> {
+    let mut owner = owner(ctx, name)?;
+    owner.pick(wanted)?;
+    Ok(owner)
 }
 
 /// The answer to `message`; an `Error` answer is returned as an `Error` message.
@@ -183,6 +223,9 @@ pub fn refusal(code: ErrorCode, who: &str, version: &str) -> CtlError {
         ErrorCode::PairingRequired => {
             CtlError::refused(format!("{who} does not know this computer"))
         }
+        ErrorCode::NoMachine => CtlError::refused("No machine on this connector"),
+        ErrorCode::MachineNotNamed => CtlError::refused("Name a machine with --machine"),
+        ErrorCode::UnknownMachine => CtlError::refused(format!("{who}: Unknown machine")),
         other => CtlError::refused(format!("{who} refused: {other:?}")),
     }
 }

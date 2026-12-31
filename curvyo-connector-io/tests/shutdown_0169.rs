@@ -91,9 +91,15 @@ fn a_running_job_is_not_stopped_unless_the_owner_says_so() {
 fn require_home_refuses_start_until_home_and_leaves_home_alone() {
     let (s, mut owner, _exits) = configured(5000);
     let mut config = fake_config(5000);
-    config.require_home = true;
+    config.machines[0].require_home = true;
     let answer = s.apply(&mut owner, config);
-    assert_eq!(answer, Message::ConfigApplied { token: None });
+    assert_eq!(
+        answer,
+        Message::ConfigApplied {
+            token: None,
+            added: Vec::new(),
+        }
+    );
     let job = owner.send_job("sign.gcode", JOB, deadline()).unwrap();
     wait_state(&mut owner, State::Ready);
 
@@ -146,10 +152,13 @@ fn a_changed_require_home_counts_at_once_and_the_key_off_starts_as_today() {
         )
     });
     let mut config = fake_config(5000);
-    config.require_home = true;
+    config.machines[0].require_home = true;
     assert_eq!(
         s.apply(&mut owner, config),
-        Message::ConfigApplied { token: None }
+        Message::ConfigApplied {
+            token: None,
+            added: Vec::new(),
+        }
     );
     let admin = s.file("admin.log");
     assert!(admin.contains("\tconfig-changed\t"), "{admin}");
@@ -173,7 +182,10 @@ fn the_log_level_filters_the_journal_and_debug_adds_the_connections() {
     let mut config = fake_config(5000);
     let (mut owner, _) = {
         let mut c = s.insecure();
-        let Message::ConfigApplied { token: Some(token) } = s.apply(&mut c, config.clone()) else {
+        let Message::ConfigApplied {
+            token: Some(token), ..
+        } = s.apply(&mut c, config.clone())
+        else {
             panic!("not configured");
         };
         (c, token)
@@ -191,7 +203,10 @@ fn the_log_level_filters_the_journal_and_debug_adds_the_connections() {
     config.log_level = LogLevel::Debug;
     assert_eq!(
         s.apply(&mut owner, config.clone()),
-        Message::ConfigApplied { token: None }
+        Message::ConfigApplied {
+            token: None,
+            added: Vec::new(),
+        }
     );
     let mut other = s.insecure();
     drop(other.request(&Message::GetStatus, deadline()));
@@ -206,7 +221,10 @@ fn the_log_level_filters_the_journal_and_debug_adds_the_connections() {
     config.log_level = LogLevel::Error;
     assert_eq!(
         s.apply(&mut owner, config),
-        Message::ConfigApplied { token: None }
+        Message::ConfigApplied {
+            token: None,
+            added: Vec::new(),
+        }
     );
     let _ = s.notices.try_iter().count();
     owner.send(&Message::Home).unwrap();

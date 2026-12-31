@@ -22,8 +22,8 @@ use std::time::{Duration, Instant};
 
 use cloud_relay::{App, Cloud, Joiner, ROOM, hello_refusal, identity};
 use curvyo_connector_core::{
-    ConnectorConfig, ControllerConfig, JobKind, JobResult, JobShape, Message, State, Uuid,
-    job_messages,
+    ConnectorConfig, ConnectorMachine, ControllerConfig, JobKind, JobResult, JobShape, Message,
+    State, Uuid, job_messages,
 };
 use curvyo_connector_io::client::{CONNECT_TIMEOUT, Connection, connect, open_paired};
 use curvyo_connector_io::pin_verifier::PinMode;
@@ -172,21 +172,26 @@ pub(crate) fn connector(state: &Path) -> (Process, String) {
 
 fn fake(listen: String) -> ConnectorConfig {
     ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "workshop-laser".into(),
+            require_home: false,
+            fixed: false,
+            controller: ControllerConfig::Fake {
+                lines_per_second: 200,
+                alarm_at_line: None,
+                spindle: false,
+            },
+            addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         format: 1,
         name: "workshop-laser".into(),
         owner: Some("Marc".into()),
         listen: Some(listen),
-        require_home: false,
         log_level: curvyo_connector_core::LogLevel::Info,
         advertise: false,
-        controller: ControllerConfig::Fake {
-            lines_per_second: 200,
-            alarm_at_line: None,
-        },
-        addons: Vec::new(),
-        locks: std::collections::BTreeMap::new(),
-        inputs: Vec::new(),
-        fixed: false,
     }
 }
 
@@ -246,7 +251,10 @@ impl D2 {
                 Instant::now() + WAIT,
             )
             .unwrap();
-        let Message::ConfigApplied { token: Some(token) } = answer else {
+        let Message::ConfigApplied {
+            token: Some(token), ..
+        } = answer
+        else {
             panic!("{answer:?}");
         };
         let token = Token::from_hex(token.expose()).unwrap();
@@ -310,7 +318,11 @@ impl D2 {
     }
 
     pub(crate) fn jobs_log(&self) -> String {
-        let text = std::fs::read_to_string(self.state.path().join("jobs.log")).unwrap_or_default();
+        let text = std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+            self.state.path(),
+            "jobs.log",
+        ))
+        .unwrap_or_default();
         curvyo_connector_core::log_chain::entries(&text)
     }
 

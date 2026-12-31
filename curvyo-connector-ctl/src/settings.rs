@@ -12,9 +12,9 @@ use curvyo_connector_core::{
 use crate::connect::{self, Owner, refusal};
 use crate::context::Context;
 use crate::error::CtlError;
+use crate::help::usage_of;
 use crate::settings_calibrate::{self, CalibrateArgs};
 use crate::settings_file;
-use crate::texts::usage_of;
 
 /// What `settings` does (ADR fv64 decision 10).
 #[derive(Debug, Clone, PartialEq)]
@@ -185,10 +185,11 @@ fn locks_listing(owner: &mut Owner) -> Result<(String, Option<CtlError>), CtlErr
 pub fn settings(
     ctx: &mut Context,
     connector: Option<&str>,
+    machine: Option<&str>,
     verb: &SettingsVerb,
     yes: bool,
 ) -> Result<(String, Option<CtlError>), CtlError> {
-    let mut owner = connect::owner(ctx, connector)?;
+    let mut owner = connect::machine_owner(ctx, connector, machine)?;
     match verb {
         SettingsVerb::Get(keys) => {
             let table = read(&mut owner)?;

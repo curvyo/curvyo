@@ -1,0 +1,12 @@
+format = 12
+name = "mill"
+
+[[machines]]
+name = "mill"
+
+[machines.controller]
+kind = "linuxcnc-rsh"
+port = 5007
+ini = "/home/cnc/linuxcnc/configs/mill/mill.ini"
+
+[machines.locks."ini:AXIS_X.MAX_VELOCITY"]

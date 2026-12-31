@@ -157,11 +157,17 @@ pub enum ErrorCode {
     /// A `SetMachineConfig` or `SetToolTable` named a `base` that is not the stored file's: another owner stored
     /// first. Nothing was stored; the current `MachineConfig` or `ToolTable` follows (`specs/bkdk` S1b-C5, `specs/cac8` C23).
     ConfigChanged,
+    /// A request about a machine on a connector that has none (`specs/0177` criterion 4).
+    NoMachine,
+    /// A request without a machine on a connector that has several (`specs/0177` criterion 4).
+    MachineNotNamed,
+    /// No machine of this connector has that id (`specs/0177` criterion 5).
+    UnknownMachine,
 }
 
 impl ErrorCode {
     /// Every code, in the order of the golden files `errors/codes*.json`.
-    pub const ALL: [ErrorCode; 30] = [
+    pub const ALL: [ErrorCode; 33] = [
         ErrorCode::UnsupportedProtocol,
         ErrorCode::Malformed,
         ErrorCode::UnknownType,
@@ -192,5 +198,8 @@ impl ErrorCode {
         ErrorCode::Busy,
         ErrorCode::KeyringBehind,
         ErrorCode::ConfigChanged,
+        ErrorCode::NoMachine,
+        ErrorCode::MachineNotNamed,
+        ErrorCode::UnknownMachine,
     ];
 }

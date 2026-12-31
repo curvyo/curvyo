@@ -260,7 +260,7 @@ struct Sm {
 
 fn sm_with(config: &str, fs: Option<Box<dyn FileSystem>>) -> Sm {
     let dir = tempfile::tempdir().unwrap();
-    let backups = dir.path().join("backups").join("mill");
+    let backups = curvyo_connector_io::machine_dir::path_of(dir.path(), "backups");
     let mut ctl = SmoothieController::new(
         "smoothie-test",
         "/sd/config",
@@ -909,7 +909,7 @@ fn tmp_with(bytes: &[u8]) -> Tmp {
     std::fs::create_dir(&sys).unwrap();
     let cfg = sys.join("config.g");
     std::fs::write(&cfg, bytes).unwrap();
-    let backups = dir.path().join("state").join("backups").join("duet");
+    let backups = curvyo_connector_io::machine_dir::path_of(&dir.path().join("state"), "backups");
     Tmp { dir, cfg, backups }
 }
 
@@ -1600,9 +1600,9 @@ fn rig(kind: Kind, locks: &[&str]) -> Rig {
     let mut config: ConnectorConfig = svc_mod::fake_config(20);
     config.name = "workshop-mill".into();
     config.format = 9;
-    config.controller = controller;
+    config.machines[0].controller = controller;
     let applied = svc.apply(&mut first, config);
-    let Message::ConfigApplied { token: Some(t) } = applied else {
+    let Message::ConfigApplied { token: Some(t), .. } = applied else {
         panic!("not applied: {applied:?}")
     };
     let token = Token::from_hex(t.expose()).unwrap();
@@ -1694,7 +1694,7 @@ fn write(c: &mut Connection, rows: Vec<SettingWrite>, base: Option<FileHash>) ->
 
 impl Rig {
     fn backups(&self) -> PathBuf {
-        self.svc.dir.path().join("backups").join("workshop-mill")
+        curvyo_connector_io::machine_dir::path_of(self.svc.dir.path(), "backups")
     }
     fn duet_disk(&self) -> String {
         std::fs::read_to_string(&self.cfg).unwrap()
@@ -2220,10 +2220,9 @@ fn s10bc_config_format_9_round_trips_and_formats_1_to_8_still_load() {
     let c = config_file::parse(smoothie).unwrap();
     assert_eq!(c.format, 9);
     assert!(matches!(
-        &c.controller,
+        &c.machines[0].controller,
         ControllerConfig::SmoothieTcp { host, port: 23, config_file } if host == "192.168.1.40" && config_file == "/sd/config"
     ));
-    assert_eq!(c.needed_format(), 9);
     assert_eq!(config_file::parse(&config_file::to_text(&c)).unwrap(), c);
     // a non-default config file path survives, the default is left out
     let own = smoothie.to_owned() + "config_file = \"/sd/config.txt\"\n";
@@ -2235,7 +2234,7 @@ fn s10bc_config_format_9_round_trips_and_formats_1_to_8_still_load() {
     let serial = "format = 9\nname = \"mill\"\nowner = \"Marc\"\n\n[controller]\nkind = \"smoothie-serial\"\nport = \"/dev/ttyACM0\"\nbaud = 115200\n";
     let c = config_file::parse(serial).unwrap();
     assert!(matches!(
-        &c.controller,
+        &c.machines[0].controller,
         ControllerConfig::SmoothieSerial { baud: 115_200, .. }
     ));
     assert_eq!(config_file::parse(&config_file::to_text(&c)).unwrap(), c);
@@ -2246,9 +2245,9 @@ fn s10bc_config_format_9_round_trips_and_formats_1_to_8_still_load() {
         host,
         port,
         config_g,
-    } = &c.controller
+    } = &c.machines[0].controller
     else {
-        panic!("{:?}", c.controller)
+        panic!("{:?}", c.machines[0].controller)
     };
     assert_eq!((host.as_str(), *port), ("duet.local", 80));
     assert_eq!(config_g.as_deref(), Some("/opt/dsf/sd/sys/config.g"));
@@ -2257,16 +2256,6 @@ fn s10bc_config_format_9_round_trips_and_formats_1_to_8_still_load() {
     let bare = duet.replace("config_g = \"/opt/dsf/sd/sys/config.g\"\n", "");
     let c = config_file::parse(&bare).unwrap();
     assert!(!config_file::to_text(&c).contains("config_g"));
-
-    // a lock on a smoothie or duet key needs format 9
-    let locked = "format = 5\nname = \"mill\"\nowner = \"Marc\"\n\n[controller]\nkind = \"fake\"\nlines_per_second = 20\n\n[locks]\n\"smoothie:alpha_steps_per_mm\" = {}\n";
-    if let Ok(c) = config_file::parse(locked) {
-        assert_eq!(c.needed_format(), 9);
-    }
-    let locked = locked.replace("smoothie:alpha_steps_per_mm", "duet:M92.X");
-    if let Ok(c) = config_file::parse(&locked) {
-        assert_eq!(c.needed_format(), 9);
-    }
     // a newer format is refused in words, 9 itself is current
     assert!(config_file::parse(&smoothie.replace("format = 9", "format = 12")).is_err());
 

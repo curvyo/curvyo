@@ -14,7 +14,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::Message;
+use curvyo_connector_core::{MachineId, Message};
 use curvyo_connector_io::frames::{self, Frame};
 use curvyo_crypto_core::keyring::{Entry, EntryHash, Payload, RecipientWrap, Role};
 use curvyo_crypto_core::noise::Prologue;
@@ -358,8 +358,12 @@ pub struct App {
     number: u32,
     /// Connector frames that arrived and were not read yet.
     pub inbox: VecDeque<Message>,
+    /// Every connector frame of the open channel with the machine it named.
+    pub heard: Vec<(Option<MachineId>, Message)>,
     /// The channel ended.
     pub ended: bool,
+    /// `GetStatus` went out on this channel.
+    following: bool,
     /// Why the relay ended the last channel, when it said.
     pub ended_for: Option<curvyo_sync_core::ChannelReason>,
     /// The Noise message 1 of the last channel the app opened (for a replay).
@@ -598,7 +602,9 @@ impl App {
             channel: None,
             number: 0,
             inbox: VecDeque::new(),
+            heard: Vec::new(),
             ended: false,
+            following: false,
             ended_for: None,
             last_handshake: Vec::new(),
             heads: Vec::new(),
@@ -741,6 +747,7 @@ impl App {
         self.number += 1;
         self.ended = false;
         self.inbox.clear();
+        self.following = false;
         let (end, first) = ChannelEnd::initiate(
             &self.keys,
             &self.connector,
@@ -812,6 +819,30 @@ impl App {
             std::thread::sleep(Duration::from_millis(200));
         }
         false
+    }
+
+    /// Sends `message` to `machine` inside the channel.
+    pub fn send_to(&mut self, machine: MachineId, message: &Message) {
+        let frame = Frame::Core(message.clone());
+        self.send_text(&frames::encode_named(&frame, Some(machine)).unwrap());
+    }
+
+    /// The next message of `machine` that `pick` takes, among those not heard yet at this call.
+    #[track_caller]
+    pub fn next_of(&mut self, machine: MachineId, pick: impl Fn(&Message) -> bool) -> Message {
+        let mut at = self.heard.len();
+        let until = Instant::now() + Duration::from_secs(30);
+        loop {
+            self.pump();
+            for (from, message) in &self.heard[at..] {
+                if *from == Some(machine) && pick(message) {
+                    return message.clone();
+                }
+            }
+            at = self.heard.len();
+            assert!(!self.ended, "the channel ended");
+            assert!(Instant::now() < until, "nothing of {machine} came");
+        }
     }
 
     /// Closes the app's channel at the relay (the app's side of a closed tab).
@@ -913,12 +944,20 @@ impl App {
     }
 
     fn on_events(&mut self, events: Vec<ChannelEvent>) {
+        let mut ask = false;
         for event in events {
             match event {
                 ChannelEvent::Send(bytes) => self.carry(vec![bytes]),
                 ChannelEvent::Frame(text) | ChannelEvent::Priority(text) => {
-                    if let Ok(Frame::Core(message)) = frames::decode(&text) {
+                    if let Ok(named) = frames::decode_named(&text)
+                        && let Frame::Core(message) = named.frame
+                    {
+                        // As the app does: the list of machines is followed by the ask for
+                        // the status, from which on the events come.
+                        let listed = matches!(message, Message::Machines { .. });
+                        self.heard.push((named.machine, message.clone()));
                         self.inbox.push_back(message);
+                        ask |= listed && !self.following;
                     }
                 }
                 ChannelEvent::Ended(_) => {
@@ -927,6 +966,11 @@ impl App {
                 }
                 ChannelEvent::Ready => {}
             }
+        }
+        // After the loop: what this batch has to send goes out first.
+        if ask {
+            self.following = true;
+            self.send(&Message::GetStatus);
         }
     }
 

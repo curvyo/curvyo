@@ -1,8 +1,11 @@
-format = 2
+format = 12
 name = "Diode laser"
 listen = "127.0.0.1:7447"
 
-[controller]
+[[machines]]
+name = "Diode laser"
+
+[machines.controller]
 kind = "grbl-serial"
 port = "/dev/ttyUSB0"
 baud = 115200

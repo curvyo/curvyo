@@ -1,7 +1,7 @@
 //! The settings locks the hub holds for its connector (ADR xw54).
 
 use curvyo_connector_core::{
-    ClientKind, ConnectorConfig, ErrorCode, LockChange, LockEntry, MAX_LOCKS, Message, Peer,
+    ClientKind, ConnectorMachine, ErrorCode, LockChange, LockEntry, MAX_LOCKS, Message, Peer,
     SettingKey, SettingLock, SettingResult, SettingWrite, WriteOutcome, lock_change, out_of_range,
     same,
 };
@@ -10,7 +10,6 @@ use time::OffsetDateTime;
 
 use super::{Hub, HubMode, Inner};
 use crate::admin_log::AdminEvent;
-use crate::config_file;
 use crate::job_log::log_time;
 
 /// Where a connection comes from, as the lock rule needs it.
@@ -35,10 +34,9 @@ impl Default for Origin {
 impl Inner {
     /// The locks in force.
     pub(super) fn locks(&self) -> &BTreeMap<SettingKey, LockEntry> {
-        match &self.mode {
-            HubMode::Configured(config) => &config.locks,
-            _ => &self.foreground_locks,
-        }
+        self.setup
+            .as_ref()
+            .map_or(&self.foreground_locks, |m| &m.locks)
     }
 
     /// The locks as the messages carry them, by key.
@@ -75,8 +73,8 @@ fn subject(keys: &[SettingKey], all: bool) -> String {
 
 impl Hub {
     /// Whether the access table's role step applies: foreground mode has no roles.
-    pub(super) fn role_of(inner: &Inner, peer: &Peer) -> Option<curvyo_connector_core::Role> {
-        (!matches!(inner.mode, HubMode::Foreground)).then_some(peer.role)
+    pub(super) fn role_of(&self, peer: &Peer) -> Option<curvyo_connector_core::Role> {
+        (!self.common.is_foreground()).then_some(peer.role)
     }
 
     /// The rows of a write that are not locked, and the locked keys; the order of the request is
@@ -154,10 +152,20 @@ impl Hub {
         peer: &Peer,
         origin: Origin,
     ) -> Message {
+        // A lock is a change of the configuration, whose lock comes before the machine's.
+        let _one_at_a_time = match self.common.begin_change() {
+            Ok(turn) => turn,
+            Err(refused) => {
+                return Message::Error {
+                    code: refused.code,
+                    message: refused.text,
+                };
+            }
+        };
         let mut inner = self.lock();
-        let role = Self::role_of(&inner, peer);
+        let role = self.role_of(peer);
         if let Err(code) = lock_change(change, role, origin.kind, origin.local) {
-            return self.lock_refusal(&inner, code);
+            return self.lock_refusal(code);
         }
         let mut locks = inner.locks().clone();
         let touched = match Self::touched_keys(&inner, change, keys, all) {
@@ -200,7 +208,7 @@ impl Hub {
                 local: origin.local,
             },
         };
-        self.append_admin(&inner, &peer.name, &event);
+        self.common.append_admin(&peer.name, &event);
         locks_message(&inner)
     }
 
@@ -228,14 +236,14 @@ impl Hub {
     }
 
     /// The refusal of a lock call, in words that name what to do.
-    fn lock_refusal(&self, inner: &Inner, code: ErrorCode) -> Message {
+    fn lock_refusal(&self, code: ErrorCode) -> Message {
         match code {
             ErrorCode::UnlockLocalOnly => error(
                 code,
                 format!(
                     "Locks are lifted only on the connector's host ({}): run `curvyoctl settings \
                      unlock` there, or edit connector.toml.",
-                    self.name_of(inner)
+                    self.common.name()
                 ),
             ),
             ErrorCode::LockedAtConnector => error(
@@ -254,24 +262,29 @@ impl Hub {
         inner: &mut Inner,
         locks: BTreeMap<SettingKey, LockEntry>,
     ) -> Result<(), Box<Message>> {
-        match &inner.mode {
-            HubMode::Configured(config) => {
-                let mut changed: ConnectorConfig = (**config).clone();
-                changed.locks = locks;
-                if let Err(e) = config_file::store(&self.settings.state_dir, &changed) {
-                    let _ = inner.notices.send_at(
-                        curvyo_connector_core::LogLevel::Error,
-                        format!("Cannot write the locks: {e}"),
-                    );
-                    return Err(Box::new(error(
-                        ErrorCode::WrongState,
-                        "The locks were not written.",
-                    )));
-                }
-                inner.mode = HubMode::Configured(Box::new(changed.with_needed_format()));
-            }
-            _ => inner.foreground_locks = locks,
+        let (Some(mut config), Some(setup)) = (self.common.config(), inner.setup.clone()) else {
+            inner.foreground_locks = locks;
+            return Ok(());
+        };
+        let Some(at) = config.machines.iter().position(|m| m.id == setup.id) else {
+            // Removed while the call waited.
+            return Err(Box::new(
+                crate::hub::Refused::fixed(ErrorCode::UnknownMachine).message(),
+            ));
+        };
+        config.machines[at] = ConnectorMachine { locks, ..setup };
+        if let Err(e) = self.common.store(&mut config) {
+            let _ = inner.notices.send_at(
+                curvyo_connector_core::LogLevel::Error,
+                format!("Cannot write the locks: {e}"),
+            );
+            return Err(Box::new(error(
+                ErrorCode::WrongState,
+                "The locks were not written.",
+            )));
         }
+        inner.setup = Some(config.machines[at].clone());
+        self.common.set_mode(HubMode::Configured(Box::new(config)));
         Ok(())
     }
 }

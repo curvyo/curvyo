@@ -1,6 +1,6 @@
 //! The channel table of the cloud link (`specs/yccg-cloud` adrs.md §d.2.5): one session thread
 //! per authenticated channel behind a [`ChannelPipe`], the frames handed on in order at the
-//! session's pace, and Stop and Pause straight to the hub (criterion 88); any other priority
+//! session's pace, and Stop and Pause straight to the connector (criterion 88); any other priority
 //! record ends the channel.
 
 use std::collections::{BTreeMap, VecDeque};
@@ -10,12 +10,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use curvyo_connector_core::{Message, Peer, Role, admit};
+use curvyo_connector_core::{ErrorCode, Message, Peer, Role, admit, resolve_machine};
 use curvyo_crypto_core::Identity;
 use curvyo_crypto_core::keyring::Role as KeyringRole;
 
-use crate::frames::{self, Frame};
-use crate::hub::Hub;
+use crate::connector::Connector;
+use crate::frames::{self, Frame, Named};
+use crate::session::named_by;
 use crate::session::{ChannelPipe, CloudPeer, serve_channel};
 
 /// Frames queued for one channel's session before the link holds them back.
@@ -34,7 +35,7 @@ struct Open {
 
 /// The sessions of one connection to the machine room.
 pub(super) struct Channels {
-    hub: Arc<Hub>,
+    connector: Arc<Connector>,
     shutdown: Arc<AtomicBool>,
     open: BTreeMap<u32, Open>,
 }
@@ -48,9 +49,9 @@ fn connector_role(role: KeyringRole) -> Role {
 }
 
 impl Channels {
-    pub(super) fn new(hub: Arc<Hub>, shutdown: Arc<AtomicBool>) -> Self {
+    pub(super) fn new(connector: Arc<Connector>, shutdown: Arc<AtomicBool>) -> Self {
         Self {
-            hub,
+            connector,
             shutdown,
             open: BTreeMap::new(),
         }
@@ -68,14 +69,14 @@ impl Channels {
             named: Arc::new(Mutex::new(None)),
         };
         let pipe = ChannelPipe { incoming, outgoing };
-        let (hub, shutdown, peer) = (
-            Arc::clone(&self.hub),
+        let (connector, shutdown, peer) = (
+            Arc::clone(&self.connector),
             Arc::clone(&self.shutdown),
             cloud.clone(),
         );
         let thread = std::thread::Builder::new()
             .name(format!("cloud-channel-{channel}"))
-            .spawn(move || serve_channel(pipe, peer, hub, &shutdown))
+            .spawn(move || serve_channel(pipe, peer, connector, &shutdown))
             .ok();
         self.open.insert(
             channel,
@@ -115,7 +116,7 @@ impl Channels {
         }
     }
 
-    /// A priority frame: `Stop` or `Pause` goes to the hub at once, before every frame the
+    /// A priority frame: `Stop` or `Pause` goes to the connector at once, before every frame the
     /// session has not read (criterion 88), and the direct answers for the app come back;
     /// anything else is `None`: the channel ends `protocol` (adrs.md §d.2.3, security document
     /// E11). The job is never touched by it.
@@ -123,20 +124,33 @@ impl Channels {
         let Some(open) = self.open.get(&channel) else {
             return Some(Vec::new());
         };
-        let Ok(Frame::Core(message @ (Message::Stop | Message::Pause))) = frames::decode(text)
+        let Ok(Named {
+            machine: named,
+            frame: Frame::Core(message @ (Message::Stop | Message::Pause)),
+        }) = frames::decode_named(text)
         else {
             return None;
         };
         let peer = open.cloud.peer();
         let now = Instant::now();
-        let answers = match admit(self.hub.access_mode(now), Some(peer.role), &message) {
+        // The machine its session would mean: a Stop never reaches another one.
+        let machine = resolve_machine(named, &self.connector.machine_ids(Some(&peer)));
+        let admitted = admit(self.connector.access_mode(now), Some(peer.role), &message);
+        let hub = admitted
+            .and(machine)
+            .and_then(|id| self.connector.hub(id).ok_or(ErrorCode::UnknownMachine));
+        let answers = match hub {
             Err(code) => vec![curvyo_connector_core::refusal(code)],
-            Ok(()) => self.hub.handle_message(message, &peer, now),
+            Ok(hub) => hub.handle_message(message, &peer, now),
         };
+        let request = named.or(machine.ok());
         Some(
             answers
                 .into_iter()
-                .filter_map(|m| frames::encode(&Frame::Core(m)).ok())
+                .filter_map(|m| {
+                    let id = named_by(&m, machine.ok(), request);
+                    frames::encode_named(&Frame::Core(m), id).ok()
+                })
                 .collect(),
         )
     }

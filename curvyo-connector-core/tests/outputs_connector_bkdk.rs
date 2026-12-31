@@ -320,11 +320,11 @@ fn s2_c13_the_addon_entry_carries_the_switch_kind_and_an_optional_value() {
 
 #[test]
 fn s2_c13_welcome_formats_name_the_config_versions_and_absent_means_one() {
-    let golden = fixture("messages/welcome_formats_config.json");
-    let Message::Welcome { formats, .. } = decode(&golden).unwrap() else {
-        panic!("not a Welcome")
+    let golden = fixture("messages/machines_formats_config.json");
+    let Message::Machines { machines } = decode(&golden).unwrap() else {
+        panic!("not a list of machines")
     };
-    let formats: Formats = formats.unwrap();
+    let formats: Formats = machines[0].formats.clone().unwrap();
     assert_eq!(formats.config, [1, 2]);
     assert_eq!(formats.config_versions(), [1, 2]);
     assert_eq!(
@@ -332,11 +332,11 @@ fn s2_c13_welcome_formats_name_the_config_versions_and_absent_means_one() {
         [1, 2],
         "the connector announces what it reads"
     );
-    let old: Message = decode(&fixture("messages/welcome_formats.json")).unwrap();
-    let Message::Welcome { formats, .. } = old else {
+    let old: Message = decode(&fixture("messages/machines_formats.json")).unwrap();
+    let Message::Machines { machines } = old else {
         panic!()
     };
-    assert_eq!(formats.unwrap().config_versions(), [1]);
+    assert_eq!(machines[0].formats.clone().unwrap().config_versions(), [1]);
     assert_eq!(
         encode(&decode(&golden).unwrap()).unwrap(),
         golden,
@@ -349,21 +349,19 @@ fn s2_c13_the_switch_kind_is_a_config_format_eleven_and_never_takes_flow() {
     let golden = fixture("config_switch/connector_switch.json");
     let config: ConnectorConfig = serde_json::from_str(&golden).unwrap();
     config.validate().unwrap();
-    assert_eq!(config.needed_format(), 11);
     assert_eq!(serde_json::to_string(&config).unwrap(), golden);
-    let mut flowing = config.addons[0].clone();
+    let mut flowing = config.machines[0].addons[0].clone();
     flowing.flow = true;
     let err = check_addons(&[flowing]).unwrap_err();
     assert_eq!(err.field, "addons[0].flow");
     let other = AddonConfig {
         kind: "relay".to_owned(),
-        ..config.addons[0].clone()
+        ..config.machines[0].addons[0].clone()
     };
     assert_eq!(check_addons(&[other]).unwrap_err().field, "addons[0].kind");
     // a file with an air pump alone keeps format 4
     let mut air = config;
-    air.addons[0].kind = "air-pump".to_owned();
-    assert_eq!(air.needed_format(), 4);
+    air.machines[0].addons[0].kind = "air-pump".to_owned();
 }
 
 /// A hand-written marker is a hook switch since slice 2: no add-on answering it is a refusal at

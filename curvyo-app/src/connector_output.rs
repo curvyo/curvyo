@@ -3,11 +3,10 @@
 //! the watcher's `Addons`.
 
 use curvyo_connector_core::ErrorCode;
-use curvyo_connector_io::client::DEFAULT_PORT;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::connector::load_record;
+use crate::connector_dial::{Turn, open_machine};
 use crate::connector_link::LinkError;
 use crate::device_keys::OpenStore;
 
@@ -47,19 +46,12 @@ pub(crate) fn connector_set_output(
     open: State<'_, OpenStore>,
     profile_id: String,
     address: String,
+    machine_id: Option<String>,
     output: u16,
     value: u8,
 ) -> SwitchAnswer {
-    let record = match load_record(&app, &open, &profile_id, &address) {
-        Ok(record) => record,
-        Err(error) => return SwitchAnswer::Failed { error },
-    };
-    match crate::connector_token::open_record(
-        &address,
-        DEFAULT_PORT,
-        &record,
-        &crate::connector_token::keeper(&app, &open, &profile_id, &address),
-    ) {
+    let profile = (&*profile_id, &*address, machine_id.as_deref());
+    match open_machine(&app, &open, profile, Turn::Wait) {
         Ok((mut connection, _status)) => match connection.set_output_call(output, value) {
             Ok(Some((code, message))) => SwitchAnswer::Refused {
                 message: words(code, message),
@@ -67,7 +59,7 @@ pub(crate) fn connector_set_output(
             Ok(None) => SwitchAnswer::Sent,
             Err(e) => SwitchAnswer::Failed { error: e.into() },
         },
-        Err(e) => SwitchAnswer::Failed { error: e.into() },
+        Err(error) => SwitchAnswer::Failed { error },
     }
 }
 

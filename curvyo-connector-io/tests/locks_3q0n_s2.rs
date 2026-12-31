@@ -12,12 +12,13 @@ use std::time::Instant;
 use common::WAIT;
 use common::virtual_pty::{VirtualPty, connected_with_ctl};
 use curvyo_connector_core::{
-    ClientKind, ConnectorConfig, ControllerConfig, ErrorCode, LockEntry, Message, Peer, Role,
-    SettingKey, SettingWrite, WriteOutcome, WriteValue,
+    ClientKind, ConnectorConfig, ConnectorMachine, ControllerConfig, ErrorCode, LockEntry, Message,
+    Peer, Role, SettingKey, SettingWrite, WriteOutcome, WriteValue,
 };
 use curvyo_connector_io::client::Connection;
 use curvyo_connector_io::config_file;
-use curvyo_connector_io::hub::{ControllerChoice, Hub, HubMode, HubSettings, Origin};
+use curvyo_connector_io::connector::Connector;
+use curvyo_connector_io::hub::{ControllerChoice, HubMode, HubSettings, Origin};
 
 fn key(n: u16) -> SettingKey {
     SettingKey::of(n)
@@ -338,11 +339,11 @@ fn s2_c08_the_app_may_neither_set_nor_lift_a_lock() {
     });
 }
 
-// ---- the hub with a state directory: configured mode, restarts, ApplyConfig ----
+// ---- the connector with a state directory: configured mode, restarts, ApplyConfig ----
 
-fn hub_in(dir: &std::path::Path) -> Hub {
+fn hub_in(dir: &std::path::Path) -> Connector {
     let identity = curvyo_connector_io::identity::load_or_create(dir).unwrap();
-    let (hub, _notices) = Hub::new(
+    let (connector, _notices) = Connector::new(
         HubSettings {
             state_dir: dir.to_owned(),
             controller: ControllerChoice::None,
@@ -352,26 +353,31 @@ fn hub_in(dir: &std::path::Path) -> Hub {
         },
         Instant::now(),
     );
-    hub
+    connector
 }
 
 fn config() -> ConnectorConfig {
     ConnectorConfig {
+        machines: vec![ConnectorMachine {
+            id: None,
+            name: "workshop-laser".into(),
+            require_home: false,
+            fixed: false,
+            controller: ControllerConfig::Fake {
+                lines_per_second: 20,
+                alarm_at_line: None,
+                spindle: false,
+            },
+            addons: Vec::new(),
+            locks: BTreeMap::new(),
+            inputs: Vec::new(),
+        }],
         format: 1,
         name: "workshop-laser".into(),
         owner: None,
         listen: None,
-        require_home: false,
         log_level: curvyo_connector_core::LogLevel::Info,
         advertise: true,
-        controller: ControllerConfig::Fake {
-            lines_per_second: 20,
-            alarm_at_line: None,
-        },
-        addons: Vec::new(),
-        locks: BTreeMap::new(),
-        inputs: Vec::new(),
-        fixed: false,
     }
 }
 
@@ -392,65 +398,80 @@ fn owner() -> Peer {
     Peer::new("Marc", Role::Owner)
 }
 
-fn configured_hub(dir: &std::path::Path) -> Hub {
-    let hub = hub_in(dir);
+fn configured_hub(dir: &std::path::Path) -> Connector {
+    let connector = hub_in(dir);
     config_file::store(dir, &config()).unwrap();
-    hub.set_mode(HubMode::Configured(Box::new(config())));
-    hub
+    connector.set_mode(HubMode::Configured(Box::new(config())));
+    connector
 }
 
-/// S2-C6 at the hub: a lift from a peer that is not local is `UnlockLocalOnly` naming the host,
+/// S2-C6 at the connector: a lift from a peer that is not local is `UnlockLocalOnly` naming the host,
 /// and the lock stays; setting from there is taken.
 #[test]
 fn s2_c06_a_remote_unlock_is_refused_naming_the_host_and_the_lock_stays() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = configured_hub(dir.path());
-    let set = hub.lock_settings(vec![key(110)], false, &owner(), CTL_REMOTE);
+    let connector = configured_hub(dir.path());
+    let set = connector
+        .first()
+        .lock_settings(vec![key(110)], false, &owner(), CTL_REMOTE);
     assert!(matches!(set, Message::SettingsLocks { .. }), "{set:?}");
     for all in [false, true] {
         let keys = if all { Vec::new() } else { vec![key(110)] };
-        let Message::Error { code, message } = hub.unlock_settings(keys, all, &owner(), CTL_REMOTE)
+        let Message::Error { code, message } =
+            connector
+                .first()
+                .unlock_settings(keys, all, &owner(), CTL_REMOTE)
         else {
             panic!("lifted from a remote peer");
         };
         assert_eq!(code, ErrorCode::UnlockLocalOnly);
         assert!(message.contains("workshop-laser"), "{message}");
     }
-    assert_eq!(locks_of(&hub.settings_locks()), ["$110"]);
-    let lifted = hub.unlock_settings(vec![key(110)], false, &owner(), CTL_HERE);
+    assert_eq!(locks_of(&connector.first().settings_locks()), ["$110"]);
+    let lifted = connector
+        .first()
+        .unlock_settings(vec![key(110)], false, &owner(), CTL_HERE);
     assert_eq!(locks_of(&lifted), [] as [&str; 0]);
 }
 
-/// S2-C3 at the hub: a member's lock call is refused with `OwnerRequired`.
+/// S2-C3 at the connector: a member's lock call is refused with `OwnerRequired`.
 #[test]
 fn s2_c03_a_members_lock_call_is_refused() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = configured_hub(dir.path());
+    let connector = configured_hub(dir.path());
     let member = Peer::new("Phone", Role::Member);
-    let Message::Error { code, .. } = hub.lock_settings(vec![key(110)], false, &member, CTL_HERE)
+    let Message::Error { code, .. } =
+        connector
+            .first()
+            .lock_settings(vec![key(110)], false, &member, CTL_HERE)
     else {
         panic!("a member locked");
     };
     assert_eq!(code, ErrorCode::OwnerRequired);
 }
 
-/// S2-C10: in configured mode a lock is in `connector.toml` at once and a new hub on the same
+/// S2-C10: in configured mode a lock is in `connector.toml` at once and a new connector on the same
 /// directory holds it after a restart; a hand edit is picked up the same way.
 #[test]
 fn s2_c10_locks_survive_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     {
-        let hub = configured_hub(dir.path());
-        hub.lock_settings(vec![key(110), key(111)], false, &owner(), CTL_HERE);
+        let connector = configured_hub(dir.path());
+        connector
+            .first()
+            .lock_settings(vec![key(110), key(111)], false, &owner(), CTL_HERE);
     }
     let text = std::fs::read_to_string(dir.path().join("connector.toml")).unwrap();
-    assert!(text.starts_with("format = 5"), "{text}");
-    let hub = hub_in(dir.path());
-    hub.set_mode(HubMode::Configured(Box::new(
+    assert!(text.starts_with("format = 12\n"), "{text}");
+    let connector = hub_in(dir.path());
+    connector.set_mode(HubMode::Configured(Box::new(
         config_file::load(dir.path()).unwrap().unwrap(),
     )));
-    assert_eq!(locks_of(&hub.settings_locks()), ["$110", "$111"]);
-    let Message::SettingsLocks { locks, .. } = hub.settings_locks() else {
+    assert_eq!(
+        locks_of(&connector.first().settings_locks()),
+        ["$110", "$111"]
+    );
+    let Message::SettingsLocks { locks, .. } = connector.first().settings_locks() else {
         panic!();
     };
     assert_eq!(locks[0].by.as_deref(), Some("Marc"));
@@ -465,11 +486,11 @@ fn s2_c09_a_hand_written_locks_section_is_picked_up_at_the_start() {
         include_str!("fixtures/config/connector_locks.toml"),
     )
     .unwrap();
-    let hub = hub_in(dir.path());
+    let connector = hub_in(dir.path());
     let loaded = config_file::load(dir.path()).unwrap().unwrap();
     assert_eq!(loaded.format, 5);
-    hub.set_mode(HubMode::Configured(Box::new(loaded)));
-    let Message::SettingsLocks { locks, .. } = hub.settings_locks() else {
+    connector.set_mode(HubMode::Configured(Box::new(loaded)));
+    let Message::SettingsLocks { locks, .. } = connector.first().settings_locks() else {
         panic!();
     };
     assert_eq!(locks.len(), 2);
@@ -477,26 +498,23 @@ fn s2_c09_a_hand_written_locks_section_is_picked_up_at_the_start() {
     assert_eq!(locks[1].by, None);
 }
 
-/// S2-C9 migration: a format 4 file has no locks and is written back as format 4; the golden of
-/// format 5 round-trips through `parse` and `to_text`.
+/// S2-C9 migration: a format 4 file has no locks and is written back without any; the golden
+/// round-trips through `parse` and `to_text`.
 #[test]
 fn s2_c09_the_config_format_migrates_and_the_golden_round_trips() {
     let old = include_str!("fixtures/config/connector_addons.toml");
     let parsed = config_file::parse(old).unwrap();
     assert_eq!(parsed.format, 4);
-    assert!(parsed.locks.is_empty());
-    // Written back it is the same configuration, still format 4, with no `[locks]`.
+    assert!(parsed.machines[0].locks.is_empty());
+    // Written back it is the same configuration in the current format, with no `[locks]`.
     let written = config_file::to_text(&parsed);
-    assert!(written.starts_with("format = 4\n") && !written.contains("locks"));
+    assert!(written.starts_with("format = 12\n") && !written.contains("locks"));
     assert_eq!(config_file::parse(&written).unwrap(), parsed);
-    assert_eq!(parsed.needed_format(), 4);
 
-    let golden = include_str!("fixtures/config/connector_locks.toml");
+    let golden = include_str!("fixtures/config/v12/connector_locks.toml");
     let parsed = config_file::parse(golden).unwrap();
     assert_eq!(config_file::to_text(&parsed), golden);
-    assert_eq!(parsed.locks[&key(111)], LockEntry::default());
-    // An older connector reads format 4 at most: this file says 5, so it refuses it.
-    assert_eq!(parsed.needed_format(), 5);
+    assert_eq!(parsed.machines[0].locks[&key(111)], LockEntry::default());
 }
 
 /// ADR xw54 decision 6 (`ApplyConfig`): a config with the same locks passes for any owner; adding
@@ -504,28 +522,33 @@ fn s2_c09_the_config_format_migrates_and_the_golden_round_trips() {
 #[test]
 fn s2_c09_apply_config_cannot_change_the_locks_but_as_lock_and_unlock_would() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = configured_hub(dir.path());
+    let connector = configured_hub(dir.path());
     let peer: std::net::IpAddr = "192.168.1.30".parse().unwrap();
     let now = Instant::now();
     let apply = |config: ConnectorConfig, origin: Origin| {
-        hub.apply_config(config, "Marc", Some(&owner()), peer, origin, now)
+        connector.apply_config(config, "Marc", Some(&owner()), peer, origin, now)
     };
     let mut locked = config();
-    locked.locks.insert(key(110), LockEntry::default());
+    locked.machines[0]
+        .locks
+        .insert(key(110), LockEntry::default());
     // The app adds: refused.
     assert_eq!(
         apply(locked.clone(), APP_HERE).unwrap_err().code,
         ErrorCode::LockedAtConnector
     );
-    assert_eq!(locks_of(&hub.settings_locks()), [] as [&str; 0]);
+    assert_eq!(
+        locks_of(&connector.first().settings_locks()),
+        [] as [&str; 0]
+    );
     // curvyoctl adds from anywhere.
     apply(locked.clone(), CTL_REMOTE).unwrap();
-    assert_eq!(locks_of(&hub.settings_locks()), ["$110"]);
+    assert_eq!(locks_of(&connector.first().settings_locks()), ["$110"]);
     // The app writes the same locks back (a read, edit and apply round trip): taken.
     let mut renamed = locked.clone();
     renamed.name = "workshop-two".into();
     apply(renamed, Origin::default()).unwrap();
-    assert_eq!(locks_of(&hub.settings_locks()), ["$110"]);
+    assert_eq!(locks_of(&connector.first().settings_locks()), ["$110"]);
     // Dropping the lock from the app, or from a remote curvyoctl: refused, the lock stays.
     assert_eq!(
         apply(config(), APP_HERE).unwrap_err().code,
@@ -535,8 +558,11 @@ fn s2_c09_apply_config_cannot_change_the_locks_but_as_lock_and_unlock_would() {
         apply(config(), CTL_REMOTE).unwrap_err().code,
         ErrorCode::UnlockLocalOnly
     );
-    assert_eq!(locks_of(&hub.settings_locks()), ["$110"]);
+    assert_eq!(locks_of(&connector.first().settings_locks()), ["$110"]);
     // curvyoctl on the host may.
     apply(config(), CTL_HERE).unwrap();
-    assert_eq!(locks_of(&hub.settings_locks()), [] as [&str; 0]);
+    assert_eq!(
+        locks_of(&connector.first().settings_locks()),
+        [] as [&str; 0]
+    );
 }

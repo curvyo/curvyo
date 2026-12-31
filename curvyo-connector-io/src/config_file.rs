@@ -53,6 +53,21 @@ pub fn parse(text: &str) -> Result<ConnectorConfig, ConfigFileError> {
     Ok(config)
 }
 
+/// Refuses a file for the setups in which this app makes the connector's one machine
+/// (`crate::local_setup`).
+///
+/// # Errors
+/// [`ConfigError`] naming `machines`.
+pub(crate) fn check_one_machine(config: &ConnectorConfig) -> Result<(), ConfigError> {
+    match config.machines.len() {
+        1 => Ok(()),
+        n => Err(ConfigError {
+            field: "machines".to_owned(),
+            reason: format!("this setup makes exactly one machine, the file has {n}"),
+        }),
+    }
+}
+
 /// The configuration as TOML, as `connector.toml` holds it and `curvyoctl get-config` prints it.
 ///
 /// # Panics
@@ -88,8 +103,7 @@ pub fn store(dir: &Path, config: &ConnectorConfig) -> Result<(), ConfigFileError
         source,
     };
     make_dir(dir).map_err(io)?;
-    // The format is the lowest that holds the file's keys (`specs/0173` NT4), whoever writes it.
-    let text = to_text(&config.clone().with_needed_format());
+    let text = to_text(config);
     write_private(&path, text.as_bytes()).map_err(io)?;
     sync_dir(dir).map_err(io)
 }
@@ -127,7 +141,7 @@ mod tests {
     fn a16_the_toml_spellings_match_their_goldens() {
         let grbl = parse(&fixture("connector_grbl.toml")).unwrap();
         assert_eq!(
-            grbl.controller,
+            grbl.machines[0].controller,
             ControllerConfig::GrblSerial {
                 port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0".into(),
                 baud: 115_200,
@@ -135,9 +149,9 @@ mod tests {
                 homing_timeout_s: 120,
             }
         );
-        assert_eq!(to_text(&grbl), fixture("connector_grbl.toml"));
+        assert_eq!(to_text(&grbl), fixture("v12/connector_grbl.toml"));
         let fake = parse(&fixture("connector_fake.toml")).unwrap();
-        assert_eq!(to_text(&fake), fixture("connector_fake.toml"));
+        assert_eq!(to_text(&fake), fixture("v12/connector_fake.toml"));
     }
 
     #[test]
@@ -145,12 +159,14 @@ mod tests {
         let text = "format = 2\nname = \"router\"\n\n[controller]\nkind = \"grbl-serial\"\nport = \"/dev/ttyUSB0\"\nbaud = 115200\nspindle = true\n";
         let config = parse(text).unwrap();
         assert!(matches!(
-            config.controller,
+            config.machines[0].controller,
             ControllerConfig::GrblSerial { spindle: true, .. }
         ));
         assert!(to_text(&config).contains("spindle = true"));
-        let choice =
-            crate::controllers::controller_for(&config.controller, crate::grbl::Timing::default());
+        let choice = crate::controllers::controller_for(
+            &config.machines[0].controller,
+            crate::grbl::Timing::default(),
+        );
         assert!(matches!(
             choice,
             crate::hub::ControllerChoice::Serial(crate::hub::SerialSettings { spindle: true, .. })
@@ -165,10 +181,10 @@ mod tests {
     #[test]
     fn the_new_keys_of_0169_match_their_golden_and_are_left_out_at_their_defaults() {
         let config = parse(&fixture("connector_grbl_0169.toml")).unwrap();
-        assert!(config.require_home);
+        assert!(config.machines[0].require_home);
         assert_eq!(config.log_level, curvyo_connector_core::LogLevel::Debug);
         assert_eq!(
-            config.controller,
+            config.machines[0].controller,
             ControllerConfig::GrblSerial {
                 port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0".into(),
                 baud: 115_200,
@@ -176,12 +192,12 @@ mod tests {
                 homing_timeout_s: 600
             }
         );
-        assert_eq!(to_text(&config), fixture("connector_grbl_0169.toml"));
+        assert_eq!(to_text(&config), fixture("v12/connector_grbl_0169.toml"));
         // Absent keys read as their defaults and are not written back: the older goldens stay.
         let plain = parse(&fixture("connector_grbl.toml")).unwrap();
-        assert!(!plain.require_home);
+        assert!(!plain.machines[0].require_home);
         assert_eq!(plain.log_level, curvyo_connector_core::LogLevel::Info);
-        assert_eq!(to_text(&plain), fixture("connector_grbl.toml"));
+        assert_eq!(to_text(&plain), fixture("v12/connector_grbl.toml"));
     }
 
     #[test]
@@ -273,5 +289,29 @@ mod tests {
         }
         std::fs::write(dir.path().join(CONFIG_FILE), "format = 1\n").unwrap();
         assert!(load(dir.path()).is_err());
+    }
+
+    /// `specs/0177` criterion 2: formats 6 (point locks) and 7 (inputs) are read as one machine and
+    /// written in the current format with all they had.
+    #[test]
+    fn c2_a_file_of_format_6_and_one_of_7_become_one_machine_with_everything() {
+        for (format, name) in [(6, "points"), (7, "inputs")] {
+            let config = parse(&fixture(&format!("connector_{name}.toml"))).unwrap();
+            assert_eq!((config.format, config.machines.len()), (format, 1));
+            let machine = &config.machines[0];
+            assert_eq!(machine.locks.len(), if format == 6 { 2 } else { 0 });
+            assert_eq!(machine.inputs.len(), usize::from(format == 7));
+            let written = to_text(&config);
+            assert_eq!(written, fixture(&format!("v12/connector_{name}.toml")));
+            assert_eq!(parse(&written).unwrap().machines, config.machines);
+        }
+    }
+
+    #[test]
+    fn c23_the_machine_list_goldens_are_read_and_written_byte_for_byte() {
+        for name in ["two_machines", "empty", "every_key", "fake_mill"] {
+            let text = fixture(&format!("v12/connector_v12_{name}.toml"));
+            assert_eq!(to_text(&parse(&text).unwrap()), text, "{name}");
+        }
     }
 }

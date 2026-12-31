@@ -4,9 +4,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::{ControllerInfo, ErrorCode, Message, State};
+use curvyo_connector_core::{ControllerInfo, ErrorCode, MachineSummary, Message, State};
 
-use crate::client::{CONNECT_TIMEOUT, ClientError, open_paired};
+use crate::client::{CONNECT_TIMEOUT, ClientError, Connection, open_paired};
 use crate::frames::Frame;
 use crate::spki::SpkiHash;
 use crate::token::Token;
@@ -39,7 +39,9 @@ pub enum WatchEvent {
     ToolTable(Message),
     /// The connector answered `GetToolTable` with `UnknownType`: it predates the tool table (criterion 21).
     ToolTableUnsupported,
-    /// The controller changed (identified, lost): the `Welcome` the connector sent again.
+    /// The connector's machines changed (`specs/0177` criterion 22).
+    Machines(Vec<MachineSummary>),
+    /// The controller changed (identified, lost): what the next `Machines` says.
     Controller(Option<ControllerInfo>),
     /// The connection dropped; the watcher will try again.
     Lost,
@@ -53,6 +55,8 @@ fn is_final(error: &ClientError) -> bool {
         ClientError::KeyChanged { .. }
             | ClientError::NoLongerPaired
             | ClientError::ProtocolMismatch { .. }
+            | ClientError::NoMachinePicked
+            | ClientError::MachineRemoved
     )
 }
 
@@ -125,7 +129,7 @@ fn is_active(status: &Message) -> bool {
 }
 
 /// Watches the connector at `address` until `stop` is set or a final error (changed key, revoked
-/// token, other protocol) is reported. `retry` is the pause between tries. It tries again only
+/// token, other protocol, no such machine) is reported. `retry` is the pause between tries. It tries again only
 /// while the last status it saw had a job in flight or `send_pending` says a send awaits its
 /// answer (`specs/0125` B5); otherwise a drop or a failed read is reported once and the watcher
 /// ends, so an idle connector is never polled.
@@ -139,34 +143,27 @@ pub fn watch(
     on_event: impl FnMut(WatchEvent),
 ) {
     let held = std::cell::RefCell::new(Token::from_hex(&token.to_hex()));
-    let pairing = WatchPairing {
-        spki,
-        token: &|| {
-            held.borrow()
-                .as_ref()
-                .and_then(|t| Token::from_hex(&t.to_hex()))
-        },
-        keep: &|renewed| *held.borrow_mut() = Token::from_hex(&renewed.to_hex()),
+    let dial = || {
+        // Taken for the try and put back, so the cell is free while the connector answers.
+        let token = held.take().ok_or(ClientError::NoLongerPaired)?;
+        let opened = open_paired(address, spki, &token, CONNECT_TIMEOUT);
+        held.replace(Some(token));
+        let (mut connection, status) = opened?;
+        if let Some(renewed) = connection.renewed.take() {
+            held.replace(Some(renewed));
+        }
+        Ok((connection, status))
     };
-    watch_with(address, &pairing, retry, stop, send_pending, on_event);
+    watch_with(&dial, retry, stop, send_pending, on_event);
 }
 
-/// The pairing a watcher logs in with: the token is read again before every try, so a token
-/// renewed on another connection is the one the next try uses, and a successor this watcher gets
-/// in `TokenRenewed` goes to `keep` (`specs/yccg-cloud` criterion 80).
-pub struct WatchPairing<'a> {
-    /// The pinned key.
-    pub spki: SpkiHash,
-    /// The stored token now; `None` when the pairing is gone, which ends the watcher.
-    pub token: &'a dyn Fn() -> Option<Token>,
-    /// Keeps a successor token in place of the stored one.
-    pub keep: &'a dyn Fn(&Token),
-}
+/// Opens the watched machine's connection, logged in, with its first `Status`.
+pub type Dial<'a> = &'a dyn Fn() -> Result<(Connection, Message), ClientError>;
 
-/// [`watch`] with a [`WatchPairing`].
+/// [`watch`] with the caller's own way to connect: `dial` is called for every try, so a pairing
+/// renewed on another connection is the one the next try uses (`specs/yccg-cloud` criterion 80).
 pub fn watch_with(
-    address: &str,
-    pairing: &WatchPairing<'_>,
+    dial: Dial<'_>,
     retry: Duration,
     stop: &AtomicBool,
     send_pending: &dyn Fn() -> bool,
@@ -174,18 +171,13 @@ pub fn watch_with(
 ) {
     let mut active = false;
     while !stop.load(Ordering::Relaxed) {
-        let Some(token) = (pairing.token)() else {
-            on_event(WatchEvent::Failed(ClientError::NoLongerPaired));
-            return;
-        };
-        match open_paired(address, pairing.spki, &token, CONNECT_TIMEOUT) {
+        match dial() {
             Ok((mut connection, status)) => {
-                if let Some(renewed) = connection.renewed.take() {
-                    (pairing.keep)(&renewed);
-                }
                 active = is_active(&status);
+                on_event(WatchEvent::Machines(connection.machines.clone()));
                 let first_list = connection.job_list.take();
                 on_event(WatchEvent::Status(status));
+                let mut controller = connection.greeting.controller.clone();
                 if let Some(list) = first_list {
                     on_event(WatchEvent::JobList(list));
                 }
@@ -212,8 +204,18 @@ pub fn watch_with(
                         Ok(Some(Frame::Core(list @ Message::JobList { .. }))) => {
                             on_event(WatchEvent::JobList(list));
                         }
-                        Ok(Some(Frame::Core(Message::Welcome { controller, .. }))) => {
-                            on_event(WatchEvent::Controller(controller));
+                        Ok(Some(Frame::Core(Message::Machines { machines }))) => {
+                            on_event(WatchEvent::Machines(machines));
+                            if connection.machine().is_some()
+                                && connection.listed_machine().is_none()
+                            {
+                                on_event(WatchEvent::Failed(ClientError::MachineRemoved));
+                                return;
+                            }
+                            if connection.greeting.controller != controller {
+                                controller.clone_from(&connection.greeting.controller);
+                                on_event(WatchEvent::Controller(controller.clone()));
+                            }
                         }
                         Ok(Some(Frame::Core(other))) => {
                             if let Some(event) = service_event(&other, &mut asks) {

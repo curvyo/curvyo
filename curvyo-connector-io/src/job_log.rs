@@ -9,8 +9,6 @@ use curvyo_connector_core::InterruptCause;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::identity::make_dir;
-
 /// The file name in the state directory.
 pub const JOB_LOG_FILE: &str = "jobs.log";
 
@@ -149,14 +147,11 @@ pub fn format_line(
     }
 }
 
-/// Appends one line to the private log at `path`, made `0600` at creation.
+/// Appends one line to the private log at `path`, made `0600` at creation in a folder that is there.
 ///
 /// # Errors
 /// The I/O error, with the file left as it was.
 pub(crate) fn append_private(path: &Path, line: &str) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        make_dir(dir)?;
-    }
     let mut options = OpenOptions::new();
     options.append(true).create(true);
     #[cfg(unix)]

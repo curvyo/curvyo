@@ -1,0 +1,10 @@
+format = 12
+name = "workshop-laser"
+
+[[machines]]
+name = "workshop-laser"
+
+[machines.controller]
+kind = "fake"
+lines_per_second = 20
+alarm_at_line = 3

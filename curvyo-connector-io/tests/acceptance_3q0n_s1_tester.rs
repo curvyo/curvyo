@@ -415,7 +415,7 @@ impl Drop for VirtualTcp {
 fn config(port: u16) -> ConnectorConfig {
     let mut config = service::fake_config(20);
     config.format = 3;
-    config.controller = ControllerConfig::GrblTcp {
+    config.machines[0].controller = ControllerConfig::GrblTcp {
         host: "127.0.0.1".into(),
         port: u32::from(port),
         spindle: false,
@@ -447,7 +447,8 @@ fn rig() -> Rig {
     let tcp = VirtualTcp::start();
     let svc = service::service();
     let mut owner = svc.insecure();
-    let Message::ConfigApplied { token: Some(_) } = svc.apply(&mut owner, config(tcp.port)) else {
+    let Message::ConfigApplied { token: Some(_), .. } = svc.apply(&mut owner, config(tcp.port))
+    else {
         panic!("not applied")
     };
     idle(&mut owner);

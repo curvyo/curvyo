@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{CONFIG, computer, connector, connector_in};
+use common::{CONFIG, CONFIG_WRITTEN, computer, connector, connector_in};
 use curvyo_connector_ctl::KNOWN_FILE;
 use curvyo_connector_io::hub::HubMode;
 
@@ -16,7 +16,7 @@ fn a23_a34_identify_ports_and_apply_config_with_the_fingerprint() {
     let out = marc.ok(&["identify", "--insecure", &address]);
     let lines: Vec<&str> = out.lines().collect();
     assert_eq!(lines[0], "Name:     workshop-pi");
-    assert_eq!(lines[1], "Software: Curvyo connector 0.1.0, protocol 1");
+    assert_eq!(lines[1], "Software: Curvyo connector 0.1.0, protocol 2");
     assert!(
         lines[2].starts_with("Mode:     Maintenance mode, closes in 29 min ("),
         "{out}"
@@ -67,7 +67,12 @@ fn a23_a34_identify_ports_and_apply_config_with_the_fingerprint() {
     );
     assert!(matches!(c.server.mode(), HubMode::Configured(_)));
     // get-config round-trips the file.
-    assert_eq!(marc.ok(&["get-config"]), CONFIG);
+    let written: String = marc
+        .ok(&["get-config"])
+        .split_inclusive('\n')
+        .filter(|line| !line.starts_with("id = "))
+        .collect();
+    assert_eq!(written, CONFIG_WRITTEN);
     let status = marc.ok(&["status"]);
     assert_eq!(
         status,
@@ -224,7 +229,7 @@ fn a22_a34_usage_errors_exit_2_with_the_usage_line_and_help_fits_80_columns() {
             assert!(l.len() <= 80 && l.is_ascii(), "{l}");
         }
     }
-    assert_eq!(marc.ok(&["version"]), "curvyoctl 0.1.0, protocol 1\n");
+    assert_eq!(marc.ok(&["version"]), "curvyoctl 0.1.0, protocol 2\n");
 }
 
 #[test]

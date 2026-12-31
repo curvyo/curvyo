@@ -61,6 +61,7 @@ fn fake(dir: &tempfile::TempDir, now: Instant) -> Hub {
         ControllerChoice::Fake(FakeSettings {
             lines_per_second: 20,
             alarm_at_line: None,
+            spindle: false,
         }),
         false,
         now,
@@ -130,14 +131,11 @@ fn c1_the_connector_announces_the_loop_for_its_fake_controller_only_with_the_cap
     let dir = tempfile::tempdir().unwrap();
     let hub = fake(&dir, Instant::now());
     assert!(matches!(
-        hub.welcome(),
-        Message::Welcome {
-            frame: Some(FrameTakes {
-                looped: true,
-                power_cap_permille: 50
-            }),
-            ..
-        }
+        hub.summary().frame,
+        Some(FrameTakes {
+            looped: true,
+            power_cap_permille: 50
+        })
     ));
 }
 
@@ -147,11 +145,8 @@ fn c1_a_connector_without_a_loop_announces_none_and_refuses_a_looped_frame() {
     let t0 = Instant::now();
     let hub = hub_with(&dir, ControllerChoice::None, false, t0);
     assert!(matches!(
-        hub.welcome(),
-        Message::Welcome {
-            frame: Some(FrameTakes { looped: false, .. }),
-            ..
-        }
+        hub.summary().frame,
+        Some(FrameTakes { looped: false, .. })
     ));
     let answers = submit(&hub, Uuid::from_u128(1), FRAME, true, None, t0);
     assert_ne!(hub.state(), State::Framing, "no loop runs: {answers:?}");
@@ -284,6 +279,7 @@ fn c8_a_loop_under_require_local_start_waits_once_and_its_replacement_does_not()
         ControllerChoice::Fake(FakeSettings {
             lines_per_second: 20,
             alarm_at_line: None,
+            spindle: false,
         }),
         true,
         t0,

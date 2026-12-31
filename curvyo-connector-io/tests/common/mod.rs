@@ -10,7 +10,10 @@ pub mod grbl_bench;
 pub mod grbl_sim;
 pub mod hpgl_fake;
 pub mod pty_link;
+pub mod raw_client;
 pub mod service;
+#[cfg(target_os = "linux")]
+pub mod shop;
 pub mod tcp_sim;
 pub mod virtual_pty;
 
@@ -39,6 +42,7 @@ pub fn config(dir: PathBuf, lines_per_second: u32, alarm_at_line: Option<u32>) -
         controller: ControllerChoice::Fake(FakeSettings {
             lines_per_second,
             alarm_at_line,
+            spindle: false,
         }),
         require_local_start: false,
         connector_name: "Test connector".to_owned(),
@@ -86,7 +90,11 @@ impl Rig {
     }
 
     pub fn log(&self) -> String {
-        std::fs::read_to_string(self.dir.path().join("jobs.log")).unwrap_or_default()
+        std::fs::read_to_string(curvyo_connector_io::machine_dir::path_of(
+            self.dir.path(),
+            "jobs.log",
+        ))
+        .unwrap_or_default()
     }
 }
 

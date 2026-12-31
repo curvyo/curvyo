@@ -40,14 +40,15 @@ fn a1_a2_a_fresh_connector_is_in_maintenance_mode_and_answers_three_messages() {
     };
     let prefix = if cfg!(windows) { "COM" } else { "/dev/" };
     assert!(paths.iter().all(|p| p.starts_with(prefix)), "{paths:?}");
-    // Nothing was written but the key, the lock and the one `advertise-unavailable` line of a
-    // loopback listen (`specs/0173` criterion 28, `specs/crx6` C16).
+    // Nothing was written but the key, the lock, the one `advertise-unavailable` line of a
+    // loopback listen (`specs/0173` criterion 28, `specs/crx6` C16) and `running.json`, which every
+    // connector has while it listens (`specs/0177` MM17).
     let mut names: Vec<_> = std::fs::read_dir(s.dir.path())
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
     names.sort();
-    assert_eq!(names, ["admin.log", "identity.pem", "lock"]);
+    assert_eq!(names, ["admin.log", "identity.pem", "lock", "running.json"]);
 }
 
 #[test]
@@ -158,12 +159,12 @@ fn a6_a_valid_configuration_makes_the_sender_owner_and_switches_without_a_restar
     );
     // The applying connection goes on as an owner, without a new login.
     let config = owner.request(&Message::GetConfig, deadline()).unwrap();
-    assert_eq!(
-        config,
-        Message::Config {
-            config: fake_config(2000)
-        }
-    );
+    let Message::Config { mut config } = config else {
+        panic!("{config:?}");
+    };
+    // The connector gave the machine its id.
+    assert!(config.machines[0].id.take().is_some());
+    assert_eq!(config, fake_config(2000));
     // Every other maintenance connection is closed.
     let until = deadline();
     let closed = loop {
@@ -202,9 +203,10 @@ fn a6_an_invalid_configuration_names_the_field_and_leaves_the_window() {
     let s = service();
     let mut c = s.insecure();
     let mut bad = fake_config(20);
-    bad.controller = curvyo_connector_core::ControllerConfig::Fake {
+    bad.machines[0].controller = curvyo_connector_core::ControllerConfig::Fake {
         lines_per_second: 0,
         alarm_at_line: None,
+        spindle: false,
     };
     let answer = s.apply(&mut c, bad);
     assert_eq!(
@@ -216,7 +218,10 @@ fn a6_an_invalid_configuration_names_the_field_and_leaves_the_window() {
     );
     assert!(!s.dir.path().join("connector.toml").exists());
     let answer = s.apply(&mut c, fake_config(20));
-    assert!(matches!(answer, Message::ConfigApplied { token: Some(_) }));
+    assert!(matches!(
+        answer,
+        Message::ConfigApplied { token: Some(_), .. }
+    ));
 }
 
 #[test]

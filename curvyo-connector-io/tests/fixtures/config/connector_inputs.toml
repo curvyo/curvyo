@@ -1,0 +1,11 @@
+format = 7
+name = "workshop-laser"
+
+[controller]
+kind = "fake"
+lines_per_second = 20
+
+[[inputs]]
+id = "dial"
+hook = "jog-input"
+args = [2]

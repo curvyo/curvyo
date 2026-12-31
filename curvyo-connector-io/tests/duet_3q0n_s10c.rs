@@ -198,10 +198,13 @@ fn s10c_c03_confirm_keeps_a_verified_backup_then_replaces_config_g_and_only_conf
             .replace("M92 X80.00", "M92 X90")
             .replace("M208 X0 Y0 Z0 S1", "M208 X0 Y0 Z-5 S1")
     );
-    let backups: Vec<_> = std::fs::read_dir(rig.dir.path().join("backups/Test_router"))
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .collect();
+    let backups: Vec<_> = std::fs::read_dir(curvyo_connector_io::machine_dir::path_of(
+        rig.dir.path(),
+        "backups",
+    ))
+    .unwrap()
+    .map(|e| e.unwrap().path())
+    .collect();
     assert_eq!(backups.len(), 1);
     assert!(
         backups[0]
@@ -230,7 +233,11 @@ fn s10c_c03_a_changed_file_a_missing_base_and_a_failed_backup_write_nothing() {
     let answer = write(&rig, vec![row("M92.X", "90")], None);
     assert!(matches!(answer, Message::Error { .. }), "{answer:?}");
     // `backups` is a file: no backup, no write.
-    std::fs::write(rig.dir.path().join("backups"), "in the way").unwrap();
+    std::fs::write(
+        curvyo_connector_io::machine_dir::path_of(rig.dir.path(), "backups"),
+        "in the way",
+    )
+    .unwrap();
     let before = std::fs::read(&rig.config).unwrap();
     let answer = write(&rig, vec![row("M92.X", "90")], Some(base(&rig)));
     let Message::Error { message, .. } = answer else {
@@ -272,7 +279,6 @@ fn s10c_c05_a_held_row_a_range_the_owner_rule_and_the_log() {
             && line.contains("config.g")
             && line.contains(
                 &std::path::Path::new("backups")
-                    .join("Test_router")
                     .join("config.g.")
                     .to_string_lossy()
                     .into_owned()
@@ -361,9 +367,12 @@ fn s10c_c08_the_fixture_config_reads_and_the_kind_is_its_own() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/config");
     let text = std::fs::read_to_string(dir.join("connector_duet_http.toml")).unwrap();
     let config = curvyo_connector_io::config_file::parse(&text).unwrap();
-    assert_eq!(config.controller.kind(), "duet-http");
+    assert_eq!(config.machines[0].controller.kind(), "duet-http");
     assert!(matches!(
-        curvyo_connector_io::controllers::controller_for(&config.controller, Timing::default()),
+        curvyo_connector_io::controllers::controller_for(
+            &config.machines[0].controller,
+            Timing::default()
+        ),
         ControllerChoice::Duet(_)
     ));
 }
@@ -422,7 +431,7 @@ fn s10c_c04_a_file_that_reads_back_different_is_a_failure_with_the_backups_name(
             renamed: std::sync::atomic::AtomicBool::new(false),
         }),
         path.clone(),
-        dir.path().join("backups"),
+        curvyo_connector_io::machine_dir::path_of(dir.path(), "backups"),
     );
     let base = hash_of(CONFIG_G.as_bytes());
     let err = store
@@ -432,8 +441,7 @@ fn s10c_c04_a_file_that_reads_back_different_is_a_failure_with_the_backups_name(
         err.to_string(),
         format!(
             "config.g was replaced, but it reads back different from what was sent. The original is in the backup {}",
-            dir.path()
-                .join("backups")
+            curvyo_connector_io::machine_dir::path_of(dir.path(), "backups")
                 .join("config.g.20261215T100000Z.bak")
                 .display()
         )

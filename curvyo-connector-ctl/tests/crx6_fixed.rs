@@ -20,7 +20,7 @@ fn crx6_13_fixed_on_and_off_set_and_lift_the_mark() {
     );
     let config = marc.ok(&["get-config"]);
     assert!(
-        config.contains("fixed = true") && config.contains("format = 10"),
+        config.contains("fixed = true") && config.contains("format = 12"),
         "{config}"
     );
     assert_eq!(
@@ -38,7 +38,7 @@ fn crx6_13_fixed_on_and_off_set_and_lift_the_mark() {
     );
     let lifted = marc.ok(&["get-config"]);
     assert!(
-        !lifted.contains("fixed") && lifted.contains("format = 10"),
+        !lifted.contains("fixed") && lifted.contains("format = 12"),
         "{lifted}"
     );
     assert_eq!(marc.run(&["fixed"]).code, 2);

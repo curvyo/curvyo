@@ -271,9 +271,20 @@ fn a16_a_controller_change_waits_for_no_job_and_applies_without_a_restart() {
             deadline(),
         )
         .unwrap();
-    assert_eq!(done, Message::ConfigApplied { token: None });
+    assert_eq!(
+        done,
+        Message::ConfigApplied {
+            token: None,
+            added: Vec::new(),
+        }
+    );
     let config = owner.request(&Message::GetConfig, deadline()).unwrap();
-    assert_eq!(config, Message::Config { config: changed });
+    let Message::Config { mut config } = config else {
+        panic!("{config:?}");
+    };
+    // The connector gave the machine its id.
+    assert!(config.machines[0].id.take().is_some());
+    assert_eq!(config, changed);
     assert_eq!(s.insecure().greeting.name, "garage-laser");
     let admin = s.file("admin.log");
     assert!(
@@ -299,7 +310,7 @@ fn a16_a_controller_change_waits_for_no_job_and_applies_without_a_restart() {
         homing_timeout_s: 120,
     };
     let mut bad = fake_config(5);
-    bad.controller = grbl;
+    bad.machines[0].controller = grbl;
     let invalid = owner
         .request(
             &Message::ApplyConfig {
@@ -335,7 +346,7 @@ fn a18_get_log_returns_the_last_lines_of_either_log() {
             deadline(),
         )
         .unwrap();
-    let Message::LogLines { lines } = jobs else {
+    let Message::LogLines { lines, .. } = jobs else {
         panic!("{jobs:?}")
     };
     assert_eq!(lines.len(), 1);
@@ -349,7 +360,7 @@ fn a18_get_log_returns_the_last_lines_of_either_log() {
             deadline(),
         )
         .unwrap();
-    let Message::LogLines { lines } = admin else {
+    let Message::LogLines { lines, .. } = admin else {
         panic!("{admin:?}")
     };
     assert_eq!(lines.len(), 1, "last is clamped to at least 1");

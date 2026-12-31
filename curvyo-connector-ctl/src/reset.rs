@@ -4,11 +4,29 @@
 use curvyo_connector_core::{ErrorCode, Message, State};
 use std::fmt::Write as _;
 
-use crate::connect::{self, refusal, request};
+use crate::connect::{self, Owner, refusal, request};
 use crate::context::Context;
 use crate::error::CtlError;
+use crate::help::usage_of;
 use crate::login::forget;
-use crate::texts::{number, usage_of};
+use crate::texts::number;
+
+/// One line for each job the reset is about to stop, naming its machine when there are several.
+fn stopped_jobs(owner: &Owner) -> String {
+    let mut text = String::new();
+    let busy = owner.connection.machines.iter();
+    for machine in busy.filter(|m| matches!(m.state, State::Running | State::Paused)) {
+        let line = machine.job.as_ref().map_or(0, |j| j.line);
+        let name = machine.job_name.as_deref().unwrap_or("the job");
+        let on = if owner.has_several() {
+            format!(" on {}", machine.name)
+        } else {
+            String::new()
+        };
+        let _ = writeln!(text, "Stopped {name}{on} at line {}", number(line));
+    }
+    text
+}
 
 /// `reset`.
 ///
@@ -28,18 +46,7 @@ pub fn reset(
     }
     let mut owner = connect::owner(ctx, Some(&entry.name))?;
     let who = owner.entry.name.clone();
-    let mut text = String::new();
-    if let Message::Status {
-        state: State::Running | State::Paused,
-        job,
-        job_name,
-        ..
-    } = &owner.status
-    {
-        let line = job.as_ref().map_or(0, |j| j.line);
-        let name = job_name.as_deref().unwrap_or("the job");
-        let _ = writeln!(text, "Stopped {name} at line {}", number(line));
-    }
+    let mut text = stopped_jobs(&owner);
     let message = Message::Reset {
         connector_name: confirm.to_owned(),
     };

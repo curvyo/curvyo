@@ -155,7 +155,7 @@ pub(super) struct SendState {
     controller_name: String,
     /// The controller reported settings and no `S` maximum among them (`$30`).
     no_s_max: bool,
-    /// The canonical versions the connector reads (`Welcome.formats.canonical`); empty while
+    /// The canonical versions the connector reads (`formats.canonical` of the machine in `Machines`); empty while
     /// unknown or when a connector names none.
     canonical: Vec<u32>,
     /// What the page's connector announced of its add-ons (`specs/qg91-machine-heads` H15).
@@ -184,7 +184,8 @@ pub fn send_notice(fixture_jobs_off: usize) -> Option<(String, u32)> {
 
 impl Session {
     /// How the app stands to the connector of the active page (S3), set by the frontend from its
-    /// link store: `browser`, `not_paired`, `no_longer_paired`, `key_changed` or `paired`.
+    /// link store: `browser`, `not_paired`, `no_longer_paired`, `key_changed`, `no_machine`,
+    /// `machine_removed` or `paired`.
     pub fn set_send_link(&mut self, spelling: &str) {
         self.output.send.link = SendLink::parse(spelling);
     }
@@ -195,6 +196,13 @@ impl Session {
     /// is not such an object binds none.
     pub fn set_cloud_bound(&mut self, json: &str) {
         self.output.send.cloud_bound = serde_json::from_str(json).unwrap_or_default();
+    }
+
+    /// The machine rooms of the profiles bound to one, by profile id.
+    pub(in crate::session) const fn cloud_rooms(
+        &self,
+    ) -> &std::collections::BTreeMap<String, String> {
+        &self.output.send.cloud_bound
     }
 
     /// How the page's connector stands for a start (`0134` SS9), set by the frontend from its
@@ -260,7 +268,7 @@ impl Session {
         self.output.send.no_s_max = s_max.trim() == NO_JOBS;
     }
 
-    /// The canonical versions the page connector reads (`Welcome.formats.canonical`, S1b-C36), set
+    /// The canonical versions the page connector reads (`formats.canonical` of the machine in `Machines`, S1b-C36), set
     /// by the frontend from its link store: the versions joined by commas, `""` while unknown.
     pub fn set_send_canonical(&mut self, versions: &str) {
         self.output.send.canonical = versions
@@ -330,6 +338,8 @@ impl Session {
             SendLink::NotPaired => Some("not_paired"),
             SendLink::NoLongerPaired => Some("no_longer_paired"),
             SendLink::KeyChanged => Some("key_changed"),
+            SendLink::NoMachine => Some("no_machine"),
+            SendLink::MachineRemoved => Some("machine_removed"),
             SendLink::Paired => None,
         }
     }
@@ -448,6 +458,8 @@ impl Session {
             Some(SendCause::NotPaired) => (Some("not_paired"), None),
             Some(SendCause::NoLongerPaired) => (Some("no_longer_paired"), None),
             Some(SendCause::KeyChanged) => (Some("key_changed"), None),
+            Some(SendCause::NoMachine) => (Some("no_machine"), None),
+            Some(SendCause::MachineRemoved) => (Some("machine_removed"), None),
             Some(SendCause::Sending) => (Some("sending"), None),
             Some(SendCause::ListFull) => (Some("list_full"), None),
         };

@@ -74,7 +74,7 @@ fn tmp_with(bytes: &[u8]) -> Tmp {
     std::fs::create_dir(&conf).unwrap();
     let ini = conf.join("mill.ini");
     std::fs::write(&ini, bytes).unwrap();
-    let backups = dir.path().join("state").join("backups").join("mill");
+    let backups = curvyo_connector_io::machine_dir::path_of(&dir.path().join("state"), "backups");
     Tmp { dir, ini, backups }
 }
 
@@ -798,7 +798,7 @@ fn linuxcnc_config(port: u16, ini: Option<&Path>) -> ConnectorConfig {
     let mut config = svc_mod::fake_config(20);
     config.name = "workshop-mill".into();
     config.format = 8;
-    config.controller = ControllerConfig::LinuxcncRsh {
+    config.machines[0].controller = ControllerConfig::LinuxcncRsh {
         host: "127.0.0.1".into(),
         port: u32::from(port),
         ini: ini.map(|p| p.to_string_lossy().into_owned()),
@@ -814,7 +814,7 @@ fn rig_with(text: &str, replies: &[(&str, &str)], with_ini: bool) -> Rig {
     let svc = svc_mod::service();
     let mut first = svc.insecure();
     let cfg = linuxcnc_config(rsh.port, with_ini.then_some(ini.as_path()));
-    let Message::ConfigApplied { token: Some(t) } = svc.apply(&mut first, cfg) else {
+    let Message::ConfigApplied { token: Some(t), .. } = svc.apply(&mut first, cfg) else {
         panic!("not applied")
     };
     let token = Token::from_hex(t.expose()).unwrap();
@@ -888,7 +888,7 @@ fn hash_now(c: &mut Connection) -> FileHash {
 
 impl Rig {
     fn backups(&self) -> PathBuf {
-        self.svc.dir.path().join("backups").join("workshop-mill")
+        curvyo_connector_io::machine_dir::path_of(self.svc.dir.path(), "backups")
     }
     fn disk(&self) -> String {
         std::fs::read_to_string(&self.ini).unwrap()
@@ -1541,31 +1541,25 @@ fn s10a_config_format_8_with_the_ini_path_round_trips_and_format_7_still_loads()
     let text = "format = 8\nname = \"mill\"\nowner = \"Marc\"\n\n[controller]\nkind = \"linuxcnc-rsh\"\nport = 5007\nini = \"/home/cnc/linuxcnc/configs/mill/mill.ini\"\n";
     let config = config_file::parse(text).unwrap();
     assert_eq!(config.format, 8);
-    let ControllerConfig::LinuxcncRsh { host, port, ini } = &config.controller else {
-        panic!("{:?}", config.controller)
+    let ControllerConfig::LinuxcncRsh { host, port, ini } = &config.machines[0].controller else {
+        panic!("{:?}", config.machines[0].controller)
     };
     assert_eq!((host.as_str(), *port), ("127.0.0.1", 5007));
     assert_eq!(
         ini.as_deref(),
         Some("/home/cnc/linuxcnc/configs/mill/mill.ini")
     );
-    assert_eq!(config.needed_format(), 8);
     let again = config_file::parse(&config_file::to_text(&config)).unwrap();
     assert_eq!(again, config);
     // a format 7 file (an old connector's own) still loads
     let seven = "format = 7\nname = \"laser\"\nowner = \"Marc\"\n\n[controller]\nkind = \"fake\"\nlines_per_second = 20\n";
     let c7 = config_file::parse(seven).unwrap();
     assert_eq!(c7.format, 7);
-    // a LinuxCNC kind written as format 7 is refused or lifted, never silently kept at 7
-    let low = text.replace("format = 8", "format = 7");
-    if let Ok(c) = config_file::parse(&low) {
-        assert!(c.format >= 8 || c.needed_format() > c.format, "{c:?}");
-    }
     // no ini: the kind loads, the field is absent after a round trip
     let no_ini = "format = 8\nname = \"mill\"\nowner = \"Marc\"\n\n[controller]\nkind = \"linuxcnc-rsh\"\nport = 5007\n";
     let c = config_file::parse(no_ini).unwrap();
     assert!(matches!(
-        c.controller,
+        c.machines[0].controller,
         ControllerConfig::LinuxcncRsh { ini: None, .. }
     ));
     assert!(!config_file::to_text(&c).contains("ini"));
@@ -1615,19 +1609,13 @@ fn s10a_c01_the_export_dialect_is_not_a_controller_kind_and_the_live_kind_is_sep
     // A machine whose controller is the fake one, whatever its dialect, has no INI and no LinuxCNC.
     let text = "format = 1\nname = \"t\"\nowner = \"M\"\n\n[controller]\nkind = \"fake\"\nlines_per_second = 20\n";
     let c = config_file::parse(text).unwrap();
-    assert!(matches!(c.controller, ControllerConfig::Fake { .. }));
-    assert_eq!(c.needed_format(), 1);
+    assert!(matches!(
+        c.machines[0].controller,
+        ControllerConfig::Fake { .. }
+    ));
     let bogus = text.replace("fake", "linuxcnc");
     assert!(
         config_file::parse(&bogus).is_err(),
         "the export dialect is no controller kind"
     );
-}
-
-#[test]
-fn s10a_c06_a_lock_on_an_ini_key_needs_format_8() {
-    let text = "format = 5\nname = \"mill\"\nowner = \"Marc\"\n\n[controller]\nkind = \"fake\"\nlines_per_second = 20\n\n[locks]\n\"ini:AXIS_X.MAX_VELOCITY\" = {}\n";
-    if let Ok(c) = config_file::parse(text) {
-        assert_eq!(c.needed_format(), 8);
-    }
 }

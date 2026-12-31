@@ -10,7 +10,7 @@ use curvyo_connector_io::job_send::ConfigWrite;
 use crate::connect::{self, Owner, client_error, refusal};
 use crate::context::Context;
 use crate::error::CtlError;
-use crate::texts::usage_of;
+use crate::help::usage_of;
 
 /// What `tools` does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,6 +89,7 @@ fn read_table(file: &Path) -> Result<serde_json::Value, CtlError> {
 pub fn tools(
     ctx: &mut Context,
     connector: Option<&str>,
+    machine: Option<&str>,
     verb: &ToolsVerb,
 ) -> Result<String, CtlError> {
     // The file is read before the connector is dialled: an unreadable file needs no connection.
@@ -96,7 +97,7 @@ pub fn tools(
         ToolsVerb::Apply(file) => Some(read_table(file)?),
         ToolsVerb::Print => None,
     };
-    let mut owner = connect::owner(ctx, connector)?;
+    let mut owner = connect::machine_owner(ctx, connector, machine)?;
     let (held_table, base) = held(&mut owner)?;
     let Some(table) = table else {
         return match held_table {

@@ -9,6 +9,8 @@
 mod acceptance_0128_tester;
 #[path = "acceptance_0174_tester.rs"]
 mod acceptance_0174_tester;
+#[path = "acceptance_0177_tester.rs"]
+mod acceptance_0177_tester;
 #[path = "acceptance_3q0n_s10a_tester.rs"]
 mod acceptance_3q0n_s10a_tester;
 #[path = "acceptance_3q0n_s10bc_tester.rs"]
@@ -49,6 +51,8 @@ mod linuxcnc_3q0n_s10a;
 mod locks_3q0n_s2;
 #[path = "loop_3q0n_s14.rs"]
 mod loop_3q0n_s14;
+#[path = "machine_0177.rs"]
+mod machine_0177;
 #[path = "points_3q0n_s4c.rs"]
 mod points_3q0n_s4c;
 #[path = "settings_3q0n.rs"]

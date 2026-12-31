@@ -406,12 +406,15 @@ fn c7_reset_after_the_send_has_settled_deletes_the_list() {
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     let until = Instant::now() + common::WAIT;
     let names = || -> Vec<String> {
-        std::fs::read_dir(dir.path().join("jobs"))
-            .map(|d| {
-                d.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-                    .collect()
-            })
-            .unwrap_or_default()
+        std::fs::read_dir(curvyo_connector_io::machine_dir::path_of(
+            dir.path(),
+            "jobs",
+        ))
+        .map(|d| {
+            d.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default()
     };
     while !names().is_empty() && Instant::now() < until {
         std::thread::yield_now();
@@ -441,12 +444,15 @@ fn c7_reset_deletes_the_list_with_the_state_directory() {
     // The deletion may finish a moment after the answer; wait by condition, up to the deadline.
     let until = Instant::now() + common::WAIT;
     let names = || -> Vec<String> {
-        std::fs::read_dir(dir.path().join("jobs"))
-            .map(|d| {
-                d.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-                    .collect()
-            })
-            .unwrap_or_default()
+        std::fs::read_dir(curvyo_connector_io::machine_dir::path_of(
+            dir.path(),
+            "jobs",
+        ))
+        .map(|d| {
+            d.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default()
     };
     while !names().is_empty() && Instant::now() < until {
         std::thread::yield_now();
@@ -455,7 +461,10 @@ fn c7_reset_deletes_the_list_with_the_state_directory() {
     assert!(
         left.is_empty(),
         "the job texts and the list are deleted with the state directory: {left:?} list.json={:?}",
-        std::fs::read_to_string(dir.path().join("jobs").join("list.json")).ok()
+        std::fs::read_to_string(
+            curvyo_connector_io::machine_dir::path_of(dir.path(), "jobs").join("list.json")
+        )
+        .ok()
     );
 }
 
@@ -531,7 +540,8 @@ fn c6_a_corrupt_stored_job_is_dropped_with_an_admin_line_and_the_rest_stays() {
     // Corrupt the stored text of job 2 (same length, other bytes) while the connector is down.
     let Service { server, dir, .. } = s;
     server.shutdown();
-    let path = dir.path().join("jobs").join(format!("{}.gcode", uid(2)));
+    let path = curvyo_connector_io::machine_dir::path_of(dir.path(), "jobs")
+        .join(format!("{}.gcode", uid(2)));
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("no stored text at {path:?}: {e}"));
     std::fs::write(&path, "X".repeat(text.len())).unwrap();

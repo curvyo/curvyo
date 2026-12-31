@@ -245,12 +245,7 @@ fn rig(kind: Kind) -> Rig {
 
 impl Rig {
     fn backups(&self) -> Vec<String> {
-        let dir = self
-            .connector
-            .dir
-            .path()
-            .join("backups")
-            .join("workshop-mill");
+        let dir = curvyo_connector_io::machine_dir::path_of(self.connector.dir.path(), "backups");
         std::fs::read_dir(dir)
             .map(|rd| {
                 rd.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -261,11 +256,7 @@ impl Rig {
 
     fn backup_bytes(&self, name: &str) -> Vec<u8> {
         std::fs::read(
-            self.connector
-                .dir
-                .path()
-                .join("backups")
-                .join("workshop-mill")
+            curvyo_connector_io::machine_dir::path_of(self.connector.dir.path(), "backups")
                 .join(name),
         )
         .unwrap()
