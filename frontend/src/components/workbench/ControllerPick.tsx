@@ -38,6 +38,7 @@ export function ControllerPick({
             name="controller"
             label={`Controller: ${controllerValue(form)}`}
             labelFull={`Controller: ${controllerFull(form)}`}
+            cutStartAfter={form.controller === "serial" ? "Controller: " : undefined}
             className={`${TEXT_BUTTON} w-full justify-between`}
             rows={portRows(ports, form, usedBy)}
             emptyNote={ports.length === 0 ? NO_PORTS : undefined}

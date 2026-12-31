@@ -174,6 +174,11 @@ fn c102_send_is_greyed_by_the_pairing_as_on_a_laser_page() {
     // The connector's mode stays the cause before the pairing's.
     s.set_send_controller("gcode", "laser");
     assert_eq!(group(&s)["send"]["cause"], "format_not_spoken");
+    assert_eq!(group(&s)["send"]["text"], "This connector runs a laser");
+    // A mill's connector, the fake one too, tells the spindle mode: Send goes.
+    s.set_send_controller("gcode", "spindle");
+    assert_eq!(group(&s)["send"]["enabled"], true);
+    assert!(s.cnc_send_job().is_some());
 }
 
 /// `specs/bkdk` S1-C29, UX 1.3: the connector's dialect keys decide whether a page's dialect goes.

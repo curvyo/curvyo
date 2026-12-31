@@ -35,7 +35,7 @@ let advancedOpen = false;
 interface NumberRowProps {
   label: string;
   value: number;
-  width: 112 | 228;
+  width: 132 | 228;
   issue: Issue;
   min: number;
   max: number;
@@ -288,7 +288,7 @@ export function ProgramRows({ form, onForm, onListenPort, onRefused, serial, kin
         <NumberRow
           label="Listen port"
           value={form.listenPort}
-          width={112}
+          width={132}
           issue="listenPort"
           min={1}
           max={65_535}
