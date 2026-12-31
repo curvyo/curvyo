@@ -475,6 +475,10 @@ export function countsName(entry: LinkEntry, own: OwnPress = NO_PRESS): string |
 export function footerNotice(entry: LinkEntry, desktop: boolean): Line | null {
   if (!desktop) return { text: "Needs the desktop app", failure: false };
   if (entry.noStore) return { text: "No credential store on this computer", failure: true };
+  // The connector answers without the profile's machine (`specs/0177` ux-notes 5.4).
+  if (entry.link === "paired" && entry.machineError) {
+    return errorLine(entry.machineError);
+  }
   switch (entry.link) {
     case "key_changed":
       return { text: "This connector's key changed", failure: true };

@@ -1,31 +1,35 @@
 import { CircleAlert, Copy, LoaderCircle, Power, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { InlinePickList } from "@/components/InlinePickList";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ControllerPick, SerialPortField } from "@/components/workbench/ControllerPick";
 import { MachineKindRow, ProgramRows, TEXT_BUTTON } from "@/components/workbench/ConnectorProgramRows";
-import { FixedLine, TextRows } from "@/components/workbench/ConnectorSetup";
+import { FixedLine, SetupForm, TextForm, TextRows } from "@/components/workbench/ConnectorSetup";
 import { ARMED_DESTRUCTIVE_BUTTON, GLYPH, SMALL } from "@/components/workbench/machineStyles";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
 import { useArm } from "@/hooks/useArm";
+import { useConnectorSetup } from "@/hooks/useConnectorSetup";
+import { useFocusKeeper } from "@/hooks/useFocusKeeper";
 import { useLinkEntry } from "@/hooks/useLinkEntry";
-import { useLocalConnector } from "@/hooks/useLocalConnector";
+import { type LocalConnectorModel, useLocalConnector } from "@/hooks/useLocalConnector";
 import {
-  APPLIES_AT_NEXT_START,
   COMMAND,
   DEFAULT_FORM,
   type Form,
   type Issue,
   FAKE_NAME,
   NETWORK_NAME,
+  NOBODY,
   programForm,
   kindOfFamily,
   startButton,
   tomlPlace,
   tomlText,
 } from "@/lib/connectorLaunch";
+import { usedByOf } from "@/lib/connectorUsedBy";
 import { PLATFORM, isTauri } from "@/platform/host";
+import { connector_stop_armed } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 interface Props {
   profileId: string;
@@ -37,56 +41,106 @@ interface Props {
   /** The machine's family: a fresh form is a Mill on a CNC body, else a Laser (`specs/crx6` X5). */
   family: string;
   onAddress: (address: string) => void;
+  /** The machine id the profile's record holds, `null` for none. */
+  machineId: string | null;
+  /** The Machine pick when there is something to choose (`specs/0177`). */
+  pick?: ReactNode;
+  /** No machine is bound: the machine's rows are absent. */
+  unbound?: boolean;
+  /** This computer's connector started: its port, the one before (0 when unchanged or unknown)
+   * and its machines' ids. */
+  onStarted: (port: number, oldPort: number, machines: string[]) => void;
 }
 
 const HEADING = "text-sm text-[var(--toolbar-icon)]";
 
 /**
- * The "Connector program" group of a laser machine's Connection group (`specs/0169`): on the
- * desktop with an empty or local Connector address the Start form, otherwise the copy form.
+ * The "Connector program" group of a machine's Connection group (`specs/0169`): on the desktop the
+ * form of this computer's connector with an empty or local Connector address, in the browser the
+ * copy form. Another computer's connector has its form in the Connector group.
  */
 export function ConnectorProgram(props: Props) {
-  const start = programForm(isTauri, props.address) === "start";
-  // On the desktop, another computer's connector has the setup form of the Connector group once it
-  // is paired or in maintenance mode; the Copy form shows until then (Frage fy9f, default B).
-  const entry = useLinkEntry(props.profileId, props.address, false, false);
-  if (!start && isTauri && (entry.paired !== null || entry.maintenance)) return null;
+  const [opened] = useState(props.address);
+  const kind = programForm(isTauri, props.address);
+  if (kind === null) return null;
   return (
     <section aria-label="Connector program" className="mt-1 flex flex-col gap-1">
-      {start ? <StartForm {...props} /> : <CopyForm profileName={props.profileName} family={props.family} />}
+      {kind === "start" ? <LocalForm {...props} typed={props.address !== opened} /> : <CopyForm profileName={props.profileName} family={props.family} />}
     </section>
   );
 }
 
-function StartForm(props: Props) {
+/** Start or Stop with the status under it, then the rows: a draft that Start writes while the
+ * connector is stopped, the running connector's own with Apply while it runs (`specs/0177` 6.2). */
+function LocalForm(props: Props & { typed: boolean }) {
+  const { profileId, machineId, address, unbound = false } = props;
   const model = useLocalConnector(props);
-  const { form, view } = model;
-  const kind = view?.status.kind ?? null;
+  const entry = useLinkEntry(profileId, address, false, false);
+  const setup = useConnectorSetup({
+    profileId,
+    machineId,
+    unbound,
+    profileName: props.profileName,
+    address,
+    here: true,
+    several: (model.view?.listed.length ?? 0) > 1,
+    paired: model.running,
+    maintenance: null,
+    state: entry.status?.state ?? null,
+    linkLost: entry.lost,
+    tested: 0,
+    kind: kindOfFamily(props.family),
+    onApplied: model.refresh,
+  });
+  const slot = useRef<HTMLButtonElement>(null);
+  const toSlot = () => slot.current?.focus({ preventScroll: true });
+  // Rows that were not applied when the connector stopped are the draft of its next start.
+  const ran = useRef(model.running);
+  const keepDraft = setup.changed ? setup.form : null;
+  useEffect(() => {
+    if (ran.current && !model.running && keepDraft !== null) model.setForm(keepDraft);
+    ran.current = model.running;
+  }, [model, keepDraft]);
+  const keeper = useFocusKeeper(`${model.running} ${model.otherKind?.kind}`, () => {
+    if (!unbound) toSlot();
+  });
+  const next = model.view?.nextStart;
+  return (
+    <>
+      <StartRow model={model} unbound={unbound} slot={slot} />
+      <div className="contents" {...keeper}>
+        {model.running ? (
+          <SetupForm
+            model={setup}
+            pick={props.pick}
+            unbound={unbound}
+            here
+            nextStart={next !== undefined && (next.listenPort || next.reachable || next.advertise)}
+            fallback={toSlot}
+          />
+        ) : (
+          <DraftForm key={model.seedKey} model={model} pick={props.pick} unbound={unbound} machineId={machineId} />
+        )}
+      </div>
+    </>
+  );
+}
+
+/** The heading with Start or Stop, and the status line under it. */
+function StartRow({ model, unbound, slot }: { model: LocalConnectorModel; unbound: boolean; slot: RefObject<HTMLButtonElement | null> }) {
+  const { view } = model;
   const button = startButton({
-    status: kind,
+    status: view?.status.kind ?? null,
     working: model.working,
-    issue: model.issue,
+    // A profile without a machine does not grey Start: it acts on the connector (`specs/0177`).
+    issue: unbound ? null : model.issue,
     jobRunning: model.jobRunning,
   });
   const arm = useArm("stop-connector-program");
-  const slot = useRef<HTMLButtonElement>(null);
   const shownAt = useRef(0);
   useEffect(() => {
     shownAt.current = Date.now();
   }, [button.label]);
-  // The frozen rows replace Machine kind, Controller and Detect ports: a focus on one of them goes
-  // to the Start or Stop button instead of to the page.
-  const fixedNow = model.otherKind?.kind === "fixed";
-  const seenFixed = useRef(fixedNow);
-  // A removed control fires no blur, so the flag still says where the focus was.
-  const inRows = useRef(false);
-  useEffect(() => {
-    if (fixedNow && !seenFixed.current && inRows.current) {
-      slot.current?.focus({ preventScroll: true });
-      inRows.current = false;
-    }
-    seenFixed.current = fixedNow;
-  }, [fixedNow]);
   const press = () => {
     // A press within 400 ms of the label change is ignored (a double click cannot start and stop).
     if (!button.enabled || Date.now() - shownAt.current < 400) return;
@@ -99,7 +153,11 @@ function StartForm(props: Props) {
   };
   const failure = !model.working && view?.look === "failure";
   const armedNow = button.armed && arm.armed;
-  const name = armedNow ? "Press again to stop connector program and the running job" : button.name;
+  const armedName =
+    model.runningNames.length > 0
+      ? connector_stop_armed(JSON.stringify(model.runningNames))
+      : "Press again to stop connector program and the running job";
+  const name = armedNow ? armedName : button.name;
   return (
     <>
       <div className="flex h-7 items-center justify-between" {...arm.zone}>
@@ -135,56 +193,58 @@ function StartForm(props: Props) {
       >
         {failure ? <CircleAlert {...SMALL} className="mt-0.5 shrink-0" /> : null}
         <span>{model.statusText}</span>
-        {model.pending ? <span className="sr-only">{APPLIES_AT_NEXT_START}</span> : null}
       </p>
-      {model.pending ? <p className="text-xs text-[var(--panel-muted-fg)]">{APPLIES_AT_NEXT_START}</p> : null}
-      <div className="contents" onFocusCapture={() => (inRows.current = true)} onBlurCapture={() => (inRows.current = false)}>
-      {model.otherKind?.kind === "fixed" ? (
-        <>
-          <TextRows rows={model.otherKind.rows} />
-          <FixedLine line={model.otherKind.line} />
-          <ProgramRows
-            form={form}
-            onForm={model.setForm}
-            onListenPort={model.setListenPort}
-            onRefused={(issue: Issue, refused: boolean) => model.setRefused(issue, refused)}
-            frozen
-            serial={null}
-          />
-        </>
-      ) : model.otherKind?.kind === "text" ? (
-        <>
-          <TextRows rows={model.otherKind.rows} />
-          <p className="text-xs text-[var(--panel-muted-fg)]">{model.otherKind.line}</p>
-        </>
-      ) : (
-      <ProgramRows
-        form={form}
-        onForm={model.setForm}
-        head={<MachineKindRow form={form} onForm={model.setForm} />}
-        onListenPort={model.setListenPort}
-        onRefused={(issue: Issue, refused: boolean) => model.setRefused(issue, refused)}
-        serial={
-          <ControllerPick
-            form={form}
-            onForm={model.setForm}
-            ports={model.ports}
-            detect={model.detect}
-            detectButton={
-              <SymbolButton name="Detect ports" enabled busy={model.detecting} onPress={model.detect}>
-                <RefreshCw {...GLYPH} />
-              </SymbolButton>
-            }
-          />
-        }
-      />
-      )}
-      </div>
     </>
   );
 }
 
-/** What the browser build and a remote address show: the rows, and the text to copy
+/** The rows of a stopped connector, which Start writes. */
+function DraftForm({ model, pick, unbound, machineId }: { model: LocalConnectorModel; pick?: ReactNode; unbound: boolean; machineId: string | null }) {
+  const { form, setForm, devices } = model;
+  const other = unbound ? null : model.otherKind;
+  // The only machine of a file that names none has no id: its own device is not another's.
+  const usedBy = useMemo(() => (machineId === null ? NOBODY : usedByOf(devices.taken, machineId)), [devices, machineId]);
+  if (other?.kind === "text") return <TextForm view={other} pick={pick} />;
+  return (
+    <ProgramRows
+      form={form}
+      onForm={setForm}
+      kind={
+        other?.kind === "fixed" ? (
+          <>
+            <TextRows rows={other.rows} />
+            <FixedLine line={other.line} />
+          </>
+        ) : (
+          <MachineKindRow form={form} onForm={setForm} />
+        )
+      }
+      pick={pick}
+      unbound={unbound}
+      usedBy={usedBy}
+      frozen={other?.kind === "fixed"}
+      onListenPort={model.setListenPort}
+      onRefused={model.setRefused}
+      serial={
+        <ControllerPick
+          form={form}
+          onForm={setForm}
+          ports={devices.ports}
+          usedBy={usedBy}
+          onRefused={model.setRefused}
+          detect={model.detect}
+          detectButton={
+            <SymbolButton name="Detect ports" enabled busy={model.detecting} onPress={model.detect}>
+              <RefreshCw {...GLYPH} />
+            </SymbolButton>
+          }
+        />
+      }
+    />
+  );
+}
+
+/** What the browser build shows: the rows, and the text to copy
  * (criterion 18). Nothing here starts, writes or opens anything. */
 function CopyForm({ profileName, family }: { profileName: string; family: string }) {
   const [form, setForm] = useState<Form>({ ...DEFAULT_FORM, machineKind: kindOfFamily(family) });
@@ -206,7 +266,7 @@ function CopyForm({ profileName, family }: { profileName: string; family: string
       <ProgramRows
         form={form}
         onForm={setForm}
-        head={<MachineKindRow form={form} onForm={setForm} />}
+        kind={<MachineKindRow form={form} onForm={setForm} />}
         onListenPort={(listenPort) => setForm({ ...form, listenPort })}
         onRefused={(issue, refused) =>
           setRefused((old) => {

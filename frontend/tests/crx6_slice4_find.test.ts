@@ -10,7 +10,7 @@ import { NOT_CONNECTED, WINDOW_CLOSED, applyCause, failureShown, windowClosedOf 
 const entry = (address: string, over: Partial<Discovered> = {}): Discovered => ({
   name: "workshop-pi",
   address,
-  proto: 1,
+  proto: 2,
   local: false,
   setupOpen: true,
   ...over,
@@ -25,7 +25,7 @@ test("criterion 23: a marked row reads '<address> · not set up yet' under the h
 });
 
 test("criterion 23 (X17): the version detail wins over the mark, never two suffixes", () => {
-  assert.equal(detailOf(entry("10.0.0.1:7447", { proto: 2 })), "10.0.0.1:7447 · newer version");
+  assert.equal(detailOf(entry("10.0.0.1:7447", { proto: 3 })), "10.0.0.1:7447 · newer version");
   assert.equal(detailOf(entry("10.0.0.1:7447", { proto: 0 })), "10.0.0.1:7447 · older version");
 });
 
@@ -33,7 +33,7 @@ test("criterion 24: only a row that reads 'not set up yet' runs Test on its pick
   const f = found([
     entry("10.0.0.1:7447"),
     entry("10.0.0.2:7447", { setupOpen: false }),
-    entry("10.0.0.3:7447", { proto: 2 }),
+    entry("10.0.0.3:7447", { proto: 3 }),
   ]);
   const ids = rowsOf(f).map((r) => r.id);
   assert.deepEqual(
@@ -130,10 +130,10 @@ test("13.3 X19: a maintenance answer with no seconds left closes the form, greys
   assert.equal(windowClosedOf(open), false);
   assert.equal(windowClosedOf({ ...open, closesInS: 0 }), true);
   assert.equal(windowClosedOf(null), false);
-  assert.equal(applyCause({ issue: null, stateName: "Idle", linkLost: false, windowClosed: true }), WINDOW_CLOSED);
-  assert.equal(applyCause({ issue: null, stateName: "Idle", linkLost: false, windowClosed: false }), null);
+  assert.equal(applyCause({ issue: null, wait: "", linkLost: false, windowClosed: true }), WINDOW_CLOSED);
+  assert.equal(applyCause({ issue: null, wait: "", linkLost: false, windowClosed: false }), null);
   // A lost link is the first cause, as everywhere.
-  assert.equal(applyCause({ issue: null, stateName: "Idle", linkLost: true, windowClosed: true }), NOT_CONNECTED);
+  assert.equal(applyCause({ issue: null, wait: "", linkLost: true, windowClosed: true }), NOT_CONNECTED);
   assert.equal(failureShown(null, true), WINDOW_CLOSED);
   assert.equal(failureShown(null, false), null);
   assert.equal(failureShown("Name: invalid", true), "Name: invalid");

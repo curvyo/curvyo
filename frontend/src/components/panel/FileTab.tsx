@@ -14,7 +14,7 @@ import { viewOnlySaveTooltip } from "@/lib/viewOnly";
 import { useViewOnly } from "@/lib/viewOnlyStore";
 import { Button } from "@/components/ui/button";
 import { GLYPH, buttonClass } from "@/components/ui/looks";
-import { type JobCheck, JOB_CHECK_SENTENCE } from "@/hooks/useJobCheck";
+import type { JobCheck } from "@/hooks/useJobCheck";
 import { Download, Eraser, FilePlus, LoaderCircle, FolderOpen, LayoutTemplate, type LucideIcon, Power, Save, SaveAll, X } from "lucide-react";
 import { AlertLine } from "@/components/ui/notice";
 import { cloud_list_text, devices_in_sync_text } from "@/wasm-bindings/curvyo_editor_wasm.js";
@@ -317,7 +317,7 @@ function JobRunningCheck({ check, project }: { check: JobCheck; project: Project
   return (
     <div
       role="group"
-      aria-label={JOB_CHECK_SENTENCE}
+      aria-label={check.sentence}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -327,7 +327,7 @@ function JobRunningCheck({ check, project }: { check: JobCheck; project: Project
       }}
     >
       <p id={sentenceId} className="text-xs text-[var(--toolbar-icon)]">
-        {JOB_CHECK_SENTENCE}
+        {check.sentence}
       </p>
       {check.failure ? (
         <p role="alert" className="mt-1 text-xs text-[var(--destructive)]">
@@ -353,7 +353,7 @@ function JobRunningCheck({ check, project }: { check: JobCheck; project: Project
             if (armed && !check.stopping) project.stopJob();
           }}
         >
-          {check.stopping ? <LoaderCircle {...GLYPH} aria-hidden className="motion-safe:animate-spin" /> : "Stop job"}
+          {check.stopping ? <LoaderCircle {...GLYPH} aria-hidden className="motion-safe:animate-spin" /> : check.stopLabel}
         </button>
         <button
           type="button"

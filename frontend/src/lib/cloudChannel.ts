@@ -7,7 +7,7 @@
 // No React and no `@/` import: the wasm room and the socket are passed in, so the tests drive it
 // with stand-ins.
 import type { CloudChannel, CloudGreeting, CloudState, ConnectorMessage } from "./connectorTransport.ts";
-import type { StatusMessage } from "./connectorText.ts";
+import { APP_PROTOCOL, type MachineSummary, type StatusMessage } from "./connectorText.ts";
 
 /** The calls of `WasmMachineRoom` this module uses. */
 export interface MachineRoomLike {
@@ -73,6 +73,9 @@ export const OPEN_MS = 15_000;
 /** How long the login ticket is waited for; later the first dial goes without it, so the Hello and
  * a Stop are never held back longer. */
 export const TICKET_MS = 3_000;
+
+/** Where the status of a connector that has listed no machine is kept. */
+const UNNAMED = "";
 
 const REAL_TIMERS = {
   set: (run: () => void, ms: number) => setTimeout(run, ms),
@@ -140,6 +143,11 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
   let owner: string | null = null;
   let pausedUntil = 0;
   let greeting: Partial<CloudGreeting> = {};
+  /** The connector's machines, the latest status of each, and those whose first answer is still
+   * awaited (ADR r7rs, `specs/0177` MM14); `null` before the list. */
+  let machines: MachineSummary[] | null = null;
+  let statuses: Record<string, StatusMessage> = {};
+  let awaited = new Set<string>();
   let waiters: ((value: CloudGreeting | CloudState) => void)[] = [];
   // The account link rides on the first dial only; a refusal of a connection that carried the
   // ticket dials again without it (nothing the cloud does about the link ends the channel).
@@ -174,18 +182,84 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
     for (let bytes = room.next_send(); bytes !== undefined; bytes = room.next_send()) socket.send(bytes);
   };
 
+  const only = (): string | null => (machines?.length === 1 ? machines[0].id : null);
+
+  /** Sends a request; one about a machine that names none is about the connector's only one. */
+  const post = (message: ConnectorMessage, priority: boolean) => {
+    if (!room) return;
+    const connectors = message.type === "GetLogSince" && message.log === "Admin";
+    const machine = message.machine ?? only();
+    const named = connectors || machine === null ? message : { ...message, machine };
+    handle(room.send_message(JSON.stringify(named), priority));
+  };
+
+  /** What the channel learnt so far, as the greeting of an open one. */
+  const greetingNow = (): CloudGreeting => {
+    const mine = machines?.length === 1 ? machines[0] : undefined;
+    const status = machines === null || mine ? statuses[mine?.id ?? UNNAMED] : undefined;
+    const jobs = Object.fromEntries((machines ?? []).map((m) => [m.id, m.jobs_head ?? null]));
+    return {
+      connectorName: greeting.connectorName ?? record?.name ?? "",
+      version: greeting.version ?? "",
+      protocol: greeting.protocol ?? 0,
+      role: greeting.role ?? "Member",
+      clientName: greeting.clientName ?? "",
+      ownerLabel: owner,
+      controllerInfo: (mine?.controller ?? null) as CloudGreeting["controllerInfo"],
+      formats: mine?.formats ?? null,
+      frame: mine?.frame ?? null,
+      status: status ?? null,
+      ...(machines === null ? {} : { machines }),
+      statuses: { ...statuses },
+      logHeads: { admin: greeting.logHeads?.admin ?? null, machines: jobs },
+    };
+  };
+
+  /** The channel is ready once every machine of the first list answered, or a status came that
+   * needed no list. */
+  const readyOnceAnswered = () => {
+    if (state === "ready" || awaited.size > 0) return;
+    setState("ready");
+    settle(greetingNow());
+  };
+
+  const forgetMachines = () => {
+    greeting = {};
+    machines = null;
+    statuses = {};
+    awaited = new Set();
+  };
+
+  /** A list of machines: a new one is asked for its status, a removed one is forgotten. */
+  const takeMachines = (entries: MachineSummary[]) => {
+    const known = new Set((machines ?? []).map((m) => m.id));
+    machines = entries;
+    const ids = new Set(entries.map((m) => m.id));
+    statuses = Object.fromEntries(Object.entries(statuses).filter(([id]) => ids.has(id)));
+    awaited = new Set([...awaited].filter((id) => ids.has(id)));
+    const fresh = entries.filter((m) => !known.has(m.id));
+    fresh.forEach((m) => awaited.add(m.id));
+    fresh.forEach((m) => post({ type: "GetStatus", machine: m.id }, false));
+    readyOnceAnswered();
+  };
+
   const onMessage = (message: ConnectorMessage) => {
+    const about = typeof message.machine === "string" ? message.machine : only();
+    // An event of a machine the connector does not list is nobody's.
+    if (about !== null && machines !== null && !machines.some((m) => m.id === about)) return;
     switch (message.type) {
       case "Hello":
         greeting.version = String(message.version ?? "");
         greeting.protocol = Number(message.protocol ?? 0);
+        // An older connector refuses this app's `Hello` and closes the channel.
+        if (greeting.protocol < APP_PROTOCOL) setState("connectorTooOld");
+        break;
+      case "Machines":
+        takeMachines((message.machines ?? []) as MachineSummary[]);
         break;
       case "Welcome": {
         greeting.connectorName = String(message.connector_name ?? record?.name ?? "");
-        greeting.controllerInfo = (message.controller ?? null) as CloudGreeting["controllerInfo"];
         greeting.logHeads = (message.log_heads ?? null) as CloudGreeting["logHeads"];
-        greeting.formats = (message.formats ?? null) as CloudGreeting["formats"];
-        greeting.frame = (message.frame ?? null) as CloudGreeting["frame"];
         // A rotation waits for an owner's app (adrs.md §d.2.9): this one moves the room to the
         // connector's next identity; the relay then refuses the old one.
         const cloud = (message.cloud ?? null) as { rotation_next?: string; lan_spki_sha256?: string } | null;
@@ -203,31 +277,17 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
         if (message.code === "KeyringBehind" && room) {
           handle(room.send_keyring_entries());
         }
+        // A machine that cannot say its status does not hold the others back.
+        if (about !== null && awaited.delete(about)) readyOnceAnswered();
         break;
       case "Status":
-        if (greeting.status === undefined) {
-          greeting.status = message as unknown as StatusMessage;
-          greeting.ownerLabel = owner;
-          setState("ready");
-          settle({
-            connectorName: greeting.connectorName ?? record?.name ?? "",
-            version: greeting.version ?? "",
-            protocol: greeting.protocol ?? 0,
-            role: greeting.role ?? "Member",
-            clientName: greeting.clientName ?? "",
-            ownerLabel: owner,
-            controllerInfo: greeting.controllerInfo ?? null,
-            status: greeting.status,
-            logHeads: greeting.logHeads ?? null,
-            formats: greeting.formats ?? null,
-            frame: greeting.frame ?? null,
-          } as CloudGreeting);
-        } else {
-          // A later open of the ready channel answers with the connector's latest status, never
-          // the first one (UX review M6, M9: a stale "Running" after a Stop, an empty block after
-          // a Pause).
-          greeting.status = message as unknown as StatusMessage;
-        }
+        if (about === null && machines !== null) break;
+        // A later open of the ready channel answers with the connector's latest status, never
+        // the first one (UX review M6, M9: a stale "Running" after a Stop, an empty block after
+        // a Pause).
+        statuses[about ?? UNNAMED] = message as unknown as StatusMessage;
+        if (about !== null) awaited.delete(about);
+        readyOnceAnswered();
         break;
     }
     handlers.forEach((h) => h({ message }));
@@ -282,7 +342,7 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
           }
           break;
         case "ended": {
-          greeting = {};
+          forgetMachines();
           const next = endState(event.word);
           if (next === "notVerified") pausedUntil = deps.now() + NOT_VERIFIED_PAUSE_MS;
           setState(next ?? "lost");
@@ -300,7 +360,7 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
   const openChannel = () => {
     if (!room) return;
     reopen = false;
-    greeting = {};
+    forgetMachines();
     setState("connecting");
     handle(room.open_channel(deps.now(), deps.random(32)));
   };
@@ -309,7 +369,7 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
     ticketOnWire = false;
     if (wasReady) {
       // The room the channel ran on is gone: nothing ready is left to show, and `send` drops.
-      greeting = {};
+      forgetMachines();
       reopen = true;
       setState("lost");
     }
@@ -378,11 +438,9 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
     lanSpki: () => record?.lanSpki ?? null,
     state: () => state,
     open(ms = OPEN_MS): Promise<CloudGreeting | CloudState> {
-      if (state === "ready" && greeting.status !== undefined) {
-        return Promise.resolve({ ...(greeting as CloudGreeting), ownerLabel: owner });
-      }
+      if (state === "ready") return Promise.resolve(greetingNow());
       if (state === "notVerified" && deps.now() < pausedUntil) return Promise.resolve(state);
-      if (state === "ownerDisabled" || state === "deleted" || state === "removed" || state === "cloudTooOld") {
+      if (state === "ownerDisabled" || state === "deleted" || state === "removed" || state === "cloudTooOld" || state === "connectorTooOld") {
         return Promise.resolve(state);
       }
       const answer = new Promise<CloudGreeting | CloudState>((resolve) => {
@@ -404,7 +462,7 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
     send(message: ConnectorMessage, priority = false) {
       // A lost channel has no room to send on; the caller's state read says so (never "sent").
       if (!room || state === "lost") return;
-      handle(room.send_message(JSON.stringify(message), priority));
+      post(message, priority);
     },
     subscribe(handler) {
       handlers.add(handler);

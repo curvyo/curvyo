@@ -1,3 +1,6 @@
+import { StatePill } from "@/components/workbench/StatePill";
+import { useLinkEntry } from "@/hooks/useLinkEntry";
+import { errorLine } from "@/lib/connectorText";
 import { Check, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -38,12 +41,8 @@ const FAILED = "Could not reach the connector. Nothing was changed.";
 /** The red pill of a due machine or task; its words live in the accessible names. */
 export function DuePill({ text }: { text: string }) {
   return (
-    <span
-      aria-hidden
-      data-due-pill
-      className="inline-flex h-4 shrink-0 items-center rounded-full bg-[var(--destructive)] px-1.5 text-[11px] font-semibold text-white"
-    >
-      {text}
+    <span aria-hidden data-due-pill className="contents">
+      <StatePill text={text} failure />
     </span>
   );
 }
@@ -108,6 +107,8 @@ export function MaintenanceGroup({
   arm: DeleteArm;
 }) {
   const { view } = useServiceView(row.id, address, address !== "");
+  // The connector answers without the profile's machine (`specs/0177` ux-notes 5.4).
+  const machineError = useLinkEntry(row.id, address, false, false).machineError;
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [focusInterval, setFocusInterval] = useState<string | null>(null);
   const [addFailed, setAddFailed] = useState(false);
@@ -172,7 +173,8 @@ export function MaintenanceGroup({
       {view.kind === "live" || view.kind === "offline" ? <NoteLine family={family} /> : null}
       {view.kind === "browser" ? <p className={MUTED}>Needs the desktop app</p> : null}
       {view.kind === "unsupported" ? <p className={MUTED}>Update the connector to keep maintenance tasks</p> : null}
-      {view.kind === "unreachable" ? <p className={MUTED}>Not reachable</p> : null}
+      {view.kind === "unreachable" && !machineError ? <p className={MUTED}>Not reachable</p> : null}
+      {machineError ? <p className={MUTED}>{errorLine(machineError).text}</p> : null}
       {view.kind === "offline" ? (
         <>
           <p className={MUTED}>{lastSeenText(view.lastSeen)}</p>

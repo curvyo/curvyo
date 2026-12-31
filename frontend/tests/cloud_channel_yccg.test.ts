@@ -36,7 +36,7 @@ const message = (m: object) => ({ kind: "message", text: JSON.stringify(m) });
 const greeting = JSON.stringify([
   { kind: "record", name: "Shop laser", fingerprint: "K3QF", lanSpki: null },
   { kind: "ready" },
-  message({ type: "Hello", version: "0.1.0", protocol: 1 }),
+  message({ type: "Hello", version: "0.1.0", protocol: 2 }),
   message({ type: "Welcome", connector_name: "Shop laser", controller: null }),
   message({ type: "Authenticated", client_name: "Laptop (A7KQ)", role: "Owner" }),
   message({ type: "Status", state: { name: "Idle" }, job: null }),

@@ -34,7 +34,8 @@ function fakeHost(answers: Record<string, unknown> = {}): FakeHost {
   let handler: ((event: { payload: never }) => void) | null = null;
   const host: FakeHost = {
     calls: [],
-    answers,
+    // The status read after a send stays on its way (`specs/0177` UX review 2).
+    answers: { connector_test: () => new Promise(() => undefined), ...answers },
     emit: (payload) => handler?.({ payload: payload as never }),
     invoke: (command, args) => {
       host.calls.push({ command, args });

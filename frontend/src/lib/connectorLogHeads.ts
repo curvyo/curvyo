@@ -10,10 +10,13 @@ export interface Head {
   hash: string;
 }
 
-/** `Welcome.log_heads`: a log not chained yet has none. */
+/** `Welcome.log_heads` and the machines' `jobs_head`: a log not chained yet has none. */
 export interface Heads {
   admin?: Head | null;
+  /** Kept before a connector had several machines (`specs/0177` MM14): its only one's. */
   jobs?: Head | null;
+  /** Each machine's `jobs.log` head by machine id. */
+  machines?: Record<string, Head | null>;
 }
 
 /** What this device keeps per machine room: the heads and when it read them (seconds). */
@@ -26,8 +29,9 @@ export interface Seen {
 export type Which = "admin" | "jobs" | "both";
 
 export interface CheckDeps {
-  /** `GetLogSince { log, n }` through the channel: its raw lines, `null` without an answer. */
-  since: (log: "Admin" | "Jobs", n: number) => Promise<string[] | null>;
+  /** `GetLogSince { log, n }` through the channel, of `machine` for its jobs: the raw lines,
+   * `null` without an answer. */
+  since: (log: "Admin" | "Jobs", n: number, machine?: string) => Promise<string[] | null>;
   /** `curvyo-connector-core::log_chain::continues` (the wasm pass-through). */
   continues: (seen: Head, lines: string[], now: Head) => boolean;
 }
@@ -41,7 +45,7 @@ const lineNumber = (line: string): number | null => {
 };
 
 /** One log: "ok" (continued or nothing to compare), "changed", or "unknown" (no answer). */
-async function checkOne(log: "Admin" | "Jobs", seen: Head | null | undefined, now: Head | null | undefined, deps: CheckDeps): Promise<"ok" | "changed" | "unknown"> {
+async function checkOne(log: "Admin" | "Jobs", seen: Head | null | undefined, now: Head | null | undefined, deps: CheckDeps, machine?: string): Promise<"ok" | "changed" | "unknown"> {
   if (!seen) return "ok";
   if (!now) return "changed";
   if (seen.n === now.n && seen.hash === now.hash) return "ok";
@@ -49,7 +53,7 @@ async function checkOne(log: "Admin" | "Jobs", seen: Head | null | undefined, no
   const lines: string[] = [];
   let cursor = seen.n;
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const got = await deps.since(log, cursor);
+    const got = await (machine === undefined ? deps.since(log, cursor) : deps.since(log, cursor, machine));
     if (got === null) return "unknown";
     // A later page starts again at the cursor's line, which the last one already holds.
     lines.push(...(page === 0 ? got : got.slice(1)));
@@ -60,11 +64,27 @@ async function checkOne(log: "Admin" | "Jobs", seen: Head | null | undefined, no
   return deps.continues(seen, lines, now) ? "ok" : "changed";
 }
 
+/** The jobs logs: one per machine, or the one of a connector before several. A machine that is no
+ * longer listed was removed with its log, which is no change of a log; a head kept before several
+ * belongs to the only machine, and to none when there are more. */
+async function checkJobs(seen: Heads, now: Heads, deps: CheckDeps): Promise<"ok" | "changed" | "unknown"> {
+  if (now.machines === undefined) return checkOne("Jobs", seen.jobs, now.jobs, deps);
+  const ids = Object.keys(now.machines);
+  const kept = seen.machines ?? (ids.length === 1 && seen.jobs ? { [ids[0]]: seen.jobs } : {});
+  let verdict: "ok" | "unknown" = "ok";
+  for (const id of ids) {
+    const one = await checkOne("Jobs", kept[id], now.machines[id], deps, id);
+    if (one === "changed") return one;
+    if (one === "unknown") verdict = one;
+  }
+  return verdict;
+}
+
 /** Which logs of `now` do not continue `seen`; `null` when both do, `"unknown"` when the
  * connector did not answer (nothing is stored then). */
 export async function logChanged(seen: Heads, now: Heads, deps: CheckDeps): Promise<Which | null | "unknown"> {
   const admin = await checkOne("Admin", seen.admin, now.admin, deps);
-  const jobs = await checkOne("Jobs", seen.jobs, now.jobs, deps);
+  const jobs = await checkJobs(seen, now, deps);
   if (admin === "unknown" || jobs === "unknown") return "unknown";
   if (admin === "changed" && jobs === "changed") return "both";
   if (admin === "changed") return "admin";

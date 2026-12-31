@@ -13,6 +13,8 @@ import {
   machine_job_messages,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { type LogWarning, headStore, onWelcomeHeads } from "@/lib/connectorLogHeads";
+import { connectorMachine } from "@/lib/connectorMachine";
+import type { MachineSummary } from "@/lib/connectorText";
 import { createEnrolBind } from "@/lib/enrolBind";
 import { createMachinePins } from "@/lib/machinePins";
 import { ownerFlag } from "@/lib/machineOwnerFlag";
@@ -61,6 +63,8 @@ export interface ConnectorRow {
   role: "Owner" | "Member" | null;
   version: string;
   status: { name: string; percent: number | null } | null;
+  /** The connector's machines as its channel last listed them; `null` before. */
+  machines: MachineSummary[] | null;
   /** The last Rotate credentials of this app session (ux-notes 22.9): the apps that must pair
    * again, or the failure's cause; `null` before one. */
   rotated: { unpaired: string[] } | { cause: string } | null;
@@ -77,7 +81,7 @@ const BEHIND_MS = 5_000;
 const heads = headStore(typeof window === "undefined" ? null : window.localStorage);
 
 /** `GetLogSince` through `channel`: the raw lines, `null` without an answer in 10 s. */
-function logSince(channel: Channel, log: "Admin" | "Jobs", n: number): Promise<string[] | null> {
+function logSince(channel: Channel, log: "Admin" | "Jobs", n: number, machine?: string): Promise<string[] | null> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       off();
@@ -86,11 +90,12 @@ function logSince(channel: Channel, log: "Admin" | "Jobs", n: number): Promise<s
     const off = channel.subscribe((event) => {
       if ("state" in event) return;
       if (event.message.type !== "LogLines" && event.message.type !== "Error") return;
+      if (machine !== undefined && event.message.machine !== machine) return;
       clearTimeout(timer);
       off();
       resolve(event.message.type === "LogLines" ? ((event.message.lines as string[]) ?? []) : null);
     });
-    channel.send({ type: "GetLogSince", log, n });
+    channel.send({ type: "GetLogSince", log, n, ...(machine === undefined ? {} : { machine }) });
   });
 }
 
@@ -99,7 +104,7 @@ async function checkLogs(room: string, channel: Channel): Promise<void> {
   const greeting = await channel.open();
   if (typeof greeting === "string" || greeting.role !== "Owner" || !greeting.logHeads) return;
   const warning = await onWelcomeHeads(room, greeting.logHeads, Math.floor(Date.now() / 1000), heads, {
-    since: (log, n) => logSince(channel, log, n),
+    since: (log, n, machine) => logSince(channel, log, n, machine),
     continues: (seen, lines, now) => connector_log_continues(JSON.stringify(seen), JSON.stringify(lines), JSON.stringify(now)),
   });
   const row = rows.get(room);
@@ -166,6 +171,8 @@ function channelOf(room: string): Channel | null {
     random,
   });
   let behindTimer: ReturnType<typeof setTimeout> | null = null;
+  /** One status names one machine: a connector with several shows none on its row. */
+  let several = false;
   const clearBehind = () => {
     if (behindTimer !== null) clearTimeout(behindTimer);
     behindTimer = null;
@@ -196,7 +203,12 @@ function channelOf(room: string): Channel | null {
     if (m.type === "Status" && (m.state as { name: string }).name !== "Ready") clearBehind();
     if (m.type === "Hello") rows.set(room, { ...row, version: String(m.version ?? "") });
     if (m.type === "Authenticated") rows.set(room, { ...row, role: m.role === "Owner" ? "Owner" : "Member" });
-    if (m.type === "Status") {
+    if (m.type === "Machines") {
+      const machines = (m.machines ?? []) as MachineSummary[];
+      several = machines.length !== 1;
+      rows.set(room, { ...rows.get(room)!, machines, ...(several ? { status: null } : {}) });
+    }
+    if (m.type === "Status" && !several) {
       const state = m.state as { name: string };
       const job = m.job as { line: number; lines: number } | null;
       const percent = job && job.lines > 0 ? Math.floor((job.line * 100) / job.lines) : null;
@@ -252,6 +264,7 @@ function transportOf(room: string, profileId: string): ConnectorTransport | null
         | { kind: "canonical" }
         | { kind: "refused"; text: string },
     newJobId: () => crypto.randomUUID(),
+    machine: () => connectorMachine(profileId),
     word: (k) => connector_cloud_word(k) || k,
     versionOk: (version) => connector_version_ok(version),
     updateText: (name, has) => connector_cloud_text("update-connector", name, has, connector_min_version()),
@@ -315,6 +328,7 @@ export async function setConnectors(
       role: row?.role ?? null,
       version: row?.version ?? "",
       status: row?.status ?? null,
+      machines: row?.machines ?? null,
       rotated: row?.rotated ?? null,
       logWarning: row?.logWarning ?? null,
       behind: row?.behind ?? false,

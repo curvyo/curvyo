@@ -51,6 +51,8 @@ export interface MachineConnection {
   connector_address: string;
   controller_port: string;
   baud_rate: number;
+  /** The id of the profile's machine on that connector, `null` for none (`specs/0177` MM13). */
+  machine_id: string | null;
 }
 
 /** One named work area of a plotter or embroidery machine (lead decision 2026-11-28). */
@@ -249,11 +251,11 @@ function asField(value: unknown): MachineField | null {
 
 function asConnection(value: unknown): MachineConnection | null {
   if (!isObject(value)) return null;
-  const { connector_address, controller_port, baud_rate } = value;
+  const { connector_address, controller_port, baud_rate, machine_id } = value;
   if (typeof connector_address !== "string" || typeof controller_port !== "string" || typeof baud_rate !== "number") {
     return null;
   }
-  return { connector_address, controller_port, baud_rate };
+  return { connector_address, controller_port, baud_rate, machine_id: typeof machine_id === "string" ? machine_id : null };
 }
 
 function asWorkAreas(value: unknown): MachineWorkArea[] | null {

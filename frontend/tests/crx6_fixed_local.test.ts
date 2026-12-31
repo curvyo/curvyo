@@ -8,7 +8,7 @@ import { FROZEN_ISSUES, type SetupView, withFileFrozen } from "../src/lib/connec
 
 test("a fixed file replaces the typed frozen values and keeps the editable rows", () => {
   const settings = hostOf({ ...DEFAULT_FORM, name: "Mill 1", machineKind: "mill", controller: "serial", port: "/dev/ttyUSB0", baud: 250000 }, true) as HostSettings;
-  const other: SetupView = { kind: "fixed", settings, rows: [], line: "" };
+  const other: SetupView = { kind: "fixed", settings, from: {}, rows: [], line: "" };
   const typed: Form = { ...DEFAULT_FORM, name: "x", port: "/dev/ttyACM1", baud: 9600, requireHome: true };
   const out = withFileFrozen(typed, other);
   assert.equal(out.port, "/dev/ttyUSB0");

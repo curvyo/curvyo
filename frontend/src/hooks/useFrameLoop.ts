@@ -52,14 +52,16 @@ export function useFrameLoop(model: MachineControlsModel, frame: FramePage): Fra
       return;
     }
     if (framing) seenFraming.current = true;
-    const over = model.entry.lost || (!framing && !waits && (seenFraming.current || phase === "lastLap"));
+    // No status: the profile holds another machine now, or the pairing is gone; the frame of the
+    // machine before must not run on unseen (`specs/0177` criterion 20).
+    const over = model.entry.lost || status === null || (!framing && !waits && (seenFraming.current || phase === "lastLap"));
     // A powered frame that runs once ends as its state leaves Framing; it is closed then.
     if (!over) return;
     setPhase("off");
     sent.current = null;
     // Closes the loop's connection here; the connector has already stopped or finished it.
     latest.current.close();
-  }, [phase, framing, waits, model.entry.lost]);
+  }, [phase, framing, waits, status === null, model.entry.lost]);
 
   // The keep-alive (adrs P2): the webview's own calls, so a frozen page stops the loop; the
   // last lap after a release is kept alive too, until the state leaves Framing.

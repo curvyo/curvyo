@@ -22,6 +22,7 @@ import {
 } from "@/lib/connectorText";
 import { type JobListMessage, type ListCall } from "@/lib/jobList";
 import { type FocusPulse } from "@/lib/focusPoint";
+import { connectorMachine } from "@/lib/connectorMachine";
 import { type JogRequest } from "@/lib/jog";
 import { type OwnPress, SETTLES, heldAfterSend, refusalEnds, stopNotSent } from "@/lib/machineControls";
 import { connector_cloud_text } from "@/wasm-bindings/curvyo_editor_wasm.js";
@@ -326,6 +327,7 @@ export function useMachineControls(
           setSentFrame(false);
           const text = bytes();
           if (text === undefined) return resolve(false);
+          const machine = connectorMachine(profileId);
           const answer = await connectorHost
             .invoke<CommandAnswer>("connector_frame_loop_start", { profileId, address, looped }, text)
             .catch(loopAnswer);
@@ -334,6 +336,11 @@ export function useMachineControls(
             const now = linkStore.get(profileId);
             if (looped) linkStore.patch(profileId, { frameLoop: now.frameLoop === null ? null : false });
             else linkStore.patch(profileId, { framePowerCap: now.framePowerCap === null ? null : 0 });
+            return resolve(false);
+          }
+          if (connectorMachine(profileId) !== machine) {
+            // Another machine was picked while the frame went out: it stops where it runs.
+            frameLoop.close();
             return resolve(false);
           }
           await frameAnswered(answer);

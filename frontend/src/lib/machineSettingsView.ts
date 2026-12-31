@@ -211,8 +211,9 @@ export function linkCause(entry: LinkEntry, inTheApp: boolean): string | null {
   return null;
 }
 
-/** The link the session needs for its enabling: the cause, the state name and the role. */
-export function linkJson(entry: LinkEntry, inTheApp: boolean): string {
+/** The link the session needs for its enabling: the cause, the state name, the role and `machine`,
+ * the machine's name on a connector with several. */
+export function linkJson(entry: LinkEntry, inTheApp: boolean, machine: string | null = null): string {
   return JSON.stringify({
     cause: linkCause(entry, inTheApp),
     state: entry.status?.state.name ?? null,
@@ -220,6 +221,7 @@ export function linkJson(entry: LinkEntry, inTheApp: boolean): string {
     // layout, with Read and Write greyed by their cause; a member is told by the connector.
     owner: entry.session?.role !== "Member",
     connector: entry.paired?.connectorName ?? null,
+    ...(machine === null ? {} : { machine }),
     // Only the Settings tab is built for a machine Curvyo does not move (`specs/bkdk` UX 1.2, 8.2).
     ...(withoutMotion(entry) !== null ? { settings_only: true } : {}),
   });

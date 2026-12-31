@@ -15,7 +15,7 @@ import {
 } from "../src/lib/connectorDiscover.ts";
 import { focusAfterLoss } from "../src/lib/pickFocus.ts";
 
-const entry = (name: string, address: string, proto = 1, local = false): Discovered => ({ name, address, proto, local, setupOpen: false });
+const entry = (name: string, address: string, proto = 2, local = false): Discovered => ({ name, address, proto, local, setupOpen: false });
 const found = (entries: Discovered[], rest: Partial<Found> = {}): Found => ({
   available: true,
   reason: null,
@@ -53,13 +53,13 @@ test("criterion 44: Searching, then No connectors found, then no line once there
 });
 
 test("criterion 46: another protocol version stays listed with its detail", () => {
-  assert.equal(detailOf(entry("A", "10.0.0.1:7447", 2)), "10.0.0.1:7447 · newer version");
+  assert.equal(detailOf(entry("A", "10.0.0.1:7447", 3)), "10.0.0.1:7447 · newer version");
   assert.equal(detailOf(entry("A", "10.0.0.1:7447", 0)), "10.0.0.1:7447 · older version");
   assert.equal(rowsOf(found([entry("A", "10.0.0.1:7447", 2)])).length, 1);
 });
 
 test("criterion 47: an own connector's row shows the loopback the host gave", () => {
-  assert.equal(rowsOf(found([entry("Mine", "127.0.0.1:7447", 1, true)]))[0].detail, "127.0.0.1:7447");
+  assert.equal(rowsOf(found([entry("Mine", "127.0.0.1:7447", 2, true)]))[0].detail, "127.0.0.1:7447");
 });
 
 test("criterion 26: the button exists on the Linux desktop app only", () => {

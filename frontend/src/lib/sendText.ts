@@ -12,10 +12,11 @@ export const SEND_START_NAME = "Send to machine and start";
 export const SEND_ARMED_NAME = "Press again to send to machine and start";
 
 /** The button's name: armed, a press that starts (also while that press sends and starts), or a
- * press that only sends. */
-export function sendName(starts: boolean, armed: boolean): string {
-  if (armed) return SEND_ARMED_NAME;
-  return starts ? SEND_START_NAME : SEND_NAME;
+ * press that only sends. `machine` names the target when its connector has several (`specs/0177`
+ * UX notes 7). */
+export function sendName(starts: boolean, armed: boolean, machine: string | null = null): string {
+  const name = armed ? SEND_ARMED_NAME : starts ? SEND_START_NAME : SEND_NAME;
+  return machine === null ? name : name.replace("to machine", () => `to ${machine}`);
 }
 
 const NOT_STARTED: Record<string, string> = {
@@ -48,6 +49,10 @@ export function sendCauseText(send: SendButton): string | null {
       return "No longer paired";
     case "key_changed":
       return "This connector's key changed";
+    case "no_machine":
+      return "No machine picked";
+    case "machine_removed":
+      return "Machine removed";
     case "sending":
       return "Sending";
     case "list_full":

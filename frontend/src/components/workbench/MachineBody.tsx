@@ -1,39 +1,32 @@
-import { ArrowDownToLine, Crosshair, FilePlus2, MoveVertical, Plus, RefreshCw, ToggleRight, Trash2, TriangleAlert, Wind, X, Zap } from "lucide-react";
-import { type ComponentProps, useId, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowDownToLine, Crosshair, FilePlus2, MoveVertical, RefreshCw, ToggleRight, TriangleAlert, Wind, X, Zap } from "lucide-react";
+import { type ComponentProps, useId, useState } from "react";
 
 import { InlinePickList } from "@/components/InlinePickList";
 import { EntryField } from "@/components/panel/EntryField";
 import { OperationGlyph } from "@/components/panel/OperationGlyphs";
 import { PresetStrip } from "@/components/panel/PresetStrip";
 import { Button } from "@/components/ui/button";
-import { buttonClass, GLYPH, SECTION_HEADING } from "@/components/ui/looks";
+import { buttonClass, SECTION_HEADING } from "@/components/ui/looks";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
-import { ConnectorConfigRow } from "@/components/workbench/ConnectorConfigRow";
-import { ConnectorGroup } from "@/components/workbench/ConnectorGroup";
-import { type PickRequest } from "@/hooks/usePickedTest";
-import { ConnectorFind } from "@/components/workbench/ConnectorFind";
-import { ConnectorProgram } from "@/components/workbench/ConnectorProgram";
-import { ConnectorPick } from "@/components/workbench/ConnectorPick";
-import { boundRoom, connectorsStore, inCloudGroup } from "@/lib/cloudConnectors";
 import { AddOnsGroup } from "@/components/workbench/AddOnsGroup";
-import { ConnectorAddons } from "@/components/workbench/ConnectorAddons";
 import { HeadsGroup } from "@/components/workbench/HeadsGroup";
 import { MaintenanceGroup, MaintenanceNote } from "@/components/workbench/MaintenanceGroup";
 import { MachinePaneToggle } from "@/components/workbench/MachinePaneToggle";
 import { MotionGroup } from "@/components/workbench/MotionGroup";
-import { ARM_TRASH, ARM_ZONE, type DeleteArm } from "@/hooks/useDeleteArm";
+import { type DeleteArm } from "@/hooks/useDeleteArm";
 import { useAddonsSlot } from "@/hooks/useLinkEntry";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
-import { areaLine, machineFieldLines, plainLines, plainValue } from "@/lib/machineFieldLines";
+import { machineFieldLines, plainLines, plainValue } from "@/lib/machineFieldLines";
 import { writeKeepsDraft } from "@/lib/machineConfigLink";
 import { WriteAlertLine } from "@/components/workbench/WriteAlertLine";
 import { useWriteAlert } from "@/hooks/useWriteAlert";
-import type { MachineConnection, MachineField, MachineRow, MachineWorkArea } from "@/lib/machinesView";
+import type { MachineField, MachineRow } from "@/lib/machinesView";
 import type { OperationKind } from "@/lib/operationsView";
 import { unitGutter } from "@/lib/unitGutter";
-import { canFind } from "@/lib/connectorDiscover";
-import { PLATFORM, isTauri } from "@/platform/host";
+import { WorkAreasGroup } from "@/components/workbench/WorkAreasGroup";
+import { ConnectionGroup } from "@/components/workbench/ConnectionGroup";
+import { PLAIN_LINE } from "@/components/workbench/machineStyles";
 
 /** The symbol of a machine's on/off setting, as the laser's Machine block had them (`0164`). */
 const SWITCH_GLYPHS: Readonly<Record<string, ComponentProps<typeof ToggleButton>["icon"]>> = {
@@ -66,9 +59,6 @@ function kindIcon(kind: OperationKind) {
 function hasSettings(row: MachineRow, family: string): boolean {
   return !row.builtin && row.connection !== null && family !== "plotter" && family !== "embroidery";
 }
-
-/** One read-only line of a built-in's compact body: label left, value right, 12 px. */
-const PLAIN_LINE = "flex h-5 items-baseline justify-between gap-2 text-xs";
 
 /** A built-in's read-only values as compact plain lines (customer 2026-11-29 keeps every row
  * unfolded; UX review 2026-12 P1 1, 2): Width and Height on one Size line, worded values. */
@@ -313,216 +303,6 @@ function FieldView({
       {field.state ? <p className="text-xs text-[var(--panel-muted-fg)]">{field.state === "read" ? "From machine" : "Entered by hand"}</p> : null}
       {notice ? <p className="text-[11px] text-[var(--panel-muted-fg)]">{notice}</p> : null}
     </div>
-  );
-}
-
-/** The Connection group of a maker's laser (`0064`, UX unify 4.2): a library write on commit,
- * no undo step; the Connector program group (`0169`), which stands where the Controller port and
- * Baud rate rows stood (the stored values are kept and seed its first form), and the connector's
- * state under it. */
-function ConnectionGroup({
-  row,
-  family,
-  connection,
-  onCommit,
-  workbenches,
-}: {
-  row: MachineRow;
-  family: string;
-  connection: MachineConnection;
-  workbenches: WorkbenchesApi;
-  onCommit: (address: string, port: string, baud: number) => string;
-}) {
-  const [notice, setNotice] = useState("");
-  // The address of a picked "not set up yet" row, handed once to the Connector group.
-  const [pick, setPick] = useState<PickRequest | null>(null);
-  const picks = useRef(0);
-  const addons = useAddonsSlot(row.id);
-  // A machine bound to a cloud connector hides its address and program rows; the address keeps
-  // its value (ux-notes 22.5).
-  useSyncExternalStore(connectorsStore.subscribe, connectorsStore.get, connectorsStore.get);
-  const cloudBound = inCloudGroup() && boundRoom(row.id) !== "";
-  const { connector_address: address, controller_port: port, baud_rate: baud } = connection;
-  const commit = (a: string, p: string, b: number) => {
-    setNotice(onCommit(a, p, b));
-    return "committed" as const;
-  };
-  const addressField = (width: number) => (
-    <EntryField
-      label="Connector address"
-      prefix="Connector"
-      shown={address}
-      mixed={false}
-      width={width}
-      align="left"
-      inputMode="text"
-      onSubmit={(text) => commit(text, port, baud)}
-      messages={{}}
-      onReturnFocus={() => {}}
-      commitOnBlur
-    />
-  );
-  return (
-    <section aria-label="Connection" className="mt-1 flex flex-col gap-2">
-      <h3 className={SECTION_HEADING}>Connection</h3>
-      <ConnectorPick profileId={row.id} machine={row.name} />
-      {cloudBound ? null : canFind(isTauri, PLATFORM) ? (
-        <ConnectorFind
-          field={addressField(196)}
-          onPick={(next, test) => {
-            commit(next, port, baud);
-            if (test) setPick({ address: next, id: ++picks.current });
-          }}
-        />
-      ) : (
-        addressField(228)
-      )}
-      {cloudBound ? null : (
-      <ConnectorProgram
-        profileId={row.id}
-        profileName={row.name}
-        address={address.trim()}
-        stored={{ port, baud }}
-        family={family}
-        onAddress={(next) => commit(next, port, baud)}
-      />
-      )}
-      {notice ? <p className="text-[11px] text-[var(--panel-muted-fg)]">{notice}</p> : null}
-      <ConnectorGroup
-        profileId={row.id}
-        address={cloudBound && address.trim() === "" ? `cloud:${boundRoom(row.id)}` : address.trim()}
-        machine={{ name: row.name, family }}
-        pick={pick}
-        onPickTaken={() => setPick(null)}
-      />
-      <ConnectorConfigRow machineId={row.id} workbenches={workbenches} />
-      <ConnectorAddons addons={addons} usesHook={row.addons?.air_pump?.drive === "hook"} />
-    </section>
-  );
-}
-
-/** One Machines-tab text field of a work area: committed through `set_machine_value`, the
- * session's message under it on a refusal. */
-function AreaField({
-  row,
-  fieldKey,
-  label,
-  unit,
-  shown,
-  width,
-  workbenches,
-  onReturnFocus,
-}: {
-  row: MachineRow;
-  fieldKey: string;
-  label: string;
-  unit: string;
-  shown: string;
-  width: 112 | 196 | 228;
-  workbenches: WorkbenchesApi;
-  onReturnFocus: () => void;
-}) {
-  const [error, setError] = useState("");
-  return (
-    <EntryField
-      label={unit ? `${label}, ${unit}` : label}
-      prefix={label}
-      shown={shown}
-      mixed={false}
-      suffix={unit || undefined}
-      gutter={unit ? unitGutter(unit) : undefined}
-      width={width}
-      onSubmit={(text) => {
-        const result = workbenches.machines.set(row.id, fieldKey, text);
-        if (result.error === undefined) return "committed";
-        setError(result.error || "Enter a number.");
-        return "invalid:field";
-      }}
-      messages={{ field: error }}
-      onReturnFocus={onReturnFocus}
-      commitOnBlur
-      align={unit ? "right" : "left"}
-      inputMode={unit ? "decimal" : "text"}
-    />
-  );
-}
-
-/** The named work areas of a plotter or embroidery machine (lead decision 2026-11-28): per area
- * its Name, Width and Height and the armed trash (the last area stays), then "+ Work area". Each
- * edit is one undo step. */
-function WorkAreasGroup({
-  row,
-  areas,
-  workbenches,
-  onReturnFocus,
-  arm,
-}: {
-  row: MachineRow;
-  areas: MachineWorkArea[];
-  workbenches: WorkbenchesApi;
-  onReturnFocus: () => void;
-  /** The Machines tab's one armed trash (`specs/0081`). */
-  arm: DeleteArm;
-}) {
-  const keyOf = (index: number) => `area:${row.id}:${index}`;
-  return (
-    <section aria-label="Work areas" className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <h3 className={SECTION_HEADING}>Work areas</h3>
-        {row.builtin ? null : (
-          <Button icon={Plus} size="bar" onClick={() => workbenches.machines.set(row.id, "area_add", "")}>
-            Work area
-          </Button>
-        )}
-      </div>
-      {row.builtin
-        ? areas.map((area) => {
-            const line = areaLine(area);
-            return (
-              <div key={area.name} className={PLAIN_LINE}>
-                <span className="truncate text-[var(--panel-muted-fg)]">{line.name}</span>
-                {line.size ? <span className="shrink-0 tabular-nums text-[var(--toolbar-icon)]">{line.size}</span> : null}
-              </div>
-            );
-          })
-        : areas.map((area, index) => {
-        const armed = arm.armed === keyOf(index);
-        return (
-        <div
-          key={`${index}-${area.name}`}
-          {...{ [ARM_ZONE]: keyOf(index) }}
-          className={`flex flex-col gap-1 rounded-[5px] ${armed ? "bg-[var(--destructive-soft)]" : ""}`}
-        >
-          <div className="flex items-start gap-1">
-            <AreaField row={row} fieldKey={`area.${index}.name`} label="Name" unit="" shown={area.name} width={areas.length > 1 ? 196 : 228} workbenches={workbenches} onReturnFocus={onReturnFocus} />
-            {areas.length > 1 ? (
-              <Tooltip side="left" content={armed ? "Press again to delete" : "Delete"}>
-              <button
-                type="button"
-                {...{ [ARM_TRASH]: keyOf(index) }}
-                aria-label={armed ? `Press again to delete ${area.name}` : `Delete ${area.name}`}
-                className={`flex size-7 shrink-0 items-center justify-center rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:size-9 ${armed ? "bg-[var(--destructive)] text-white" : "text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)]"}`}
-                tabIndex={-1}
-                onClick={() =>
-                  arm.press(keyOf(index), `Press again to delete ${area.name}.`, () => {
-                    workbenches.machines.set(row.id, `area.${index}.delete`, "");
-                    return `${area.name} deleted.`;
-                  })
-                }
-              >
-                <Trash2 {...GLYPH} aria-hidden />
-              </button>
-              </Tooltip>
-            ) : null}
-          </div>
-          <div className="flex items-start gap-1">
-            <AreaField row={row} fieldKey={`area.${index}.width`} label="Width" unit="mm" shown={area.width} width={112} workbenches={workbenches} onReturnFocus={onReturnFocus} />
-            <AreaField row={row} fieldKey={`area.${index}.height`} label="Height" unit="mm" shown={area.height} width={112} workbenches={workbenches} onReturnFocus={onReturnFocus} />
-          </div>
-        </div>
-        );
-      })}
-    </section>
   );
 }
 

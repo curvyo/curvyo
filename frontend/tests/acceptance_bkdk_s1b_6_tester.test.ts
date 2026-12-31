@@ -20,7 +20,7 @@ const CANONICAL_OF = read("../src/lib/sendCanonical.ts");
 test("S1b-C36 the link entry keeps the versions the connector announced in Welcome", () => {
   assert.match(TRANSPORT, /canonical: opened\.formats\?\.canonical \?\? null/, "the answer carries formats.canonical");
   assert.match(LINK, /canonical: answer\.canonical \?\? null/, "the link patch stores the answer's versions");
-  assert.match(LINK, /canonical: number\[\] \| null;/, "LinkEntry.canonical is typed as the version list");
+  assert.match(read("../src/lib/connectorEntry.ts"), /canonical: number\[\] \| null;/, "LinkEntry.canonical is typed as the version list");
 });
 
 test("S1b-C36 canonicalOf joins the versions as the session reads them: [1, 2] is \"1,2\"", () => {

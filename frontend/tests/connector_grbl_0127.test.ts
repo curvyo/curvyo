@@ -78,7 +78,6 @@ test("G19, G4: the Controller block's rows", () => {
   const info: ControllerInfo = {
     name: "GRBL",
     firmware: "1.1h",
-    port: "/dev/ttyUSB0",
     baud: 115200,
     settings: { laser_mode: true, s_max: 1000, travel: [406.4, 300] },
   };
@@ -86,8 +85,8 @@ test("G19, G4: the Controller block's rows", () => {
   assert.equal(controllerWord(idle), "Door");
   assert.deepEqual(controllerRows(info, idle), [
     ["Controller", "GRBL 1.1h"],
-    ["Port", "/dev/ttyUSB0, 115200 baud"],
     ["State", "Door"],
+    ["Baud rate", "115,200"],
     ["Laser mode", "On"],
     ["Max power", "1,000"],
     ["Travel", "406.4 × 300 mm"],

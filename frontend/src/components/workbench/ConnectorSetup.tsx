@@ -1,17 +1,19 @@
 import { CircleAlert, Lock, LoaderCircle, RefreshCw } from "lucide-react";
-import { type RefObject, useEffect, useId } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { Tooltip } from "@/components/ui/tooltip";
 import { ControllerPick } from "@/components/workbench/ControllerPick";
 import {
   MachineKindRow,
-  NameRow,
   ProgramRows,
   TEXT_BUTTON,
 } from "@/components/workbench/ConnectorProgramRows";
 import { GLYPH, SMALL } from "@/components/workbench/machineStyles";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
 import { type ConnectorSetupModel } from "@/hooks/useConnectorSetup";
+import { useFocusKeeper } from "@/hooks/useFocusKeeper";
+import { NOBODY } from "@/lib/connectorLaunch";
+import { usedByOf } from "@/lib/connectorUsedBy";
 import { NOT_CONNECTED, type SetupRow, type SetupView } from "@/lib/connectorSetup";
 import { fingerprintLines } from "@/lib/connectorText";
 
@@ -19,59 +21,84 @@ const HEADING = "text-sm text-[var(--toolbar-icon)]";
 const APPLY_LOOK =
   "!bg-[var(--toolbar-icon-active-bg)] !text-[var(--toolbar-icon-active-fg)] hover:!bg-[var(--toolbar-icon-active-bg)]";
 
+/** What the form of a running connector needs of its place. */
+interface FormProps {
+  model: ConnectorSetupModel;
+  /** The Machine pick when there is something to choose (`specs/0177` ux-notes 5.3). */
+  pick?: ReactNode;
+  /** No machine is bound: the machine's rows are absent. */
+  unbound?: boolean;
+  /** The connector runs on this computer: Listen port, Reachable and Announce show too. */
+  here?: boolean;
+  /** One of those three waits for the next start. */
+  nextStart?: boolean;
+  /** The key a connector in maintenance mode showed; shown just above the slot. */
+  fingerprint?: string | null;
+  /** The pick's Test answered maintenance mode: the focus goes to the form's first row once. */
+  focusFirst?: boolean;
+  onFocusedFirst?: () => void;
+  /** Where the focus goes when the control that has it leaves: Test connection, or Start/Stop. */
+  fallback: () => void;
+}
+
 /**
  * The "Connector program" group of a connector on another computer (`specs/crx6` slice 1, UX notes
  * sections 2 to 5): the setup as the connector holds it, changed here and applied with one press;
  * a member's or a foreign controller's setup as text; for a connector in maintenance mode the
  * first setup with the key it showed. The decision which of these it is, is the host's.
  */
-export function ConnectorSetup({
-  model,
-  fingerprint,
-  firstRow,
-  testButton,
-  focusFirst = false,
-  onFocusedFirst,
-}: {
-  model: ConnectorSetupModel;
-  /** The pick's Test answered maintenance mode: the focus goes to the form's first row once. */
-  focusFirst?: boolean;
-  onFocusedFirst?: () => void;
-  /** The key a connector in maintenance mode showed; shown just above the slot. */
-  fingerprint: string | null;
-  /** Where the focus goes after a successful Apply or Cancel: the form's first row. */
-  firstRow: RefObject<HTMLDivElement | null>;
-  /** Where it goes after a first setup, and when the role changed under the form. */
-  testButton: RefObject<HTMLButtonElement | null>;
-}) {
-  const { view } = model;
-  if (view === null && model.readFailure === null) return null;
+export function ConnectorSetup(props: FormProps) {
+  const { view, readFailure } = props.model;
+  if (view === null && readFailure === null && !props.unbound) return null;
   if (view?.kind === "absent") return null;
   return (
     <section aria-label="Connector program" className="mt-1 flex flex-col gap-1">
       <div className="flex h-7 items-center">
         <h4 className={HEADING}>Connector program</h4>
       </div>
-      {view === null ? <Failure text={model.readFailure} polite /> : null}
-      {view?.kind === "text" ? (
-        <>
-          {view.cause === "ownerNeeded" ? <p className="text-xs text-[var(--panel-muted-fg)]">{view.line}</p> : null}
-          <TextRows rows={view.rows} />
-          {view.cause === "otherKind" ? <p className="text-xs text-[var(--panel-muted-fg)]">{view.line}</p> : null}
-        </>
-      ) : null}
-      {view?.kind === "form" || view?.kind === "fixed" ? (
-        <Fields
-          model={model}
-          fixed={view.kind === "fixed" ? view : null}
-          fingerprint={fingerprint}
-          firstRow={firstRow}
-          testButton={testButton}
-          focusFirst={focusFirst}
-          onFocusedFirst={onFocusedFirst}
-        />
-      ) : null}
+      <SetupForm {...props} />
     </section>
+  );
+}
+
+/** The form of a running connector without its heading: the connector's part, the Machine pick,
+ * the machine's part and the Apply slot (`specs/0177` ux-notes 6). */
+export function SetupForm(props: FormProps) {
+  const { model, pick, unbound = false, fallback } = props;
+  const { view } = model;
+  const shape = `${view?.kind ?? "none"} ${unbound} ${pick !== undefined}`;
+  // Without a machine the pick takes the focus (`ConnectorGroup`).
+  const keeper = useFocusKeeper(shape, () => {
+    if (!unbound) fallback();
+  });
+  return (
+    <div className="contents" {...keeper}>
+      {view === null || view.kind === "absent" ? (
+        <>
+          {model.readFailure === null ? null : <Failure text={model.readFailure} polite />}
+          {pick}
+        </>
+      ) : view.kind === "text" ? (
+        <TextForm view={view} pick={pick} />
+      ) : (
+        <Fields {...props} unbound={unbound} fixed={view.kind === "fixed" ? view : null} />
+      )}
+    </div>
+  );
+}
+
+/** The rows of a viewer who cannot edit them: the connector's name, the pick, then the machine's. */
+export function TextForm({ view, pick }: { view: Extract<SetupView, { kind: "text" }>; pick?: ReactNode }) {
+  const line = <p className="text-xs text-[var(--panel-muted-fg)]">{view.line}</p>;
+  const connector = view.rows.filter((row) => row.label === "Name");
+  return (
+    <>
+      {view.cause === "ownerNeeded" ? line : null}
+      {connector.length > 0 ? <TextRows rows={connector} /> : null}
+      {pick}
+      <TextRows rows={view.rows.filter((row) => row.label !== "Name")} />
+      {view.cause === "otherKind" ? line : null}
+    </>
   );
 }
 
@@ -123,26 +150,31 @@ export function FixedLine({ line }: { line: string }) {
 function Fields({
   model,
   fixed,
-  fingerprint,
-  firstRow,
-  testButton,
-  focusFirst,
+  fingerprint = null,
+  fallback,
+  focusFirst = false,
   onFocusedFirst,
-}: {
-  model: ConnectorSetupModel;
-  focusFirst: boolean;
-  onFocusedFirst: (() => void) | undefined;
+  pick,
+  unbound,
+  here = false,
+  nextStart = false,
+}: FormProps & {
   /** A fixed machine: its frozen values as text, and why. */
   fixed: Extract<SetupView, { kind: "fixed" }> | null;
-  fingerprint: string | null;
-  firstRow: RefObject<HTMLDivElement | null>;
-  testButton: RefObject<HTMLButtonElement | null>;
 }) {
-  const { form, setForm, ports } = model;
+  // Where the focus goes after a successful Apply or Cancel: the form's first row.
+  const firstRow = useRef<HTMLDivElement>(null);
+  const { form, setForm, devices } = model;
+  const usedBy = useMemo(() => (model.machine === "" && here ? NOBODY : usedByOf(devices.taken, model.machine)), [devices, model.machine, here]);
   const locked = model.applying;
   // A closed setup window: the form stays as it is, read-only in place (UX notes 13.3).
   const readOnly = locked || model.windowClosed;
   const failureId = useId();
+  // The rows take the focus only once they are drawn without `inert` again.
+  const [settled, setSettled] = useState(0);
+  useEffect(() => {
+    if (settled > 0) firstRow.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+  }, [settled]);
   // The form mounts after Test's answer, so the focus waits for it here (as after an Apply).
   useEffect(() => {
     if (!focusFirst) return;
@@ -154,40 +186,36 @@ function Fields({
   return (
     <div ref={firstRow} tabIndex={-1} className="flex flex-col gap-1 outline-none" aria-busy={locked || undefined}>
       <div inert={readOnly || undefined} className="contents">
-      {fixed === null ? null : (
-        <>
-          <TextRows rows={fixed.rows} />
-          <FixedLine line={fixed.line} />
-        </>
-      )}
       <ProgramRows
         failureId={failureId}
         form={form}
         onForm={setForm}
-        onListenPort={() => {}}
+        onListenPort={(listenPort) => setForm({ ...form, listenPort })}
         onRefused={model.setRefused}
-        remote
+        remote={!here}
+        nextStart={nextStart}
+        usedBy={usedBy}
+        unbound={unbound}
         frozen={fixed !== null}
         flagged={model.failedIssue}
-        head={
-          fixed !== null ? null : (
-          <>
-            <NameRow
-              form={form}
-              onForm={setForm}
-              onRefused={model.setRefused}
-              flagged={model.failedIssue}
-              failureId={failureId}
-            />
+        pick={pick}
+        kind={
+          fixed === null ? (
             <MachineKindRow form={form} onForm={setForm} />
-          </>
+          ) : (
+            <>
+              <TextRows rows={fixed.rows} />
+              <FixedLine line={fixed.line} />
+            </>
           )
         }
         serial={
           <ControllerPick
             form={form}
             onForm={setForm}
-            ports={ports}
+            ports={devices.ports}
+            usedBy={usedBy}
+            onRefused={model.setRefused}
             detect={model.detect}
             detectButton={
               <SymbolButton
@@ -207,9 +235,9 @@ function Fields({
       {fingerprint !== null ? <KeyLine fingerprint={fingerprint} /> : null}
       <Slot
         model={model}
-        onDone={() => firstRow.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true })}
-        onOwnerRequired={() => testButton.current?.focus({ preventScroll: true })}
-        onSettled={() => testButton.current?.focus({ preventScroll: true })}
+        onDone={() => setSettled((n) => n + 1)}
+        onOwnerRequired={fallback}
+        onSettled={fallback}
       />
       <Failure text={model.failure} id={failureId} />
     </div>

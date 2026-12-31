@@ -18,6 +18,7 @@ import {
   pairLine,
   testLine,
 } from "@/lib/connectorText";
+import { forgetPairing } from "@/lib/forgetPairing";
 
 /** What the host knows of a stored pairing. */
 type PairingState =
@@ -167,6 +168,7 @@ export function useConnectorLink(profileId: string | null, address: string, enab
           link: "paired",
           paired: { connectorName: answer.connectorName, fingerprint: answer.fingerprint },
           keyChanged: null,
+          pairedAgain: { newKey: answer.newKey, machines: answer.machines },
         });
         setLine(null);
         setAlert("");
@@ -185,17 +187,9 @@ export function useConnectorLink(profileId: string | null, address: string, enab
   };
 
   const forget = () => {
-    void connectorHost.invoke("connector_forget", { profileId }).then(
+    if (profileId === null) return;
+    void forgetPairing(profileId, [profileId]).then(
       () => {
-        linkStore.patch(profileId as string, {
-          link: "not_paired",
-          paired: null,
-          status: null,
-          held: null,
-          pageJobId: null,
-          keyChanged: null,
-          lost: false,
-        });
         setAlert("");
         setLine({ text: "Not paired", failure: false });
       },
@@ -215,7 +209,8 @@ export function useConnectorLink(profileId: string | null, address: string, enab
     readError: entry.readError,
     lost: entry.lost,
     keyChanged: entry.keyChanged,
-    line: entry.lost ? LOST : line,
+    // The pick says "Machine removed" or "none" itself (`specs/0177` ux-notes 5.4).
+    line: entry.lost ? LOST : entry.machineError ? null : line,
     alert,
     status: entry.status,
     controller: entry.controller,

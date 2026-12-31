@@ -9,6 +9,7 @@ import {
   type ControllerInfo,
   type Line,
   type LinkError,
+  type MachineSummary,
   type Session,
   type StatusMessage,
   type TestAnswer,
@@ -17,37 +18,13 @@ import {
   refusalText,
 } from "./connectorText.ts";
 import { type JobListMessage } from "./jobList.ts";
-import { type AddonsMessage, type AddonsSlot, NO_ADDONS, addonsOf } from "./addonsView.ts";
-import { NO_SERVICE, type ServiceSlot, type ServiceTasksMessage, tasksOf } from "./serviceState.ts";
+import { connectorMachine } from "./connectorMachine.ts";
+import { type AddonsMessage, NO_ADDONS, addonsOf } from "./addonsView.ts";
+import { type ServiceTasksMessage, tasksOf } from "./serviceState.ts";
 import { notStartedText } from "./sendText.ts";
+import { type Busy, EMPTY_ENTRY, EMPTY_MACHINE, type HeldJob, type Link, type LinkEntry } from "./connectorEntry.ts";
 
-/** The one press of a profile's connector controls that waits for its answer; the others of the
- * Machine block and the Machine controls footer are greyed meanwhile (`specs/0118` M11). */
-export type Busy =
-  | "test"
-  | "pair"
-  | "send"
-  | "start"
-  | "resume"
-  | "resume_without_addons"
-  | "pause"
-  | "stop"
-  | "unlock"
-  | "home"
-  | "frame";
-
-/** What the page knows of the pairing of a profile; `unknown` until it was read. */
-export type Link = "unknown" | "paired" | "not_paired" | "no_longer_paired" | "key_changed";
-
-/** A job this app sent in this run; the connector's `Status` carries no name (protocol 0). */
-export interface HeldJob {
-  name: string;
-  lines: number;
-  bytes: number;
-  /** The connector's id for it, known for a page send at once and for a manual send once the
-   * `Ready` status was seen. */
-  jobId: string | null;
-}
+export type { Busy, HeldJob, Link, LinkEntry };
 
 /** A send from a page that has not ended yet. */
 interface Send {
@@ -80,85 +57,10 @@ const REAL_TIMERS: SendTimers = {
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
-/** What the page shows of one profile's connector. */
-export interface LinkEntry {
-  link: Link;
-  paired: { connectorName: string; fingerprint: string; thisComputer?: boolean } | null;
-  noStore: boolean;
-  /** The last test reached a connector in maintenance mode, which takes no pairing. */
-  maintenance: boolean;
-  /** What that connector showed: its key, how long its setup window stays open, its ports. */
-  maintenanceInfo: { fingerprint: string; closesInS: number; ports: string[] } | null;
-  keyChanged: { stored: string; presented: string } | null;
-  status: StatusMessage | null;
-  /** The connector's job list (`specs/0132`): its last push, `null` before the first. */
-  jobList: JobListMessage | null;
-  /** The connector's maintenance tasks (`specs/zxzg-machine-maintenance`). */
-  service: ServiceSlot;
-  /** The add-ons the connector drives by hooks (`specs/qg91-machine-heads` criterion 43). */
-  addons: AddonsSlot;
-  /** The machine config the connector holds, as the message it sent, `"unsupported"` for a
-   * connector that predates it, `null` before the first answer (`specs/bkdk` S1b-C3). */
-  machineConfig: unknown;
-  /** The machine's tool table the connector holds, as the message it sent, `"unsupported"` for a
-   * connector that predates it, `null` before the first answer (`specs/cac8` slice 4, C21). */
-  toolTable: unknown;
-  /** What the connector's controller reported at its last identify (`specs/0127` G19). */
-  controller: ControllerInfo | null;
-  /** The canonical versions the connector reads (`Welcome.formats.canonical`, `specs/bkdk`
-   * S1b-C36), `null` while unknown or when it names none. */
-  canonical: number[] | null;
-  /** The machine config versions the connector reads (`Welcome.formats.config`, `specs/bkdk`
-   * S2-C13); `null` while unknown or for format 1 only. */
-  configFormats: number[] | null;
-  /** Whether the connector loops a frame with its controller (`Welcome.frame.looped`, ADR
-   * zc4t); `null` while unknown and from an older connector. Loop greys unless true (`specs/0140` LP3). */
-  frameLoop: boolean | null;
-  /** The connector's frame power cap in per mille (`Welcome.frame`, `specs/0140` criterion 2):
-   * above 0 where a powered frame may go out; `null` from an older connector. */
-  framePowerCap: number | null;
-  /** The connection dropped while a job was in flight; the last values stay. */
-  lost: boolean;
-  held: HeldJob | null;
-  /** The id of the job the last send from a page left at the connector. */
-  pageJobId: string | null;
-  /** The name of the job being sent, from a page or from the manual "Send job". */
-  sendingName: string | null;
-  /** A page's send is running: from the press to the connector's answer. */
-  pageSend: { token: number; name: string } | null;
-  /** How the last page send failed, until the next send or a state change. */
-  sendFailure: { text: string; atState: string | null } | null;
-  /** A page send that asked for a start runs, from the press to the host's answer (`0134`). */
-  startStep: boolean;
-  /** Why the page's job was accepted but not started; shown only while that job is `Ready`
-   * (`0134` SS6, architect S3). */
-  notStarted: { jobId: string; text: string } | null;
-  /** The page's job whose start the connector took, while the status still reads it `Ready`: its
-   * Ready line is not said in between (`0134` UX P8). */
-  startedJob: string | null;
-  /** A hand switch of an output was sent while this job is held (cleared when the hold ends): a
-   * failure after the next Resume is the restore's (`specs/bkdk` S2b-C12). */
-  handSwitched: boolean;
-  /** The press that waits for its answer, in either place. */
-  busy: Busy | null;
-  /** A status read runs. */
-  reading: boolean;
-  /** Why the last status read failed; `null` after a read that connected. */
-  readError: LinkError | null;
-  /** This app's role and name and the owner label, from the last connection test or status read
-   * (`specs/0128` A26); not stored. */
-  session: Session | null;
-  /** A member's waiting request that someone else discarded: its job's name, until the next
-   * state change, send or test (`specs/0128` UX notes V16). */
-  discarded: string | null;
-  /** The state now showing began with this app's own Stop: a restart that ended before its line
-   * then shows no "Not started" line here (`specs/0118` W74). */
-  stoppedHere: boolean;
-}
-
 type Payload =
   | { profileId: string; kind: "status"; status: StatusMessage }
   | { profileId: string; kind: "controller"; controller: ControllerInfo | null }
+  | { profileId: string; kind: "machines"; machines: MachineSummary[] }
   | { profileId: string; kind: "jobList"; list: JobListMessage }
   | { profileId: string; kind: "service"; tasks: ServiceTasksMessage }
   | { profileId: string; kind: "serviceUnsupported" }
@@ -198,42 +100,6 @@ export interface LinkHost {
   invoke: <T>(command: string, args?: Record<string, unknown>, bytes?: Uint8Array) => Promise<T>;
   listen: <T>(event: string, handler: (event: { payload: T }) => void) => Promise<() => void>;
 }
-
-const EMPTY: LinkEntry = {
-  link: "unknown",
-  paired: null,
-  noStore: false,
-  maintenance: false,
-  maintenanceInfo: null,
-  keyChanged: null,
-  status: null,
-  jobList: null,
-  service: NO_SERVICE,
-  addons: NO_ADDONS,
-  machineConfig: null,
-  toolTable: null,
-  controller: null,
-  canonical: null,
-  configFormats: null,
-  frameLoop: null,
-  framePowerCap: null,
-  lost: false,
-  held: null,
-  pageJobId: null,
-  sendingName: null,
-  pageSend: null,
-  sendFailure: null,
-  startStep: false,
-  notStarted: null,
-  startedJob: null,
-  handSwitched: false,
-  busy: null,
-  reading: false,
-  readError: null,
-  session: null,
-  discarded: null,
-  stoppedHere: false,
-};
 
 /** The job's name, "Home" or "Frame" when `next` shows that a member's own waiting request was
  * discarded by someone else (`specs/0128` UX notes V16): it waited, now nothing is held, and this
@@ -277,25 +143,29 @@ export function resolutionText(resolution: Resolution, alarm: string | null): st
 
 /** The spelling `set_send_link` takes for an entry. */
 export function sendLinkOf(entry: LinkEntry): string {
+  if (entry.link === "paired" && entry.machineError?.kind === "noMachinePicked") return "no_machine";
+  if (entry.link === "paired" && entry.machineError?.kind === "machineRemoved") return "machine_removed";
   return entry.link === "unknown" ? "not_paired" : entry.link;
 }
 
-/** Whether two controller reports name the same controller (its settings may differ). */
-function sameController(a: ControllerInfo | null, b: ControllerInfo | null): boolean {
-  if (a === null || b === null) return a === b;
-  return a.name === b.name && a.firmware === b.firmware && a.dialect === b.dialect && a.mode === b.mode && a.port === b.port;
+/** What the frames of a machine take, as its entry in `Machines` says (`specs/0140` criteria 1
+ * and 2); `null` where the connector predates it. */
+function framesOf(machine: MachineSummary): Pick<LinkEntry, "frameLoop" | "framePowerCap"> {
+  return { frameLoop: machine.frame?.looped ?? null, framePowerCap: machine.frame?.power_cap_permille ?? null };
 }
 
 export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS) {
   const entries = new Map<string, LinkEntry>();
-  const consumers = new Map<string, { count: number; address: string }>();
+  const consumers = new Map<string, { count: number; address: string; bootstrapped: boolean }>();
   const sends = new Map<string, Send>();
-  const frameAsks = new Map<string, number>();
+  /** The profiles whose host watcher was started and not ended: `live` outlasts the last reader. */
+  const watched = new Set<string>();
+  const reads = new Map<string, number>();
   const listeners = new Set<() => void>();
   let unlisten: (() => void) | null = null;
   let listening = false;
 
-  const get = (profileId: string): LinkEntry => entries.get(profileId) ?? EMPTY;
+  const get = (profileId: string): LinkEntry => entries.get(profileId) ?? EMPTY_ENTRY;
   const emit = () => listeners.forEach((listener) => listener());
   const patch = (profileId: string, change: Partial<LinkEntry>) => {
     entries.set(profileId, { ...get(profileId), ...change });
@@ -316,6 +186,8 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
       patch(profileId, { link: "no_longer_paired", paired: null, status: null, jobList: null });
     } else if (error.kind === "notPaired") {
       patch(profileId, { link: "not_paired", paired: null, status: null, jobList: null });
+    } else if (error.kind === "noMachinePicked" || error.kind === "machineRemoved") {
+      patch(profileId, { machineError: error, controller: null, status: null, jobList: null, lost: false });
     } else if (error.kind === "noCredentialStore") {
       patch(profileId, { noStore: true });
     } else if (error.kind === "memberOnly") {
@@ -376,31 +248,20 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
     send.settle(text === null);
   };
 
-  /** The frame capabilities come from the `Welcome` of a connection, which the hub builds from the
-   * controller of that moment: after the controller attached, changed or went, a fresh test says
-   * what the connector takes now (`specs/0140` UX review F1). Only the newest answer counts. */
-  const followFrame = async (profileId: string): Promise<void> => {
-    const address = consumers.get(profileId)?.address;
-    if (!address) return;
-    const ask = (frameAsks.get(profileId) ?? 0) + 1;
-    frameAsks.set(profileId, ask);
-    const answer = await host
-      .invoke<TestAnswer>("connector_test", { profileId, address })
-      .catch((): null => null);
-    if (answer?.kind !== "connected" || frameAsks.get(profileId) !== ask) return;
-    patch(profileId, { frameLoop: answer.frameLoop ?? null, framePowerCap: answer.framePowerCap ?? null });
-  };
-
   const onEvent = (payload: Payload) => {
     const { profileId } = payload;
     switch (payload.kind) {
       case "status":
         setStatus(profileId, payload.status);
         break;
-      case "controller": {
-        const before = get(profileId).controller;
+      case "controller":
         patch(profileId, { controller: payload.controller });
-        if (!sameController(before, payload.controller)) void followFrame(profileId);
+        break;
+      case "machines": {
+        // The frame capabilities follow the controller the machine has attached now: the
+        // connector tells a new list when it changes (`specs/0140` UX review F1).
+        const mine = payload.machines.find((m) => m.id === connectorMachine(profileId));
+        patch(profileId, { machines: payload.machines, live: true, ...(mine ? framesOf(mine) : {}) });
         break;
       }
       case "jobList":
@@ -434,12 +295,12 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
         patch(profileId, { sendingName: payload.name, discarded: null });
         break;
       case "lost":
-        patch(profileId, { service: { ...get(profileId).service, live: false }, addons: NO_ADDONS, machineConfig: null, toolTable: null });
+        patch(profileId, { live: false, service: { ...get(profileId).service, live: false }, addons: NO_ADDONS, machineConfig: null, toolTable: null });
         if (jobIsActive(get(profileId).status?.state ?? { name: "Idle" })) patch(profileId, { lost: true });
         break;
       case "failed":
-        patch(profileId, { service: { ...get(profileId).service, live: false }, addons: NO_ADDONS, machineConfig: null, toolTable: null });
-        if (payload.error.kind === "keyChanged" || payload.error.kind === "noLongerPaired") {
+        patch(profileId, { live: false, service: { ...get(profileId).service, live: false }, addons: NO_ADDONS, machineConfig: null, toolTable: null });
+        if (["keyChanged", "noLongerPaired", "noMachinePicked", "machineRemoved"].includes(payload.error.kind)) {
           linkFailure(profileId, payload.error);
         } else if (jobIsActive(get(profileId).status?.state ?? { name: "Idle" })) {
           patch(profileId, { lost: true });
@@ -499,12 +360,17 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
 
   /** A connection test: the status, or why the connector cannot be used. */
   const read = async (profileId: string, address: string): Promise<TestAnswer> => {
+    const mine = (reads.get(profileId) ?? 0) + 1;
+    reads.set(profileId, mine);
     patch(profileId, { reading: true });
     const answer = await host
       .invoke<TestAnswer>("connector_test", { profileId, address })
       .catch((): TestAnswer => ({ kind: "failed", error: { kind: "other", message: "Connector error" } }));
+    // A later read, of another machine perhaps, is the one that counts.
+    if (reads.get(profileId) !== mine) return answer;
     patch(profileId, {
       reading: false,
+      live: answer.kind === "connected",
       readError: answer.kind === "connected" || answer.kind === "maintenance" ? null : answer.error,
       maintenance: answer.kind === "maintenance",
       maintenanceInfo:
@@ -522,9 +388,14 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
         answer.role && answer.clientName
           ? { role: answer.role, clientName: answer.clientName, ownerLabel: answer.ownerLabel ?? null }
           : get(profileId).session;
-      patch(profileId, { controller: answer.controllerInfo ?? null, canonical: answer.canonical ?? null, configFormats: answer.configFormats ?? null, frameLoop: answer.frameLoop ?? null, framePowerCap: answer.framePowerCap ?? null, session, discarded: null });
-      setStatus(profileId, answer.status);
-      void host.invoke("connector_watch", { profileId, address }).catch(() => undefined);
+      patch(profileId, { controller: answer.controllerInfo ?? null, canonical: answer.canonical ?? null, configFormats: answer.configFormats ?? null, frameLoop: answer.frameLoop ?? null, framePowerCap: answer.framePowerCap ?? null, session, discarded: null, machines: answer.machines ?? null, machineError: null });
+      if (answer.status) {
+        setStatus(profileId, answer.status);
+        watched.add(profileId);
+        void host.invoke("connector_watch", { profileId, address }).catch(() => undefined);
+      } else if (answer.machineError) {
+        linkFailure(profileId, answer.machineError);
+      }
     } else if (answer.kind === "failed") {
       linkFailure(profileId, answer.error);
     }
@@ -552,6 +423,19 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
       }
       return null;
     },
+    /** The list of the connector on this computer as a followed profile on it hears it, when it
+     * has several machines (`specs/0177` criterion 43), with that profile; `null` otherwise. */
+    localMachines(isLocal: (address: string) => boolean) {
+      let stale = null;
+      for (const [profileId, { count, address }] of consumers) {
+        const { machines, live, machineError } = get(profileId);
+        if (count === 0 || !live || machines === null || machines.length < 2 || !isLocal(address)) continue;
+        // A profile without its machine has no watcher: its list is the last read's.
+        if (!machineError) return { profileId, address, machines };
+        stale = { profileId, address, machines };
+      }
+      return stale;
+    },
     /** Marks `kind` as the press of `profileId` that waits for its answer; `false` (and nothing
      * changes) while another press waits. */
     claim(profileId: string, kind: Busy): boolean {
@@ -563,18 +447,33 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
     release(profileId: string): void {
       patch(profileId, { busy: null });
     },
-    /** Reads the pairing and a status again, as when the first reader came: after the app made
+    /** The profile holds another machine now: everything read about the one before goes, a send
+     * of it ends as not taken. */
+    rebind(profileId: string): void {
+      const send = sends.get(profileId);
+      if (send) {
+        sends.delete(profileId);
+        if (send.timer !== undefined) timers.clear(send.timer);
+        send.settle(false);
+      }
+      if (entries.has(profileId)) patch(profileId, EMPTY_MACHINE);
+    },
+    /** Reads the pairing and a status of a followed profile again, as when the first reader came: after the app made
      * itself owner of a connector it just started (`specs/0169` criterion 16). */
     async reread(profileId: string, address: string): Promise<void> {
-      await bootstrap(profileId, address);
+      // A profile bound through the cloud stores no address: the readers' `cloud:<room>` counts.
+      const followed = consumers.get(profileId);
+      if (followed) await bootstrap(profileId, address === "" ? followed.address : address);
     },
-    /** Counts a reader of `profileId`; `bootstrapping` readers also read the pairing and a status
-     * once. The last release ends the host's watcher. */
+    /** Counts a reader of `profileId`; the first `bootstrapping` one, whoever read before it, also
+     * reads the pairing and a status. The last release ends the host's watcher. */
     acquire(profileId: string, address: string, bootstrapping: boolean): () => void {
       const now = consumers.get(profileId);
-      consumers.set(profileId, { count: (now?.count ?? 0) + 1, address });
+      // Another address is another connector: what was read of the first says nothing about it.
+      const bootstrapped = now !== undefined && now.address === address && now.bootstrapped;
+      consumers.set(profileId, { count: (now?.count ?? 0) + 1, address, bootstrapped: bootstrapped || bootstrapping });
       startListening();
-      if (bootstrapping && !now) void bootstrap(profileId, address);
+      if (bootstrapping && !bootstrapped) void bootstrap(profileId, address);
       let released = false;
       return () => {
         if (released) return;
@@ -586,6 +485,7 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
           return;
         }
         consumers.delete(profileId);
+        watched.delete(profileId);
         void Promise.resolve(host.invoke("connector_unwatch", { profileId })).catch(() => undefined);
         stopListening();
       };
@@ -650,6 +550,10 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
       const stillReady = shown?.state.name === "Ready" && jobId !== null && shown.job?.job_id === jobId;
       const startedJob = start && took && stillReady ? jobId : null;
       patch(profileId, { startStep: false, notStarted: notStartedOf(start, answer, jobId), startedJob });
+      // The connector answers but nothing follows it (it was off when the page asked, or the last
+      // reader had left): the job that runs now is watched, so its Stop is live.
+      const followed = watched.has(profileId) && get(profileId).live;
+      if (answer.kind !== "failed" && !followed && consumers.has(profileId)) void read(profileId, address);
       if (answer.kind === "resolved") {
         settle(profileId, answer.jobId || null, answer.resolution);
       } else if (answer.kind === "failed") {

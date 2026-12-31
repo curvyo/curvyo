@@ -17,3 +17,6 @@ export const GLYPH = { ...LOOKS_GLYPH, "aria-hidden": true } as const;
 
 /** The 12 px glyph before a state line. */
 export const SMALL = { size: 12, strokeWidth: 1.5, absoluteStrokeWidth: true, "aria-hidden": true } as const;
+
+/** One read-only line of a built-in's compact body: label left, value right, 12 px. */
+export const PLAIN_LINE = "flex h-5 items-baseline justify-between gap-2 text-xs";

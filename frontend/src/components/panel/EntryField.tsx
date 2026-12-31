@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 
+import { MessageInFlow } from "@/components/panel/entryMessage";
 import { NumberField } from "@/components/ui/number-field";
 import { ActionNotice } from "@/components/ui/notice";
 
@@ -135,6 +136,7 @@ export function EntryField({
   keep = false,
 }: EntryFieldProps) {
   const messageId = useId();
+  const inFlow = useContext(MessageInFlow);
   const display = mixed ? "" : shown;
   const [text, setText] = useState(initialText ?? display);
   const [invalid, setInvalid] = useState<string | null>(null);
@@ -204,7 +206,7 @@ export function EntryField({
 
   const message = invalid ? (messages[invalid] ?? "Not a valid value") : null;
 
-  return (
+  const field = (
     <NumberField
         width={width}
         label={prefix}
@@ -316,7 +318,7 @@ export function EntryField({
           }
         }}
       >
-      {message && (
+      {message && !inFlow && (
         <ActionNotice
           refusal
           maxWidth={244}
@@ -327,5 +329,16 @@ export function EntryField({
         </ActionNotice>
       )}
     </NumberField>
+  );
+  if (!inFlow) return field;
+  return (
+    <div className="flex flex-col gap-1">
+      {field}
+      {message ? (
+        <ActionNotice refusal maxWidth={228} id={messageId}>
+          {message}
+        </ActionNotice>
+      ) : null}
+    </div>
   );
 }

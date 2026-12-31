@@ -58,8 +58,9 @@ test("criterion 4: Laser writes no spindle key and the form always sends the fla
   const mill: Form = { ...serial, machineKind: "mill" };
   assert.equal(hostOf(mill)?.spindle, true);
   assert.equal(tomlBody(mill, "x")?.includes("spindle = true"), true);
-  // A fake controller has no spindle key: the flag is the controller's.
-  assert.equal(tomlBody({ ...DEFAULT_FORM, controller: "fake", machineKind: "mill" }, "x")?.includes("spindle"), false);
+  // The fake controller keeps the kind too (`specs/0177` UX review 6): it stands for either.
+  assert.equal(tomlBody({ ...DEFAULT_FORM, controller: "fake", machineKind: "mill" }, "x")?.includes("spindle = true"), true);
+  assert.equal(tomlBody({ ...DEFAULT_FORM, controller: "fake" }, "x")?.includes("spindle"), false);
 });
 
 test("criterion 4: a fresh form takes Mill from a CNC body and Laser from any other", () => {
@@ -107,21 +108,21 @@ test("criteria 3 and 6: the slot says nothing until something differs", () => {
 test("criterion 8: Apply is greyed for a held job and for every moving state, with its cause", () => {
   for (const name of ["Receiving", "Ready", "AwaitingLocalStart", "Homing", "Running", "Paused"]) {
     assert.equal(setupBlocked(name), true, name);
-    assert.equal(applyCause({ issue: null, stateName: name, linkLost: false }), "A job is running", name);
   }
-  // The words are the connector's: a moving machine is not a job.
+  // Which state gives which words is the core's (`c29_the_trash_is_greyed_while_a_job_runs_or_waits_or_the_machine_moves`
+  // walks them all, `c58_only_a_changed_machine_row_waits_for_the_machine` is Apply's,
+  // `specs/0177` criterion 58): only a change of the machine's rows waits.
   for (const name of ["Jogging", "Framing", "Focusing", "Pulsing"]) {
     assert.equal(setupBlocked(name), true, name);
-    assert.equal(applyCause({ issue: null, stateName: name, linkLost: false }), "The machine is moving", name);
   }
   for (const name of ["", "NoController", "Idle", "Done", "Alarm"]) assert.equal(setupBlocked(name), false, name);
-  assert.equal(applyCause({ issue: null, stateName: "Idle", linkLost: false }), null);
-  assert.equal(applyCause({ issue: null, stateName: "Idle", linkLost: true }), "Not connected");
+  assert.equal(applyCause({ issue: null, wait: "", linkLost: false }), null);
+  assert.equal(applyCause({ issue: null, wait: "", linkLost: true }), "Not connected");
   // Not connected, then the moving or job cause, then the invalid row.
-  assert.equal(applyCause({ issue: "serialPort", stateName: "Running", linkLost: true }), "Not connected");
-  assert.equal(applyCause({ issue: "serialPort", stateName: "Running", linkLost: false }), "A job is running");
-  assert.equal(applyCause({ issue: "serialPort", stateName: "Idle", linkLost: false }), "No controller");
-  assert.equal(applyCause({ issue: "name", stateName: "Idle", linkLost: false }), "Name is invalid");
+  assert.equal(applyCause({ issue: "serialPort", wait: "A job is running", linkLost: true }), "Not connected");
+  assert.equal(applyCause({ issue: "serialPort", wait: "A job is running", linkLost: false }), "A job is running");
+  assert.equal(applyCause({ issue: "serialPort", wait: "", linkLost: false }), "No controller");
+  assert.equal(applyCause({ issue: "name", wait: "", linkLost: false }), "Name is invalid");
 });
 
 test("criterion 3: a refusal shows the connector's words with the field named", () => {

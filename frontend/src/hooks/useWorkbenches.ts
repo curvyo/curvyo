@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import type { EditorSession } from "@/hooks/useEditorSession";
 import type { TestCutView } from "@/components/TestCutBar";
@@ -8,6 +8,7 @@ import type { OutputsView } from "@/lib/outputsView";
 import { type ConfigView, type ConfigWrite, flushConfigWrite, moveConfig, takeConfigs, type Given } from "@/lib/machineConfigLink";
 import { decodeToolsView, flushToolTableWrite, takeTables, type GivenTables } from "@/lib/machineToolTable";
 import { linkStore, connectorHost } from "@/hooks/useLinkEntry";
+import { setConnectorMachines, takeMachines } from "@/lib/connectorMachine";
 import { flushMachineWrites } from "@/lib/machineProfilesFile";
 import { flushMaterialWrites } from "@/lib/materialsFile";
 import type { CncView } from "@/lib/cncView";
@@ -208,15 +209,26 @@ export function useWorkbenches(editor: EditorSession) {
     const session = getSession();
     return session ? decodeMachinesView(session.machines_view_json()) : null;
   }, [getSession, syncRevision]);
+  // A machine that was picked, bound by itself or taken away is another connection. A layout
+  // effect: the readers' first commands already name it.
+  useLayoutEffect(() => {
+    const rows = (machinesView?.sections ?? []).flatMap((section) => section.rows);
+    for (const id of setConnectorMachines(rows)) {
+      linkStore.rebind(id);
+      void linkStore.reread(id, rows.find((r) => r.id === id)?.connection?.connector_address ?? "");
+    }
+  }, [machinesView]);
   // The connector's machine config goes to the session once per change, per machine.
   const given = useRef<Given>(new Map());
   const givenTables = useRef<GivenTables>(new Map());
+  const givenMachines = useRef(new Map<string, unknown>());
   useEffect(() => {
     const rows = (machinesView?.sections ?? []).flatMap((section) => section.rows);
     const ids = rows.filter((r) => r.connection !== null && !r.builtin).map((r) => r.id);
     addressOfRef.current = (id) => rows.find((r) => r.id === id)?.connection?.connector_address ?? "";
     const take = () => {
       const session = getSession();
+      if (session && takeMachines(session, ids, (id) => linkStore.get(id), givenMachines.current, Date.now())) sync();
       if (session && takeConfigs(session, ids, (id) => linkStore.get(id), given.current, Date.now())) sync();
       // The tool table of a CNC machine goes the same way (`specs/cac8` slice 4).
       if (session && takeTables(session, ids, (id) => linkStore.get(id), givenTables.current, Date.now())) sync();
@@ -531,6 +543,17 @@ export function useWorkbenches(editor: EditorSession) {
       /** The Connection group of laser machine `id`: a library write without a step; the notice. */
       setConnection: (id: string, address: string, port: string, baud: number) =>
         run((session) => session.set_machine_connection_of(id, address, port, baud, Date.now())) ?? "",
+      /** The maker's pick of the machine on the profile's connector; empty for none. */
+      setConnectorMachine: (id: string, machine: string) => void run((session) => session.set_connector_machine(id, machine, Date.now())),
+      /** "Add to my machines": the listed machine of the connector at `address` (empty for one
+       * reached by its room) as a machine of its family, one step; the new id (`specs/0177` 62). */
+      addConnectorMachine: (machine: { id: string; name: string; kind: string; spindle?: boolean }, address: string) =>
+        run((session) =>
+          session.add_connector_machine(machine.id, machine.name, machine.kind, machine.spindle === true, address, randomBytes(), Date.now()),
+        ) ?? "",
+      /** This computer's connector started on `port`: its profiles follow. */
+      followLocalPort: (port: number, oldPort: number, machines: string[]) =>
+        void run((session) => session.follow_local_port(port, oldPort, JSON.stringify(machines), Date.now())),
       /** The block "Differs from machine" of the active page (`id` empty) or of machine `id`
        * from the controller's settings (`specs/cac8`), read on every render: nothing is sent. */
       differences: (id: string, settingsJson: string) => getSession()?.machine_differences_json(id, settingsJson) ?? "null",

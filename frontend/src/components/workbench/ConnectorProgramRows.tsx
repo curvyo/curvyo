@@ -6,8 +6,11 @@ import { EntryField } from "@/components/panel/EntryField";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import {
+  APPLIES_AT_NEXT_START,
   type Form,
   type Issue,
+  NOBODY,
+  type UsedBy,
   LOG_LEVELS,
   type LogLevel,
   KIND_NAMES,
@@ -21,6 +24,7 @@ import {
   rangeText,
   splitHostPaste,
 } from "@/lib/connectorLaunch";
+import { connector_form_parts } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 export const TEXT_BUTTON =
   "flex h-7 items-center gap-1 rounded border border-[color-mix(in_srgb,var(--toolbar-icon)_40%,transparent)] px-2 text-xs text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:min-h-9";
@@ -81,7 +85,19 @@ const HOST_MESSAGES = { field: "Enter a host name or IP address", zone: "Zone id
 
 /** The Host and Port rows of a network machine, where Baud rate stands for a serial port
  * (`specs/0173` UX notes 2.2). A pasted `host:port` changes both in one commit (NW4). */
-function NetworkRows({ form, onForm, onRefused }: Pick<RowsProps, "form" | "onForm" | "onRefused">) {
+export function NetworkRows({ form, onForm, onRefused, usedBy = NOBODY }: Pick<RowsProps, "form" | "onForm" | "onRefused" | "usedBy">) {
+  const [refusal, setRefusal] = useState("");
+  /** Another machine's address is refused in the field that completes it. */
+  const taken = (host: string, port: string) => {
+    const used = usedBy.network(host, port);
+    setRefusal(used);
+    onRefused("used", used !== "");
+    return used !== "";
+  };
+  const close = (issue: Issue) => {
+    onRefused(issue, false);
+    onRefused("used", false);
+  };
   return (
     <div className="flex flex-col gap-1">
       <EntryField
@@ -103,14 +119,15 @@ function NetworkRows({ form, onForm, onRefused }: Pick<RowsProps, "form" | "onFo
             onRefused("hostInvalid", true);
             return "invalid:field";
           }
-          onRefused("hostInvalid", false);
           const networkPort = split.port ?? form.networkPort;
+          onRefused("hostInvalid", false);
+          if (taken(split.host, networkPort)) return "invalid:used";
           if (split.host === form.host && networkPort === form.networkPort) return "unchanged";
           onForm({ ...form, host: split.host, networkPort });
           return "committed";
         }}
-        onClose={() => onRefused("hostInvalid", false)}
-        messages={HOST_MESSAGES}
+        onClose={() => close("hostInvalid")}
+        messages={{ ...HOST_MESSAGES, used: refusal }}
         onReturnFocus={() => {}}
       />
       <EntryField
@@ -129,12 +146,13 @@ function NetworkRows({ form, onForm, onRefused }: Pick<RowsProps, "form" | "onFo
             return "invalid:field";
           }
           onRefused("networkPort", false);
+          if (taken(form.host, plain)) return "invalid:used";
           if (plain === form.networkPort) return "unchanged";
           onForm({ ...form, networkPort: plain });
           return "committed";
         }}
-        onClose={() => onRefused("networkPort", false)}
-        messages={{ field: rangeText("networkPort") }}
+        onClose={() => close("networkPort")}
+        messages={{ field: rangeText("networkPort"), used: refusal }}
         onReturnFocus={() => {}}
       />
     </div>
@@ -163,8 +181,27 @@ const KIND_OPTIONS: readonly ToggleOption<MachineKind>[] = (["beam", "mill"] as 
   text: KIND_NAMES[kind],
 }));
 
-/** The Name row of a connector on another computer. */
-export function NameRow({ form, onForm, onRefused, flagged, failureId }: Pick<RowsProps, "form" | "onForm" | "onRefused" | "flagged" | "failureId">) {
+/** The Baud rate row of a serial port. */
+export function BaudRow({ form, onForm, onRefused, flagged, failureId }: Pick<RowsProps, "form" | "onForm" | "onRefused" | "flagged" | "failureId">) {
+  return (
+    <NumberRow
+      label="Baud rate"
+      value={form.baud}
+      width={228}
+      issue="baud"
+      flagged={flagged === "baud"}
+      flaggedBy={failureId}
+      min={1}
+      max={4_000_000}
+      thousands
+      onValue={(baud) => onForm({ ...form, baud })}
+      onRefused={onRefused}
+    />
+  );
+}
+
+/** The connector's Name row. */
+function NameRow({ form, onForm, onRefused, flagged, failureId }: Pick<RowsProps, "form" | "onForm" | "onRefused" | "flagged" | "failureId">) {
   return (
     <EntryField
       flagged={flagged === "name"}
@@ -201,29 +238,51 @@ interface RowsProps {
   onRefused: (issue: Issue, refused: boolean) => void;
   /** The Controller row of this form (a pick with Detect ports, or the browser's pair). */
   serial: ReactNode;
-  /** The rows before the first setting: the Name and the Machine kind (`specs/crx6`). */
-  head?: ReactNode;
+  /** The Machine kind row, the first of the machine's rows. */
+  kind?: ReactNode;
+  /** The Machine pick, between the connector's rows and the machine's (`specs/0177` ux-notes
+   * 5.3); Log level then joins the connector's rows. */
+  pick?: ReactNode;
+  /** No machine is bound: the machine's rows are absent. */
+  unbound?: boolean;
   /** The row the connector refused after an Apply. */
   flagged?: Issue | null;
   /** The id of the failure line the flagged row points at. */
   failureId?: string;
   /** Another computer's connector: Listen port, Reachable and Announce are not shown (UX notes X4). */
   remote?: boolean;
+  /** The file differs from what the running connector started with in Listen port, Reachable or
+   * Announce, which only a start brings (`specs/0177` criterion 59). */
+  nextStart?: boolean;
+  /** Who drives a device already. */
+  usedBy?: UsedBy;
   /** A fixed machine: the connection and the baud rate are text rows above, not rows here (`specs/crx6` slice 2). */
   frozen?: boolean;
 }
 
-/** The setting rows of both forms (UX notes sections 7 and 8): Listen port, Reachable, the serial
- * row it is given, Baud rate, Require Home and the Advanced fold. */
-export function ProgramRows({ form, onForm, onListenPort, onRefused, serial, head, remote = false, frozen = false, flagged = null, failureId }: RowsProps) {
+/** The rows of the form in their two parts (`specs/0177` ux-notes 6.1): the connector's Name,
+ * Listen port, Reachable and, beside a Machine pick, Log level; then the pick and the machine's
+ * kind, controller, Baud rate, Require Home and the Advanced fold. */
+export function ProgramRows({ form, onForm, onListenPort, onRefused, serial, kind, pick, unbound = false, remote = false, frozen = false, flagged = null, failureId, nextStart = false, usedBy }: RowsProps) {
   const [open, setOpen] = useState(advancedOpen);
   const regionId = useId();
-  const changed = advancedChanged(form);
+  const parts = JSON.parse(connector_form_parts(!remote, pick !== undefined, unbound)) as { name: boolean; logLevel: boolean; machine: boolean };
+  // Log level is told by its own row where it stands above.
+  const changed = advancedChanged(form).filter((row) => row !== "Log level" || !parts.logLevel);
   const fake = form.controller === "fake";
   const network = form.controller === "network";
+  const logLevel = (
+    <InlinePickList
+      label={`Log level: ${LOG_LEVELS.find((l) => l.id === form.logLevel)?.name ?? "Info"}`}
+      className={`${TEXT_BUTTON} w-[228px] justify-between`}
+      rows={LOG_LEVELS.map((l) => ({ id: l.id, name: l.name, detail: "" }))}
+      onPick={(id) => onForm({ ...form, logLevel: id as LogLevel })}
+    />
+  );
   return (
     <div className="flex flex-col gap-1">
-      {head}
+      {parts.name && !frozen ? <NameRow form={form} onForm={onForm} onRefused={onRefused} flagged={flagged} failureId={failureId} /> : null}
+      {pick === undefined ? kind : null}
       {remote ? null : (
       <div className="flex items-start gap-1">
         <NumberRow
@@ -256,22 +315,20 @@ export function ProgramRows({ form, onForm, onListenPort, onRefused, serial, hea
         ) : null}
       </div>
       )}
+      {remote ? null : (
+        <p role="status" className={`text-xs text-[var(--panel-muted-fg)] ${nextStart ? "" : "-mb-1"}`}>
+          {nextStart ? APPLIES_AT_NEXT_START : null}
+        </p>
+      )}
+      {parts.logLevel ? logLevel : null}
+      {pick}
+      {!parts.machine ? null : (
+      <>
+      {pick === undefined ? null : kind}
       {frozen ? null : serial}
-      {network && !frozen ? <NetworkRows form={form} onForm={onForm} onRefused={onRefused} /> : null}
+      {network && !frozen ? <NetworkRows form={form} onForm={onForm} onRefused={onRefused} usedBy={usedBy} /> : null}
       {fake || network || frozen ? null : (
-        <NumberRow
-          label="Baud rate"
-          value={form.baud}
-          width={228}
-          issue="baud"
-          flagged={flagged === "baud"}
-          flaggedBy={failureId}
-          min={1}
-          max={4_000_000}
-          thousands
-          onValue={(baud) => onForm({ ...form, baud })}
-          onRefused={onRefused}
-        />
+        <BaudRow form={form} onForm={onForm} onRefused={onRefused} flagged={flagged} failureId={failureId} />
       )}
       <ToggleButton
         icon={House}
@@ -313,14 +370,11 @@ export function ProgramRows({ form, onForm, onListenPort, onRefused, serial, hea
               onRefused={onRefused}
             />
           )}
-          <InlinePickList
-            label={`Log level: ${LOG_LEVELS.find((l) => l.id === form.logLevel)?.name ?? "Info"}`}
-            className={`${TEXT_BUTTON} w-[228px] justify-between`}
-            rows={LOG_LEVELS.map((l) => ({ id: l.id, name: l.name, detail: "" }))}
-            onPick={(id) => onForm({ ...form, logLevel: id as LogLevel })}
-          />
+          {parts.logLevel ? null : logLevel}
         </div>
       ) : null}
+      </>
+      )}
     </div>
   );
 }

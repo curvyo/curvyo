@@ -34,6 +34,8 @@ import {
   subscribeMachinePane,
 } from "@/lib/machinePaneStore";
 import type { MachineRow } from "@/lib/machinesView";
+import { connectorMachine } from "@/lib/connectorMachine";
+import { machineNamed } from "@/lib/connectorViews";
 import { isTauri } from "@/platform/host";
 
 const TAB_NAMES: Record<MachineTab, string> = { setup: "Set up", jog: "Jog", settings: "Settings", tools: "Tools" };
@@ -117,6 +119,9 @@ export function MachinePane({
   if (row === undefined) return null;
   const firmware = entry.controller?.firmware ? `${entry.controller.name} ${entry.controller.firmware}` : "GRBL";
   const narrow = layout.width < 440;
+  // The connector's name of the machine, only where it says something else (`specs/0177`).
+  const machine = machineNamed(entry.machines, connectorMachine(id));
+  const header = [row.name, ...(machine === null || machine === row.name ? [] : [machine]), firmware].join(" · ");
   return (
     <section
       id={MACHINE_PANE_ID}
@@ -144,7 +149,7 @@ export function MachinePane({
             onReturnFocus={onReturnFocus}
           />
         )}
-        <span className="ml-3 min-w-0 flex-1 truncate text-xs text-[var(--panel-muted-fg)]">{`${row.name} · ${firmware}`}</span>
+        <span className="ml-3 min-w-0 flex-1 truncate text-xs text-[var(--panel-muted-fg)]">{header}</span>
         {layout.canSplit ? (
           <Tooltip side="bottom" content={layout.full ? "Split view" : "Full view"}>
             <button

@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ARM_TRASH, ARM_ZONE, useDeleteArm } from "@/hooks/useDeleteArm";
 import { armEnds, ignoredKey, sendPress } from "@/lib/sendArm";
-import { SEND_ARMED_NAME, sendName } from "@/lib/sendText";
+import { sendName } from "@/lib/sendText";
 
 /** The arm target of the page's button; one armed action in the app at a time. */
 const ARM_ID = "send-to-machine";
@@ -33,7 +33,10 @@ export function SendToMachine({
   checklist,
   onChecklist,
   onReturnFocus,
+  machine = null,
 }: {
+  /** The target's name when its connector has several machines (`specs/0177` ux-notes 7). */
+  machine?: string | null;
   enabled: boolean;
   cause: string | null;
   /** The session's send runs. */
@@ -63,7 +66,8 @@ export function SendToMachine({
     if (armEnds(armed, starts, pressable, job, armedJob.current)) disarm();
   }, [armed, starts, pressable, job, disarm]);
 
-  const name = sendName(starts || starting, armed);
+  const name = sendName(starts || starting, armed, machine);
+  const armedName = sendName(true, true, machine);
   const line2 = sending ? cause : starting ? "Starting" : cause;
   const describedBy = "output-send-reason";
   const tip = pressable ? (
@@ -87,12 +91,12 @@ export function SendToMachine({
       } else if (action === "arm") {
         // The arming press keeps focus (P9) and sends nothing.
         armedJob.current = job;
-        arm.press(ARM_ID, SEND_ARMED_NAME, () => "");
+        arm.press(ARM_ID, armedName, () => "");
       }
       return;
     }
     // Inside the 400 ms guard `arm.press` ignores the press; after it the confirm runs.
-    arm.press(ARM_ID, SEND_ARMED_NAME, () => {
+    arm.press(ARM_ID, armedName, () => {
       const action = sendPress({ ...facts, armed: true });
       if (action !== "ignore") void onSend(action === "sendAndStart");
       if (pointer) onReturnFocus();
