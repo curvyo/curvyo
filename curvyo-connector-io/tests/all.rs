@@ -27,6 +27,8 @@ mod acceptance_0132_tester;
 mod acceptance_0133_tester;
 #[path = "acceptance_0134_tester.rs"]
 mod acceptance_0134_tester;
+#[path = "acceptance_0140_tester.rs"]
+mod acceptance_0140_tester;
 #[path = "acceptance_0142_tester.rs"]
 mod acceptance_0142_tester;
 #[path = "acceptance_0173_tester.rs"]
