@@ -73,6 +73,13 @@ libraries and test binaries beside the ones the gate uses (`docs/guides/build-pe
 - One test pins `CURRENT_FORMAT_VERSION` (`curvyo-document-core/tests/acceptance_0139_tester.rs`)
   and one pins `RECORD_FORMAT_VERSION` (`curvyo-laser-core/tests/material_records_v5.rs`). A slice
   that needs a version tests that its own field is refused in an older file, not the number.
+- A step gate runs the nightly profile of every crate it touched, not only the default profile: a test of
+  10 s or more is otherwise first seen in the nightly (`specs/s3ax-same-bytes-everywhere`, the fit guard).
+- No platform maths in stored or exported values: every float function on the way to a stored or exported byte is a
+  `libm::` call, in the test that builds the input too, so no golden is skipped or loosened for one system (ADR vtqk;
+  clippy enforces it, `clippy.toml`).
+- "The same bytes on every system" is proven by a hash or a bit-for-bit golden (`to_bits`) that runs natively
+  on the three systems and in wasm, never by a comparison within a tolerance (ADR vtqk).
 
 ## Removed 2026-11-28
 
