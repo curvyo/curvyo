@@ -21,6 +21,30 @@ as the system gives it. GRBL reports no identity of its own, so a check on conne
 **Resolution:** none planned. A name the maker writes to the board could be compared on connect once somebody asks (GRBL's
 `$I=` text is a candidate, not checked for the supported firmware).
 
+## The Loro fork waits for an upstream release (`specs/s3ax-same-bytes-everywhere` task 6.7b, ADR vtqk decision 16, Frage 3mp4, 2026-12-31)
+
+`loro` and the crates under it come from `https://github.com/curvyo/loro` (tag `curvyo-1.21.4-order.1`, `[patch.crates-io]` in
+the workspace `Cargo.toml`): Loro 1.21.4 with its hash-order tables written in key order (8 files in `loro-common` and
+`loro-internal`) and an `lz4_flex` 0.11.6 copy, used by `loro-kv-store` by path, whose match finder hashes four bytes on every
+target. **Offered upstream as https://github.com/loro-dev/loro/pull/1491** (2026-12-31, not reviewed yet): the key-order change is a pure writer change on upstream `main`;
+one test there, `test_travel_change_ancestors`, expected the hash order and is adjusted in that PR (the fork carries the same adjustment from tag `curvyo-1.21.4-order.1` on);
+the `lz4_flex` hunk changes the compressed bytes of every 64-bit user and is not an upstream candidate as it stands.
+Resolution: remove the `[patch.crates-io]` entries and the `deny.toml` git source when a Loro release writes these tables in a
+fixed order (and no longer compresses with a pointer-width-dependent match finder); `curvyo-document-core/tests/loro_bytes_golden.rs`
+then decides whether the bytes still agree.
+Each tag bump checks the RustSec advisories of upstream `loro` and `lz4_flex` by hand: `cargo deny` matches advisories by
+registry source, so a crate taken from git is not covered (not confirmed by a test).
+
+## The kurbo fork waits for a "libm always" switch upstream (`specs/s3ax-same-bytes-everywhere` task 4.5, ADR vtqk amendment 3, Frage jd7y, 2026-12-31)
+
+`kurbo` and `polycool` come from `https://github.com/curvyo/kurbo` (tag `curvyo-0.13.1-libm.2`, `[patch.crates-io]` in the
+workspace `Cargo.toml`): kurbo 0.13.1 and polycool 0.4.0 with every inexact float call on `libm`. The tag is bumped by hand
+(Renovate does not read it; `renovate.json` keeps the registry versions still). **The upstream issue to linebender for a
+"libm always" feature is not filed yet.** Resolution: remove the `[patch.crates-io]` entries and the `deny.toml` git source
+when a kurbo release computes on `libm` with `std` on; `curvyo-geometry-core/tests/kurbo_bits_golden.rs` then decides whether
+the bits still agree. Each tag bump checks the RustSec advisories of upstream `kurbo` and `polycool` by hand, for the same
+reason as the Loro fork.
+
 ## The tool table copies the library's step-down range and name limit (`specs/cac8-machine-follows-the-controller` slice 4, ADR nht4, 2026-12-27)
 
 `curvyo-connector-core::tool_table` checks a row's step-down (0.1 to 25 mm) and name (1 to 40 characters) with its own
@@ -236,9 +260,9 @@ them, one refactor commit.
 ## No native-versus-wasm golden of stroke burns (`0166`, `adrs.md` B12, 2026-11-28)
 
 The GRBL goldens of `specs/0166` (`curvyo-laser-core/tests/burn_goldens.rs`, `burn_*.gcode`) run
-natively only. Their stroke loops come from the geometry-core kernel, which uses kurbo `hypot`
-(platform libm), so a wasm32 build can round a loop point to the other side of a µm boundary and
-write a different byte than the native golden, the exposure the Cut-out margin already has.
+natively only. Their stroke loops come from the geometry-core kernel, which used kurbo `hypot` on the
+platform's libm until the kurbo fork (ADR vtqk amendment 3) and now computes on `libm`; the golden
+still has no wasm32 leg.
 **Resolution:** run `burn_goldens.rs` under `--target wasm32-unknown-unknown` in CI like
 `adjust_goldens.rs` (ADR 0073 §1). (issue: [#538](https://github.com/curvyo/curvyo/issues/538))
 
@@ -4652,12 +4676,6 @@ reasons are logged (`curvyo-connector-core/tests/end_reasons_yccg_d1.rs`), and t
 Found in the nightly run of 2026-12-26 on ubuntu, macOS and the browser job (Windows ran no test: first the runner failed,
 then a test did not compile).
 
-- **Three goldens are not compared on macOS.** `curvyo-document-core` `sketch_fixtures` (`sketch_current_format_goldens`,
-  `slot_and_converted_goldens`) and the 20-gon of `curvyo-generators-core` (`path_box.rs`
-  `a_20_gon_is_one_strip_with_a_bent_span_at_every_kink`, `acceptance_0155_tester` criterion 5, the `path_box_20gon.txt`
-  entry) build their input with the system's `sin`, `cos` and `atan`, whose last digit differs between Linux and macOS, so
-  the written bytes differ. They are `ignore`d or skipped on macOS; Linux still compares them. The code under test is not
-  known to differ. Next step: build those inputs from literals (or the `libm` crate), then drop the skips.
 - **`hook_arm_3q0n_s6` runs on Linux only**: its rig finds the hook's programs in `/proc`.
 - **Windows: the tests ran for the first time on 2026-12-27 (41 of 27,128 failed) and are not confirmed green.** Fixed
   from the log, without a Windows machine: a read that waits longer than the poll time no longer fails a TLS or WebSocket
@@ -4670,19 +4688,20 @@ then a test did not compile).
   - `d1_100_idle_sockets_from_one_address_leave_room_for_the_owner` is ignored: a `listen` on `[::]` takes IPv6 only on
     Windows (the system's default), so a connector set to `[::]` is not reachable over IPv4 there. Next step: decide
     whether the connector sets the socket to both families, then drop the `ignore`.
-  - `svg_export_golden` and `curvyo-stitchfonts-ctl` `catalogue_e15` are ignored on Windows (Frage jaa6): in
-    `struct-use-03-t` the centre of a frame turned by 45 degrees differs in its last digit (`31.750000000000007` for
-    `31.75`), in the catalogue one `stitch_sha256`. Frames and stitch files are computed with `f64::sin` and `cos`,
-    which are the platform's; only the modules of ADR 0029, 0068, 0073, 0080 and 0110 use `libm`. So a file written on
-    Windows is not byte-identical to the one Linux or macOS writes. Next step: the customer's answer to Frage jaa6.
   - Time budgets are not checked on Windows: the nightly leaves out the `budget` binaries there (`ci.yml`) and
     `acceptance_0115_random_tester::random_spiros...` is ignored. The budget clock is thread CPU time on Unix and wall
     time elsewhere (`tests/cpu_time`); the run of 2026-12-29 missed two debug budgets by under 1 % (241.9 ms of 240 ms,
     20.1 ms of 20 ms). Windows reports a thread's CPU time in steps of about 16 ms, too coarse for these budgets.
-  - `shutdown_0169::a_member_a_stranger_and_maintenance_mode_cannot_shut_down` still fails at opening a connection
-    (`os error 10054`, the connector closed it during the handshake); the other 39 failures of the first run are gone
-    (run of 2026-12-29: 5 of 27,404 failed). The cause is not known; the helper now reports the calling line. Next
-    step: read that line in the next nightly.
+  - `shutdown_0169::a_member_a_stranger_and_maintenance_mode_cannot_shut_down` failed in the runs of 2026-12-27 and
+    2026-12-29 at opening a connection (`os error 10054`, the connector closed it during the handshake) and passed in
+    the second run of 2026-12-29, the first with a green Windows leg. Nothing was changed for it but the helper, which
+    now reports the calling line, so it is taken as flaky with an unknown cause. Next step: read that line when it
+    fails again.
+  - `shutdown_0169` failed the same way on Windows in the runs of 2026-12-30 (52860075724).
+  - `send_file_bkdk_s1b::s1b_c12_a_job_sent_after_a_second_store_streams_the_second_header` failed once on Linux on
+    2026-12-31 while another build ran on the machine: the fake controller saw `$I` twice before `$$`. Five reruns
+    passed, and the connector code is unchanged since #780. Taken as a timing flake under load. Next step: find which
+    wait in the send path lets a second `$I` through.
 - **Two single failures of the same run, fixed in the tests:** on macOS `locks_3q0n_s2::s2_c12` read a status request's
   `?` byte as part of the next line (the TCP double now takes it out, as a controller does); on Ubuntu
   `acceptance_yccg_a0_probe_tester::c128` read a file the running server had replaced since the listing.

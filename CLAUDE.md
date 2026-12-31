@@ -101,6 +101,7 @@ engine, sync, when the lead builds it itself)
 - Errors: `thiserror` in libraries, `anyhow` only in binaries. `unwrap`/`expect` outside
   tests only after `// invariant: ...`.
 - Units are newtypes, never bare `f64`; every geometric comparison has an explicit tolerance.
+- Every float function (`sin`, `pow`, `hypot` ...) is a direct `libm::` call, tests too; clippy bans the `std` methods (ADR vtqk).
 - Every file-format importer/exporter has golden-file tests in `tests/fixtures/`.
 - Timing tests measure thread CPU time (e.g. `curvyo-editor-wasm/tests/cpu_time/`), never wall time.
 
@@ -115,6 +116,14 @@ engine, sync, when the lead builds it itself)
   dependency with a release `tag` in the workspace `Cargo.toml`, bumped by Renovate. Fixes go to that repo.
 - `machine-formats-core` (machine writers and file formats, ADR g155) is an external crate: https://github.com/curvyo/machine-formats,
   pinned the same way. Dialect and format fixes go to that repo, then a tag, then a bump here.
+- `kurbo` and `polycool` (ADR vtqk amendment 3) come from a fork on `libm`: https://github.com/curvyo/kurbo, a `[patch.crates-io]`
+  git entry with a release `tag` in the workspace `Cargo.toml`, bumped by hand. It rewrites every inexact float call of
+  kurbo 0.13.1 and polycool 0.4.0 to `libm`; fixes go to that repo, then a tag, then a bump here, and
+  `curvyo-geometry-core/tests/kurbo_bits_golden.rs` must stay green.
+- `loro` and the `loro-*` crates (ADR vtqk decision 16) come from a fork: https://github.com/curvyo/loro, a `[patch.crates-io]` git entry
+  per crate with a release `tag` in the workspace `Cargo.toml`, bumped by hand. It writes Loro's hash-order tables in key order and
+  carries an `lz4_flex` copy with the same match finder on every target, so `document.loro` and sync exports are the same bytes on every
+  system; fixes go to that repo, then a tag, then a bump here, and `curvyo-document-core/tests/loro_bytes_golden.rs` must stay green.
 - Project file: `format_version` is frozen; new content is a feature with a level, `docs/guides/format-features.md`
   (ADR dqvc). A story never bumps the number.
 - Crate suffixes `-core`, `-app`, `-io`, plus `-wasm` (ADR 0001), `-server` (ADR 0004) and `-ctl` (ADR 0071).
