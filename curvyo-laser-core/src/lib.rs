@@ -291,7 +291,7 @@ pub mod job {
     };
     pub use crate::start_place::{
         PointLink, PointList, StartPoint, StartRegister, page_link, profile_link,
-        resolve as resolve_start_point, work_point_of,
+        resolve as resolve_start_point, work_offset_notice, work_point_of,
     };
     pub use machine_formats_core::laser::{MarkSpan, Written, coordinate, s_value};
 }

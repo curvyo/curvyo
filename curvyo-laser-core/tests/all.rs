@@ -165,6 +165,8 @@ mod picture_dither_job;
 mod power_test_record_3q0n_s12;
 #[path = "preset_quality.rs"]
 mod preset_quality;
+#[path = "profile_point_0140.rs"]
+mod profile_point_0140;
 #[path = "program_lines_3q0n.rs"]
 mod program_lines_3q0n;
 #[path = "raster_engraving_goldens.rs"]
