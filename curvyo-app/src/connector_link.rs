@@ -103,6 +103,9 @@ pub(crate) enum TestAnswer {
         /// Whether the connector loops a frame with its controller (`Welcome.frame.looped`,
         /// ADR zc4t); `None` from an older connector, which sends no `Welcome.frame`.
         frame_loop: Option<bool>,
+        /// The connector's frame power cap in per mille of `$30` (`Welcome.frame`, `specs/0140`
+        /// criterion 2): above 0 only where frame power may go out; `None` from an older one.
+        frame_power_cap: Option<u16>,
     },
     /// A connector in maintenance mode, reached without a pairing (`specs/0128` UX notes 8.4): the
     /// key it shows, how long its setup window stays open and the ports of its computer

@@ -473,9 +473,18 @@ impl WasmSession {
     /// `rectangle` or `rubber_band`; `undefined` while the page cannot be framed ("Nothing to
     /// frame", "Outside the work area"). Nothing is written to the project, no history step.
     #[must_use]
-    pub fn frame_bytes(&self, shape: &str) -> Option<Vec<u8>> {
+    /// With `powered` (the connector's cap is above 0, `specs/0140` criterion 2) at the record's
+    /// Frame power; without it, or at 0 %, today's dark frame.
+    pub fn frame_bytes(&self, shape: &str, powered: bool) -> Option<Vec<u8>> {
         self.session
-            .frame_bytes(crate::session::output_frame_shape(shape))
+            .frame_bytes_at(crate::session::output_frame_shape(shape), powered)
+    }
+
+    /// The Frame power of the active laser page's machine record in per mille (`specs/0140`
+    /// LP10): 0 while the page's Laser mode is off, for a CNC page and without a record.
+    #[must_use]
+    pub fn frame_power_permille(&self) -> u16 {
+        self.session.frame_power().get()
     }
 
     /// The head ring of a running frame at the controller's position in millimetres; `relative`

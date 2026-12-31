@@ -26,6 +26,9 @@ interface SymbolButtonProps {
   pane?: { pressed: boolean; controls: string };
   /** A mode toggle: `aria-pressed` and the pressed look (Loop, `specs/0140` LP1). */
   pressed?: boolean;
+  /** Words after the name on a tooltip without a cause ("Frame · laser 1.0 %") and the
+   * button's `aria-description` (`specs/0140` LP10). */
+  note?: string;
   onFocus?: () => void;
   onKeyDown?: (event: KeyboardEvent) => void;
   onPress: () => void;
@@ -47,6 +50,7 @@ export function SymbolButton({
   toggle,
   pane,
   pressed,
+  note,
   onFocus,
   onKeyDown,
   onPress,
@@ -55,7 +59,7 @@ export function SymbolButton({
   const causeId = useId();
   const tip =
     cause === null ? (
-      name
+      note === undefined ? name : `${name} · ${note}`
     ) : (
       <>
         <div>{name}</div>
@@ -76,6 +80,7 @@ export function SymbolButton({
           aria-controls={pane ? pane.controls : toggle?.expanded ? toggle.controls : undefined}
           aria-describedby={cause === null ? describedBy : causeId}
           {...(pressed === undefined ? {} : { "aria-pressed": pressed })}
+          {...(note === undefined ? {} : { "aria-description": note.charAt(0).toUpperCase() + note.slice(1) })}
           tabIndex={tabIndex}
           className={`${ICON_BUTTON} ${OFF} ${toggle?.expanded || pane?.pressed || pressed ? ACTIVE : ""}`}
           onFocus={onFocus}

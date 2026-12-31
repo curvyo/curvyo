@@ -25,7 +25,9 @@ use values::{
     power_test_values, read_marks, travel_values,
 };
 
-/// The record format this build reads up to: 17 adds the output formats `smoothie`, `fluidnc` and
+/// The record format this build reads up to: 18 adds `frame_power_permille` after
+/// `travel_taken_mm`, the frame power of `specs/0140` criterion 2 (adrs P1), written only above 0
+/// (otherwise the record is written as 17 or below as before) and damaged below 18. 17 adds the output formats `smoothie`, `fluidnc` and
 /// `marlin` (`specs/bkdk-canonical-machine-interface` S4-C8), a record is written as 17 only when it
 /// holds one of them (otherwise as 16 or below as before) and one of them in an older record is
 /// damaged, so an older build never reads it as GRBL. 16 adds `travel_taken_mm`, the travel `[x, y]` the
@@ -58,7 +60,9 @@ use values::{
 /// home of a set: every set, fixture and job carries its record `id`, sets and fixtures carry
 /// `locked`, and a set has no `active`. Formats 5 to 7 are still read (the missing values at their
 /// defaults) and not rewritten on read; formats 1 to 4 are older and skipped (ADR 0060 §3).
-pub const RECORD_FORMAT_VERSION: u64 = 17;
+pub const RECORD_FORMAT_VERSION: u64 = 18;
+/// The record format of the frame power.
+const RECORD_FORMAT_FRAME_POWER: u64 = 18;
 /// The record format of the three further laser dialects.
 const RECORD_FORMAT_DIALECTS: u64 = 17;
 /// The record format of the travel last taken from the machine.
@@ -193,6 +197,9 @@ struct RecordJson {
     /// Format 16 on, written when set: the travel last taken from the machine, `[x, y]` in mm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     travel_taken_mm: Option<[f64; 2]>,
+    /// Format 18 on, written above 0: the frame power in per mille of the max power.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    frame_power_permille: Option<u16>,
     /// Format 13 on, written when not empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     program_header: Option<Vec<String>>,
@@ -276,6 +283,12 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
     };
     let power_test = power_test_values(version, &record)?;
     let travel_taken = travel_values(version, record.travel_taken_mm)?;
+    let frame_power = match record.frame_power_permille {
+        None => crate::machine_profile::FramePermille::default(),
+        Some(_) if version < RECORD_FORMAT_FRAME_POWER => return Err(RecordError::Damaged),
+        Some(permille) => crate::machine_profile::FramePermille::new(u64::from(permille))
+            .ok_or(RecordError::Damaged)?,
+    };
     let program = match (record.program_header.take(), record.program_footer.take()) {
         (None, None) => ProgramLines::default(),
         _ if version < RECORD_FORMAT_PROGRAM => return Err(RecordError::Damaged),
@@ -328,6 +341,7 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
         power_test,
         fixture_sets,
         travel_taken,
+        frame_power,
         read_from_machine,
         entered_over_read,
     })
@@ -341,7 +355,9 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
 #[must_use]
 pub fn write_record(profile: &MachineProfile) -> String {
     let record = RecordJson {
-        format_version: if profile.values.output_format.is_gcode_dialect() {
+        format_version: if profile.frame_power.get() > 0 {
+            RECORD_FORMAT_FRAME_POWER
+        } else if profile.values.output_format.is_gcode_dialect() {
             RECORD_FORMAT_DIALECTS
         } else if profile.travel_taken.is_some() {
             RECORD_FORMAT_TRAVEL
@@ -397,6 +413,7 @@ pub fn write_record(profile: &MachineProfile) -> String {
         travel_taken_mm: profile
             .travel_taken
             .map(|travel| [travel.width.as_mm(), travel.height.as_mm()]),
+        frame_power_permille: (profile.frame_power.get() > 0).then(|| profile.frame_power.get()),
         program_header: (!profile.values.program.header.is_empty())
             .then(|| profile.values.program.header.clone()),
         program_footer: (!profile.values.program.footer.is_empty())

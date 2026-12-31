@@ -43,7 +43,8 @@ export interface MachineControlsModel {
   /** The looped frame (`specs/0140` slice 3a, adrs P2): its start resolves with whether the
    * connector took it, a replacement and a keep-alive with whether the loop lives on here. */
   frameLoop: {
-    start: (bytes: () => Uint8Array | undefined) => Promise<boolean>;
+    /** `looped` false: a frame that lights the laser, run once on the held connection (3b). */
+    start: (bytes: () => Uint8Array | undefined, looped?: boolean) => Promise<boolean>;
     replace: (text: Uint8Array) => Promise<boolean>;
     keep: () => Promise<boolean>;
     /** The release: the lap that runs is the last, its keep-alives go on. */
@@ -292,6 +293,9 @@ export function useMachineControls(
   const frameAnswered = async (answer: CommandAnswer) => {
     if (answer.kind === "failed") {
       fail(answer.error);
+    } else if (answer.kind === "refused") {
+      // "Frame power refused: above the controller's 5 % cap." (`specs/0140` criterion 2).
+      show({ text: answer.text, failure: true });
     } else if (answer.kind === "wrongState") {
       show({ text: BUSY_TEXT, failure: true });
       await refresh();
@@ -315,7 +319,7 @@ export function useMachineControls(
 
   const loopAnswer = (error: unknown): CommandAnswer => ({ kind: "failed", error: thrown(error) });
   const frameLoop = {
-    start: (bytes: () => Uint8Array | undefined) =>
+    start: (bytes: () => Uint8Array | undefined, looped = true) =>
       new Promise<boolean>((resolve) => {
         guard("frame", async () => {
           show(null);
@@ -323,11 +327,13 @@ export function useMachineControls(
           const text = bytes();
           if (text === undefined) return resolve(false);
           const answer = await connectorHost
-            .invoke<CommandAnswer>("connector_frame_loop_start", { profileId, address }, text)
+            .invoke<CommandAnswer>("connector_frame_loop_start", { profileId, address, looped }, text)
             .catch(loopAnswer);
           if (answer.kind === "unsupported") {
-            // An older connector after all: Loop greys, nothing was sent (LP3).
-            linkStore.patch(profileId, { frameLoop: linkStore.get(profileId).frameLoop === null ? null : false });
+            // An older connector after all: Loop or the frame power greys, nothing was sent (LP3).
+            const now = linkStore.get(profileId);
+            if (looped) linkStore.patch(profileId, { frameLoop: now.frameLoop === null ? null : false });
+            else linkStore.patch(profileId, { framePowerCap: now.framePowerCap === null ? null : 0 });
             return resolve(false);
           }
           await frameAnswered(answer);

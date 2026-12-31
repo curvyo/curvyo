@@ -18,6 +18,10 @@ use crate::connector_link::{CommandAnswer, LinkError};
 use crate::device_keys::OpenStore;
 use crate::raw_ipc::call_args;
 
+/// The Frame row's alert when the connector refuses a frame above its power cap (`specs/0140`
+/// criterion 2).
+pub(crate) const FRAME_POWER_REFUSED: &str = "Frame power refused: above the controller's 5 % cap.";
+
 /// The longest the connector may take to answer a frame (the page shows "Timed out" after it).
 const FRAME_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -36,6 +40,9 @@ pub(crate) fn answer_of(error: SendError) -> CommandAnswer {
         SendError::Rejected(RejectReason::Busy | RejectReason::NoController) => {
             CommandAnswer::WrongState
         }
+        SendError::Rejected(RejectReason::FramePower) => CommandAnswer::Refused {
+            text: FRAME_POWER_REFUSED.to_owned(),
+        },
         SendError::Rejected(reason) => CommandAnswer::Failed {
             error: LinkError::other(&format!("the connector refused the frame: {reason:?}")),
         },

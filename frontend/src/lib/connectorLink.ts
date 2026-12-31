@@ -114,6 +114,9 @@ export interface LinkEntry {
   /** Whether the connector loops a frame with its controller (`Welcome.frame.looped`, ADR
    * zc4t); `null` while unknown and from an older connector. Loop greys unless true (`specs/0140` LP3). */
   frameLoop: boolean | null;
+  /** The connector's frame power cap in per mille (`Welcome.frame`, `specs/0140` criterion 2):
+   * above 0 where a powered frame may go out; `null` from an older connector. */
+  framePowerCap: number | null;
   /** The connection dropped while a job was in flight; the last values stay. */
   lost: boolean;
   held: HeldJob | null;
@@ -213,6 +216,7 @@ const EMPTY: LinkEntry = {
   canonical: null,
   configFormats: null,
   frameLoop: null,
+  framePowerCap: null,
   lost: false,
   held: null,
   pageJobId: null,
@@ -493,7 +497,7 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
         answer.role && answer.clientName
           ? { role: answer.role, clientName: answer.clientName, ownerLabel: answer.ownerLabel ?? null }
           : get(profileId).session;
-      patch(profileId, { controller: answer.controllerInfo ?? null, canonical: answer.canonical ?? null, configFormats: answer.configFormats ?? null, frameLoop: answer.frameLoop ?? null, session, discarded: null });
+      patch(profileId, { controller: answer.controllerInfo ?? null, canonical: answer.canonical ?? null, configFormats: answer.configFormats ?? null, frameLoop: answer.frameLoop ?? null, framePowerCap: answer.framePowerCap ?? null, session, discarded: null });
       setStatus(profileId, answer.status);
       void host.invoke("connector_watch", { profileId, address }).catch(() => undefined);
     } else if (answer.kind === "failed") {

@@ -108,18 +108,41 @@ export function loopCause(entry: LinkEntry): string | null {
   return `Not for ${entry.controller?.name ?? "this controller"} yet`;
 }
 
-/** Where this app's loop stands (LP4): none, tracing lap after lap, or finishing its last lap. */
-export type LoopPhase = "off" | "looping" | "lastLap";
+/** Where this app's held frame stands (LP4): none, tracing lap after lap, finishing its last
+ * lap, or a frame that lights the laser running once under the lease (`specs/0140` slice 3b). */
+export type LoopPhase = "off" | "looping" | "lastLap" | "once";
+
+/** The frame power as the maker reads it (LP10): "laser 1.0 %", `null` at 0 %. */
+export function framePowerText(permille: number): string | null {
+  return permille > 0 ? `laser ${(permille / 10).toFixed(1)} %` : null;
+}
+
+/** Whether the connector takes a powered frame: it announced a frame power cap above 0. */
+export function takesFramePower(entry: LinkEntry): boolean {
+  return (entry.framePowerCap ?? 0) > 0;
+}
+
+/** Why a frame at `permille` cannot go out on this connector (`specs/0140` criterion 2,
+ * Proposal): an older connector announces no cap, another controller a cap of 0; `null` at 0 %
+ * or with a cap above 0. */
+export function framePowerCause(entry: LinkEntry, permille: number): string | null {
+  if (permille <= 0 || entry.status === null || takesFramePower(entry)) return null;
+  if (entry.framePowerCap === null) return "Frame power needs a newer connector";
+  if (entry.status.state.name === "NoController") return null;
+  return `No frame power for ${entry.controller?.name ?? "this controller"} yet`;
+}
 
 /** How often the webview keeps the loop alive; the connector's lease is 1 s (ADR zc4t). */
 export const LOOP_KEEP_MS = 250;
 
 /** The state line while this app's loop runs (LP4); `null` when the plain line stands. */
-export function loopStateText(status: StatusMessage | null, phase: LoopPhase): string | null {
+export function loopStateText(status: StatusMessage | null, phase: LoopPhase, permille = 0): string | null {
   if (status?.state.name !== "Framing") return null;
-  if (phase === "looping") return "Framing · loop";
-  if (phase === "lastLap") return "Framing · last lap";
-  return null;
+  const power = framePowerText(permille);
+  const line = phase === "looping" ? "Framing · loop" : phase === "lastLap" ? "Framing · last lap" : phase === "once" ? "Framing" : null;
+  if (line === null) return null;
+  // Each Framing line of this app's held frame names its power (LP10).
+  return power === null ? (phase === "once" ? null : line) : `${line} · ${power}`;
 }
 
 /** The second line while the loop keeps the last good outline (LP5). */

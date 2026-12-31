@@ -1,12 +1,28 @@
-//! How the hub ties a looped frame to the one connection that started it (ADR zc4t decision 3):
-//! only that connection keeps, ends or replaces the loop, and its close is the frame stop.
+//! How the hub ties a leased frame to the one connection that started it (ADR zc4t decision 3):
+//! only that connection keeps, ends or replaces the loop or the powered frame, and its close is
+//! the frame stop.
 
 use std::sync::PoisonError;
 use std::time::Instant;
 
-use curvyo_connector_core::{ErrorCode, Event, JobKind, Message, Peer};
+use curvyo_connector_core::{ErrorCode, Event, JobKind, Machine, Message, Peer, Uuid};
 
 use super::Hub;
+
+/// The holder of the leased frame in `machine`'s slot: kept while the frame is leased, taken
+/// from the connection that sent a frame to run once when that frame turned out powered, and
+/// none without a lease.
+fn holder_now(machine: &Machine, holder: &mut Option<u64>, sender: Option<(u64, Uuid)>) {
+    let Some(leased) = machine.frame_loop_id() else {
+        *holder = None;
+        return;
+    };
+    if holder.is_none()
+        && let Some((connection, _)) = sender.filter(|(_, id)| *id == leased)
+    {
+        *holder = Some(connection);
+    }
+}
 
 /// Whether `message` belongs to a looped frame: a looped `SubmitJob`, a replacement, a
 /// keep-alive or the end of the loop.
@@ -44,9 +60,7 @@ impl Hub {
             .frame_holder
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        if inner.machine.frame_loop_id().is_none() {
-            *holder = None;
-        }
+        holder_now(&inner.machine, &mut holder, self.sender());
         let starts = matches!(
             message,
             Message::SubmitJob {
@@ -81,14 +95,31 @@ impl Hub {
         direct
     }
 
-    /// The connection `connection` closed: when it holds the looped frame, the frame stop (or
-    /// the waiting loop is discarded).
+    /// A frame to run once was sent on `connection`: should it light the laser, that
+    /// connection holds it under the lease.
+    pub fn note_frame(&self, connection: u64, job_id: Uuid) {
+        *self
+            .frame_sender
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some((connection, job_id));
+    }
+
+    fn sender(&self) -> Option<(u64, Uuid)> {
+        *self
+            .frame_sender
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The connection `connection` closed: when it holds the leased frame, the frame stop (or
+    /// the waiting frame is discarded).
     pub fn frame_loop_gone(&self, connection: u64, now: Instant) {
         let mut inner = self.lock();
         let mut holder = self
             .frame_holder
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        holder_now(&inner.machine, &mut holder, self.sender());
         if *holder != Some(connection) {
             return;
         }

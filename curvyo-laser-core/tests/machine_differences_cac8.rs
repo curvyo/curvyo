@@ -253,7 +253,7 @@ mod record {
         let wild = format!("{head}{}", tail.replacen("300.0", "0.5", 1));
         assert_ne!(wild, GOLDEN);
         assert_eq!(read_record(&name, &wild), Err(RecordError::Damaged));
-        let newer = GOLDEN.replacen("\"format_version\": 16", "\"format_version\": 18", 1);
+        let newer = GOLDEN.replacen("\"format_version\": 16", "\"format_version\": 19", 1);
         assert_eq!(read_record(&name, &newer), Err(RecordError::Newer));
         let copy = write_copy(&ProfileCopy::of(&with_travel()));
         assert!(!format!("{copy:?}").contains("travel"));

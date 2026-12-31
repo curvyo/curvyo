@@ -12,7 +12,6 @@ use uuid::Uuid;
 use super::{ControllerCommand, Machine, Output, Peer};
 use crate::MAX_CHUNK_BYTES;
 use crate::assembly::{Assembly, ChunkError, Job, JobShape};
-use crate::frame_text;
 use crate::message::{ErrorCode, JobKind, Message, RejectReason, State};
 
 /// How long a looped frame runs without a `FrameKeep` (ADR zc4t decision 3); the app keeps it
@@ -48,6 +47,19 @@ impl FrameLoop {
             prior: None,
             ending: false,
         }
+    }
+
+    /// A powered frame that runs once: under the lease from the start, with no lap after it.
+    pub(super) fn once(first: Uuid) -> Self {
+        Self {
+            ending: true,
+            ..Self::new(first)
+        }
+    }
+
+    /// Whether the controller laps the frame (a loop not yet released).
+    pub(super) fn laps(&self) -> bool {
+        !self.ending
     }
 
     fn names(&self, running: Uuid, job_id: Uuid) -> bool {
@@ -219,9 +231,8 @@ impl Machine {
             Ok(job) => job,
             Err(reason) => return Self::reject(out, job_id, reason),
         };
-        let moves = frame_text::check_in(&job.text, self.speaks.1).map_or(0, |m| m.len());
-        if moves == 0 {
-            return Self::reject(out, job_id, RejectReason::NotAFrame);
+        if let Err(reason) = self.checked_frame(&job.text) {
+            return Self::reject(out, job_id, reason);
         }
         let now = self.now;
         let Some(lp) = self.frame.as_mut().and_then(|f| f.looped.as_mut()) else {

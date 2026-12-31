@@ -729,8 +729,12 @@ impl Session {
                     .all(|m| send(socket, self.addon_form(m)))
             }
             other => {
-                if let Message::SubmitJob { job_id, .. } = &other {
+                if let Message::SubmitJob { job_id, kind, .. } = &other {
                     self.submitted.push(*job_id);
+                    // A frame that lights the laser runs under the lease of this connection.
+                    if *kind == curvyo_connector_core::JobKind::Frame {
+                        self.hub.note_frame(self.connection, *job_id);
+                    }
                 }
                 let answers = self.hub.handle_message(other, peer, now);
                 if answers.iter().any(|m| matches!(m, Message::Status { .. })) {

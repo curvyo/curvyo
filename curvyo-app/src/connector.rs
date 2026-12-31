@@ -312,6 +312,7 @@ fn run_test(
                 .as_ref()
                 .map(curvyo_connector_core::Formats::config_versions),
             frame_loop: connection.greeting.frame.map(|f| f.looped),
+            frame_power_cap: connection.greeting.frame.map(|f| f.power_cap_permille),
         },
         Err(e) => TestAnswer::Failed { error: e.into() },
     }

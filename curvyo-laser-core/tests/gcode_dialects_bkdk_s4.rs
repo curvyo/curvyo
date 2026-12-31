@@ -146,7 +146,7 @@ fn an_older_record_naming_one_of_the_three_is_damaged_and_a_newer_one_is_skipped
                 "{format:?} in format {older}"
             );
         }
-        let newer = text.replacen("\"format_version\": 17", "\"format_version\": 18", 1);
+        let newer = text.replacen("\"format_version\": 17", "\"format_version\": 19", 1);
         assert_eq!(read_record(&name, &newer), Err(RecordError::Newer));
     }
 }

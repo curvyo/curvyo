@@ -159,6 +159,11 @@ pub struct Machine {
     laser_off: bool,
     /// The controller's laser mode is unknown: `SubmitJob` is refused.
     laser_unknown: bool,
+    /// The controller reported its laser mode (only GRBL does): with `laser_off` and
+    /// `laser_unknown` false it is known on, the condition of frame power (`specs/0140` 2).
+    laser_read: bool,
+    /// The controller's `$30`, for the frame power cap; `None` until reported and after a loss.
+    s_max: Option<u32>,
     /// What `AwaitingLocalStart` waits to start.
     waiting: Waiting,
     /// The state a homing or a jog started from (`Idle`, `Ready`, `Done` or `Alarm`), and returns to.
@@ -301,6 +306,8 @@ impl Machine {
             pause_drains: false,
             laser_off: false,
             laser_unknown: false,
+            laser_read: false,
+            s_max: None,
             waiting: Waiting::Start,
             motion_from: State::Idle,
             homed: false,
@@ -475,7 +482,10 @@ impl Machine {
             Event::HookDisarm(cause) => self.disarm_hook(cause, &mut out),
             Event::TransferAbandoned { job_id } => self.abandon(job_id, &mut out),
             Event::RunNext { job_id } => self.run_next(job_id, &mut out),
-            Event::ControllerFacts(facts) => self.canonical = Some(facts),
+            Event::ControllerFacts(facts) => {
+                self.s_max = facts.s_max;
+                self.canonical = Some(facts);
+            }
             Event::Planner { blocks } => {
                 if blocks > 0 && blocks != self.planner {
                     self.planner = blocks;

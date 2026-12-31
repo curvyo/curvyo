@@ -327,6 +327,9 @@ impl FakeController {
     }
 }
 
+/// The fake controller's `$30`: frame power is capped at 50 on it.
+pub const FAKE_S_MAX: u32 = 1_000;
+
 impl Controller for FakeController {
     fn info(&self) -> Option<ControllerInfo> {
         Some(Self::info())
@@ -334,6 +337,17 @@ impl Controller for FakeController {
 
     fn loops_frames(&self) -> bool {
         true
+    }
+
+    fn attach_events(&self) -> Vec<Event> {
+        vec![
+            Event::ControllerFacts(curvyo_connector_core::canonical::CanonicalFacts {
+                family: curvyo_connector_core::canonical::Family::Grbl,
+                s_max: Some(FAKE_S_MAX),
+            }),
+            Event::LaserModeOff(false),
+            Event::LaserModeUnknown(false),
+        ]
     }
 
     fn command(

@@ -237,6 +237,14 @@ bounded_integer!(
     10
 );
 bounded_integer!(
+    /// The frame power in per mille of the max power: 0 to 50 (0 to 5 %, the connector's cap of
+    /// Frage pj7n A), default 0, so a frame cannot fire (`specs/0140` criterion 2, adrs P1).
+    FramePermille(u16),
+    0,
+    50,
+    0
+);
+bounded_integer!(
     /// The focus pulse's length in milliseconds: 50 to 2,000, default 300 (Frage 371 A).
     PulseMs(u16),
     50,
@@ -422,6 +430,9 @@ pub struct MachineProfile {
     /// 16): on the record only, never copied to a page and not a project feature. It tells a work
     /// area that follows the machine from one the maker made smaller on purpose (`specs/cac8` MS3).
     pub travel_taken: Option<DocumentSize>,
+    /// The frame power (record format 18, `specs/0140` adrs P1): on the record only, never
+    /// copied to a page, so the project file does not change; 0 % unless the maker set it.
+    pub frame_power: FramePermille,
     /// The named fixture sets (record format 5, ADR 0060): the sets a pick or a reset copies
     /// into the page, in order; empty for the built-in.
     pub fixture_sets: Vec<curvyo_document_core::FixtureSetRecord>,
@@ -450,6 +461,7 @@ impl MachineProfile {
             read_from_machine: std::collections::BTreeSet::new(),
             entered_over_read: std::collections::BTreeSet::new(),
             travel_taken: None,
+            frame_power: FramePermille::default(),
         }
     }
 

@@ -14,6 +14,7 @@ mod drag_picture_tests;
 mod export_tests;
 mod focus_tests;
 mod frame_nudge_tests;
+mod frame_power_tests;
 mod frame_tests;
 mod group_tests;
 mod heads_tests;

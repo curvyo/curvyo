@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { type FramePage } from "@/hooks/useFramePage";
 import { type MachineControlsModel } from "@/hooks/useMachineControls";
-import { LOOP_KEEP_MS, type LoopPhase, loopCause, loopOutside, replacementOf } from "@/lib/frameControls";
+import { LOOP_KEEP_MS, type LoopPhase, loopCause, loopOutside, replacementOf, takesFramePower } from "@/lib/frameControls";
 
 /** What the Frame row and the state line need of the loop. */
 export interface FrameLoop {
@@ -21,12 +21,19 @@ export interface FrameLoop {
   toggle: () => void;
   /** A Frame press with Loop on. */
   start: () => void;
+  /** A Frame press with Loop off on a page whose frame lights the laser (`specs/0140` 3b): the
+   * frame runs once on the held connection, kept alive until it ends. */
+  once: () => void;
+  /** The frame power this app's frames go out at, per mille: 0 unless the connector takes it. */
+  power: number;
 }
 
 export function useFrameLoop(model: MachineControlsModel, frame: FramePage): FrameLoop {
   const status = model.entry.status;
   const framing = status?.state.name === "Framing";
   const cause = loopCause(model.entry);
+  const powered = takesFramePower(model.entry);
+  const power = powered ? frame.power() : 0;
   const on = frame.loop && cause === null;
   const [phase, setPhase] = useState<LoopPhase>("off");
   const sent = useRef<Uint8Array | null>(null);
@@ -46,6 +53,7 @@ export function useFrameLoop(model: MachineControlsModel, frame: FramePage): Fra
     }
     if (framing) seenFraming.current = true;
     const over = model.entry.lost || (!framing && !waits && (seenFraming.current || phase === "lastLap"));
+    // A powered frame that runs once ends as its state leaves Framing; it is closed then.
     if (!over) return;
     setPhase("off");
     sent.current = null;
@@ -70,11 +78,11 @@ export function useFrameLoop(model: MachineControlsModel, frame: FramePage): Fra
   const { bytes, revision, shape } = frame;
   useEffect(() => {
     if (phase !== "looping" || !framing) return;
-    const next = replacementOf(sent.current, bytes());
+    const next = replacementOf(sent.current, bytes(powered));
     if (next === null) return;
     sent.current = next;
     void latest.current.replace(next);
-  }, [phase, framing, bytes, revision, shape]);
+  }, [phase, framing, bytes, revision, shape, powered]);
 
   // The footer leaves (another page, the tab closes): the connection closes, which is the
   // frame stop with the laser off.
@@ -85,15 +93,17 @@ export function useFrameLoop(model: MachineControlsModel, frame: FramePage): Fra
     [],
   );
 
-  const start = () => {
-    const text = bytes();
+  const run = (looped: boolean) => {
+    const text = bytes(powered);
     if (text === undefined) return;
-    void latest.current.start(() => text).then((taken) => {
+    void latest.current.start(() => text, looped).then((taken) => {
       if (!taken) return;
       sent.current = text;
-      setPhase("looping");
+      setPhase(looped ? "looping" : "once");
     });
   };
+  const start = () => run(true);
+  const once = () => run(false);
 
   const toggle = () => {
     if (cause !== null) return;
@@ -106,5 +116,5 @@ export function useFrameLoop(model: MachineControlsModel, frame: FramePage): Fra
     }
   };
 
-  return { on, cause, phase, outside: loopOutside(status, phase, frame.view), toggle, start };
+  return { on, cause, phase, outside: loopOutside(status, phase, frame.view), toggle, start, once, power };
 }

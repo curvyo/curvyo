@@ -34,6 +34,17 @@ struct Modal {
     millimetres: bool,
     mode: Option<bool>,
     laser_off: bool,
+    beam: Beam,
+}
+
+/// The `M4` of a powered frame: not yet read, read and running until the next `M5` (when `S`
+/// above 0 may follow), or switched off again; a frame has one `M4` at most.
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum Beam {
+    #[default]
+    Unfired,
+    Lit,
+    Spent,
 }
 
 /// Checks `text` line by line.
@@ -43,15 +54,31 @@ struct Modal {
 /// `G17`, `M5`, `M9` and `G1` with `X`, `Y`, `F` above 0 and `S0`; `G21` and a distance mode
 /// before the first `G1`, and `M5` before it.
 pub fn check(text: &str) -> Result<FrameMoves, NotAFrame> {
+    check_with(text, false).map(|(moves, _)| moves)
+}
+
+/// Checks `text` with the list of [`check`], and with `power` a powered frame's words too
+/// (`specs/0140` criterion 2, ADR zc4t decision 4): one `M4` after the first `G1` (the approach,
+/// which keeps `S0`), `S` of 0 or more on the moves after it, and `M5` after it as the last
+/// spindle word; never `M3`. The highest `S` comes back for the cap, which is the caller's.
+///
+/// # Errors
+/// [`NotAFrame`] with the first line that breaks the list; a powered frame without its closing
+/// `M5` names the line after its last.
+pub fn check_with(text: &str, power: bool) -> Result<(FrameMoves, f64), NotAFrame> {
     let mut modal = Modal::default();
     let mut targets = Vec::new();
+    let mut highest: f64 = 0.0;
+    let mut count = 0;
     for (i, raw) in text.lines().enumerate() {
+        count = i + 1;
         let refused = NotAFrame {
             line: u32::try_from(i + 1).unwrap_or(u32::MAX),
         };
         let line = strip(raw);
         let words = words(&line).ok_or(refused)?;
         let mut motion = false;
+        let mut fires = false;
         let (mut x, mut y, mut feed, mut s) = (None, None, None, None);
         for (letter, value) in &words {
             let given = |slot: &mut Option<f64>| -> Result<(), NotAFrame> {
@@ -63,7 +90,16 @@ pub fn check(text: &str) -> Result<FrameMoves, NotAFrame> {
                 ('G', "90") => modal.mode = Some(false),
                 ('G', "91") => modal.mode = Some(true),
                 ('G', "17") | ('M', "9") => {}
-                ('M', "5") => modal.laser_off = true,
+                ('M', "5") => {
+                    modal.laser_off = true;
+                    if modal.beam == Beam::Lit {
+                        modal.beam = Beam::Spent;
+                    }
+                }
+                ('M', "4") if power && modal.beam == Beam::Unfired && !targets.is_empty() => {
+                    modal.beam = Beam::Lit;
+                    fires = true;
+                }
                 ('G', "1") if !motion => motion = true,
                 ('X', _) => given(&mut x)?,
                 ('Y', _) => given(&mut y)?,
@@ -78,14 +114,21 @@ pub fn check(text: &str) -> Result<FrameMoves, NotAFrame> {
             }
             continue;
         }
-        let ready = modal.millimetres && modal.laser_off;
-        let moves = x.or(y).is_some() && feed.is_some_and(|f| f > 0.0) && s == Some(0.0);
+        let ready = modal.millimetres && modal.laser_off && !fires;
+        let power_ok = s.is_some_and(|s| s == 0.0 || (modal.beam == Beam::Lit && s > 0.0));
+        let moves = x.or(y).is_some() && feed.is_some_and(|f| f > 0.0) && power_ok;
         let Some(relative) = modal.mode.filter(|_| ready && moves) else {
             return Err(refused);
         };
+        highest = highest.max(s.unwrap_or(0.0));
         targets.push(Target { relative, x, y });
     }
-    Ok(FrameMoves { targets })
+    if modal.beam == Beam::Lit {
+        return Err(NotAFrame {
+            line: u32::try_from(count + 1).unwrap_or(u32::MAX),
+        });
+    }
+    Ok((FrameMoves { targets }, highest))
 }
 
 /// Checks `text` with the word list of `mode`: [`check`] for a laser (and a controller of no

@@ -9,7 +9,6 @@ use super::{BUSY_WORDS, ControllerCommand, Event, Machine, Output, Peer, StartRu
 use crate::MAX_CHUNK_BYTES;
 use crate::admin::Role;
 use crate::assembly::{Assembly, ChunkError, Job, JobShape};
-use crate::frame_text;
 use crate::message::{ErrorCode, JobKind, Message, RejectReason, State};
 
 /// A frame that is arriving, waits for a confirmation or runs.
@@ -58,6 +57,23 @@ impl Machine {
         self.word
             .as_deref()
             .is_some_and(|word| BUSY_WORDS.contains(&word))
+    }
+
+    /// The highest `S` a frame may set now: the cap of `$30` while laser mode is known on and
+    /// `$30` known, else `None` (laser-off frames only).
+    pub(super) fn frame_cap(&self) -> Option<u32> {
+        let on = self.laser_read && !self.laser_off && !self.laser_unknown;
+        crate::frame_power::frame_s_cap(on.then_some(true), self.s_max)
+    }
+
+    /// The frame `text` under the shared check (`specs/0140` criterion 2): whether it lights
+    /// the laser, or the reason it is refused.
+    pub(super) fn checked_frame(&self, text: &str) -> Result<bool, RejectReason> {
+        match crate::frame_power::check_frame_power(text, self.speaks.1, self.frame_cap()) {
+            Ok(checked) => Ok(checked.powered),
+            Err(crate::frame_power::FrameRefusal::Power) => Err(RejectReason::FramePower),
+            Err(crate::frame_power::FrameRefusal::Words(_)) => Err(RejectReason::NotAFrame),
+        }
     }
 
     fn frame_may_start(&self) -> bool {
@@ -157,13 +173,11 @@ impl Machine {
                 return;
             }
         };
-        let moves = frame_text::check_in(&job.text, self.speaks.1).map_or(0, |moves| moves.len());
-        let reason = if moves == 0 {
-            Some(RejectReason::NotAFrame)
-        } else if !self.frame_may_start() {
-            Some(RejectReason::Busy)
-        } else {
-            None
+        let checked = self.checked_frame(&job.text);
+        let reason = match checked {
+            Err(reason) => Some(reason),
+            Ok(_) if !self.frame_may_start() => Some(RejectReason::Busy),
+            Ok(_) => None,
         };
         if let Some(reason) = reason {
             self.frame = None;
@@ -174,6 +188,11 @@ impl Machine {
             return;
         };
         let peer = run.peer.clone();
+        // A powered frame that runs once lives under the lease as a loop's last lap does: its
+        // connection's close or a late keep-alive is the frame stop (architect review of 3a).
+        if checked == Ok(true) && run.looped.is_none() {
+            run.looped = Some(FrameLoop::once(job_id));
+        }
         run.job = Some(job);
         out.messages.push(Message::JobAccepted {
             warnings: Vec::new(),
@@ -192,7 +211,10 @@ impl Machine {
 
     /// The frame goes to the controller.
     pub(super) fn run_frame(&mut self, out: &mut Output) {
-        let Some((job_id, looped)) = self.frame.as_ref().map(|f| (f.job_id, f.looped.is_some()))
+        let Some((job_id, looped)) = self
+            .frame
+            .as_ref()
+            .map(|f| (f.job_id, f.looped.as_ref().is_some_and(FrameLoop::laps)))
         else {
             return;
         };

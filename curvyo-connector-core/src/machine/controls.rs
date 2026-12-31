@@ -118,6 +118,16 @@ impl Machine {
         }
     }
 
+    /// The controller's laser mode, read: the frame power cap needs it (`specs/0140` 3b).
+    fn on_laser_mode(&mut self, event: &Event) {
+        match *event {
+            Event::LaserModeOff(off) => self.laser_off = off,
+            Event::LaserModeUnknown(unknown) => self.laser_unknown = unknown,
+            _ => return,
+        }
+        self.laser_read = true;
+    }
+
     pub(super) fn on_controller(&mut self, event: Event, out: &mut Output) {
         if self.state == State::NoController {
             self.on_no_controller(event, out);
@@ -166,8 +176,9 @@ impl Machine {
                 self.position = Some(position);
                 out.messages.push(self.status());
             }
-            Event::LaserModeOff(off) => self.laser_off = off,
-            Event::LaserModeUnknown(unknown) => self.laser_unknown = unknown,
+            event @ (Event::LaserModeOff(_) | Event::LaserModeUnknown(_)) => {
+                self.on_laser_mode(&event);
+            }
             Event::Travel(travel) => self.travel = travel,
             Event::HomingEnabled(on) => self.set_homing_on(on),
             Event::PointWritten { line } => self.note_point_written(&line),
@@ -295,8 +306,14 @@ impl Machine {
                 self.broke();
                 self.set(State::Idle, out);
             }
-            Event::LaserModeOff(off) => self.laser_off = off,
-            Event::LaserModeUnknown(unknown) => self.laser_unknown = unknown,
+            Event::LaserModeOff(off) => {
+                self.laser_off = off;
+                self.laser_read = true;
+            }
+            Event::LaserModeUnknown(unknown) => {
+                self.laser_unknown = unknown;
+                self.laser_read = true;
+            }
             Event::Travel(travel) => self.travel = travel,
             Event::HomingEnabled(on) => self.set_homing_on(on),
             Event::NoControllerDetail { detail }
@@ -350,6 +367,8 @@ impl Machine {
         self.word = None;
         self.laser_off = false;
         self.laser_unknown = false;
+        self.laser_read = false;
+        self.s_max = None;
         match detail {
             Some(detail) => self.set_with(State::NoController, detail, true, out),
             None => self.set(State::NoController, out),

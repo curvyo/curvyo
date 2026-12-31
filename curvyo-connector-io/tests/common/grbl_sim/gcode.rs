@@ -294,12 +294,10 @@ impl GrblSim {
             }
         }
         if spindle.is_some() || power.is_some() {
-            let s = spindle.unwrap_or(self.spindle);
-            let p = if s == Spindle::Off {
-                0.0
-            } else {
-                power.unwrap_or(self.power)
-            };
+            let s = spindle.unwrap_or(self.parsed_spindle.0);
+            let p = power.unwrap_or(self.parsed_spindle.1);
+            self.parsed_spindle = (s, p);
+            let p = if s == Spindle::Off { 0.0 } else { p };
             self.push_block(Block::Spindle(s, p));
         }
         if motion && target != self.planned {

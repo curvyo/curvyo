@@ -113,6 +113,8 @@ mod focus_hub;
 mod frame_hub;
 #[path = "frame_loop_hub_0140.rs"]
 mod frame_loop_hub_0140;
+#[path = "frame_power_hub_0140.rs"]
+mod frame_power_hub_0140;
 #[path = "frame_service_0118.rs"]
 mod frame_service_0118;
 #[path = "golden_frames.rs"]
@@ -129,6 +131,8 @@ mod grbl_focus;
 mod grbl_frame;
 #[path = "grbl_frame_loop_0140.rs"]
 mod grbl_frame_loop_0140;
+#[path = "grbl_frame_power_0140.rs"]
+mod grbl_frame_power_0140;
 #[path = "grbl_hold_budget_0161.rs"]
 mod grbl_hold_budget_0161;
 #[path = "grbl_home.rs"]

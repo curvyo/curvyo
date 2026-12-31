@@ -153,6 +153,9 @@ pub struct GrblSim {
     pub(crate) settings: BTreeMap<u16, String>,
     pub spindle: Spindle,
     pub power: f64,
+    /// The spindle and `S` the parser stands in, ahead of the planner (GRBL's modal state):
+    /// a `G1 S50` behind an `M4` still in the planner runs with the `M4`.
+    pub(crate) parsed_spindle: (Spindle, f64),
     pub air: bool,
     spindle_stop: bool,
     pub(crate) pos: [f64; 3],
@@ -267,6 +270,7 @@ impl GrblSim {
             settings,
             spindle: Spindle::Off,
             power: 0.0,
+            parsed_spindle: (Spindle::Off, 0.0),
             air: false,
             spindle_stop: false,
             pos: [0.0; 3],
@@ -447,6 +451,7 @@ impl GrblSim {
         self.report_owed = false;
         self.spindle = Spindle::Off;
         self.power = 0.0;
+        self.parsed_spindle = (Spindle::Off, 0.0);
         self.air = false;
         self.spindle_stop = false;
         self.parse_wait = 0;
@@ -482,6 +487,7 @@ impl GrblSim {
         self.hold = None;
         self.jog_decel = None;
         self.spindle = Spindle::Off;
+        self.parsed_spindle = (Spindle::Off, 0.0);
         self.air = false;
         self.alarm = true;
         self.print(&format!("ALARM:{code}"));

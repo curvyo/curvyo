@@ -278,7 +278,7 @@ function ControlsBody({
   // ("Homing" after Idle) is still read, and a polite line that turns into an alert is read once.
   // The looped frame (`specs/0140` LP4, LP5): its words on the state line, the outline it keeps.
   const loop = useFrameLoop(model, frame);
-  const loopText = loopStateText(status, loop.phase);
+  const loopText = loopStateText(status, loop.phase, loop.power);
   const plain = controlsLine(model.entry, model.own, stoppedText);
   const shown = plain !== null && loopText !== null && !model.entry.lost ? { ...plain, text: loopText } : plain;
   // A CNC job held at a tool change's `M0` names the line and its comment (`specs/0161` 79).

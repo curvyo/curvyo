@@ -1,6 +1,7 @@
-//! The looped frame (`specs/0140` slice 3a, adrs P2, ADR zc4t): one connection per profile,
-//! opened by a Frame press with Loop on and kept alive by the webview's own calls, that carries
-//! the newest replacement and the release, and stays open through the last lap until the
+//! The held frame (`specs/0140` slices 3a and 3b, adrs P2, ADR zc4t): one connection per
+//! profile, opened by a Frame press with Loop on or by a frame that lights the laser, kept alive
+//! by the webview's own calls; a loop's connection carries the newest replacement and the
+//! release. It stays open through the last lap, or the one run of a powered frame, until the
 //! webview closes it. Rust sends no keep-alive of its own, so a frozen webview or a closed app
 //! stops the frame at the connector, its last lap too.
 
@@ -10,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::Uuid;
-use curvyo_connector_core::{Message, RejectReason};
+use curvyo_connector_core::{JobKind, Message, RejectReason};
 use curvyo_connector_io::client::{Connection, DEFAULT_PORT};
 use curvyo_connector_io::job_send::{SendError, new_job_id};
 use serde::Deserialize;
@@ -50,11 +51,24 @@ impl FrameLoops {
         self.map().get(profile_id).cloned()
     }
 
-    /// Starts a loop with the frame `text` on `connection`, which was just opened; it stays
-    /// open only when the connector took the frame. A connector whose `Welcome` did not
-    /// announce the loop is `Unsupported`, and nothing is sent.
-    fn start(&self, profile_id: &str, mut connection: Connection, text: &str) -> CommandAnswer {
-        if !connection.greeting.frame.is_some_and(|f| f.looped) {
+    /// Starts the frame `text` on `connection`, which was just opened, as a loop when `looped`
+    /// and otherwise as a powered frame that runs once under the lease (`specs/0140` 3b, review
+    /// of 3a must-fix 3); the connection stays open only when the connector took the frame. A
+    /// connector whose `Welcome` announces no loop (for `looped`) or no power cap above 0 is
+    /// `Unsupported`, and nothing is sent.
+    fn start(
+        &self,
+        profile_id: &str,
+        mut connection: Connection,
+        (text, looped): (&str, bool),
+    ) -> CommandAnswer {
+        let takes = connection.greeting.frame;
+        let fits = if looped {
+            takes.is_some_and(|f| f.looped)
+        } else {
+            takes.is_some_and(|f| f.power_cap_permille > 0)
+        };
+        if !fits {
             return CommandAnswer::Unsupported;
         }
         // A loop of this profile that was never released ends with its connection.
@@ -62,13 +76,20 @@ impl FrameLoops {
         let Ok(loop_id) = new_job_id() else {
             return no_random();
         };
-        match connection.send_frame_loop(loop_id, None, text, Instant::now() + LOOP_TIMEOUT) {
+        let deadline = Instant::now() + LOOP_TIMEOUT;
+        let sent = if looped {
+            connection.send_frame_loop(loop_id, None, text, deadline)
+        } else {
+            connection.send_kind(loop_id, JobKind::Frame, "Frame", text, deadline)
+        };
+        match sent {
             Ok(_) => {
                 let link = LoopLink {
                     connection: Mutex::new(connection),
                     loop_id,
                     wanted: AtomicU64::new(0),
-                    released: AtomicBool::new(false),
+                    // A frame that runs once has no lap to replace and nothing to release.
+                    released: AtomicBool::new(!looped),
                 };
                 self.map().insert(profile_id.to_owned(), Arc::new(link));
                 CommandAnswer::Done
@@ -187,6 +208,13 @@ struct LoopArgs {
     profile_id: String,
     #[serde(default)]
     address: String,
+    /// Loop on; `false` for a powered frame that runs once on the held connection.
+    #[serde(default = "looped_by_default")]
+    looped: bool,
+}
+
+const fn looped_by_default() -> bool {
+    true
 }
 
 fn text_of(request: &Request<'_>) -> Result<(LoopArgs, String), CommandAnswer> {
@@ -198,7 +226,8 @@ fn text_of(request: &Request<'_>) -> Result<(LoopArgs, String), CommandAnswer> {
     Ok((args, text))
 }
 
-/// Frame with Loop on: the raw body is the frame text of the page (`WasmSession::frame_bytes`).
+/// Frame with Loop on, or a frame that lights the laser (`looped: false`): the raw body is the
+/// frame text of the page (`WasmSession::frame_bytes`).
 #[tauri::command(async)]
 #[allow(clippy::needless_pass_by_value)]
 pub(crate) fn connector_frame_loop_start(
@@ -217,9 +246,11 @@ pub(crate) fn connector_frame_loop_start(
     };
     let keep = crate::connector_token::keeper(&app, &open, &args.profile_id, &args.address);
     match crate::connector_token::open_record(&args.address, DEFAULT_PORT, &record, &keep) {
-        Ok((connection, _)) => connector
-            .frame_loops
-            .start(&args.profile_id, connection, &text),
+        Ok((connection, _)) => {
+            connector
+                .frame_loops
+                .start(&args.profile_id, connection, (&text, args.looped))
+        }
         Err(e) => CommandAnswer::Failed { error: e.into() },
     }
 }
@@ -278,6 +309,8 @@ mod tests {
     use curvyo_connector_io::server::{RunningServer, ServerConfig};
 
     const FRAME: &str = "G21\nG90\nM5\nM9\nG1 X5.000 Y0.000 F3000 S0\nG1 X0.000 Y0.000 F3000 S0\n";
+    /// `S50` is 5 % of the fake's `$30=1000`, the cap.
+    const LIT: &str = "G21\nG90\nM5\nM9\nG1 X5.000 Y0.000 F3000 S0\nM4\nG1 X9.000 Y0.000 F3000 S50\nG1 X9.000 Y4.000 F3000 S50\nM5\n";
     const MOVED: &str = "G21\nG90\nM5\nM9\nG1 X6.000 Y0.000 F3000 S0\nG1 X0.000 Y0.000 F3000 S0\n";
 
     fn rig() -> (RunningServer, tempfile::TempDir, PairingRecord) {
@@ -325,7 +358,10 @@ mod tests {
         let (server, _dir, record) = rig();
         let loops = FrameLoops::default();
         let (connection, _) = open(&server, &record);
-        assert_eq!(loops.start("p", connection, FRAME), CommandAnswer::Done);
+        assert_eq!(
+            loops.start("p", connection, (FRAME, true)),
+            CommandAnswer::Done
+        );
         assert_eq!(open(&server, &record).1, JobState::Framing);
         for _ in 0..3 {
             assert_eq!(loops.keep("p"), CommandAnswer::Done);
@@ -353,7 +389,10 @@ mod tests {
         let (server, _dir, record) = rig();
         let loops = FrameLoops::default();
         let (connection, _) = open(&server, &record);
-        assert_eq!(loops.start("p", connection, FRAME), CommandAnswer::Done);
+        assert_eq!(
+            loops.start("p", connection, (FRAME, true)),
+            CommandAnswer::Done
+        );
         assert_eq!(loops.end("p"), CommandAnswer::Done);
         assert_eq!(loops.close("p"), CommandAnswer::Done);
         let until = Instant::now() + CONNECT_TIMEOUT;
@@ -367,7 +406,10 @@ mod tests {
         let (server, _dir, record) = rig();
         let loops = FrameLoops::default();
         let (connection, _) = open(&server, &record);
-        assert_eq!(loops.start("p", connection, FRAME), CommandAnswer::Done);
+        assert_eq!(
+            loops.start("p", connection, (FRAME, true)),
+            CommandAnswer::Done
+        );
         drop(loops);
         let until = Instant::now() + CONNECT_TIMEOUT;
         while open(&server, &record).1 == JobState::Framing {
@@ -385,10 +427,63 @@ mod tests {
         let (mut connection, _) = open(&server, &record);
         connection.greeting.frame = None;
         assert_eq!(
-            loops.start("p", connection, FRAME),
+            loops.start("p", connection, (FRAME, true)),
             CommandAnswer::Unsupported
         );
         assert_eq!(open(&server, &record).1, JobState::Idle);
         assert_eq!(loops.keep("p"), CommandAnswer::WrongState);
+    }
+
+    #[test]
+    fn c2_c3_a_powered_frame_runs_once_on_the_held_connection_and_its_close_stops_it() {
+        let (server, _dir, record) = rig();
+        let loops = FrameLoops::default();
+        let (connection, _) = open(&server, &record);
+        assert_eq!(
+            loops.start("p", connection, (LIT, false)),
+            CommandAnswer::Done
+        );
+        assert_eq!(open(&server, &record).1, JobState::Framing);
+        assert_eq!(loops.keep("p"), CommandAnswer::Done);
+        assert_eq!(
+            loops.replace("p", LIT),
+            CommandAnswer::WrongState,
+            "runs once"
+        );
+        assert_eq!(loops.close("p"), CommandAnswer::Done);
+        let until = Instant::now() + CONNECT_TIMEOUT;
+        while open(&server, &record).1 == JobState::Framing {
+            assert!(Instant::now() < until, "the close is the frame stop");
+        }
+    }
+
+    #[test]
+    fn c2_a_frame_above_the_cap_is_refused_and_one_without_a_cap_is_unsupported() {
+        let (server, _dir, record) = rig();
+        let loops = FrameLoops::default();
+        let (connection, _) = open(&server, &record);
+        let hot = LIT.replace(" S50", " S51");
+        assert_eq!(
+            loops.start("p", connection, (&hot, false)),
+            CommandAnswer::Refused {
+                text: crate::connector_frame::FRAME_POWER_REFUSED.to_owned()
+            }
+        );
+        assert_eq!(open(&server, &record).1, JobState::Idle);
+        let (mut older, _) = open(&server, &record);
+        older.greeting.frame = None;
+        assert_eq!(
+            loops.start("p", older, (LIT, false)),
+            CommandAnswer::Unsupported
+        );
+        assert_eq!(open(&server, &record).1, JobState::Idle);
+    }
+
+    #[test]
+    fn c2_the_profile_field_cap_is_the_connector_cap() {
+        assert_eq!(
+            u64::from(curvyo_laser_core::FramePermille::MAX),
+            u64::from(curvyo_connector_core::FRAME_POWER_CAP_PERMILLE)
+        );
     }
 }

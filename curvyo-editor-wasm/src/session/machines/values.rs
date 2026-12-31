@@ -119,6 +119,12 @@ pub(super) fn edit_laser(
             v.focus_pulse.power = limited.value;
             limited.notice
         }
+        "frame_power" => {
+            let limited =
+                curvyo_laser_core::clamp_frame_power(typed(text)?).ok_or_else(String::new)?;
+            p.frame_power = limited.value;
+            limited.notice
+        }
         "pulse_length" => {
             let limited =
                 curvyo_laser_core::clamp_pulse_length(typed(text)?).ok_or_else(String::new)?;

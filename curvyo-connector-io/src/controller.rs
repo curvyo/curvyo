@@ -74,6 +74,11 @@ pub trait Controller: Send {
     fn loops_frames(&self) -> bool {
         false
     }
+    /// What a controller that reports nothing over a link says of itself when the hub attaches
+    /// it: the fake controller's laser mode and `$30`, so frame power can be tested on it.
+    fn attach_events(&self) -> Vec<Event> {
+        Vec::new()
+    }
     /// The words a job message is refused with (`NotForController`) while the controller takes
     /// jobs but cannot run one here (a `LinuxCNC` connector that is not on its host).
     fn job_refusal(&self) -> Option<&'static str> {

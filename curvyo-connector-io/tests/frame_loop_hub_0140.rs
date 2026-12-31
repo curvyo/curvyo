@@ -121,7 +121,7 @@ fn run_kept(hub: &Hub, connection: u64, id: Uuid, (t0, from, to): (Instant, u64,
 }
 
 #[test]
-fn c1_the_welcome_announces_the_loop_at_power_zero() {
+fn c1_c2_the_welcome_announces_the_loop_and_the_frame_power_cap() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub(&dir, Instant::now());
     assert!(matches!(
@@ -129,7 +129,7 @@ fn c1_the_welcome_announces_the_loop_at_power_zero() {
         Message::Welcome {
             frame: Some(FrameTakes {
                 looped: true,
-                power_cap_permille: 0
+                power_cap_permille: 50
             }),
             ..
         }
