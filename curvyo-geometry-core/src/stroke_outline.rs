@@ -22,6 +22,15 @@ use crate::stroke_dash::{DashPiece, Measured, dash_pieces, object_is_dashed};
 use crate::stroke_loops::{Cap, closed_loops, dot_loop, open_loop};
 use crate::stroke_markers::marker_loops;
 
+/// The share of the flattening tolerance the overlay's chords may lie off the exact pieces.
+///
+/// The overlay sees only chords; the mapping writes the exact pieces. Two exact pieces that cross
+/// where their chords do not (two Round caps' arcs overlapping in a lens about one sagitta deep),
+/// or a chord that crosses a band edge the exact arc only touches, leave an outline that overlaps
+/// itself or a ring that falls back to its polyline with a sliver the arc does not have. Half the
+/// tolerance halves that window (issue 785); the result's pieces and their tolerance do not change.
+const OVERLAY_CHORD_SHARE: f64 = 0.5;
+
 /// Everything about a stroke that shapes its area. Alignment is always centre.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StrokeShape {
@@ -104,7 +113,7 @@ pub fn stroke_outline(
     }
     let rebuilt = rebuild(
         &loops,
-        flatten_mm,
+        flatten_mm * OVERLAY_CHORD_SHARE,
         tolerance.as_mm(),
         FillRule::NonZero,
         Crossings::Strict,
