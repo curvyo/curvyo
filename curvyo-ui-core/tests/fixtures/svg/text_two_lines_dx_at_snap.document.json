@@ -1,0 +1,118 @@
+{
+  "assets": [],
+  "background": {
+    "color": [
+      232,
+      232,
+      235
+    ],
+    "opacity": 1.0,
+    "paint": "solid"
+  },
+  "display_unit": "mm",
+  "leaves": 1,
+  "nodes": [
+    {
+      "Group": {
+        "children": [
+          {
+            "Text": {
+              "registers": {
+                "locked": false,
+                "name": null,
+                "opacity": 1.0,
+                "visible": true
+              },
+              "text": {
+                "chars": [
+                  [
+                    1,
+                    {
+                      "kern_x": 0.03946423900063457,
+                      "kern_y": -0.0,
+                      "rotation": 0.0
+                    }
+                  ],
+                  [
+                    2,
+                    {
+                      "kern_x": 0.13484412056009468,
+                      "kern_y": -0.0,
+                      "rotation": 0.0
+                    }
+                  ],
+                  [
+                    7,
+                    {
+                      "kern_x": 0.00009564769510553235,
+                      "kern_y": 0.03950154160172525,
+                      "rotation": 0.0
+                    }
+                  ]
+                ],
+                "font": {
+                  "face_hash": "abd8f5b080ec26a9592a77285b921a8e296b688f479232a721c7129bf068c64a",
+                  "face_index": 0,
+                  "family": "Source Sans 3",
+                  "style": "Light Italic"
+                },
+                "placement": [
+                  1.0,
+                  0.0,
+                  0.0,
+                  1.0,
+                  24.445861,
+                  30.0
+                ],
+                "size": 5.2275175,
+                "string": "Curvyo\nCurvyo",
+                "style": {
+                  "fill": {
+                    "color": {
+                      "b": 0,
+                      "g": 170,
+                      "r": 0
+                    },
+                    "enabled": true,
+                    "opacity": 1.0
+                  },
+                  "stroke": {
+                    "cap": "butt",
+                    "color": {
+                      "b": 0,
+                      "g": 0,
+                      "r": 204
+                    },
+                    "dash": [],
+                    "enabled": true,
+                    "join": "miter",
+                    "markers": {
+                      "end": "none",
+                      "mid": "none",
+                      "mid_count": 1,
+                      "mid_place": "spaced",
+                      "start": "none"
+                    },
+                    "opacity": 1.0,
+                    "width": 0.2
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "layer": true,
+        "registers": {
+          "locked": false,
+          "name": "Texts",
+          "opacity": 1.0,
+          "visible": true
+        }
+      }
+    }
+  ],
+  "page": [
+    210.0,
+    297.0
+  ]
+}

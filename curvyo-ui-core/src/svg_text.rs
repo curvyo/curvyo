@@ -25,6 +25,10 @@ use crate::svg_text_layout::{
 /// The smallest kern written, mm: below it the file's own rounding.
 const KERN_SNAP_MM: f64 = 5e-4;
 
+/// The float noise of a measured kern, mm: a kern the file writes as exactly [`KERN_SNAP_MM`]
+/// and the import measures a hair below it is still that kern (criterion 152).
+const KERN_NOISE_MM: f64 = 1e-9;
+
 /// The end of `range` that `factor` lies past by at most `rounding` (a kern written at the end
 /// of its range and rounded by the file); `None` inside the range or further out.
 fn range_end_within(
@@ -446,8 +450,15 @@ impl Context<'_, '_> {
                 along += v.x - (v.x * cos - v.y * sin);
                 across += v.y - (v.x * sin + v.y * cos);
             }
-            // A kern below half a micron is the rounding of the file's numbers: none.
-            let snap = |mm: f64| if mm.abs() < KERN_SNAP_MM { 0.0 } else { mm };
+            // A kern below half a micron is the rounding of the file's numbers: none. One written
+            // as half a micron stays, or its rest would move to a later character.
+            let snap = |mm: f64| {
+                if mm.abs() < KERN_SNAP_MM - KERN_NOISE_MM {
+                    0.0
+                } else {
+                    mm
+                }
+            };
             let (mut kern_along, mut kern_across) =
                 (snap(along - previous.0), snap(across - previous.1));
             let mut kern_x = kern_along / size;

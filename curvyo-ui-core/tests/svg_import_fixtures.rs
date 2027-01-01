@@ -313,6 +313,36 @@ fn ac152_a_kern_rounded_past_its_range_stays_one_text() {
     );
 }
 
+/// Criterion 152 (issue #700): a two-line text with `dx` whose second line starts with a kern
+/// written as exactly the smallest kern (0.0005 mm) keeps it on that first character; measured a
+/// hair below it, it used to vanish there and come back on a later character of the line.
+#[test]
+fn ac152_two_lines_with_dx_keep_a_kern_at_the_snap_on_its_character() {
+    let import = open("text_two_lines_dx_at_snap.svg");
+    let all = leaves(&import.nodes);
+    assert_eq!(all.len(), 1, "one text object");
+    let DrawingNode::Text { text, .. } = all[0] else {
+        panic!("not a text")
+    };
+    assert_eq!(text.string, "Curvyo\nCurvyo");
+    let size = text.size.as_mm();
+    // The second line runs from index 7 (after the line break) to 12.
+    let line_two: Vec<(usize, f64)> = text
+        .chars
+        .entries()
+        .iter()
+        .filter(|(at, v)| *at >= 7 && v.kern_x != 0.0)
+        .map(|(at, v)| (*at, v.kern_x * size))
+        .collect();
+    assert_eq!(
+        line_two.len(),
+        1,
+        "one kern on the second line: {line_two:?}"
+    );
+    assert_eq!(line_two[0].0, 7, "on its first character: {line_two:?}");
+    assert!((line_two[0].1 - 0.0005).abs() < 1e-6, "{line_two:?}");
+}
+
 #[test]
 fn ac3_import_is_centred_and_layers_become_groups() {
     let drawing = curvyo_svg_core::read_svg(&bytes("layers.svg")).unwrap();
