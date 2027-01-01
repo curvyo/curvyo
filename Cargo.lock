@@ -4023,9 +4023,10 @@ dependencies = [
 
 [[package]]
 name = "machine-formats-core"
-version = "0.1.0"
-source = "git+https://github.com/curvyo/machine-formats?tag=v0.1.0#94bd52fb32699ba106c81c6b2c8208d575c5c4bc"
+version = "0.1.1"
+source = "git+https://github.com/curvyo/machine-formats?tag=v0.1.1#76ce035bda008d769a4f52bd06d5ba679f0551ad"
 dependencies = [
+ "libm",
  "serde",
  "thiserror 2.0.30",
 ]
