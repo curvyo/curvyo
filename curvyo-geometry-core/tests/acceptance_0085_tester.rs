@@ -1680,14 +1680,12 @@ fn prop_regression_crossing_kept_twice_is_a_point() {
     assert_polyline_matches(&raw, false, 1.328662482466082, 0, 17);
 }
 
-/// Found by the property test above, not fixed yet: an open polyline (width 3.33 mm, Bevel join,
-/// Round cap) whose start and end caps' discs (centres 3.3185 mm apart, 2r = 3.3267 mm) overlap
-/// in a lens 0.0082 mm deep and 0.234 mm across. That is about the 0.008 mm sagitta of the
-/// flattened cap arcs, so their chords do not cross and the overlay's ring has no vertex there;
-/// the mapping writes both exact arcs whole and the outline overlaps itself in the lens
-/// (winding 2). The region is right under `NonZero`, the outline is not simple (criterion 9).
+/// Regression for the property test above (issue 785): an open polyline (width 3.33 mm, Bevel
+/// join, Round cap) whose start and end caps' discs (centres 3.3185 mm apart, 2r = 3.3267 mm)
+/// overlap in a lens 0.0082 mm deep and 0.234 mm across. With chords 0.008 mm off the arcs the
+/// chords did not cross, the overlay's ring had no vertex there and the mapping wrote both exact
+/// arcs whole: the outline overlapped itself in the lens (winding 2, criterion 9).
 #[test]
-#[ignore = "the exact cap arcs overlap in a 0.008 mm lens their chords miss; issue 785"]
 #[allow(clippy::unreadable_literal)] // proptest's shrunk values, verbatim
 fn prop_regression_cap_arcs_overlap_below_the_flattening() {
     let raw = [
@@ -1699,14 +1697,13 @@ fn prop_regression_cap_arcs_overlap_below_the_flattening() {
     assert_polyline_matches(&raw, false, 3.3267421116471234, 26, 80);
 }
 
-/// Found by the property test above, not fixed yet: an open polyline (width 3.16 mm, Round join,
-/// Butt cap) where the round join's arc at (8.039, 10.179) and the band edge of the last segment
-/// meet almost tangentially. The ring is not mapped (both outlines fall back to the grid
-/// polyline), and the flattened arc's chord, 0.007 mm inside the arc, leaves a sliver 0.003 mm
+/// Regression for the property test above (issue 785): an open polyline (width 3.16 mm, Round
+/// join, Butt cap) where the round join's arc at (8.039, 10.179) and the band edge of the last
+/// segment meet almost tangentially. With chords 0.008 mm off the arcs the ring was not mapped
+/// (both outlines fell back to the grid polyline), and the arc's chord left a sliver 0.003 mm
 /// wide outside the result between it and the band edge; the sample (6.4712, 10.0268) lies
 /// 0.0046 mm inside the arc and 0.0005 mm outside the band, deep inside the union.
 #[test]
-#[ignore = "fallback polyline: a join arc's chord opens a 0.003 mm sliver at a tangent band edge; issue 785"]
 #[allow(clippy::unreadable_literal)] // proptest's shrunk values, verbatim
 fn prop_regression_round_join_chord_sliver_at_tangent_band() {
     let raw = [
@@ -1754,13 +1751,12 @@ fn near_collinear_open_fold_each_cap() {
     }
 }
 
-/// Found by the property test at 50000 cases (tester, after issue 782), not fixed yet: an open
-/// polyline of five nodes (width 2.74 mm, Round join, Round cap) where one sample at
-/// (25.701, 21.171) has a winding other than 0 or 1.
+/// Regression for the property test at 50000 cases (issue 785): an open polyline of five nodes
+/// (width 2.74 mm, Round join, Round cap) where one ring fell back to its polyline and the
+/// sample (25.701, 21.171) lay outside the result, away from the reference edge.
 #[test]
-#[ignore = "bad winding in an open Round/Round polyline, also on main; issue 785"]
 #[allow(clippy::unreadable_literal)] // proptest's shrunk values, verbatim
-fn prop_regression_open_round_round_bad_winding() {
+fn prop_regression_open_round_round_fallback_misses_a_sample() {
     let raw = [
         (10.570688419382721, 6.54712384567391),
         (32.30057204581761, 24.964634303493078),
@@ -1771,11 +1767,10 @@ fn prop_regression_open_round_round_bad_winding() {
     assert_polyline_matches(&raw, false, 2.741185272500534, 127, 80);
 }
 
-/// Found by the property test at 50000 cases (tester, after issue 782), not fixed yet: an open
-/// polyline of five nodes (width 1.13 mm, Round join, Butt cap) where the sample
-/// (19.4817, 28.4673) has winding 2, the outline overlaps itself.
+/// Regression for the property test at 50000 cases (issue 785): an open polyline of five nodes
+/// (width 1.13 mm, Round join, Butt cap) where the sample (19.4817, 28.4673) had winding 2: every
+/// ring was mapped and the outline overlapped itself; with chords half as far off it does not.
 #[test]
-#[ignore = "winding 2 in an open Round/Butt polyline; issue 785"]
 #[allow(clippy::unreadable_literal)] // proptest's shrunk values, verbatim
 fn prop_regression_open_round_butt_winding_two() {
     let raw = [
@@ -1786,4 +1781,19 @@ fn prop_regression_open_round_butt_winding_two() {
         (20.136785294635022, 28.57930758322613),
     ];
     assert_polyline_matches(&raw, false, 1.1290984463498426, 46, 0);
+}
+
+/// Found by the property test above at 30000 cases, not fixed yet (issue 831): a closed triangle
+/// about 0.003 mm high (width 0.3 mm, Bevel join). Its one ring falls back to the grid polyline,
+/// whose area (9.2824 mm²) is below the band of the longest segment (9.2944 mm²).
+#[test]
+#[ignore = "a closed sliver triangle with Bevel falls back and loses part of its longest band; issue 831"]
+#[allow(clippy::unreadable_literal)] // proptest's shrunk values, verbatim
+fn prop_regression_closed_sliver_triangle_bevel_band_area() {
+    let raw = [
+        (20.50559013037135, 26.157271649611765),
+        (28.46385591664139, 20.101321680531548),
+        (3.808612700002085, 38.86209462413821),
+    ];
+    assert_polyline_matches(&raw, true, 0.3, 41, 0);
 }
