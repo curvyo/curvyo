@@ -151,6 +151,8 @@ cd frontend && npm run build:wasm && npx tsc -b --noEmit && npm test && npx oxli
 ## 8. Git and GitHub
 
 - Never push to `main`, never force-push shared branches.
+- **Never open a PR, issue or comment in a repository outside the `curvyo` organisation** (upstreams such as `loro-dev/loro`,
+  `linebender/kurbo`): prepare the branch in our fork and the text, the customer posts it himself.
 - Branches `story/<slug>`, `fix/<slug>`, `chore/<slug>`; Conventional Commits, scope = crate, signed off (`git commit -s`, DCO, ADR 0006).
 - **Every commit is signed off** (DCO, checked in CI): `git commit -s`, and `git rebase --signoff` / `git cherry-pick -s`
   when commits are rebuilt or moved; the line is `Signed-off-by: <git user.name> <git user.email>`. Subagents too.
