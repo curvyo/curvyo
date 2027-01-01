@@ -14,6 +14,8 @@ import {
 import { isMac } from "@/lib/historyText";
 import { answerBytes } from "@/lib/binaryArgs";
 import { createBusyGate } from "@/lib/busyGate";
+import { whileBusy } from "@/lib/whileBusy";
+import { wasmReady } from "@/lib/editorSession";
 import { joinedPack } from "@/lib/joinedPack";
 import { templateOutcome } from "@/lib/guideText";
 import { closePenWindow, downloadSvg, invoke, isTauri, listen, PLATFORM } from "@/platform/host";
@@ -236,39 +238,15 @@ const EXPORT_FAILED_TITLE = "Can't export drawing";
 /** The titles of the error dialog for Open… and Import SVG… (`0024` UX notes). */
 const OPEN_FILE_TITLE = "Can't open file";
 
-/** From this size on, a notice says the file is being read (`0024` UX notes, "Large files"). */
-const BUSY_NOTICE_BYTES = 1024 * 1024;
-
 /** The name Save offers for a project opened from `fileName`: the same name with `.curvyo`. */
 function savedNameOf(fileName: string): string {
   const dot = fileName.lastIndexOf(".");
   return `${dot > 0 ? fileName.slice(0, dot) : fileName}.curvyo`;
 }
 
-/** Runs `work` with the page busy (`0024` criterion 7): the cursor `wait`, `aria-busy` on the
- * root so input and chords wait, one frame painted first, and from 1 MiB a notice. */
-async function whileBusy<T>(
-  editor: EditorSession,
-  bytes: number,
-  notice: string,
-  work: () => Promise<T> | T,
-): Promise<T> {
-  const root = document.documentElement;
-  if (bytes >= BUSY_NOTICE_BYTES) {
-    editor.showHistoryNotice(notice, 600_000);
-  }
-  root.setAttribute("aria-busy", "true");
-  root.style.cursor = "wait";
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  try {
-    return await work();
-  } finally {
-    root.removeAttribute("aria-busy");
-    root.style.cursor = "";
-    if (bytes >= BUSY_NOTICE_BYTES) {
-      editor.showHistoryNotice("", 1);
-    }
-  }
+/** Opens a file with the page busy, once the wasm module is loaded (`whileBusy`). */
+function whileOpening<T>(editor: EditorSession, bytes: number, name: string, work: () => Promise<T>): Promise<T> {
+  return whileBusy(wasmReady, editor.showHistoryNotice, bytes, () => svg_busy_notice(true, name), work);
 }
 
 /** Whether keyboard focus is in a field whose edit commits when it loses focus. */
@@ -427,7 +405,7 @@ export function useProject(deps: ProjectDeps): ProjectApi {
       // The next Open closes the report of a LightBurn import (`specs/0179` ux-notes L2).
       setImportReport(null);
       try {
-        opened = await whileBusy(editor, bytes.length, svg_busy_notice(true, name), () =>
+        opened = await whileOpening(editor, bytes.length, name, () =>
           editor.openFile(new Uint8Array(bytes), name),
         );
       } catch (error) {
@@ -473,7 +451,7 @@ export function useProject(deps: ProjectDeps): ProjectApi {
       const { editor, onOpenError } = depsRef.current;
       try {
         // Switching from the tree or the cloud list keeps the File tab shown.
-        const opened = await whileBusy(editor, bytes.length, svg_busy_notice(true, fileName), () =>
+        const opened = await whileOpening(editor, bytes.length, fileName, () =>
           editor.openFile(bytes, fileName, true),
         );
         const workspaceNotice = withGradientNotice(editor.getSession(), opened.notice);
@@ -504,7 +482,7 @@ export function useProject(deps: ProjectDeps): ProjectApi {
       }
       const { editor, onOpenError } = depsRef.current;
       try {
-        await whileBusy(editor, bytes.length, svg_busy_notice(true, fileName ?? "Untitled"), () =>
+        await whileOpening(editor, bytes.length, fileName ?? "Untitled", () =>
           editor.openRecovered(bytes),
         );
       } catch (error) {
