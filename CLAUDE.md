@@ -23,7 +23,7 @@ embroidery machines and CNC mills. Keep this file short; details live in `docs/`
 
 | Who | Does | Does not |
 |---|---|---|
-| Customer | goals, scope, accepts story PRs, decides `needs-customer` ADRs | code, tickets |
+| Customer | goals, scope, reads the checkpoint report, releases held PRs, decides `needs-customer` ADRs | code, tickets |
 | Lead (main session) | plans, delegates, integrates, opens PRs, reports | product code beyond glue |
 | `product-owner` | `specification.md`, backlog, criteria | `src/` |
 | `architect` | ADRs, `adrs.md`, crate layout, guards §5 | features |
@@ -64,7 +64,8 @@ One folder per feature, `specs/<id>-<slug>/`, `<id>` a random 4-character id fro
 4. **PR**: one PR per slice, opened only when the customer can try it end to end. Invisible
    work (model, kernel, plumbing) is commits on the same branch, never its own PR. Spec gets
    `Status: Done (PR #n)` in the same PR
-5. **Done**: customer accepts; rebase-merge;
+5. **Done**: CI green and review by someone other than the author; rebase-merge. The customer looks at it in the
+   checkpoint report, not before the merge.
 
 **PR description** (every PR): "What changes in the demo" first (plain list; "Nothing changes in
 the demo." if so), then "Review guide": the 3-8 central Rust files and what to look for, every
@@ -73,7 +74,12 @@ change, how to try it. The customer reads the central `.rs`, `Cargo.toml`/`Cargo
 docs, not the TypeScript.
 
 **Definition of Done:** every criterion covered by a test, gate green, docs updated, no new
-`TODO` without an issue link, customer accepted.
+`TODO` without an issue link, reviewed and merged.
+
+**Factory** (https://github.com/curvyo/factory): an issue with the label `factory:ready` is built by an unattended
+worker on an agent machine, which is the lead for that one issue and follows this file; it never merges its own PR and
+never changes `factory:*` labels except to `factory:needs-customer` with its question on the issue. The PR description
+additionally has `Closes #<issue>` and a line `How to try it: ...`.
 
 **One checkout, one branch at a time** (no worktrees, nothing outside the project directory).
 Agents in the same checkout build or test one at a time; only docs-only agents run in parallel.
@@ -159,6 +165,8 @@ cd frontend && npm run build:wasm && npx tsc -b --noEmit && npm test && npx oxli
 - 1-5 self-contained commits per PR; rebase-merge (`docs/guides/git-workflow.md`).
 - **Every PR description ends with an "Origin" line**: `Origin: <hostname> · <branch> · <date>` (`hostname`; in a
   cloud session its session id), so parallel sessions on the same repo can be told apart. Commits stay as they are.
-- `chore/` and `fix/` PRs merge without asking once CI is green; `story/` PRs wait for the customer.
+- `chore/` and `fix/` PRs merge without asking once CI is green. `story/` PRs merge once CI is green and a review by
+  someone other than the author passed (in the factory: the `factory/review` status). A PR waits for the customer only
+  if it changes a spec's requirements, carries a `needs-customer` ADR or the reviewer marks it security-relevant.
 - Code navigation: ProjectAtlas MCP (`projectatlas init` once, `scan` after a pull or switch;
   see `docs/playbooks/atlas.md`).
