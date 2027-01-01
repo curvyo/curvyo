@@ -21,6 +21,7 @@ use curvyo_connector_io::server::{RunningServer, ServerTiming, ServiceConfig};
 
 use crate::connector_local_run::{self as run, Deps, LocalProcess};
 use crate::connector_own as own;
+#[cfg(unix)]
 use crate::connector_program as program;
 
 const WAIT: Duration = Duration::from_secs(10);
