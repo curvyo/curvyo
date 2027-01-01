@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:curvyo="urn:curvyo:svg:1"
+     width="210mm" height="297mm" viewBox="0 0 210 297" curvyo:format="1">
+  <sodipodi:namedview id="namedview1" inkscape:document-units="mm" pagecolor="#e8e8eb" inkscape:pageopacity="1"/>
+  <g id="layer1" inkscape:groupmode="layer" inkscape:label="Texts">
+    <text id="text1" xml:space="preserve" x="24.445861" y="30" font-family="'Source Sans 3'" font-weight="300" font-style="italic" font-size="7.9325" fill="#00aa00" stroke="#cc0000" stroke-width="0.2" fill-rule="nonzero" curvyo:size="5.2275175" curvyo:face="Source Sans 3|Light Italic|abd8f5b080ec26a9592a77285b921a8e296b688f479232a721c7129bf068c64a"><tspan sodipodi:role="line" x="24.445861" y="30" dx="0 0.2063 0.7049 0 0 0">Curvyo</tspan><tspan sodipodi:role="line" x="24.445861" y="40.518495" dx="0.0005 0 0 0 0 0" dy="-0.206495 0 0 0 0 0">Curvyo</tspan></text>
+  </g>
+</svg>
