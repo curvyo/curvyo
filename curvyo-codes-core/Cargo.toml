@@ -47,7 +47,7 @@ serde_json.workspace = true
 qrcode = { version = "0.15", default-features = false }
 # The Data Matrix ECC 200 encoder (ADR 0091 §9, ADR 0092 notes of slice 3): Apache-2.0 OR MIT, `no_std`,
 # optimizing encoder; brings `arrayvec` (MIT OR Apache-2.0) and `flagset` (Apache-2.0).
-datamatrix = { version = "0.3", default-features = false }
+datamatrix = { version = "0.4", default-features = false }
 
 # The decoder of the scan checks (ADR 0108 amendment A1, `specs/0170-qr-studio` slice 4):
 # (MIT OR Apache-2.0) AND ISC, pinned; its tree is `g2p` and `g2poly` (MIT/Apache-2.0), the build-host
