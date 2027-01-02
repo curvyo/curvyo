@@ -53,7 +53,7 @@ datamatrix = { version = "0.3", default-features = false }
 # (MIT OR Apache-2.0) AND ISC, pinned; its tree is `g2p` and `g2poly` (MIT/Apache-2.0), the build-host
 # proc-macro `g2gen` and `lru` (MIT); default features off drops `image`. It runs only when the maker
 # presses Run decoder test.
-rqrr = { version = "=0.11.0", default-features = false }
+rqrr = { version = "=0.12.0", default-features = false }
 # `sin`, `cos`, `tan` and `pow` of the scan pipeline's geometry and grey levels, so a test image is the same
 # bytes native and in wasm (`f64::sin` calls the platform's libm): MIT OR Apache-2.0, already in the tree.
 libm.workspace = true
