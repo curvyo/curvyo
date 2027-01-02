@@ -3,9 +3,8 @@
 
 use machine_formats_core::laser::{Lack, Need, PumpDrive, lacks};
 
-use crate::job_moves::Job;
+use crate::job_moves::{Job, MoveKind};
 use crate::job_write::dialect;
-use crate::job_write_program::program_of;
 use crate::machine_profile::{OutputFormat, ProfileValues};
 use crate::machine_profile_addons::{Drive, air_pump};
 
@@ -31,14 +30,31 @@ pub fn format_lacks(values: &ProfileValues, format: OutputFormat, outputs: bool)
     lacks(dialect(format), need)
 }
 
+/// What `job` asks of a dialect: [`Need::of_program`] of its program, read from the job itself. The
+/// views ask after every edit, and the program of a large picture takes longer to build than a frame has.
+fn need_of(job: &Job) -> Need {
+    // a move of no block is written only as a travel, as `program_of` keeps it
+    let writes_moves = job
+        .moves
+        .iter()
+        .any(|m| m.kind == MoveKind::Travel || m.block < job.blocks.len());
+    Need {
+        // an operation's outputs are switched by the connector's words, never by the job's program
+        outputs: false,
+        pump: pump_drive(&job.machine).filter(|_| job.blocks.iter().any(|b| b.flow.is_some())),
+        air_assist: job.blocks.iter().any(|b| b.air),
+        constant_power: writes_moves.then_some(!job.machine.laser_mode),
+        homes: job.start.homes(),
+    }
+}
+
 /// The sentences of what the dialect of `job`'s machine cannot write of `job`, in the pick's order;
 /// empty for GRBL, grblHAL and a job that needs nothing the dialect lacks.
 #[must_use]
 pub fn job_refusals(job: &Job) -> Vec<String> {
     let format = job.machine.output_format;
-    let need = Need::of_program(&program_of(job), pump_drive(&job.machine));
     let dialect = dialect(format);
-    lacks(dialect, need)
+    lacks(dialect, need_of(job))
         .into_iter()
         .map(|lack| sentence(lack, dialect.name()))
         .collect()
