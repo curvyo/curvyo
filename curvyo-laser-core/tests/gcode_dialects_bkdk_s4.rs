@@ -13,11 +13,11 @@ use round_trip::write;
 use std::path::PathBuf;
 
 use curvyo_document_core::Point;
-use curvyo_laser_core::job::{FrameShape, PlanCache, build_job, dialect, write_frame};
+use curvyo_laser_core::job::{FrameShape, PlanCache, Start, build_job, dialect, write_frame};
 use curvyo_laser_core::operations::OperationKind::Cut;
 use curvyo_laser_core::{
-    MachineProfile, OutputFormat, ProfileCopy, RecordError, read_copy, read_record,
-    record_file_name, write_copy, write_record,
+    Addon, AirPump, AnalogOutput, Drive, FlowPercent, HookAddonId, MachineProfile, OutputFormat,
+    ProfileCopy, RecordError, read_copy, read_record, record_file_name, write_copy, write_record,
 };
 use job_fixtures::{Page, leaf, line, plain, settings};
 use serde_json::json;
@@ -218,4 +218,57 @@ fn write_refuses_a_job_the_dialect_cannot_write_instead_of_changing_it() {
     page.values().laser_mode = true;
     let built = build_job(&page.input, &[], &mut PlanCache::default());
     assert!(curvyo_laser_core::job::write(OutputFormat::Smoothie, &built.job).is_ok());
+}
+
+/// `job_refusals` reads the job, `write` the program built from it: both must find the same lacks.
+#[test]
+fn job_refusals_and_write_find_the_same_lacks_for_every_kind_of_job() {
+    use curvyo_laser_core::job::{AirOut, job_refusals, lack_sentence, write_with_air};
+    let pump = |drive| {
+        vec![Addon::AirPump(AirPump {
+            default_flow: FlowPercent::new(50).unwrap(),
+            drive,
+            output: AnalogOutput::new(0).unwrap(),
+            hook: (drive == Drive::Hook).then(|| HookAddonId::parse("air").unwrap()),
+        })]
+    };
+    let mut found = std::collections::BTreeSet::new();
+    for &format in OutputFormat::ALL {
+        for bits in 0..16_u8 {
+            for drive in [None, Some(Drive::Controller), Some(Drive::Hook)] {
+                let mut page = if bits & 1 == 0 {
+                    one_cut(format)
+                } else {
+                    Page::new()
+                };
+                let values = page.values();
+                values.output_format = format;
+                values.laser_mode = bits & 2 == 0;
+                values.air_assist = bits & 4 == 0;
+                values.addons = drive.map_or_else(Vec::new, pump);
+                if bits & 8 != 0 {
+                    page = page.start(Start::HomeThenOrigin);
+                }
+                let job = build_job(&page.input, &[], &mut PlanCache::default()).job;
+                // the machine's own drive: an export drops a pump the dialect cannot drive, the pick names it
+                let air = drive.map(|drive| match drive {
+                    Drive::Controller => AirOut::Analog {
+                        output: AnalogOutput::new(0).unwrap(),
+                    },
+                    Drive::Hook => AirOut::Marker {
+                        id: HookAddonId::parse("air").unwrap(),
+                        flow_capable: true,
+                    },
+                });
+                let lacks = write_with_air(format, &job, air.as_ref())
+                    .err()
+                    .map_or_else(Vec::new, |e| e.lacks);
+                let words: Vec<String> = lacks.iter().map(|&l| lack_sentence(format, l)).collect();
+                assert_eq!(job_refusals(&job), words, "{format:?} {bits:04b}");
+                found.extend(lacks.iter().map(|l| l.words()));
+            }
+        }
+    }
+    // every lack a laser job can have came up; its outputs are the connector's
+    assert_eq!(found.len(), 4, "{found:?}");
 }
