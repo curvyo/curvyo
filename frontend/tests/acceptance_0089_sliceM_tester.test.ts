@@ -12,6 +12,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { crc32, deflateSync } from "node:zlib";
 
+import { removeProfile } from "./browser/removeProfile.ts";
+import { startVite, stopVite } from "./browser/vite.ts";
 
 const BROWSER = process.env.CURVYO_E2E_BROWSER;
 const PORT = 5251;
@@ -182,7 +184,7 @@ function rgbPng(width: number, height: number, colour: (x: number, y: number) =>
 async function launch(preload?: string) {
   mkdirSync(SCRATCH, { recursive: true });
   const profile = mkdtempSync(path.join(SCRATCH, "profile-"));
-  const vite = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], { cwd: FRONTEND, stdio: "ignore" });
+  const vite = startVite(PORT, FRONTEND);
   await waitFor("vite", async () => ((await fetch(ORIGIN)).ok ? true : null));
   const s = await session(profile);
   // The Advanced block starts open unless a test closed it (it is remembered).
@@ -195,8 +197,8 @@ async function launch(preload?: string) {
   await sleep(1500);
   const close = async () => {
     await s.close();
-    vite.kill("SIGTERM");
-    rmSync(profile, { recursive: true, force: true });
+    await stopVite(vite, PORT);
+    removeProfile(profile);
   };
   return { s, close };
 }

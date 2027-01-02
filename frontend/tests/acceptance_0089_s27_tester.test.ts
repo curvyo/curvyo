@@ -468,6 +468,12 @@ const noStatusText = async (s: S, where: string) => {
   assert.equal(await s.evaluate(`document.querySelectorAll('${BAR} [data-trace-hidden-status]').length`), 1, `${where}: the hidden region is mounted`);
   assert.equal(await s.evaluate(`!!document.querySelector('${BAR} [data-trace-hidden-status]').closest('.sr-only') || document.querySelector('${BAR} [data-trace-hidden-status]').classList.contains('sr-only')`), true, `${where}: and sr-only`);
 };
+/** Trace's state and the reason it gives: an open tooltip adds its id to `aria-describedby`, with the same words. */
+const traceSlot = async (s: S) => {
+  const t = JSON.parse((await s.evaluate(`JSON.stringify((() => { const b = document.querySelector('${BAR} [data-trace-slot]'); return { disabled: b.getAttribute('aria-disabled'), reasons: (b.getAttribute('aria-describedby') ?? '').split(/\\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? null) }; })())`)) as string) as { disabled: string; reasons: (string | null)[] };
+  assert.equal(new Set(t.reasons).size <= 1, true, `every description says the same: ${JSON.stringify(t.reasons)}`);
+  return { disabled: t.disabled, reason: t.reasons[0] ?? null };
+};
 const setAdv = async (s: S, open: boolean) => {
   const now = (await s.evaluate(`!!document.querySelector('${BAR} [role=group][aria-label=Advanced]')`)) as boolean;
   if (now !== open) {
@@ -545,7 +551,7 @@ test("0089 §27.1 tester: Pick colours with nothing picked: Trace is aria-disabl
     await pickMethod(s, "Pick colours");
     await sleep(2000);
     await noStatusText(s, "nothing picked");
-    const t = JSON.parse((await s.evaluate(`JSON.stringify((() => { const b = document.querySelector('${BAR} [data-trace-slot]'); const d = b.getAttribute('aria-describedby'); return { disabled: b.getAttribute('aria-disabled'), reason: d ? document.getElementById(d)?.textContent : null }; })())`)) as string) as { disabled: string; reason: string };
+    const t = await traceSlot(s);
     assert.equal(t.disabled, "true");
     assert.equal(t.reason, "0 paths: no colour picked.");
     assert.ok((await hiddenStatus(s)).includes("0 paths: no colour picked."));
@@ -658,7 +664,7 @@ test("0089 §27.4 tester: delete by keyboard down to no colour: focus lands on t
     await press(s, "Enter", 13);
     await sleep(2000);
     assert.equal((await lastRequest(s))!.n, n, "Enter / Ctrl+Enter trace nothing");
-    const t = JSON.parse((await s.evaluate(`JSON.stringify((() => { const b = document.querySelector('${BAR} [data-trace-slot]'); const d = b.getAttribute('aria-describedby'); return { disabled: b.getAttribute('aria-disabled'), reason: d ? document.getElementById(d)?.textContent : null }; })())`)) as string) as { disabled: string; reason: string };
+    const t = await traceSlot(s);
     assert.deepEqual(t, { disabled: "true", reason: "0 paths: no colour in the palette." });
     await noStatusText(s, "no colour left");
     assert.equal((await s.evaluate(`document.querySelector('${BAR} [role=spinbutton][aria-label="Colours"]').getAttribute('aria-valuenow') ?? document.querySelector('${BAR} [role=spinbutton][aria-label="Colours"]').textContent`)) as string, colours, "the Colours field keeps its value");

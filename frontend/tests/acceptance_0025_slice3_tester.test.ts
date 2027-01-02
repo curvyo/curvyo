@@ -380,6 +380,29 @@ const busyAttr = async (s: S) => (await s.evaluate(`document.querySelector('${ba
 const hasProgress = async (s: S) => (await s.evaluate(`!!document.querySelector('${barQ} [role=progressbar], [role=progressbar]')`)) as boolean;
 /** The x of the progress pill (UX notes 21.2). */
 const STOP_X = "Stop (Esc)";
+/** Notes when the next Enter is pressed and when the pill's x then comes into the document, both in the page's own clock:
+ * what the test host takes between two commands does not count. */
+const watchPill = (s: S) =>
+  s.evaluate(`(() => {
+    window.__pillAt = null;
+    window.__enterAt = null;
+    const enter = (e) => {
+      if (e.key === 'Enter') {
+        window.__enterAt = performance.now();
+        window.removeEventListener('keydown', enter, true);
+      }
+    };
+    window.addEventListener('keydown', enter, true);
+    const seen = new MutationObserver(() => {
+      if (window.__enterAt !== null && document.querySelector('${barQ} button[aria-label="${STOP_X}"]')) {
+        window.__pillAt = performance.now();
+        seen.disconnect();
+      }
+    });
+    seen.observe(document.body, { subtree: true, childList: true, attributes: true });
+  })()`);
+/** The ms from that Enter to the pill's x; `null` while it is not there. */
+const pillAfterEnter = async (s: S) => (await s.evaluate(`window.__pillAt === null ? null : window.__pillAt - window.__enterAt`)) as number | null;
 /** Clicks the pill's x. */
 const clickStop = (s: S) => clickAria(s, STOP_X);
 /** The text tooltip of the element `sel` in the bar, after a 700 ms hover. */
@@ -450,12 +473,12 @@ test("0025s3 c53/c58 in Chromium: Stop, Retry, Enter while stale, Escape, the wo
     await atRest(s, "at rest");
     await s.evaluate(`window.__delay = 6000`);
     // A change of value starts a job the slow worker answers after 6 s.
+    await watchPill(s);
     await typeInto(s, "Smooth", "41");
-    const t0 = Date.now();
-    await waitFor("the progress pill", async () => ((await hasProgress(s)) ? true : null), 10_000);
-    const shownAt = Date.now() - t0;
+    const shownAt = await waitFor("the progress pill", () => pillAfterEnter(s), 10_000);
     console.log("pill shown", shownAt, "ms after the change");
-    assert.ok(shownAt >= 400, `the pill waits for 400 ms of work: ${shownAt}`);
+    // The job starts 150 ms after the change, the pill shows after 400 ms of work.
+    assert.ok(shownAt >= 550, `the pill waits for 400 ms of work: ${shownAt}`);
     assert.ok(await hasButton(s, STOP_X), "the x shows together with the pill");
     const running = await slotInfo(s);
     console.log("running slot:", JSON.stringify(running));
@@ -650,19 +673,13 @@ test("0025s3 c52 in Chromium: an image over 4 Mpx, the reduced copy, full-size C
     // Create paths traces at full size: the progress pill at once, document untouched meanwhile.
     // (The real worker needs well under a second here; its answer is held back 5 s.)
     await s.evaluate(`window.__delay = 5000`);
+    assert.ok(!(await hasButton(s, STOP_X)), "no pill before Create paths");
+    await watchPill(s);
     await createPaths(s);
-    const t0 = Date.now();
-    let sawStopAt = -1;
-    let sawText = "";
-    for (let i = 0; i < 100 && sawStopAt < 0; i++) {
-      if (await hasButton(s, STOP_X)) {
-        sawStopAt = Date.now() - t0;
-        sawText = await bar(s);
-      }
-      await sleep(50);
-    }
+    const sawStopAt = await waitFor("the pill's x", () => pillAfterEnter(s), 4_000);
+    const sawText = await bar(s);
     console.log("Stop after Create paths (ms):", sawStopAt, "| text:", JSON.stringify(sawText.replace(/\n/g, " / ")));
-    assert.ok(sawStopAt >= 0 && sawStopAt < 400, `the pill and its x appear at once (no 400 ms wait): ${sawStopAt}`);
+    assert.ok(sawStopAt < 400, `the pill and its x appear at once (no 400 ms wait): ${sawStopAt}`);
     assert.ok(!/Tracing at full size|Tracing\.\.\./.test(sawText), `no Tracing text: ${sawText}`);
     assert.ok(await hasProgress(s), "the progress pill while the full-size trace runs");
     assert.equal((await slotInfo(s))?.progress?.name, "Tracing");
