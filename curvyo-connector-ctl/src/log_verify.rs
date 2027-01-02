@@ -161,13 +161,11 @@ mod tests {
             std::fs::create_dir_all(dir.path().join("machines").join(id)).unwrap();
         }
         let text = verify(dir.path()).unwrap();
-        assert!(
-            text.contains("machines/a/jobs.log: not written yet"),
-            "{text}"
-        );
-        assert!(
-            text.contains("machines/b/jobs.log: not written yet"),
-            "{text}"
-        );
+        for id in ["a", "b"] {
+            // the path as the host writes it: with `\` on Windows
+            let log = Path::new("machines").join(id).join("jobs.log");
+            let line = format!("{}: not written yet", log.display());
+            assert!(text.contains(&line), "{line} in {text}");
+        }
     }
 }

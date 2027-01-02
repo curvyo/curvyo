@@ -359,7 +359,16 @@ fn s1b_c20_a_stored_change_description_is_on_the_wire() {
             panic!("{end:?}")
         };
         assert_eq!(alarm.as_deref(), Some("Probe did not touch (alarm 5)"));
-        let received = String::from_utf8_lossy(&pty.received.lock().unwrap()).into_owned();
+        // the reset follows the alarm on the wire, so it may arrive after the status that reports it
+        let until = deadline();
+        let received = loop {
+            let received = String::from_utf8_lossy(&pty.received.lock().unwrap()).into_owned();
+            let after_probe = received.rsplit("G38.2").next().unwrap_or_default();
+            if after_probe.contains('\u{18}') || Instant::now() > until {
+                break received;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
         let mut wire = streamed(&received);
         drop_repeated_identify(&mut wire);
         let expected = streamed(&translated_by_core(&config, HELLO));
